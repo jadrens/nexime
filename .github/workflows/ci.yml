@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  bun-core-and-ui:
+    name: Bun Typecheck, UI Build & Core Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Typecheck & Bundle Check (Core, Scripts & Panel UI)
+        run: bun run typecheck
+
+      - name: Build Panel UI
+        run: bun run build:ui
+
+      - name: Run Core Tests
+        run: bun test packages/core
+
+  cmake-native:
+    name: Native C++ CMake Build & Unit Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake \
+            ninja-build \
+            pkg-config \
+            g++ \
+            libsqlite3-dev \
+            nlohmann-json3-dev \
+            libfcitx5core-dev \
+            libfcitx5utils-dev \
+            fcitx5-modules-dev \
+            libwayland-dev \
+            wayland-protocols
+
+      - name: Build & Test Daemon Core (qwen_pinyin_core + unit tests)
+        run: |
+          cmake -S daemon -B daemon/build -GNinja -DNEXIME_DAEMON_BUILD_ENGINE=OFF
+          cmake --build daemon/build
+          ctest --test-dir daemon/build --output-on-failure
+
+      - name: Build fcitx5 Thin Bridge Addon
+        run: |
+          cmake -S fcitx5-bridge -B fcitx5-bridge/build -GNinja
+          cmake --build fcitx5-bridge/build

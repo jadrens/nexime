@@ -1,0 +1,438 @@
+:root {
+  --nx-font-sans: "MiSans", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --nx-font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --nx-bg-card: rgba(28, 30, 35, 0.96);
+  --nx-text-primary: #f2f4f8;
+  --nx-text-secondary: #868e9c;
+  --nx-active-blue: #2f65f5;
+}
+
+html,
+body {
+  background: transparent;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--nx-font-sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+#panel-root,
+.nx-panel-root {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-block;
+  width: max-content;
+  min-width: 0;
+  max-width: var(--nx-max-w, 860px);
+  padding: 2px 3px;
+  box-sizing: border-box;
+  font-family: var(--nx-font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--nx-text-primary);
+}
+
+#panel-root[data-visible="false"],
+.nx-panel-root[data-visible="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nx-panel-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3px 4px;
+  border-radius: 10px;
+  background: var(--nx-bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+}
+
+/* Preedit is already rendered inline in the input box via fcitx5 clientPreedit */
+.nx-header {
+  display: none !important;
+}
+
+.nx-slot-header,
+.nx-slot-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.nx-slot-header:empty,
+.nx-slot-footer:empty,
+.nx-aside:empty {
+  display: none;
+}
+
+.nx-body {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.nx-body[data-stack-aside="true"] {
+  flex-direction: column;
+}
+
+.nx-candidates-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* Balanced Single-Row Pill Bar */
+.nx-candidates {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-candidates[data-layout="horizontal"] {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.nx-candidates[data-layout="vertical"] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 170px;
+}
+
+.nx-cand {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px;
+  gap: 5px;
+  border-radius: 7px;
+  border: none;
+  box-sizing: border-box;
+  background: transparent;
+  color: var(--nx-text-primary);
+  cursor: pointer;
+  transition: background-color 90ms ease;
+}
+
+.nx-candidates[data-layout="vertical"] .nx-cand {
+  display: flex;
+  justify-content: space-between;
+  height: 27px;
+  padding: 0 9px;
+}
+
+.nx-cand-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Subtle Source Identification via Background Tint (Zero Text Tag Clutter) */
+.nx-cand[data-active="false"][data-source="qwen_daemon"] {
+  background: rgba(99, 102, 241, 0.14);
+}
+
+.nx-cand[data-active="false"][data-source="user_dict"] {
+  background: rgba(16, 185, 129, 0.15);
+}
+
+.nx-cand[data-active="false"][data-source="user_dict_prefix"] {
+  background: rgba(245, 158, 11, 0.15);
+}
+
+.nx-cand[data-active="false"][data-source="lexicon_acg"] {
+  background: rgba(236, 72, 153, 0.15);
+}
+
+.nx-cand[data-active="false"][data-source="lexicon_fuzzy"] {
+  background: rgba(56, 189, 248, 0.13);
+}
+
+.nx-cand[data-active="false"]:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Active Candidate (#1 Pill — Consistent ClassicUI Blue) */
+.nx-cand[data-active="true"] {
+  background: var(--nx-active-blue);
+}
+
+.nx-cand-idx {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #c2c8d4;
+}
+
+.nx-cand[data-active="true"] .nx-cand-idx {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.nx-cand-text {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: #f3f5f9;
+  white-space: nowrap;
+}
+
+.nx-cand[data-active="true"] .nx-cand-text {
+  color: #ffffff;
+}
+
+.nx-cand-comment {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--nx-text-secondary);
+  white-space: nowrap;
+}
+
+.nx-cand[data-active="true"] .nx-cand-comment {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Inline Rich Attachments (e.g. /color swatch) */
+.nx-inline-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  flex-shrink: 0;
+}
+
+.nx-inline-thumb {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.nx-inline-html {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+}
+
+/* Compact 4-Column Sticker / Meme Grid Gallery (/bqb) */
+.nx-candidates[data-layout="grid"] {
+  display: grid;
+  grid-template-columns: repeat(4, 70px);
+  gap: 4px;
+  padding: 2px;
+}
+
+.nx-grid-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.nx-grid-tile:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.nx-grid-tile[data-active="true"] {
+  background: rgba(47, 101, 245, 0.28);
+  border-color: #2f65f5;
+}
+
+.nx-grid-idx {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  background: rgba(20, 22, 26, 0.82);
+  color: #e2e8f0;
+  z-index: 1;
+}
+
+.nx-grid-tile[data-active="true"] .nx-grid-idx {
+  background: #2f65f5;
+  color: #ffffff;
+}
+
+.nx-grid-media {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.nx-grid-img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  display: block;
+}
+
+.nx-grid-caption {
+  max-width: 62px;
+  font-size: 10px;
+  color: #e2e8f0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Rich Preview Cards (/calc, /color, /sys, /wiki) */
+.nx-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  max-width: 280px;
+}
+
+.nx-body[data-stack-aside="true"] .nx-aside {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.nx-rich-card,
+.nx-widget-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(20, 22, 26, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--nx-text-primary);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.nx-rich-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.nx-rich-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.nx-rich-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.nx-rich-subtitle {
+  font-size: 10.5px;
+  color: var(--nx-text-secondary);
+}
+
+.nx-rich-swatch-lg {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.nx-rich-img-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.2);
+  padding: 3px;
+}
+
+.nx-rich-img {
+  max-width: 180px;
+  max-height: 120px;
+  object-fit: contain;
+  display: block;
+  border-radius: 4px;
+}
+
+.nx-rich-html {
+  color: #e2e8f0;
+}
+
+.nx-rich-footer {
+  font-size: 10px;
+  color: var(--nx-text-muted);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 3px;
+}
+
+.nx-rich-card [data-nexime-commit],
+.nx-rich-card [data-nexime-plugin],
+.nx-widget-box [data-nexime-commit],
+.nx-widget-box [data-nexime-plugin],
+.nx-inline-html [data-nexime-commit],
+.nx-inline-html [data-nexime-plugin] {
+  cursor: pointer;
+}
+
+.nx-rich-card button[data-nexime-commit],
+.nx-rich-card button[data-nexime-plugin],
+.nx-widget-box button[data-nexime-commit],
+.nx-widget-box button[data-nexime-plugin] {
+  appearance: none;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(47, 101, 245, 0.22);
+  color: #dbeafe;
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.nx-rich-card button[data-nexime-commit]:hover,
+.nx-rich-card button[data-nexime-plugin]:hover,
+.nx-widget-box button[data-nexime-commit]:hover,
+.nx-widget-box button[data-nexime-plugin]:hover {
+  background: rgba(47, 101, 245, 0.42);
+  color: #ffffff;
+}

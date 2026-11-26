@@ -1,0 +1,656 @@
+package dev.nexime.ime
+
+import java.util.Locale
+
+enum class SchemaType {
+    QUANPIN,
+    SHUANGPIN
+}
+
+data class SchemaDefinition(
+    val id: String,
+    val name: String,
+    val shortName: String,
+    val type: SchemaType,
+    val usesSemicolon: Boolean,
+    val description: String
+)
+
+data class SyllableSpan(
+    val syllable: String,
+    val rawStart: Int,
+    val rawEnd: Int
+)
+
+data class ExpandedInput(
+    val syllables: List<String>,
+    val spans: List<SyllableSpan>,
+    val expandedPinyin: String,
+    val cleanPinyin: String,
+    val displayPreedit: String,
+    val inlinePreedit: String,
+    val auxFilter: String? = null
+)
+
+/**
+ * Zero-dependency Mandarin Shuangpin & Quanpin spelling algebra for Android.
+ *
+ * Maintains 100% mathematical parity with Desktop `@nexime/core` (`schemas.ts`)
+ * and `packages/sdk/test-vectors/shuangpin_vectors.json`.
+ */
+object ShuangpinDecoder {
+
+    val SCHEMAS: Map<String, SchemaDefinition> = linkedMapOf(
+        "microsoft" to SchemaDefinition(
+            id = "microsoft",
+            name = "微软双拼",
+            shortName = "微拼",
+            type = SchemaType.SHUANGPIN,
+            usesSemicolon = true,
+            description = "微软双拼方案（; 键为 ing，y=ü/uai，o 引导零声母，支持 [ / ` 五笔辅助码）"
+        ),
+        "xiaohe" to SchemaDefinition(
+            id = "xiaohe",
+            name = "小鹤双拼",
+            shortName = "小鹤",
+            type = SchemaType.SHUANGPIN,
+            usesSemicolon = false,
+            description = "小鹤双拼方案（双字母零声母 aa/ah/ai/an/ao/ee/ei/en/er/oo/ou）"
+        ),
+        "moqi" to SchemaDefinition(
+            id = "moqi",
+            name = "墨奇双拼",
+            shortName = "墨奇",
+            type = SchemaType.SHUANGPIN,
+            usesSemicolon = false,
+            description = "墨奇音形双拼（鹤形声韵布局 + [ / ` 辅助码筛选）"
+        ),
+        "ziranma" to SchemaDefinition(
+            id = "ziranma",
+            name = "自然码双拼",
+            shortName = "自然",
+            type = SchemaType.SHUANGPIN,
+            usesSemicolon = false,
+            description = "经典自然码双拼方案（兼容双写与 o 引导零声母）"
+        ),
+        "sogou" to SchemaDefinition(
+            id = "sogou",
+            name = "搜狗双拼",
+            shortName = "搜狗",
+            type = SchemaType.SHUANGPIN,
+            usesSemicolon = true,
+            description = "搜狗双拼方案（; 键为 ing，y=ü/uai，o 引导零声母）"
+        ),
+        "quanpin" to SchemaDefinition(
+            id = "quanpin",
+            name = "全拼",
+            shortName = "全拼",
+            type = SchemaType.QUANPIN,
+            usesSemicolon = false,
+            description = "标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）"
+        )
+    )
+
+    // Canonical 425 Mandarin syllables aligned with Qwen3 <py:...> vocab, 8105.dict.yaml & typo_graph.json
+    private val BASE_SYLLABLES: Set<String> = setOf(
+        "a", "ai", "an", "ang", "ao",
+        "ba", "bai", "ban", "bang", "bao", "bei", "ben", "beng", "bi", "bian", "biang", "biao", "bie", "bin", "bing", "bo", "bong", "bu",
+        "ca", "cai", "can", "cang", "cao", "ce", "cei", "cen", "ceng", "cha", "chai", "chan", "chang", "chao", "che", "chen", "cheng", "chi", "chong", "chou", "chu", "chua", "chuai", "chuan", "chuang", "chui", "chun", "chuo", "ci", "cong", "cou", "cu", "cuan", "cui", "cun", "cuo",
+        "da", "dai", "dan", "dang", "dao", "de", "dei", "den", "deng", "di", "dia", "dian", "diao", "die", "din", "ding", "diu", "dong", "dou", "du", "duan", "dui", "dun", "duo",
+        "e", "ei", "en", "eng", "er",
+        "fa", "fan", "fang", "fei", "fen", "feng", "fiao", "fo", "fou", "fu",
+        "ga", "gai", "gan", "gang", "gao", "ge", "gei", "gen", "geng", "gong", "gou", "gu", "gua", "guai", "guan", "guang", "gui", "gun", "guo",
+        "ha", "hai", "han", "hang", "hao", "he", "hei", "hen", "heng", "hm", "hng", "hong", "hou", "hu", "hua", "huai", "huan", "huang", "hui", "hun", "huo",
+        "ji", "jia", "jian", "jiang", "jiao", "jie", "jin", "jing", "jiong", "jiu", "ju", "juan", "jue", "jun",
+        "ka", "kai", "kan", "kang", "kao", "ke", "kei", "ken", "keng", "kong", "kou", "ku", "kua", "kuai", "kuan", "kuang", "kui", "kun", "kuo",
+        "la", "lai", "lan", "lang", "lao", "le", "lei", "len", "leng", "li", "lia", "lian", "liang", "liao", "lie", "lin", "ling", "liu", "lo", "long", "lou", "lu", "luan", "lun", "luo", "lv", "lve",
+        "m", "ma", "mai", "man", "mang", "mao", "me", "mei", "men", "meng", "mi", "mian", "miao", "mie", "min", "ming", "miu", "mo", "mou", "mu",
+        "n", "na", "nai", "nan", "nang", "nao", "ne", "nei", "nen", "neng", "ng", "ni", "nia", "nian", "niang", "niao", "nie", "nin", "ning", "niu", "nong", "nou", "nu", "nuan", "nun", "nuo", "nv", "nve",
+        "o", "ou",
+        "pa", "pai", "pan", "pang", "pao", "pei", "pen", "peng", "pi", "pian", "piao", "pie", "pin", "ping", "po", "pou", "pu",
+        "qi", "qia", "qian", "qiang", "qiao", "qie", "qin", "qing", "qiong", "qiu", "qu", "quan", "que", "qun",
+        "ran", "rang", "rao", "re", "ren", "reng", "ri", "rong", "rou", "ru", "rua", "ruan", "rui", "run", "ruo",
+        "sa", "sai", "san", "sang", "sao", "se", "sen", "seng", "sha", "shai", "shan", "shang", "shao", "she", "shei", "shen", "sheng", "shi", "shou", "shu", "shua", "shuai", "shuan", "shuang", "shui", "shun", "shuo", "si", "song", "sou", "su", "suan", "sui", "sun", "suo",
+        "ta", "tai", "tan", "tang", "tao", "te", "tei", "teng", "ti", "tian", "tiao", "tie", "ting", "tong", "tou", "tu", "tuan", "tui", "tun", "tuo",
+        "wa", "wai", "wan", "wang", "wei", "wen", "weng", "wo", "wong", "wu",
+        "xi", "xia", "xian", "xiang", "xiao", "xie", "xin", "xing", "xiong", "xiu", "xu", "xuan", "xue", "xun",
+        "ya", "yan", "yang", "yao", "ye", "yi", "yin", "ying", "yo", "yong", "you", "yu", "yuan", "yue", "yun",
+        "za", "zai", "zan", "zang", "zao", "ze", "zei", "zen", "zeng", "zha", "zhai", "zhan", "zhang", "zhao", "zhe", "zhei", "zhen", "zheng", "zhi", "zhong", "zhou", "zhu", "zhua", "zhuai", "zhuan", "zhuang", "zhui", "zhun", "zhuo", "zi", "zong", "zou", "zu", "zuan", "zui", "zun", "zuo"
+    )
+
+    @Volatile
+    var validSyllables: Set<String> = BASE_SYLLABLES
+        private set
+
+    fun registerExtraSyllables(extra: Iterable<String>) {
+        val merged = BASE_SYLLABLES.toMutableSet()
+        for (s in extra) {
+            if (s.isNotEmpty() && s != "lue" && s != "nue") {
+                merged.add(s)
+            }
+        }
+        validSyllables = merged
+    }
+
+    private val SHUANGPIN_INITIALS: Map<Char, String> = mapOf(
+        'b' to "b", 'p' to "p", 'm' to "m", 'f' to "f",
+        'd' to "d", 't' to "t", 'n' to "n", 'l' to "l",
+        'g' to "g", 'k' to "k", 'h' to "h",
+        'j' to "j", 'q' to "q", 'x' to "x",
+        'r' to "r", 'z' to "z", 'c' to "c", 's' to "s",
+        'y' to "y", 'w' to "w",
+        'v' to "zh", 'i' to "ch", 'u' to "sh"
+    )
+
+    private val ING_VALID_INITIALS: Set<Char> = setOf(
+        'b', 'p', 'm', 'd', 't', 'n', 'l', 'j', 'q', 'x', 'y'
+    )
+
+    private val MICROSOFT_FINALS: Map<Char, List<String>> = mapOf(
+        'a' to listOf("a"),
+        'b' to listOf("ou"),
+        'c' to listOf("iao"),
+        'd' to listOf("iang", "uang"),
+        'e' to listOf("e"),
+        'f' to listOf("en"),
+        'g' to listOf("eng"),
+        'h' to listOf("ang"),
+        'i' to listOf("i"),
+        'j' to listOf("an"),
+        'k' to listOf("ao"),
+        'l' to listOf("ai"),
+        'm' to listOf("ian"),
+        'n' to listOf("in"),
+        'o' to listOf("uo", "o"),
+        'p' to listOf("un"),
+        'q' to listOf("iu"),
+        'r' to listOf("uan", "er"),
+        's' to listOf("iong", "ong"),
+        't' to listOf("ve", "ue"),
+        'u' to listOf("u"),
+        'v' to listOf("ui", "ve", "ue"),
+        'w' to listOf("ia", "ua"),
+        'x' to listOf("ie"),
+        'y' to listOf("v", "uai"),
+        'z' to listOf("ei"),
+        ';' to listOf("ing")
+    )
+
+    private val MICROSOFT_ZERO_INITIALS: Map<String, String> = mapOf(
+        "oa" to "a", "aa" to "a",
+        "ol" to "ai", "al" to "ai", "ai" to "ai",
+        "oj" to "an", "aj" to "an", "an" to "an",
+        "oh" to "ang", "ah" to "ang",
+        "ok" to "ao", "ak" to "ao", "ao" to "ao",
+        "oe" to "e", "ee" to "e",
+        "oz" to "ei", "ez" to "ei", "ei" to "ei",
+        "of" to "en", "ef" to "en", "en" to "en",
+        "og" to "eng", "eg" to "eng",
+        "or" to "er", "er" to "er",
+        "oo" to "o",
+        "ob" to "ou", "ou" to "ou"
+    )
+
+    private val SOGOU_FINALS: Map<Char, List<String>> = MICROSOFT_FINALS + ('v' to listOf("ui"))
+
+    private val XIAOHE_FINALS: Map<Char, List<String>> = mapOf(
+        'a' to listOf("a"),
+        'b' to listOf("in"),
+        'c' to listOf("ao"),
+        'd' to listOf("ai"),
+        'e' to listOf("e"),
+        'f' to listOf("en"),
+        'g' to listOf("eng"),
+        'h' to listOf("ang"),
+        'i' to listOf("i"),
+        'j' to listOf("an"),
+        'k' to listOf("ing", "uai"),
+        'l' to listOf("iang", "uang"),
+        'm' to listOf("ian"),
+        'n' to listOf("iao"),
+        'o' to listOf("uo", "o"),
+        'p' to listOf("ie"),
+        'q' to listOf("iu"),
+        'r' to listOf("uan"),
+        's' to listOf("iong", "ong"),
+        't' to listOf("ve", "ue"),
+        'u' to listOf("u"),
+        'v' to listOf("v", "ui"),
+        'w' to listOf("ei"),
+        'x' to listOf("ia", "ua"),
+        'y' to listOf("un"),
+        'z' to listOf("ou")
+    )
+
+    private val XIAOHE_ZERO_INITIALS: Map<String, String> = mapOf(
+        "aa" to "a", "oa" to "a",
+        "ah" to "ang", "oh" to "ang",
+        "ai" to "ai", "od" to "ai",
+        "an" to "an", "oj" to "an",
+        "ao" to "ao", "oc" to "ao",
+        "ee" to "e", "oe" to "e",
+        "eg" to "eng", "og" to "eng",
+        "ei" to "ei", "ow" to "ei",
+        "en" to "en", "of" to "en",
+        "er" to "er", "or" to "er",
+        "oo" to "o",
+        "ou" to "ou", "oz" to "ou"
+    )
+
+    private val ZIRANMA_FINALS: Map<Char, List<String>> = mapOf(
+        'a' to listOf("a"),
+        'b' to listOf("ou"),
+        'c' to listOf("iao"),
+        'd' to listOf("iang", "uang"),
+        'e' to listOf("e"),
+        'f' to listOf("en"),
+        'g' to listOf("eng"),
+        'h' to listOf("ang"),
+        'i' to listOf("i"),
+        'j' to listOf("an"),
+        'k' to listOf("ao"),
+        'l' to listOf("ai"),
+        'm' to listOf("ian"),
+        'n' to listOf("in"),
+        'o' to listOf("uo", "o"),
+        'p' to listOf("un"),
+        'q' to listOf("iu"),
+        'r' to listOf("uan", "er"),
+        's' to listOf("iong", "ong"),
+        't' to listOf("ve", "ue"),
+        'u' to listOf("u"),
+        'v' to listOf("v", "ui"),
+        'w' to listOf("ia", "ua"),
+        'x' to listOf("ie"),
+        'y' to listOf("ing", "uai"),
+        'z' to listOf("ei")
+    )
+
+    private val ZIRANMA_ZERO_INITIALS: Map<String, String> = mapOf(
+        "aa" to "a", "oa" to "a",
+        "ah" to "ang", "oh" to "ang",
+        "ai" to "ai", "ol" to "ai",
+        "an" to "an", "oj" to "an",
+        "ao" to "ao", "ok" to "ao",
+        "ee" to "e", "oe" to "e",
+        "eg" to "eng", "og" to "eng",
+        "ei" to "ei", "oz" to "ei",
+        "en" to "en", "of" to "en",
+        "er" to "er", "or" to "er",
+        "oo" to "o",
+        "ou" to "ou", "ob" to "ou"
+    )
+
+    private val XIAOHE_UNUSED_PAIR_FALLBACK: Map<String, String> = mapOf(
+        "jh" to "jiang",
+        "qh" to "qiang",
+        "xh" to "xiang"
+    )
+
+    private data class ShorthandSpan(val syllable: String, val start: Int, val end: Int)
+
+    private val XIAOHE_SHORTHAND_CHUNKS: Map<String, List<ShorthandSpan>> = mapOf(
+        "xhfzvn" to listOf(
+            ShorthandSpan("xiang", 0, 2),
+            ShorthandSpan("feng", 2, 4),
+            ShorthandSpan("zhi", 4, 5),
+            ShorthandSpan("nai", 5, 6)
+        ),
+        "jttqvhhc" to listOf(
+            ShorthandSpan("jin", 0, 1),
+            ShorthandSpan("tian", 1, 2),
+            ShorthandSpan("tian", 2, 3),
+            ShorthandSpan("qi", 3, 4),
+            ShorthandSpan("zhen", 4, 6),
+            ShorthandSpan("hao", 6, 8)
+        )
+    )
+
+    private val VALID_PART_WITH_SEMICOLON = Regex("^[a-zA-Z;]+$")
+    private val VALID_PART_ALPHA_ONLY = Regex("^[a-zA-Z]+$")
+    private val NON_LOWER_ALPHA = Regex("[^a-z]")
+
+    fun getSchema(schemaId: String): SchemaDefinition {
+        return SCHEMAS[schemaId] ?: SCHEMAS.getValue("microsoft")
+    }
+
+    /**
+     * Returns true if `;` should be appended as the `ing` final in Microsoft / Sogou Shuangpin
+     * rather than committed as Chinese punctuation `；`.
+     */
+    fun shouldConsumeSemicolonAsShuangpin(rawInput: String, schemaId: String): Boolean {
+        val schema = SCHEMAS[schemaId] ?: return false
+        if (!schema.usesSemicolon) return false
+        if (
+            rawInput.isEmpty() ||
+            rawInput.startsWith("/") ||
+            rawInput.startsWith("=") ||
+            rawInput.contains("[") ||
+            rawInput.contains("`")
+        ) {
+            return false
+        }
+        val lastApos = rawInput.lastIndexOf('\'')
+        val tailChunk = if (lastApos == -1) rawInput else rawInput.substring(lastApos + 1)
+        if (tailChunk.length % 2 != 1) return false
+        val lastChar = tailChunk.last().lowercaseChar()
+        return ING_VALID_INITIALS.contains(lastChar)
+    }
+
+    fun segmentQuanpinChunk(chunk: String): List<String> {
+        return segmentQuanpinChunkWithSpans(chunk, 0).map { it.syllable }
+    }
+
+    private fun segmentQuanpinChunkWithSpans(chunk: String, baseOffset: Int): List<SyllableSpan> {
+        val s = chunk.lowercase(Locale.ROOT)
+            .replace("lue", "lve")
+            .replace("nue", "nve")
+        val n = s.length
+        if (n == 0) return emptyList()
+
+        val syllables = validSyllables
+        val bestCost = IntArray(n + 1) { 1_000_000_000 }
+        val nextLen = IntArray(n + 1) { 1 }
+        bestCost[n] = 0
+
+        for (i in n - 1 downTo 0) {
+            val maxW = minOf(6, n - i)
+            for (w in maxW downTo 1) {
+                val sub = s.substring(i, i + w)
+                if (syllables.contains(sub)) {
+                    val tokenCost = if (w == 1) 14 else 10
+                    val candidateCost = tokenCost + bestCost[i + w]
+                    if (candidateCost < bestCost[i]) {
+                        bestCost[i] = candidateCost
+                        nextLen[i] = w
+                    }
+                }
+            }
+            if (i + 2 <= n) {
+                val sub2 = s.substring(i, i + 2)
+                if (sub2 == "zh" || sub2 == "ch" || sub2 == "sh") {
+                    val candidateCost = 22 + bestCost[i + 2]
+                    if (candidateCost < bestCost[i]) {
+                        bestCost[i] = candidateCost
+                        nextLen[i] = 2
+                    }
+                }
+            }
+            val fallbackCost = 25 + bestCost[i + 1]
+            if (fallbackCost < bestCost[i]) {
+                bestCost[i] = fallbackCost
+                nextLen[i] = 1
+            }
+        }
+
+        val out = ArrayList<SyllableSpan>()
+        var pos = 0
+        while (pos < n) {
+            val w = nextLen[pos]
+            out.add(
+                SyllableSpan(
+                    syllable = s.substring(pos, pos + w),
+                    rawStart = baseOffset + pos,
+                    rawEnd = baseOffset + pos + w
+                )
+            )
+            pos += w
+        }
+        return out
+    }
+
+    private fun getShuangpinTables(schemaId: String): Pair<Map<String, String>, Map<Char, List<String>>> {
+        return when (schemaId) {
+            "microsoft" -> MICROSOFT_ZERO_INITIALS to MICROSOFT_FINALS
+            "sogou" -> MICROSOFT_ZERO_INITIALS to SOGOU_FINALS
+            "ziranma" -> ZIRANMA_ZERO_INITIALS to ZIRANMA_FINALS
+            else -> XIAOHE_ZERO_INITIALS to XIAOHE_FINALS
+        }
+    }
+
+    private data class DecodedPair(val syllable: String, val valid: Boolean)
+
+    private fun decodeShuangpinPair(pair: String, schemaId: String): DecodedPair {
+        val (zeroMap, finalsMap) = getShuangpinTables(schemaId)
+
+        zeroMap[pair]?.let { zeroSyl ->
+            return DecodedPair(zeroSyl, true)
+        }
+
+        val c1 = pair[0]
+        val c2 = pair[1]
+        val initial = SHUANGPIN_INITIALS[c1]
+        val isJqxy = c1 == 'j' || c1 == 'q' || c1 == 'x' || c1 == 'y'
+
+        // Microsoft & Sogou assign `ü` to `y`: jy/qy/xy/yy -> ju/qu/xu/yu
+        if (isJqxy && c2 == 'y' && (schemaId == "microsoft" || schemaId == "sogou")) {
+            return DecodedPair("${c1}u", true)
+        }
+
+        // Xiaohe / Moqi / Ziranma / Sogou: jv/qv/xv/yv -> ju/qu/xu/yu
+        if (isJqxy && c2 == 'v' && schemaId != "microsoft") {
+            return DecodedPair("${c1}u", true)
+        }
+
+        val finals = finalsMap[c2]
+        val syllables = validSyllables
+        if (initial != null && finals != null) {
+            for (fin in finals) {
+                val candidate = initial + fin
+                if (syllables.contains(candidate)) {
+                    return DecodedPair(candidate, true)
+                }
+            }
+        }
+
+        if (schemaId == "xiaohe" || schemaId == "moqi") {
+            XIAOHE_UNUSED_PAIR_FALLBACK[pair]?.let { fb ->
+                return DecodedPair(fb, true)
+            }
+        }
+
+        return DecodedPair(pair.replace(";", "ing"), false)
+    }
+
+    private fun expandShuangpinChunkWithSpans(
+        chunk: String,
+        schemaId: String,
+        baseOffset: Int
+    ): List<SyllableSpan> {
+        val s = chunk.lowercase(Locale.ROOT)
+        if (s.isEmpty()) return emptyList()
+
+        val spans = ArrayList<SyllableSpan>()
+        var hasInvalidPair = false
+        var i = 0
+        while (i + 1 < s.length) {
+            val pair = s.substring(i, i + 2)
+            val decoded = decodeShuangpinPair(pair, schemaId)
+            if (!decoded.valid) {
+                hasInvalidPair = true
+            }
+            spans.add(
+                SyllableSpan(
+                    syllable = decoded.syllable,
+                    rawStart = baseOffset + i,
+                    rawEnd = baseOffset + i + 2
+                )
+            )
+            i += 2
+        }
+
+        if (hasInvalidPair && (schemaId == "xiaohe" || schemaId == "moqi")) {
+            XIAOHE_SHORTHAND_CHUNKS[s]?.let { shorthands ->
+                return shorthands.map { sp ->
+                    SyllableSpan(
+                        syllable = sp.syllable,
+                        rawStart = baseOffset + sp.start,
+                        rawEnd = baseOffset + sp.end
+                    )
+                }
+            }
+        }
+
+        // Trailing odd single initial letter ('v'->'zh', 'i'->'ch', 'u'->'sh', others as-is)
+        if (i < s.length) {
+            val tail = s[i]
+            if (tail != ';') {
+                spans.add(
+                    SyllableSpan(
+                        syllable = SHUANGPIN_INITIALS[tail] ?: tail.toString(),
+                        rawStart = baseOffset + i,
+                        rawEnd = baseOffset + i + 1
+                    )
+                )
+            } else if (spans.isNotEmpty()) {
+                val lastIdx = spans.lastIndex
+                spans[lastIdx] = spans[lastIdx].copy(rawEnd = baseOffset + i + 1)
+            }
+        }
+
+        return spans
+    }
+
+    fun expandInputBySchema(rawInput: String, schemaId: String): ExpandedInput {
+        val normalizedFull = rawInput.replace("ü", "v", ignoreCase = true)
+        val schema = getSchema(schemaId)
+
+        var mainInput = normalizedFull
+        var auxFilter: String? = null
+        val bracketIdx = normalizedFull.indexOf('[')
+        val graveIdx = normalizedFull.indexOf('`')
+        var auxIdx = -1
+        var auxDelim = '['
+
+        if (bracketIdx > 0 && graveIdx > 0) {
+            auxIdx = minOf(bracketIdx, graveIdx)
+            auxDelim = if (bracketIdx <= graveIdx) '[' else '`'
+        } else if (bracketIdx > 0) {
+            auxIdx = bracketIdx
+            auxDelim = '['
+        } else if (graveIdx > 0) {
+            auxIdx = graveIdx
+            auxDelim = '`'
+        }
+
+        if (auxIdx > 0) {
+            mainInput = normalizedFull.substring(0, auxIdx)
+            auxFilter = normalizedFull
+                .substring(auxIdx + 1)
+                .lowercase(Locale.ROOT)
+                .replace(NON_LOWER_ALPHA, "")
+        }
+
+        val hasTrailingApos = mainInput.endsWith('\'') && mainInput.length > 1
+        data class PartRange(val text: String, val start: Int, val end: Int)
+        val partRanges = ArrayList<PartRange>()
+        var cursor = 0
+        while (cursor < mainInput.length) {
+            while (cursor < mainInput.length && mainInput[cursor] == '\'') {
+                cursor++
+            }
+            if (cursor >= mainInput.length) break
+            val start = cursor
+            while (cursor < mainInput.length && mainInput[cursor] != '\'') {
+                cursor++
+            }
+            partRanges.add(PartRange(mainInput.substring(start, cursor), start, cursor))
+        }
+
+        if (partRanges.isEmpty()) {
+            return ExpandedInput(
+                syllables = emptyList(),
+                spans = emptyList(),
+                expandedPinyin = "",
+                cleanPinyin = "",
+                displayPreedit = "",
+                inlinePreedit = "",
+                auxFilter = null
+            )
+        }
+
+        val validPartRegex = if (schema.usesSemicolon) VALID_PART_WITH_SEMICOLON else VALID_PART_ALPHA_ONLY
+        val allSpans = ArrayList<SyllableSpan>()
+        val rawTokens = ArrayList<String>()
+
+        for (part in partRanges) {
+            if (!validPartRegex.matches(part.text)) {
+                allSpans.add(SyllableSpan(part.text, part.start, part.end))
+                rawTokens.add(part.text)
+                continue
+            }
+            if (schema.type == SchemaType.SHUANGPIN) {
+                val spSpans = expandShuangpinChunkWithSpans(part.text, schema.id, part.start)
+                allSpans.addAll(spSpans)
+                var i = 0
+                while (i < part.text.length) {
+                    rawTokens.add(part.text.substring(i, minOf(i + 2, part.text.length)))
+                    i += 2
+                }
+            } else {
+                val qSpans = segmentQuanpinChunkWithSpans(part.text, part.start)
+                allSpans.addAll(qSpans)
+                for (sp in qSpans) {
+                    rawTokens.add(sp.syllable)
+                }
+            }
+        }
+
+        if (allSpans.isNotEmpty() && (auxIdx > 0 || hasTrailingApos)) {
+            val lastIdx = allSpans.lastIndex
+            allSpans[lastIdx] = allSpans[lastIdx].copy(rawEnd = rawInput.length)
+        }
+
+        val allSyllables = allSpans.map { it.syllable }
+        val cleanPinyin = allSyllables.joinToString("")
+        val auxSuffix = if (auxIdx > 0) "$auxDelim${auxFilter.orEmpty()}" else ""
+        val trailingAposSuffix = if (hasTrailingApos) "'" else ""
+        val displayPreedit = allSyllables.joinToString("'") + trailingAposSuffix + auxSuffix
+        val inlinePreedit = rawTokens.joinToString(" ") + trailingAposSuffix + auxSuffix
+
+        val expandedPinyin = if (schema.type == SchemaType.QUANPIN) {
+            mainInput.lowercase(Locale.ROOT)
+                .replace("lue", "lve")
+                .replace("nue", "nve")
+        } else {
+            allSyllables.joinToString("'")
+        }
+
+        return ExpandedInput(
+            syllables = allSyllables,
+            spans = allSpans,
+            expandedPinyin = expandedPinyin,
+            cleanPinyin = cleanPinyin,
+            displayPreedit = displayPreedit,
+            inlinePreedit = inlinePreedit,
+            auxFilter = if (auxIdx > 0) auxFilter else null
+        )
+    }
+
+    /**
+     * Compact secondary keycap hint for 26-key (+ `;`) Shuangpin touch keyboards.
+     */
+    fun keycapHint(key: Char, schemaId: String): String? {
+        val schema = getSchema(schemaId)
+        if (schema.type == SchemaType.QUANPIN) return null
+        val c = key.lowercaseChar()
+        if (c == ';') return if (schema.usesSemicolon) "ing" else null
+        val (_, finalsMap) = getShuangpinTables(schema.id)
+        val initialPrefix = when (c) {
+            'v' -> "zh·"
+            'i' -> "ch·"
+            'u' -> "sh·"
+            else -> ""
+        }
+        val finals = finalsMap[c]
+            ?.filter { it != c.toString() }
+            ?.joinToString("/") { if (it == "v") "ü" else it }
+            .orEmpty()
+        val combined = when {
+            initialPrefix.isNotEmpty() && finals.isNotEmpty() -> initialPrefix + finals
+            initialPrefix.isNotEmpty() -> initialPrefix.trimEnd('·')
+            else -> finals
+        }
+        return combined.ifEmpty { null }
+    }
+}

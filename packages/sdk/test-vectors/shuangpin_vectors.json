@@ -1,0 +1,1725 @@
+{
+  "version": 1,
+  "generator": "@nexime/core schemas.ts canonical algebra",
+  "description": "Cross-platform golden test vectors guaranteeing 100% identical keystroke decoding between Desktop TypeScript (@nexime/core) and Android Kotlin (dev.nexime.ime.ShuangpinDecoder).",
+  "schemas": [
+    {
+      "id": "microsoft",
+      "name": "微软双拼",
+      "shortName": "微拼",
+      "type": "shuangpin",
+      "usesSemicolon": true,
+      "description": "微软双拼方案（; 键为 ing，y=ü/uai，o 引导零声母，支持 [ / ` 五笔辅助码）"
+    },
+    {
+      "id": "xiaohe",
+      "name": "小鹤双拼",
+      "shortName": "小鹤",
+      "type": "shuangpin",
+      "usesSemicolon": false,
+      "description": "小鹤双拼方案（双字母零声母 aa/ah/ai/an/ao/ee/ei/en/er/oo/ou）"
+    },
+    {
+      "id": "moqi",
+      "name": "墨奇双拼",
+      "shortName": "墨奇",
+      "type": "shuangpin",
+      "usesSemicolon": false,
+      "description": "墨奇音形双拼（鹤形声韵布局 + [ / ` 辅助码筛选）"
+    },
+    {
+      "id": "ziranma",
+      "name": "自然码双拼",
+      "shortName": "自然",
+      "type": "shuangpin",
+      "usesSemicolon": false,
+      "description": "经典自然码双拼方案（兼容双写与 o 引导零声母）"
+    },
+    {
+      "id": "sogou",
+      "name": "搜狗双拼",
+      "shortName": "搜狗",
+      "type": "shuangpin",
+      "usesSemicolon": true,
+      "description": "搜狗双拼方案（; 键为 ing，y=ü/uai，o 引导零声母）"
+    },
+    {
+      "id": "quanpin",
+      "name": "全拼",
+      "shortName": "全拼",
+      "type": "quanpin",
+      "usesSemicolon": false,
+      "description": "标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）"
+    }
+  ],
+  "vectors": [
+    {
+      "id": "ms_beijing_semicolon",
+      "schemaId": "microsoft",
+      "rawInput": "bzj;",
+      "note": "Microsoft `;` ing final: bzj; -> bei'jing",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "bei'jing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing",
+        "inlinePreedit": "bz j;",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_yijing_sentence",
+      "schemaId": "microsoft",
+      "rawInput": "yij;xplmwjle",
+      "note": "Multi-syllable sentence with `;` ing final -> yi'jing'xun'lian'wan'le",
+      "expected": {
+        "syllables": [
+          "yi",
+          "jing",
+          "xun",
+          "lian",
+          "wan",
+          "le"
+        ],
+        "spans": [
+          {
+            "syllable": "yi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "xun",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "lian",
+            "rawStart": 6,
+            "rawEnd": 8
+          },
+          {
+            "syllable": "wan",
+            "rawStart": 8,
+            "rawEnd": 10
+          },
+          {
+            "syllable": "le",
+            "rawStart": 10,
+            "rawEnd": 12
+          }
+        ],
+        "expandedPinyin": "yi'jing'xun'lian'wan'le",
+        "cleanPinyin": "yijingxunlianwanle",
+        "displayPreedit": "yi'jing'xun'lian'wan'le",
+        "inlinePreedit": "yi j; xp lm wj le",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_nihao_basic",
+      "schemaId": "microsoft",
+      "rawInput": "nihk",
+      "note": "Standard 2-syllable inline preedit `ni hk` -> ni'hao",
+      "expected": {
+        "syllables": [
+          "ni",
+          "hao"
+        ],
+        "spans": [
+          {
+            "syllable": "ni",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "ni'hao",
+        "cleanPinyin": "nihao",
+        "displayPreedit": "ni'hao",
+        "inlinePreedit": "ni hk",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_ju_via_jy",
+      "schemaId": "microsoft",
+      "rawInput": "jy",
+      "note": "Microsoft assigns ü to y: jy -> ju",
+      "expected": {
+        "syllables": [
+          "ju"
+        ],
+        "spans": [
+          {
+            "syllable": "ju",
+            "rawStart": 0,
+            "rawEnd": 2
+          }
+        ],
+        "expandedPinyin": "ju",
+        "cleanPinyin": "ju",
+        "displayPreedit": "ju",
+        "inlinePreedit": "jy",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_jqxy_u_umlaut",
+      "schemaId": "microsoft",
+      "rawInput": "jyqyxyyy",
+      "note": "Microsoft y=ü across j/q/x/y -> ju'qu'xu'yu",
+      "expected": {
+        "syllables": [
+          "ju",
+          "qu",
+          "xu",
+          "yu"
+        ],
+        "spans": [
+          {
+            "syllable": "ju",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "qu",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "xu",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "yu",
+            "rawStart": 6,
+            "rawEnd": 8
+          }
+        ],
+        "expandedPinyin": "ju'qu'xu'yu",
+        "cleanPinyin": "juquxuyu",
+        "displayPreedit": "ju'qu'xu'yu",
+        "inlinePreedit": "jy qy xy yy",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_jue_via_jv",
+      "schemaId": "microsoft",
+      "rawInput": "jv",
+      "note": "Microsoft v=[ui,ve,ue]: jv -> jue",
+      "expected": {
+        "syllables": [
+          "jue"
+        ],
+        "spans": [
+          {
+            "syllable": "jue",
+            "rawStart": 0,
+            "rawEnd": 2
+          }
+        ],
+        "expandedPinyin": "jue",
+        "cleanPinyin": "jue",
+        "displayPreedit": "jue",
+        "inlinePreedit": "jv",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_lv_via_ly",
+      "schemaId": "microsoft",
+      "rawInput": "ly",
+      "note": "Microsoft y=v after l: ly -> lv",
+      "expected": {
+        "syllables": [
+          "lv"
+        ],
+        "spans": [
+          {
+            "syllable": "lv",
+            "rawStart": 0,
+            "rawEnd": 2
+          }
+        ],
+        "expandedPinyin": "lv",
+        "cleanPinyin": "lv",
+        "displayPreedit": "lv",
+        "inlinePreedit": "ly",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_nv_nve",
+      "schemaId": "microsoft",
+      "rawInput": "nynt",
+      "note": "Microsoft ny/nt -> nv'nve",
+      "expected": {
+        "syllables": [
+          "nv",
+          "nve"
+        ],
+        "spans": [
+          {
+            "syllable": "nv",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "nve",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "nv'nve",
+        "cleanPinyin": "nvnve",
+        "displayPreedit": "nv'nve",
+        "inlinePreedit": "ny nt",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_lve_via_lt",
+      "schemaId": "microsoft",
+      "rawInput": "lt",
+      "note": "Microsoft t=[ve,ue]: lt -> lve",
+      "expected": {
+        "syllables": [
+          "lve"
+        ],
+        "spans": [
+          {
+            "syllable": "lve",
+            "rawStart": 0,
+            "rawEnd": 2
+          }
+        ],
+        "expandedPinyin": "lve",
+        "cleanPinyin": "lve",
+        "displayPreedit": "lve",
+        "inlinePreedit": "lt",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_lve_via_lv",
+      "schemaId": "microsoft",
+      "rawInput": "lv",
+      "note": "Microsoft v=[ui,ve,ue]: lv -> lve",
+      "expected": {
+        "syllables": [
+          "lve"
+        ],
+        "spans": [
+          {
+            "syllable": "lve",
+            "rawStart": 0,
+            "rawEnd": 2
+          }
+        ],
+        "expandedPinyin": "lve",
+        "cleanPinyin": "lve",
+        "displayPreedit": "lve",
+        "inlinePreedit": "lv",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_zero_initials_o_primary",
+      "schemaId": "microsoft",
+      "rawInput": "oaolojorob",
+      "note": "Microsoft o-guided zero initials oa/ol/oj/or/ob -> a'ai'an'er'ou",
+      "expected": {
+        "syllables": [
+          "a",
+          "ai",
+          "an",
+          "er",
+          "ou"
+        ],
+        "spans": [
+          {
+            "syllable": "a",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ai",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "an",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "er",
+            "rawStart": 6,
+            "rawEnd": 8
+          },
+          {
+            "syllable": "ou",
+            "rawStart": 8,
+            "rawEnd": 10
+          }
+        ],
+        "expandedPinyin": "a'ai'an'er'ou",
+        "cleanPinyin": "aaianerou",
+        "displayPreedit": "a'ai'an'er'ou",
+        "inlinePreedit": "oa ol oj or ob",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_zero_initials_o_extended",
+      "schemaId": "microsoft",
+      "rawInput": "ohokoeozofogoo",
+      "note": "Microsoft o-guided zero initials oh/ok/oe/oz/of/og/oo -> ang'ao'e'ei'en'eng'o",
+      "expected": {
+        "syllables": [
+          "ang",
+          "ao",
+          "e",
+          "ei",
+          "en",
+          "eng",
+          "o"
+        ],
+        "spans": [
+          {
+            "syllable": "ang",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ao",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "e",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "ei",
+            "rawStart": 6,
+            "rawEnd": 8
+          },
+          {
+            "syllable": "en",
+            "rawStart": 8,
+            "rawEnd": 10
+          },
+          {
+            "syllable": "eng",
+            "rawStart": 10,
+            "rawEnd": 12
+          },
+          {
+            "syllable": "o",
+            "rawStart": 12,
+            "rawEnd": 14
+          }
+        ],
+        "expandedPinyin": "ang'ao'e'ei'en'eng'o",
+        "cleanPinyin": "angaoeeienengo",
+        "displayPreedit": "ang'ao'e'ei'en'eng'o",
+        "inlinePreedit": "oh ok oe oz of og oo",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_odd_trailing_viyuruh",
+      "schemaId": "microsoft",
+      "rawInput": "viyuruh",
+      "note": "Odd trailing initial `h` after vi/yu/ru -> zhi'yu'ru'h",
+      "expected": {
+        "syllables": [
+          "zhi",
+          "yu",
+          "ru",
+          "h"
+        ],
+        "spans": [
+          {
+            "syllable": "zhi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "yu",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "ru",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "h",
+            "rawStart": 6,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "zhi'yu'ru'h",
+        "cleanPinyin": "zhiyuruh",
+        "displayPreedit": "zhi'yu'ru'h",
+        "inlinePreedit": "vi yu ru h",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_odd_trailing_retroflex_v",
+      "schemaId": "microsoft",
+      "rawInput": "nihkv",
+      "note": "Odd trailing retroflex key `v` -> zh",
+      "expected": {
+        "syllables": [
+          "ni",
+          "hao",
+          "zh"
+        ],
+        "spans": [
+          {
+            "syllable": "ni",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "zh",
+            "rawStart": 4,
+            "rawEnd": 5
+          }
+        ],
+        "expandedPinyin": "ni'hao'zh",
+        "cleanPinyin": "nihaozh",
+        "displayPreedit": "ni'hao'zh",
+        "inlinePreedit": "ni hk v",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_odd_trailing_retroflex_i",
+      "schemaId": "microsoft",
+      "rawInput": "nihki",
+      "note": "Odd trailing retroflex key `i` -> ch",
+      "expected": {
+        "syllables": [
+          "ni",
+          "hao",
+          "ch"
+        ],
+        "spans": [
+          {
+            "syllable": "ni",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "ch",
+            "rawStart": 4,
+            "rawEnd": 5
+          }
+        ],
+        "expandedPinyin": "ni'hao'ch",
+        "cleanPinyin": "nihaoch",
+        "displayPreedit": "ni'hao'ch",
+        "inlinePreedit": "ni hk i",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_odd_trailing_retroflex_u",
+      "schemaId": "microsoft",
+      "rawInput": "nihku",
+      "note": "Odd trailing retroflex key `u` -> sh",
+      "expected": {
+        "syllables": [
+          "ni",
+          "hao",
+          "sh"
+        ],
+        "spans": [
+          {
+            "syllable": "ni",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "sh",
+            "rawStart": 4,
+            "rawEnd": 5
+          }
+        ],
+        "expandedPinyin": "ni'hao'sh",
+        "cleanPinyin": "nihaosh",
+        "displayPreedit": "ni'hao'sh",
+        "inlinePreedit": "ni hk u",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_aux_bracket",
+      "schemaId": "microsoft",
+      "rawInput": "nihk[wb",
+      "note": "Bracket `[` Wubi auxiliary filter suffix",
+      "expected": {
+        "syllables": [
+          "ni",
+          "hao"
+        ],
+        "spans": [
+          {
+            "syllable": "ni",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 2,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "ni'hao",
+        "cleanPinyin": "nihao",
+        "displayPreedit": "ni'hao[wb",
+        "inlinePreedit": "ni hk[wb",
+        "auxFilter": "wb"
+      }
+    },
+    {
+      "id": "ms_aux_backtick_with_ing",
+      "schemaId": "microsoft",
+      "rawInput": "bzj;`gh",
+      "note": "Backtick `` ` `` auxiliary filter combined with `;` ing final",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "bei'jing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing`gh",
+        "inlinePreedit": "bz j;`gh",
+        "auxFilter": "gh"
+      }
+    },
+    {
+      "id": "ms_apostrophe_zero_initial",
+      "schemaId": "microsoft",
+      "rawInput": "xi'oj",
+      "note": "Explicit apostrophe separator + zero initial + span offsets",
+      "expected": {
+        "syllables": [
+          "xi",
+          "an"
+        ],
+        "spans": [
+          {
+            "syllable": "xi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "an",
+            "rawStart": 3,
+            "rawEnd": 5
+          }
+        ],
+        "expandedPinyin": "xi'an",
+        "cleanPinyin": "xian",
+        "displayPreedit": "xi'an",
+        "inlinePreedit": "xi oj",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_trailing_apostrophe",
+      "schemaId": "microsoft",
+      "rawInput": "bzj;'",
+      "note": "Trailing apostrophe extends final span rawEnd",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 5
+          }
+        ],
+        "expandedPinyin": "bei'jing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing'",
+        "inlinePreedit": "bz j;'",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ms_uai_and_sh",
+      "schemaId": "microsoft",
+      "rawInput": "ukhy",
+      "note": "u=sh + k=ao and h + y=uai -> shao'huai",
+      "expected": {
+        "syllables": [
+          "shao",
+          "huai"
+        ],
+        "spans": [
+          {
+            "syllable": "shao",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "huai",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "shao'huai",
+        "cleanPinyin": "shaohuai",
+        "displayPreedit": "shao'huai",
+        "inlinePreedit": "uk hy",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "sogou_beijing_semicolon",
+      "schemaId": "sogou",
+      "rawInput": "bzj;",
+      "note": "Sogou `;` ing final -> bei'jing",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "bei'jing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing",
+        "inlinePreedit": "bz j;",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "sogou_ju_via_jy_and_jv",
+      "schemaId": "sogou",
+      "rawInput": "jyjvjt",
+      "note": "Sogou accepts both jy->ju and jv->ju while jt->jue",
+      "expected": {
+        "syllables": [
+          "ju",
+          "ju",
+          "jue"
+        ],
+        "spans": [
+          {
+            "syllable": "ju",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ju",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "jue",
+            "rawStart": 4,
+            "rawEnd": 6
+          }
+        ],
+        "expandedPinyin": "ju'ju'jue",
+        "cleanPinyin": "jujujue",
+        "displayPreedit": "ju'ju'jue",
+        "inlinePreedit": "jy jv jt",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "sogou_lv_lve",
+      "schemaId": "sogou",
+      "rawInput": "lylt",
+      "note": "Sogou ly->lv and lt->lve",
+      "expected": {
+        "syllables": [
+          "lv",
+          "lve"
+        ],
+        "spans": [
+          {
+            "syllable": "lv",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "lve",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "lv'lve",
+        "cleanPinyin": "lvlve",
+        "displayPreedit": "lv'lve",
+        "inlinePreedit": "ly lt",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "sogou_zero_initials",
+      "schemaId": "sogou",
+      "rawInput": "oaolojorob",
+      "note": "Sogou o-guided zero initials oa/ol/oj/or/ob",
+      "expected": {
+        "syllables": [
+          "a",
+          "ai",
+          "an",
+          "er",
+          "ou"
+        ],
+        "spans": [
+          {
+            "syllable": "a",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ai",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "an",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "er",
+            "rawStart": 6,
+            "rawEnd": 8
+          },
+          {
+            "syllable": "ou",
+            "rawStart": 8,
+            "rawEnd": 10
+          }
+        ],
+        "expandedPinyin": "a'ai'an'er'ou",
+        "cleanPinyin": "aaianerou",
+        "displayPreedit": "a'ai'an'er'ou",
+        "inlinePreedit": "oa ol oj or ob",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "sogou_aux_backtick",
+      "schemaId": "sogou",
+      "rawInput": "yij;`xk",
+      "note": "Sogou `;` ing + backtick auxiliary suffix",
+      "expected": {
+        "syllables": [
+          "yi",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "yi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "yi'jing",
+        "cleanPinyin": "yijing",
+        "displayPreedit": "yi'jing`xk",
+        "inlinePreedit": "yi j;`xk",
+        "auxFilter": "xk"
+      }
+    },
+    {
+      "id": "xiaohe_beijing",
+      "schemaId": "xiaohe",
+      "rawInput": "bwjk",
+      "note": "Xiaohe k=[ing,uai] -> bei'jing",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "bei'jing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing",
+        "inlinePreedit": "bw jk",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "xiaohe_ju_jue_lv_lve",
+      "schemaId": "xiaohe",
+      "rawInput": "jvjtlvlt",
+      "note": "Xiaohe jv->ju, jt->jue, lv->lv, lt->lve",
+      "expected": {
+        "syllables": [
+          "ju",
+          "jue",
+          "lv",
+          "lve"
+        ],
+        "spans": [
+          {
+            "syllable": "ju",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jue",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "lv",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "lve",
+            "rawStart": 6,
+            "rawEnd": 8
+          }
+        ],
+        "expandedPinyin": "ju'jue'lv'lve",
+        "cleanPinyin": "jujuelvlve",
+        "displayPreedit": "ju'jue'lv'lve",
+        "inlinePreedit": "jv jt lv lt",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "xiaohe_zero_initials_double",
+      "schemaId": "xiaohe",
+      "rawInput": "aaahaianaoeeeienerooou",
+      "note": "Xiaohe canonical double-letter zero initials",
+      "expected": {
+        "syllables": [
+          "a",
+          "ang",
+          "ai",
+          "an",
+          "ao",
+          "e",
+          "ei",
+          "en",
+          "er",
+          "o",
+          "ou"
+        ],
+        "spans": [
+          {
+            "syllable": "a",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ang",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "ai",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "an",
+            "rawStart": 6,
+            "rawEnd": 8
+          },
+          {
+            "syllable": "ao",
+            "rawStart": 8,
+            "rawEnd": 10
+          },
+          {
+            "syllable": "e",
+            "rawStart": 10,
+            "rawEnd": 12
+          },
+          {
+            "syllable": "ei",
+            "rawStart": 12,
+            "rawEnd": 14
+          },
+          {
+            "syllable": "en",
+            "rawStart": 14,
+            "rawEnd": 16
+          },
+          {
+            "syllable": "er",
+            "rawStart": 16,
+            "rawEnd": 18
+          },
+          {
+            "syllable": "o",
+            "rawStart": 18,
+            "rawEnd": 20
+          },
+          {
+            "syllable": "ou",
+            "rawStart": 20,
+            "rawEnd": 22
+          }
+        ],
+        "expandedPinyin": "a'ang'ai'an'ao'e'ei'en'er'o'ou",
+        "cleanPinyin": "aangaianaoeeieneroou",
+        "displayPreedit": "a'ang'ai'an'ao'e'ei'en'er'o'ou",
+        "inlinePreedit": "aa ah ai an ao ee ei en er oo ou",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "xiaohe_shorthand_chino",
+      "schemaId": "xiaohe",
+      "rawInput": "xhfzvn",
+      "note": "Xiaohe shorthand chunk xhfzvn -> xiang'feng'zhi'nai",
+      "expected": {
+        "syllables": [
+          "xiang",
+          "feng",
+          "zhi",
+          "nai"
+        ],
+        "spans": [
+          {
+            "syllable": "xiang",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "feng",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "zhi",
+            "rawStart": 4,
+            "rawEnd": 5
+          },
+          {
+            "syllable": "nai",
+            "rawStart": 5,
+            "rawEnd": 6
+          }
+        ],
+        "expandedPinyin": "xiang'feng'zhi'nai",
+        "cleanPinyin": "xiangfengzhinai",
+        "displayPreedit": "xiang'feng'zhi'nai",
+        "inlinePreedit": "xh fz vn",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "xiaohe_shorthand_weather",
+      "schemaId": "xiaohe",
+      "rawInput": "jttqvhhc",
+      "note": "Xiaohe shorthand chunk jttqvhhc -> jin'tian'tian'qi'zhen'hao",
+      "expected": {
+        "syllables": [
+          "jin",
+          "tian",
+          "tian",
+          "qi",
+          "zhen",
+          "hao"
+        ],
+        "spans": [
+          {
+            "syllable": "jin",
+            "rawStart": 0,
+            "rawEnd": 1
+          },
+          {
+            "syllable": "tian",
+            "rawStart": 1,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "tian",
+            "rawStart": 2,
+            "rawEnd": 3
+          },
+          {
+            "syllable": "qi",
+            "rawStart": 3,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "zhen",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 6,
+            "rawEnd": 8
+          }
+        ],
+        "expandedPinyin": "jin'tian'tian'qi'zhen'hao",
+        "cleanPinyin": "jintiantianqizhenhao",
+        "displayPreedit": "jin'tian'tian'qi'zhen'hao",
+        "inlinePreedit": "jt tq vh hc",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "xiaohe_odd_trailing_viyuruh",
+      "schemaId": "xiaohe",
+      "rawInput": "viyuruh",
+      "note": "Xiaohe odd trailing initial viyuruh -> zhi'yu'ru'h",
+      "expected": {
+        "syllables": [
+          "zhi",
+          "yu",
+          "ru",
+          "h"
+        ],
+        "spans": [
+          {
+            "syllable": "zhi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "yu",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "ru",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "h",
+            "rawStart": 6,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "zhi'yu'ru'h",
+        "cleanPinyin": "zhiyuruh",
+        "displayPreedit": "zhi'yu'ru'h",
+        "inlinePreedit": "vi yu ru h",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "xiaohe_aux_backtick",
+      "schemaId": "xiaohe",
+      "rawInput": "nihc`qh",
+      "note": "Xiaohe backtick auxiliary filter",
+      "expected": {
+        "syllables": [
+          "ni",
+          "hao"
+        ],
+        "spans": [
+          {
+            "syllable": "ni",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "hao",
+            "rawStart": 2,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "ni'hao",
+        "cleanPinyin": "nihao",
+        "displayPreedit": "ni'hao`qh",
+        "inlinePreedit": "ni hc`qh",
+        "auxFilter": "qh"
+      }
+    },
+    {
+      "id": "moqi_unused_pair_fallback",
+      "schemaId": "moqi",
+      "rawInput": "jhxhqh[mk",
+      "note": "Moqi unused pair fallback jh/xh/qh + `[` shape aux filter",
+      "expected": {
+        "syllables": [
+          "jiang",
+          "xiang",
+          "qiang"
+        ],
+        "spans": [
+          {
+            "syllable": "jiang",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "xiang",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "qiang",
+            "rawStart": 4,
+            "rawEnd": 9
+          }
+        ],
+        "expandedPinyin": "jiang'xiang'qiang",
+        "cleanPinyin": "jiangxiangqiang",
+        "displayPreedit": "jiang'xiang'qiang[mk",
+        "inlinePreedit": "jh xh qh[mk",
+        "auxFilter": "mk"
+      }
+    },
+    {
+      "id": "ziranma_beijing",
+      "schemaId": "ziranma",
+      "rawInput": "bzjy",
+      "note": "Ziranma y=[ing,uai] -> bei'jing",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 4
+          }
+        ],
+        "expandedPinyin": "bei'jing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing",
+        "inlinePreedit": "bz jy",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ziranma_ju_jue_lv_lve",
+      "schemaId": "ziranma",
+      "rawInput": "jvjtlvlt",
+      "note": "Ziranma jv->ju, jt->jue, lv->lv, lt->lve",
+      "expected": {
+        "syllables": [
+          "ju",
+          "jue",
+          "lv",
+          "lve"
+        ],
+        "spans": [
+          {
+            "syllable": "ju",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jue",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "lv",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "lve",
+            "rawStart": 6,
+            "rawEnd": 8
+          }
+        ],
+        "expandedPinyin": "ju'jue'lv'lve",
+        "cleanPinyin": "jujuelvlve",
+        "displayPreedit": "ju'jue'lv'lve",
+        "inlinePreedit": "jv jt lv lt",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ziranma_zero_initials",
+      "schemaId": "ziranma",
+      "rawInput": "oaolojorobaaee",
+      "note": "Ziranma o-guided and doubled zero initials",
+      "expected": {
+        "syllables": [
+          "a",
+          "ai",
+          "an",
+          "er",
+          "ou",
+          "a",
+          "e"
+        ],
+        "spans": [
+          {
+            "syllable": "a",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ai",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "an",
+            "rawStart": 4,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "er",
+            "rawStart": 6,
+            "rawEnd": 8
+          },
+          {
+            "syllable": "ou",
+            "rawStart": 8,
+            "rawEnd": 10
+          },
+          {
+            "syllable": "a",
+            "rawStart": 10,
+            "rawEnd": 12
+          },
+          {
+            "syllable": "e",
+            "rawStart": 12,
+            "rawEnd": 14
+          }
+        ],
+        "expandedPinyin": "a'ai'an'er'ou'a'e",
+        "cleanPinyin": "aaianerouae",
+        "displayPreedit": "a'ai'an'er'ou'a'e",
+        "inlinePreedit": "oa ol oj or ob aa ee",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "ziranma_uai_disambig",
+      "schemaId": "ziranma",
+      "rawInput": "hygyvy",
+      "note": "Ziranma y=uai after h/g/zh -> huai'guai'zhuai",
+      "expected": {
+        "syllables": [
+          "huai",
+          "guai",
+          "zhuai"
+        ],
+        "spans": [
+          {
+            "syllable": "huai",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "guai",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "zhuai",
+            "rawStart": 4,
+            "rawEnd": 6
+          }
+        ],
+        "expandedPinyin": "huai'guai'zhuai",
+        "cleanPinyin": "huaiguaizhuai",
+        "displayPreedit": "huai'guai'zhuai",
+        "inlinePreedit": "hy gy vy",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "quanpin_beijing",
+      "schemaId": "quanpin",
+      "rawInput": "beijing",
+      "note": "Quanpin DP segmentation beijing -> bei'jing",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 3
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 3,
+            "rawEnd": 7
+          }
+        ],
+        "expandedPinyin": "beijing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing",
+        "inlinePreedit": "bei jing",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "quanpin_yijing_sentence",
+      "schemaId": "quanpin",
+      "rawInput": "yijingxunlianwanle",
+      "note": "Quanpin multi-syllable DP -> yi'jing'xun'lian'wan'le",
+      "expected": {
+        "syllables": [
+          "yi",
+          "jing",
+          "xun",
+          "lian",
+          "wan",
+          "le"
+        ],
+        "spans": [
+          {
+            "syllable": "yi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 2,
+            "rawEnd": 6
+          },
+          {
+            "syllable": "xun",
+            "rawStart": 6,
+            "rawEnd": 9
+          },
+          {
+            "syllable": "lian",
+            "rawStart": 9,
+            "rawEnd": 13
+          },
+          {
+            "syllable": "wan",
+            "rawStart": 13,
+            "rawEnd": 16
+          },
+          {
+            "syllable": "le",
+            "rawStart": 16,
+            "rawEnd": 18
+          }
+        ],
+        "expandedPinyin": "yijingxunlianwanle",
+        "cleanPinyin": "yijingxunlianwanle",
+        "displayPreedit": "yi'jing'xun'lian'wan'le",
+        "inlinePreedit": "yi jing xun lian wan le",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "quanpin_apostrophe_xian",
+      "schemaId": "quanpin",
+      "rawInput": "xi'an",
+      "note": "Quanpin explicit apostrophe boundary xi'an",
+      "expected": {
+        "syllables": [
+          "xi",
+          "an"
+        ],
+        "spans": [
+          {
+            "syllable": "xi",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "an",
+            "rawStart": 3,
+            "rawEnd": 5
+          }
+        ],
+        "expandedPinyin": "xi'an",
+        "cleanPinyin": "xian",
+        "displayPreedit": "xi'an",
+        "inlinePreedit": "xi an",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "quanpin_lue_nue_norm",
+      "schemaId": "quanpin",
+      "rawInput": "nuelue",
+      "note": "Quanpin nue/lue canonicalized to nve/lve",
+      "expected": {
+        "syllables": [
+          "nve",
+          "lve"
+        ],
+        "spans": [
+          {
+            "syllable": "nve",
+            "rawStart": 0,
+            "rawEnd": 3
+          },
+          {
+            "syllable": "lve",
+            "rawStart": 3,
+            "rawEnd": 6
+          }
+        ],
+        "expandedPinyin": "nvelve",
+        "cleanPinyin": "nvelve",
+        "displayPreedit": "nve'lve",
+        "inlinePreedit": "nve lve",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "quanpin_retroflex_initials",
+      "schemaId": "quanpin",
+      "rawInput": "zhchsh",
+      "note": "Quanpin partial retroflex initials zh'ch'sh",
+      "expected": {
+        "syllables": [
+          "zh",
+          "ch",
+          "sh"
+        ],
+        "spans": [
+          {
+            "syllable": "zh",
+            "rawStart": 0,
+            "rawEnd": 2
+          },
+          {
+            "syllable": "ch",
+            "rawStart": 2,
+            "rawEnd": 4
+          },
+          {
+            "syllable": "sh",
+            "rawStart": 4,
+            "rawEnd": 6
+          }
+        ],
+        "expandedPinyin": "zhchsh",
+        "cleanPinyin": "zhchsh",
+        "displayPreedit": "zh'ch'sh",
+        "inlinePreedit": "zh ch sh",
+        "auxFilter": null
+      }
+    },
+    {
+      "id": "quanpin_aux_bracket",
+      "schemaId": "quanpin",
+      "rawInput": "beijing[bj",
+      "note": "Quanpin with `[` auxiliary filter",
+      "expected": {
+        "syllables": [
+          "bei",
+          "jing"
+        ],
+        "spans": [
+          {
+            "syllable": "bei",
+            "rawStart": 0,
+            "rawEnd": 3
+          },
+          {
+            "syllable": "jing",
+            "rawStart": 3,
+            "rawEnd": 10
+          }
+        ],
+        "expandedPinyin": "beijing",
+        "cleanPinyin": "beijing",
+        "displayPreedit": "bei'jing[bj",
+        "inlinePreedit": "bei jing[bj",
+        "auxFilter": "bj"
+      }
+    }
+  ],
+  "semicolonVectors": [
+    {
+      "id": "semi_ms_valid_j",
+      "schemaId": "microsoft",
+      "rawInput": "bzj",
+      "note": "Odd tail ending in valid -ing initial j -> consume `;`",
+      "expectedConsume": true
+    },
+    {
+      "id": "semi_ms_valid_single_b",
+      "schemaId": "microsoft",
+      "rawInput": "b",
+      "note": "Single valid -ing initial b -> consume `;` (bing)",
+      "expectedConsume": true
+    },
+    {
+      "id": "semi_ms_valid_after_apos",
+      "schemaId": "microsoft",
+      "rawInput": "bz'y",
+      "note": "Odd tail after apostrophe ending in y -> consume `;` (ying)",
+      "expectedConsume": true
+    },
+    {
+      "id": "semi_ms_even_len_punct",
+      "schemaId": "microsoft",
+      "rawInput": "bz",
+      "note": "Even tail length -> commit Chinese semicolon punctuation",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_ms_invalid_initial_g",
+      "schemaId": "microsoft",
+      "rawInput": "g",
+      "note": "Mandarin has no `ging` -> do not consume `;`",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_ms_empty",
+      "schemaId": "microsoft",
+      "rawInput": "",
+      "note": "Empty buffer -> punctuation `;`",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_ms_command_mode",
+      "schemaId": "microsoft",
+      "rawInput": "/calc j",
+      "note": "Slash command buffer -> do not consume `;`",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_ms_aux_mode",
+      "schemaId": "microsoft",
+      "rawInput": "bzj[a",
+      "note": "Active `[` auxiliary mode -> do not consume `;`",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_sogou_valid_x",
+      "schemaId": "sogou",
+      "rawInput": "yix",
+      "note": "Sogou odd tail ending in x -> consume `;` (xing)",
+      "expectedConsume": true
+    },
+    {
+      "id": "semi_xiaohe_disabled",
+      "schemaId": "xiaohe",
+      "rawInput": "bwj",
+      "note": "Xiaohe usesSemicolon=false -> never consume `;`",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_ziranma_disabled",
+      "schemaId": "ziranma",
+      "rawInput": "bzj",
+      "note": "Ziranma usesSemicolon=false -> never consume `;`",
+      "expectedConsume": false
+    },
+    {
+      "id": "semi_quanpin_disabled",
+      "schemaId": "quanpin",
+      "rawInput": "beij",
+      "note": "Quanpin usesSemicolon=false -> never consume `;`",
+      "expectedConsume": false
+    }
+  ]
+}

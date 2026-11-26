@@ -1,0 +1,25 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "nexime-monorepo",
+    },
+    "packages/core": {
+      "name": "@nexime/core",
+      "version": "0.1.0",
+      "dependencies": {
+        "@nexime/sdk": "workspace:*",
+      },
+    },
+    "packages/sdk": {
+      "name": "@nexime/sdk",
+      "version": "0.1.0",
+    },
+  },
+  "packages": {
+    "@nexime/core": ["@nexime/core@workspace:packages/core"],
+
+    "@nexime/sdk": ["@nexime/sdk@workspace:packages/sdk"],
+  }
+}

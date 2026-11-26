@@ -1,0 +1,13 @@
+{
+  "name": "@nexime/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/main.ts",
+  "scripts": {
+    "start": "bun run src/main.ts",
+    "verify": "bun run test/verify_core.ts"
+  },
+  "dependencies": {
+    "@nexime/sdk": "workspace:*"
+  }
+}

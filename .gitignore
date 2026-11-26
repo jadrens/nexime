@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Native & Frontend Build Outputs
+**/build/
+cmake-build-*/
+panel-ui/dist/
+compile_commands.json
+
+# Large Models & Databases
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.gguf
+*.bin
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+.cxx/
+
+# Runtime & OS Artifacts
+*.sock
+*.pid
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*

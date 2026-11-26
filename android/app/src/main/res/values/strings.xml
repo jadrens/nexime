@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexime</string>
+    <string name="ime_name">Nexime 双拼 · Qwen3</string>
+    <string name="settings_title">Nexime 输入法设置</string>
+    <string name="subtype_zh_shuangpin">中文（双拼 / 全拼 · Qwen3）</string>
+    <string name="subtype_en_us">English (US)</string>
+</resources>

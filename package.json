@@ -1,0 +1,20 @@
+{
+  "name": "nexime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nexime — Extensible Async Rime-like Input Engine, Rich Wayland Overlay & Local Qwen3 Pinyin Monorepo",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run packages/core/src/main.ts",
+    "start": "bun run packages/core/src/main.ts",
+    "build:ui": "bun run --cwd panel-ui build",
+    "build:dicts": "bun run scripts/build_dicts.ts",
+    "typecheck": "bun build --target=bun --no-bundle packages/sdk/src/index.ts >/dev/null && bun build --target=bun --no-bundle packages/core/src/main.ts >/dev/null && bun build --target=bun --no-bundle scripts/build_dicts.ts >/dev/null && bun build --target=bun --no-bundle scripts/nexime-cli.ts >/dev/null",
+    "test": "bun test packages/core",
+    "cli": "bun run scripts/nexime-cli.ts",
+    "doctor": "bun run scripts/nexime-cli.ts doctor"
+  }
+}
