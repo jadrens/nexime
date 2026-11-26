@@ -94,6 +94,7 @@ class NeximeInputMethodService :
         const val PREF_TYPO_TOLERANT = "typo_tolerant"
         const val PREF_FORCE_SEMICOLON_KEY = "force_semicolon_key"
         const val PREF_HAPTIC_ENABLED = "haptic_enabled"
+        const val PREF_MODEL_EPOCH = "model_epoch"
 
         private const val MAX_CTX_CHARS = 96
     }
@@ -138,26 +139,18 @@ class NeximeInputMethodService :
     private val partialSyllables = ArrayList<String>()
     private var quoteDoubleOpen = true
 
-    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, _ ->
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
         reloadPreferences(sp)
+        if (key == PREF_MODEL_EPOCH && ::engineBridge.isInitialized) {
+            initNativeEngine()
+        }
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        savedStateController.performRestore(null)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-
-        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.registerOnSharedPreferenceChangeListener(prefListener)
-        reloadPreferences(prefs)
-
-        val modelsDir = File(filesDir, "models").apply { mkdirs() }
+    private fun initNativeEngine() {
+        val modelsDir = File(filesDir, "models")
         val ggufFile = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
         val sqliteFile = File(modelsDir, "rime_base_words.sqlite")
         val typoGraphFile = File(modelsDir, "typo_graph.json")
-
-        phaseZeroLexicon = AndroidPhaseZeroLexicon(sqliteFile)
-        engineBridge = NativeEngineBridge()
         engineBridge.initialize(
             NativeEngineConfig(
                 modelPath = ggufFile.absolutePath,
@@ -172,6 +165,29 @@ class NeximeInputMethodService :
                 debounceMs = 220L
             )
         )
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+
+        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+        reloadPreferences(prefs)
+
+        val modelsDir = NeximeAssetInstaller.ensureBundledAssetsExtracted(this)
+        val sqliteFile = File(modelsDir, "rime_base_words.sqlite")
+        val singleCharsFile = File(modelsDir, "single_chars.json")
+        val customPhrasesFile = File(modelsDir, "custom_phrases.json")
+
+        phaseZeroLexicon = AndroidPhaseZeroLexicon(
+            sqliteFile = sqliteFile,
+            singleCharsFile = singleCharsFile,
+            customPhrasesFile = customPhrasesFile
+        )
+        engineBridge = NativeEngineBridge()
+        initNativeEngine()
 
         pluginBridge = QuickJsPluginBridge(
             context = this,
@@ -444,8 +460,8 @@ class NeximeInputMethodService :
         // Render underlined inline preedit (`ni hk` / `bz j;`) directly inside the target EditText
         ic?.setComposingText(expanded.inlinePreedit, 1)
 
-        // Phase 0 (< 2ms synchronous SQLite + bootstrap recall)
-        val syncCands = phaseZeroLexicon.querySync(expanded)
+        // Phase 0 (< 2ms synchronous SQLite + DAG sentence composer + Wubi aux recall)
+        val syncCands = phaseZeroLexicon.querySync(expanded, rawInput, schemaId)
         candidates = if (syncCands.isNotEmpty()) {
             syncCands
         } else {

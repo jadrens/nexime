@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.Closeable
+import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 data class NativeEngineConfig(
@@ -145,6 +146,9 @@ class NativeEngineBridge(
 
         val ptr = engineHandle.get()
         if (ptr == 0L || !isNativeLibraryLoaded) {
+            return
+        }
+        if (activeConfig.modelPath.isEmpty() || !File(activeConfig.modelPath).exists()) {
             return
         }
 

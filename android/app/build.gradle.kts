@@ -41,6 +41,8 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -62,8 +64,8 @@ android {
     }
 
     androidResources {
-        // Keep quantized GGUF models and SQLite lexicons uncompressed for zero-copy mmap
-        noCompress += listOf("gguf", "sqlite", "sqlite3", "db")
+        // Keep quantized GGUF models uncompressed for mmap; dictionary assets are deflated & extracted once
+        noCompress += listOf("gguf")
     }
 
     packaging {

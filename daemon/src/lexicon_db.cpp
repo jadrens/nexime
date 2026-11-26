@@ -107,7 +107,7 @@ bool LexiconDB::init(const std::string &sqlite_path,
         sqlite3_exec(db_, "PRAGMA cache_size = -8192;", nullptr, nullptr, nullptr);
         sqlite3_exec(db_, "PRAGMA temp_store = MEMORY;", nullptr, nullptr, nullptr);
 
-        // Prepare lookup queries
+        // Prepare lookup queries (full `pinyin_lexicon.sqlite` or compact Android `rime_base_words.sqlite`)
         const char *q_exact =
             "SELECT word, boost, syls, src FROM exact_entries WHERE py = ?;";
         const char *q_exact_w =
@@ -121,9 +121,25 @@ bool LexiconDB::init(const std::string &sqlite_path,
             sqlite3_prepare_v2(db_, q_exact_w, -1, &stmt_exact_word_, nullptr) != SQLITE_OK ||
             sqlite3_prepare_v2(db_, q_jp, -1, &stmt_jianpin_, nullptr) != SQLITE_OK ||
             sqlite3_prepare_v2(db_, q_fz, -1, &stmt_fuzzy_, nullptr) != SQLITE_OK) {
-            std::cerr << "[ERROR] Failed to prepare SQLite statements: "
-                      << sqlite3_errmsg(db_) << "\n";
-            return false;
+            if (stmt_exact_) { sqlite3_finalize(stmt_exact_); stmt_exact_ = nullptr; }
+            if (stmt_exact_word_) { sqlite3_finalize(stmt_exact_word_); stmt_exact_word_ = nullptr; }
+            if (stmt_jianpin_) { sqlite3_finalize(stmt_jianpin_); stmt_jianpin_ = nullptr; }
+            if (stmt_fuzzy_) { sqlite3_finalize(stmt_fuzzy_); stmt_fuzzy_ = nullptr; }
+
+            // Fallback to compact `base_words(py, rank, word, weight, syls)` schema on mobile
+            const char *q_base =
+                "SELECT word, (1.56 - MIN(0.65, rank * 0.03)), syls, 'rime_ice' "
+                "FROM base_words WHERE py = ? ORDER BY rank ASC LIMIT 24;";
+            const char *q_base_w =
+                "SELECT word, (1.56 - MIN(0.65, rank * 0.03)), syls, 'rime_ice' "
+                "FROM base_words WHERE py = ? AND word = ? LIMIT 1;";
+            if (sqlite3_prepare_v2(db_, q_base, -1, &stmt_exact_, nullptr) != SQLITE_OK ||
+                sqlite3_prepare_v2(db_, q_base_w, -1, &stmt_exact_word_, nullptr) != SQLITE_OK) {
+                if (stmt_exact_) { sqlite3_finalize(stmt_exact_); stmt_exact_ = nullptr; }
+                if (stmt_exact_word_) { sqlite3_finalize(stmt_exact_word_); stmt_exact_word_ = nullptr; }
+                std::cerr << "[WARN] SQLite lexicon has neither exact_entries nor base_words ("
+                          << sqlite_path << "); continuing with typo_graph only\n";
+            }
         }
 
         // Load char_pinyin into memory (~21K chars, ~1.5 MB RAM)
