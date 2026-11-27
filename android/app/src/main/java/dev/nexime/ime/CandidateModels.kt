@@ -65,6 +65,64 @@ data class RichCandidate(
  */
 object NeximeAssetInstaller {
 
+    private val ggufLock = Any()
+    private val ggufExecutor = Executors.newSingleThreadExecutor()
+
+    fun hasBundledGgufAsset(context: Context): Boolean {
+        return runCatching {
+            context.assets.list("models")?.contains("qwen3_pinyin_0.6b_q4_k_m.gguf") == true
+        }.getOrDefault(false)
+    }
+
+    fun ensureBundledGgufExtracted(
+        context: Context,
+        onProgressMb: ((Int) -> Unit)? = null
+    ): Boolean {
+        val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
+        val destFile = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
+        if (destFile.exists() && destFile.length() > 100_000_000L) return true
+        if (!hasBundledGgufAsset(context)) return false
+
+        synchronized(ggufLock) {
+            if (destFile.exists() && destFile.length() > 100_000_000L) return true
+            return runCatching {
+                val tmp = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf.extracting")
+                context.assets.open("models/qwen3_pinyin_0.6b_q4_k_m.gguf").use { input ->
+                    FileOutputStream(tmp).use { output ->
+                        val buf = ByteArray(512 * 1024)
+                        var total = 0L
+                        var lastMb = -1
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            total += n
+                            val mb = (total / (1024 * 1024)).toInt()
+                            if (mb != lastMb && mb % 25 == 0) {
+                                lastMb = mb
+                                onProgressMb?.invoke(mb)
+                            }
+                        }
+                    }
+                }
+                if (tmp.length() > 100_000_000L) {
+                    if (destFile.exists()) destFile.delete()
+                    tmp.renameTo(destFile)
+                } else {
+                    tmp.delete()
+                    false
+                }
+            }.getOrDefault(false)
+        }
+    }
+
+    fun ensureBundledGgufExtractedAsync(context: Context, onComplete: ((Boolean) -> Unit)? = null) {
+        ggufExecutor.execute {
+            val ok = ensureBundledGgufExtracted(context)
+            onComplete?.invoke(ok)
+        }
+    }
+
     @Synchronized
     fun ensureBundledAssetsExtracted(context: Context): File {
         val modelsDir = File(context.filesDir, "models").apply { mkdirs() }

@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val bundleGguf = providers.gradleProperty("bundleGguf").orNull?.toBoolean() == true
+
 android {
     namespace = "dev.nexime.ime"
     compileSdk = 37
@@ -12,11 +14,11 @@ android {
         applicationId = "dev.nexime.ime"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = if (bundleGguf) 3 else 2
+        versionName = if (bundleGguf) "0.2.0-qwen3" else "0.2.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            abiFilters += if (bundleGguf) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
         }
 
         externalNativeBuild {
@@ -66,6 +68,10 @@ android {
     androidResources {
         // Keep quantized GGUF models uncompressed for mmap; dictionary assets are deflated & extracted once
         noCompress += listOf("gguf")
+    }
+
+    if (bundleGguf) {
+        sourceSets.getByName("main").assets.srcDir("src/bundledModel/assets")
     }
 
     packaging {

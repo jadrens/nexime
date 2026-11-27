@@ -146,6 +146,22 @@ class SettingsActivity : ComponentActivity() {
                 }
                 sqlitePresent = sqliteTarget.exists() && sqliteTarget.length() > 1_000_000L
                 ggufPresent = ggufTarget.exists() && ggufTarget.length() > 10_000_000L
+                if (!ggufPresent && NeximeAssetInstaller.hasBundledGgufAsset(this@SettingsActivity)) {
+                    importStatus = "正在解压内置 Qwen3-0.6B 模型..."
+                    val extracted = withContext(Dispatchers.IO) {
+                        NeximeAssetInstaller.ensureBundledGgufExtracted(this@SettingsActivity) { mb ->
+                            scope.launch(Dispatchers.Main) {
+                                importStatus = "正在解压内置 Qwen3-0.6B 模型 (${mb} MB)..."
+                            }
+                        }
+                    }
+                    if (extracted) {
+                        ggufPresent = true
+                        val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
+                        prefs.edit().putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
+                        importStatus = "内置 Qwen3-0.6B 模型已就绪（${ggufTarget.length() / (1024 * 1024)} MB）"
+                    }
+                }
             }
 
             val ggufPicker = rememberLauncherForActivityResult(

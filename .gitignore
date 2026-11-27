@@ -3,6 +3,7 @@ node_modules/
 third_party/
 dist/
 android/app/src/main/assets/dict/
+android/app/src/bundledModel/
 
 # Native & Frontend Build Outputs
 **/build/

@@ -317,12 +317,13 @@ class NeximeInputMethodService :
         val ggufFile = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
         val sqliteFile = File(modelsDir, "rime_base_words.sqlite")
         val typoGraphFile = File(modelsDir, "typo_graph.json")
+        val cpuThreads = if (Runtime.getRuntime().availableProcessors() >= 8) 4 else 3
         engineBridge.initialize(
             NativeEngineConfig(
                 modelPath = ggufFile.absolutePath,
                 lexiconPath = sqliteFile.absolutePath,
                 typoGraphPath = typoGraphFile.absolutePath,
-                nThreads = 3,
+                nThreads = cpuThreads,
                 nGpuLayers = 0,
                 numBeams = 4,
                 nCtx = 320,
@@ -354,6 +355,13 @@ class NeximeInputMethodService :
         )
         engineBridge = NativeEngineBridge()
         initNativeEngine()
+
+        // If this APK bundles Qwen3-0.6B GGUF inside assets/models/, extract asynchronously on IO thread
+        NeximeAssetInstaller.ensureBundledGgufExtractedAsync(applicationContext) { extracted ->
+            if (extracted && !engineBridge.isInitialized) {
+                mainScope.launch { initNativeEngine() }
+            }
+        }
 
         pluginBridge = QuickJsPluginBridge(
             context = this,
