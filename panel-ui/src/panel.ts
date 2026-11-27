@@ -45,6 +45,8 @@ function bootOverlayPanel(): void {
   };
 
   let syncQueued = false;
+  let localTitleSeq = 0;
+  let lastGeomKey = "";
   const commitGeometryToTitle = (): void => {
     syncQueued = false;
     if (rafId !== null) {
@@ -54,8 +56,13 @@ function bootOverlayPanel(): void {
     const padX = 3;
     const padY = 2;
     const state = renderer.getState();
-    const safeSeq = Math.max(0, Math.trunc(finiteOr(state?.seq, 0)));
     if (!state || !state.visible) {
+      const screen = typeof state?.anchor?.monitorName === "string" ? state.anchor.monitorName : "";
+      const geomKey = `0:0:0:1:1:${screen}`;
+      if (geomKey !== lastGeomKey) {
+        lastGeomKey = geomKey;
+        localTitleSeq += 1;
+      }
       const hiddenTitle =
         "NEXIME:" +
         JSON.stringify({
@@ -64,8 +71,8 @@ function bootOverlayPanel(): void {
           y: 0,
           w: 1,
           h: 1,
-          seq: safeSeq,
-          screen: typeof state?.anchor?.monitorName === "string" ? state.anchor.monitorName : "",
+          seq: localTitleSeq,
+          screen,
         });
       if (hiddenTitle !== lastTitle || document.title !== hiddenTitle) {
         lastTitle = hiddenTitle;
@@ -113,16 +120,23 @@ function bootOverlayPanel(): void {
       y = Math.max(minY, Math.min(maxY, y));
     }
 
+    const screen = typeof anchor.monitorName === "string" ? anchor.monitorName : "";
+    const geomKey = `1:${x}:${y}:${w}:${h}:${screen}`;
+    if (geomKey !== lastGeomKey) {
+      lastGeomKey = geomKey;
+      localTitleSeq += 1;
+    }
+
     const nextTitle =
       "NEXIME:" +
       JSON.stringify({
-        visible: Boolean(state.visible),
+        visible: true,
         x,
         y,
         w,
         h,
-        seq: safeSeq,
-        screen: typeof anchor.monitorName === "string" ? anchor.monitorName : "",
+        seq: localTitleSeq,
+        screen,
       });
 
     if (nextTitle !== lastTitle || document.title !== nextTitle) {

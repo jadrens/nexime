@@ -179,7 +179,6 @@ public:
               }
               applyHiddenState();
               pageReady_ = false;
-              lastSeq_ = 0;
               retryTimer_.start(300);
             });
     if (qGuiApp) {
@@ -194,7 +193,7 @@ public:
                 const int targetH =
                     currentlyVisible_ ? std::max(1, lastVisibleH_) : 1;
                 syncMonitorBinding(nullptr, lastVisibleX_, lastVisibleY_,
-                                   targetW, targetH);
+                                   targetW, targetH, true);
               });
     }
   }
@@ -226,8 +225,13 @@ public:
   }
 
   bool syncMonitorBinding(QScreen *targetScreen, int marginX, int marginY,
-                          int desiredW, int desiredH) {
+                          int desiredW, int desiredH, bool forceUnbind = false) {
     if (!win_) {
+      return false;
+    }
+    // Never tear down the live Wayland surface via hide()/show() just because an
+    // XWayland or transient client omitted `monitorName` (`targetScreen == nullptr`).
+    if (!targetScreen && !forceUnbind) {
       return false;
     }
 
@@ -274,6 +278,13 @@ public:
 
     if (wasVisible) {
       win_->show();
+    }
+    if (currentlyVisible_) {
+      win_->clearMask();
+      win_->setAttribute(Qt::WA_TransparentForMouseEvents, false);
+      if (view_) {
+        view_->setAttribute(Qt::WA_TransparentForMouseEvents, false);
+      }
     }
     return true;
   }
@@ -371,13 +382,10 @@ private:
       return;
     }
 
-    if (geom.seq > 0) {
-      if (geom.seq < lastSeq_) {
-        return;
-      }
-      lastSeq_ = geom.seq;
-    }
-
+    // NOTE: Never reject frames based on `geom.seq < lastSeq_` because `@nexime/core`
+    // maintains `seq` per InputContext (`ic` UUID), which resets to 1 whenever focus
+    // moves to a different window or `fcitx5` restarts! `QWebEngineView::titleChanged`
+    // is already delivered strictly in-order on the GUI thread.
     pageReady_ = true;
     retryDelayMs_ = 300;
     retryTimer_.stop();
@@ -398,7 +406,6 @@ private:
   }
 
   void onLoadFinished(bool ok) {
-    lastSeq_ = 0;
     if (selfTest_) {
       if (!ok) {
         std::fprintf(stderr, "[nexime-overlay] self-test loadFinished(false)\n");
@@ -554,7 +561,6 @@ private:
   bool selfTest_ = false;
   bool pageReady_ = false;
   bool currentlyVisible_ = false;
-  qint64 lastSeq_ = 0;
   int retryDelayMs_ = 300;
   QTimer retryTimer_;
 
