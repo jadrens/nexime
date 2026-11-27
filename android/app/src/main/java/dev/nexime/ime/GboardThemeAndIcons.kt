@@ -1,0 +1,606 @@
+package dev.nexime.ime
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Gboard 18.6 Material 3 color token palette (`theme_package_metadata_material3_{light,dark}_base`
+ * + Android 12+ Dynamic Monet `dynamicDarkColorScheme` / `dynamicLightColorScheme`).
+ */
+@Immutable
+data class GboardColorPalette(
+    val isDark: Boolean,
+    val keyboardBg: Color,
+    val headerBg: Color,
+    val composingPopupBg: Color,
+    val letterKeyBg: Color,
+    val letterKeyPressedBg: Color,
+    val keyShadow: Color,
+    val modifierKeyBg: Color,
+    val modifierKeyPressedBg: Color,
+    val modifierActiveBg: Color,
+    val modifierActiveContent: Color,
+    val pillKeyBg: Color,
+    val pillKeyPressedBg: Color,
+    val pillKeyContent: Color,
+    val actionKeyBg: Color,
+    val actionKeyPressedBg: Color,
+    val actionKeyContent: Color,
+    val keyLabel: Color,
+    val keyHintLabel: Color,
+    val headerIcon: Color,
+    val candidateText: Color,
+    val candidateHighlightText: Color,
+    val candidatePressedBg: Color,
+    val divider: Color,
+    val popupBg: Color,
+    val popupText: Color,
+    val popupSelectedBg: Color,
+    val popupSelectedText: Color
+)
+
+val StaticGboardDarkPalette = GboardColorPalette(
+    isDark = true,
+    keyboardBg = Color(0xFF1E1F20),
+    headerBg = Color(0xFF1E1F20),
+    composingPopupBg = Color(0xFF282A2C),
+    letterKeyBg = Color(0xFF37393B),
+    letterKeyPressedBg = Color(0xFF4B4E51),
+    keyShadow = Color(0x52000000),
+    modifierKeyBg = Color(0xFF2B2D30),
+    modifierKeyPressedBg = Color(0xFF575A59),
+    modifierActiveBg = Color(0xFFA8C7FA),
+    modifierActiveContent = Color(0xFF062E6F),
+    pillKeyBg = Color(0xFF444746),
+    pillKeyPressedBg = Color(0xFF575A59),
+    pillKeyContent = Color(0xFFE3E3E3),
+    actionKeyBg = Color(0xFFA8C7FA),
+    actionKeyPressedBg = Color(0xFFD3E3FD),
+    actionKeyContent = Color(0xFF062E6F),
+    keyLabel = Color(0xFFE3E3E3),
+    keyHintLabel = Color(0xFF8E918F),
+    headerIcon = Color(0xFFC4C7C5),
+    candidateText = Color(0xFFE3E3E3),
+    candidateHighlightText = Color(0xFFA8C7FA),
+    candidatePressedBg = Color(0x14E3E3E3),
+    divider = Color(0xFF444746),
+    popupBg = Color(0xFF37393B),
+    popupText = Color(0xFFE3E3E3),
+    popupSelectedBg = Color(0xFFA8C7FA),
+    popupSelectedText = Color(0xFF062E6F)
+)
+
+val StaticGboardLightPalette = GboardColorPalette(
+    isDark = false,
+    keyboardBg = Color(0xFFF0F4F9),
+    headerBg = Color(0xFFF0F4F9),
+    composingPopupBg = Color(0xFFFFFFFF),
+    letterKeyBg = Color(0xFFFFFFFF),
+    letterKeyPressedBg = Color(0xFFDDE3EA),
+    keyShadow = Color(0x24000000),
+    modifierKeyBg = Color(0xFFE1E3E1),
+    modifierKeyPressedBg = Color(0xFFC7C9C7),
+    modifierActiveBg = Color(0xFF0B57D0),
+    modifierActiveContent = Color(0xFFFFFFFF),
+    pillKeyBg = Color(0xFFE1E3E1),
+    pillKeyPressedBg = Color(0xFFC7C9C7),
+    pillKeyContent = Color(0xFF1F1F1F),
+    actionKeyBg = Color(0xFF0B57D0),
+    actionKeyPressedBg = Color(0xFF0842A0),
+    actionKeyContent = Color(0xFFFFFFFF),
+    keyLabel = Color(0xFF1F1F1F),
+    keyHintLabel = Color(0xFF747775),
+    headerIcon = Color(0xFF444746),
+    candidateText = Color(0xFF1F1F1F),
+    candidateHighlightText = Color(0xFF0B57D0),
+    candidatePressedBg = Color(0x141F1F1F),
+    divider = Color(0xFFC4C7C5),
+    popupBg = Color(0xFFFFFFFF),
+    popupText = Color(0xFF1F1F1F),
+    popupSelectedBg = Color(0xFF0B57D0),
+    popupSelectedText = Color(0xFFFFFFFF)
+)
+
+val LocalGboardColors = staticCompositionLocalOf { StaticGboardDarkPalette }
+
+@Composable
+fun rememberGboardColorPalette(themeMode: String): GboardColorPalette {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val normalizedMode = themeMode.lowercase()
+    val useDark = when (normalizedMode) {
+        "dark" -> true
+        "light" -> false
+        else -> systemDark
+    }
+
+    return remember(context, normalizedMode, useDark) {
+        if (normalizedMode == "system" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (useDark) {
+                val scheme = dynamicDarkColorScheme(context)
+                GboardColorPalette(
+                    isDark = true,
+                    keyboardBg = scheme.surfaceContainer,
+                    headerBg = scheme.surfaceContainer,
+                    composingPopupBg = scheme.surfaceContainerHigh,
+                    letterKeyBg = scheme.surfaceBright,
+                    letterKeyPressedBg = scheme.onSurface.copy(alpha = 0.12f)
+                        .compositeOver(scheme.surfaceBright),
+                    keyShadow = Color(0x52000000),
+                    modifierKeyBg = scheme.surfaceContainerHighest,
+                    modifierKeyPressedBg = scheme.onSurface.copy(alpha = 0.14f)
+                        .compositeOver(scheme.surfaceContainerHighest),
+                    modifierActiveBg = scheme.primary,
+                    modifierActiveContent = scheme.onPrimary,
+                    pillKeyBg = scheme.secondaryContainer,
+                    pillKeyPressedBg = scheme.onSecondaryContainer.copy(alpha = 0.14f)
+                        .compositeOver(scheme.secondaryContainer),
+                    pillKeyContent = scheme.onSecondaryContainer,
+                    actionKeyBg = scheme.primary,
+                    actionKeyPressedBg = scheme.primaryContainer,
+                    actionKeyContent = scheme.onPrimary,
+                    keyLabel = scheme.onSurface,
+                    keyHintLabel = scheme.outline,
+                    headerIcon = scheme.onSurfaceVariant,
+                    candidateText = scheme.onSurface,
+                    candidateHighlightText = scheme.primary,
+                    candidatePressedBg = scheme.onSurface.copy(alpha = 0.08f),
+                    divider = scheme.outlineVariant,
+                    popupBg = scheme.surfaceBright,
+                    popupText = scheme.onSurface,
+                    popupSelectedBg = scheme.primary,
+                    popupSelectedText = scheme.onPrimary
+                )
+            } else {
+                val scheme = dynamicLightColorScheme(context)
+                GboardColorPalette(
+                    isDark = false,
+                    keyboardBg = scheme.surfaceContainer,
+                    headerBg = scheme.surfaceContainer,
+                    composingPopupBg = scheme.surfaceContainerLowest,
+                    letterKeyBg = scheme.surfaceContainerLowest,
+                    letterKeyPressedBg = scheme.surfaceContainerHighest,
+                    keyShadow = Color(0x22000000),
+                    modifierKeyBg = scheme.surfaceVariant,
+                    modifierKeyPressedBg = scheme.onSurface.copy(alpha = 0.12f)
+                        .compositeOver(scheme.surfaceVariant),
+                    modifierActiveBg = scheme.primary,
+                    modifierActiveContent = scheme.onPrimary,
+                    pillKeyBg = scheme.secondaryContainer,
+                    pillKeyPressedBg = scheme.onSecondaryContainer.copy(alpha = 0.12f)
+                        .compositeOver(scheme.secondaryContainer),
+                    pillKeyContent = scheme.onSecondaryContainer,
+                    actionKeyBg = scheme.primary,
+                    actionKeyPressedBg = scheme.onPrimaryContainer,
+                    actionKeyContent = scheme.onPrimary,
+                    keyLabel = scheme.onSurface,
+                    keyHintLabel = scheme.outline,
+                    headerIcon = scheme.onSurfaceVariant,
+                    candidateText = scheme.onSurface,
+                    candidateHighlightText = scheme.primary,
+                    candidatePressedBg = scheme.onSurface.copy(alpha = 0.08f),
+                    divider = scheme.outlineVariant,
+                    popupBg = scheme.surfaceContainerLowest,
+                    popupText = scheme.onSurface,
+                    popupSelectedBg = scheme.primary,
+                    popupSelectedText = scheme.onPrimary
+                )
+            }
+        } else if (useDark) {
+            StaticGboardDarkPalette
+        } else {
+            StaticGboardLightPalette
+        }
+    }
+}
+
+/**
+ * Crisp Material 3 24dp vector icons for Gboard 18.6 UI (zero `material-icons-extended` dependency,
+ * zero emoji characters).
+ */
+object GboardIcons {
+
+    private fun buildIcon(
+        name: String,
+        autoMirror: Boolean = false,
+        block: ImageVector.Builder.() -> Unit
+    ): ImageVector {
+        return ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+            autoMirror = autoMirror
+        ).apply(block).build()
+    }
+
+    private fun PathBuilder.addCirclePath(cx: Float, cy: Float, r: Float) {
+        moveTo(cx, cy - r)
+        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx, cy + r)
+        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx, cy - r)
+        close()
+    }
+
+    private fun PathBuilder.addRoundedSquare(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
+        moveTo(left + r, top)
+        lineTo(right - r, top)
+        quadTo(right, top, right, top + r)
+        lineTo(right, bottom - r)
+        quadTo(right, bottom, right - r, bottom)
+        lineTo(left + r, bottom)
+        quadTo(left, bottom, left, bottom - r)
+        lineTo(left, top + r)
+        quadTo(left, top, left + r, top)
+        close()
+    }
+
+    val ShiftOutline: ImageVector by lazy {
+        buildIcon("ShiftOutline") {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(12f, 4f)
+                lineTo(20f, 12.6f)
+                lineTo(15.4f, 12.6f)
+                lineTo(15.4f, 19.5f)
+                lineTo(8.6f, 19.5f)
+                lineTo(8.6f, 12.6f)
+                lineTo(4f, 12.6f)
+                close()
+
+                moveTo(12f, 6.75f)
+                lineTo(7.95f, 11.0f)
+                lineTo(10.45f, 11.0f)
+                lineTo(10.45f, 17.75f)
+                lineTo(13.55f, 17.75f)
+                lineTo(13.55f, 11.0f)
+                lineTo(16.05f, 11.0f)
+                close()
+            }
+        }
+    }
+
+    val ShiftFilled: ImageVector by lazy {
+        buildIcon("ShiftFilled") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 4f)
+                lineTo(20f, 12.6f)
+                lineTo(15.4f, 12.6f)
+                lineTo(15.4f, 19.5f)
+                lineTo(8.6f, 19.5f)
+                lineTo(8.6f, 12.6f)
+                lineTo(4f, 12.6f)
+                close()
+            }
+        }
+    }
+
+    val CapsLock: ImageVector by lazy {
+        buildIcon("CapsLock") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 3.2f)
+                lineTo(19.6f, 11.2f)
+                lineTo(15.2f, 11.2f)
+                lineTo(15.2f, 16.2f)
+                lineTo(8.8f, 16.2f)
+                lineTo(8.8f, 11.2f)
+                lineTo(4.4f, 11.2f)
+                close()
+
+                moveTo(8.8f, 18.2f)
+                lineTo(15.2f, 18.2f)
+                lineTo(15.2f, 20.4f)
+                lineTo(8.8f, 20.4f)
+                close()
+            }
+        }
+    }
+
+    val Backspace: ImageVector by lazy {
+        buildIcon("Backspace", autoMirror = true) {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(20.6f, 5.2f)
+                quadTo(22f, 5.2f, 22f, 6.6f)
+                lineTo(22f, 17.4f)
+                quadTo(22f, 18.8f, 20.6f, 18.8f)
+                lineTo(8.3f, 18.8f)
+                quadTo(7.45f, 18.8f, 6.85f, 18.0f)
+                lineTo(2.3f, 12.0f)
+                lineTo(6.85f, 6.0f)
+                quadTo(7.45f, 5.2f, 8.3f, 5.2f)
+                close()
+
+                moveTo(20.15f, 7.0f)
+                lineTo(8.7f, 7.0f)
+                lineTo(4.65f, 12.0f)
+                lineTo(8.7f, 17.0f)
+                lineTo(20.15f, 17.0f)
+                close()
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(11.8f, 8.85f)
+                lineTo(10.55f, 10.1f)
+                lineTo(12.45f, 12.0f)
+                lineTo(10.55f, 13.9f)
+                lineTo(11.8f, 15.15f)
+                lineTo(13.7f, 13.25f)
+                lineTo(15.6f, 15.15f)
+                lineTo(16.85f, 13.9f)
+                lineTo(14.95f, 12.0f)
+                lineTo(16.85f, 10.1f)
+                lineTo(15.6f, 8.85f)
+                lineTo(13.7f, 10.75f)
+                close()
+            }
+        }
+    }
+
+    val Globe: ImageVector by lazy {
+        buildIcon("Globe") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addCirclePath(12f, 12f, 8.8f)
+                moveTo(12f, 3.2f)
+                arcTo(4.1f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 20.8f)
+                arcTo(4.1f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 3.2f)
+                moveTo(3.75f, 9.2f)
+                lineTo(20.25f, 9.2f)
+                moveTo(3.75f, 14.8f)
+                lineTo(20.25f, 14.8f)
+            }
+        }
+    }
+
+    val EnterReturn: ImageVector by lazy {
+        buildIcon("EnterReturn", autoMirror = true) {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(19f, 6.5f)
+                lineTo(19f, 11.2f)
+                quadTo(19f, 13.2f, 17f, 13.2f)
+                lineTo(7.85f, 13.2f)
+                lineTo(11.35f, 16.7f)
+                lineTo(9.95f, 18.1f)
+                lineTo(4.0f, 12.15f)
+                lineTo(9.95f, 6.2f)
+                lineTo(11.35f, 7.6f)
+                lineTo(7.85f, 11.1f)
+                lineTo(16.9f, 11.1f)
+                lineTo(16.9f, 6.5f)
+                close()
+            }
+        }
+    }
+
+    val Search: ImageVector by lazy {
+        buildIcon("Search") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.15f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addCirclePath(10.6f, 10.6f, 5.7f)
+                moveTo(14.8f, 14.8f)
+                lineTo(19.6f, 19.6f)
+            }
+        }
+    }
+
+    val Send: ImageVector by lazy {
+        buildIcon("Send", autoMirror = true) {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(3.2f, 19.8f)
+                lineTo(3.2f, 13.8f)
+                lineTo(11.4f, 12.0f)
+                lineTo(3.2f, 10.2f)
+                lineTo(3.2f, 4.2f)
+                lineTo(21.4f, 12.0f)
+                close()
+            }
+        }
+    }
+
+    val ArrowForward: ImageVector by lazy {
+        buildIcon("ArrowForward", autoMirror = true) {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12.0f, 4.2f)
+                lineTo(10.58f, 5.62f)
+                lineTo(16.15f, 11.0f)
+                lineTo(4.2f, 11.0f)
+                lineTo(4.2f, 13.0f)
+                lineTo(16.15f, 13.0f)
+                lineTo(10.58f, 18.38f)
+                lineTo(12.0f, 19.8f)
+                lineTo(19.8f, 12.0f)
+                close()
+            }
+        }
+    }
+
+    val CheckDone: ImageVector by lazy {
+        buildIcon("CheckDone") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(9.1f, 16.2f)
+                lineTo(4.85f, 11.95f)
+                lineTo(3.4f, 13.4f)
+                lineTo(9.1f, 19.1f)
+                lineTo(20.6f, 7.6f)
+                lineTo(19.15f, 6.15f)
+                close()
+            }
+        }
+    }
+
+    val SettingsGear: ImageVector by lazy {
+        buildIcon("SettingsGear") {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                val teeth = 8
+                val outerR = 9.2f
+                val rootR = 7.25f
+                val tipHalf = 0.135
+                val rootHalf = 0.215
+                val step = (2.0 * PI) / teeth
+
+                for (i in 0 until teeth) {
+                    val c = i * step - PI / 2.0
+                    val a0 = c - rootHalf
+                    val a1 = c - tipHalf
+                    val a2 = c + tipHalf
+                    val a3 = c + rootHalf
+                    val x0 = (12.0 + rootR * cos(a0)).toFloat()
+                    val y0 = (12.0 + rootR * sin(a0)).toFloat()
+                    val x1 = (12.0 + outerR * cos(a1)).toFloat()
+                    val y1 = (12.0 + outerR * sin(a1)).toFloat()
+                    val x2 = (12.0 + outerR * cos(a2)).toFloat()
+                    val y2 = (12.0 + outerR * sin(a2)).toFloat()
+                    val x3 = (12.0 + rootR * cos(a3)).toFloat()
+                    val y3 = (12.0 + rootR * sin(a3)).toFloat()
+                    if (i == 0) moveTo(x0, y0) else lineTo(x0, y0)
+                    lineTo(x1, y1)
+                    lineTo(x2, y2)
+                    lineTo(x3, y3)
+                }
+                close()
+
+                addCirclePath(12f, 12f, 3.25f)
+            }
+        }
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        buildIcon("ChevronDown") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7.41f, 8.59f)
+                lineTo(12f, 13.17f)
+                lineTo(16.59f, 8.59f)
+                lineTo(18f, 10f)
+                lineTo(12f, 16f)
+                lineTo(6f, 10f)
+                close()
+            }
+        }
+    }
+
+    val ChevronUp: ImageVector by lazy {
+        buildIcon("ChevronUp") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7.41f, 15.41f)
+                lineTo(12f, 10.83f)
+                lineTo(16.59f, 15.41f)
+                lineTo(18f, 14f)
+                lineTo(12f, 8f)
+                lineTo(6f, 14f)
+                close()
+            }
+        }
+    }
+
+    val CaretUp: ImageVector by lazy {
+        buildIcon("CaretUp") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7f, 14.5f)
+                lineTo(12f, 9.5f)
+                lineTo(17f, 14.5f)
+                close()
+            }
+        }
+    }
+
+    val CaretDown: ImageVector by lazy {
+        buildIcon("CaretDown") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7f, 9.5f)
+                lineTo(12f, 14.5f)
+                lineTo(17f, 9.5f)
+                close()
+            }
+        }
+    }
+
+    val NumpadGrid: ImageVector by lazy {
+        buildIcon("NumpadGrid") {
+            path(fill = SolidColor(Color.Black)) {
+                addRoundedSquare(4.6f, 4.6f, 10.8f, 10.8f, 1.35f)
+                addRoundedSquare(13.2f, 4.6f, 19.4f, 10.8f, 1.35f)
+                addRoundedSquare(4.6f, 13.2f, 10.8f, 19.4f, 1.35f)
+                addRoundedSquare(13.2f, 13.2f, 19.4f, 19.4f, 1.35f)
+            }
+        }
+    }
+
+    val SpaceBar: ImageVector by lazy {
+        buildIcon("SpaceBar") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(18f, 9f)
+                lineTo(18f, 13f)
+                lineTo(6f, 13f)
+                lineTo(6f, 9f)
+                lineTo(4f, 9f)
+                lineTo(4f, 15f)
+                lineTo(20f, 15f)
+                lineTo(20f, 9f)
+                close()
+            }
+        }
+    }
+
+    val ThemePalette: ImageVector by lazy {
+        buildIcon("ThemePalette") {
+            path(
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                moveTo(12f, 3f)
+                arcTo(9f, 9f, 0f, isMoreThanHalf = false, isPositiveArc = false, 3f, 12f)
+                arcTo(9f, 9f, 0f, isMoreThanHalf = false, isPositiveArc = false, 12f, 21f)
+                curveTo(13.38f, 21f, 14.5f, 19.88f, 14.5f, 18.5f)
+                curveTo(14.5f, 17.85f, 14.25f, 17.27f, 13.85f, 16.83f)
+                curveTo(13.46f, 16.4f, 13.23f, 15.84f, 13.23f, 15.2f)
+                curveTo(13.23f, 13.82f, 14.35f, 12.7f, 15.73f, 12.7f)
+                lineTo(17.5f, 12.7f)
+                curveTo(19.98f, 12.7f, 21.5f, 10.68f, 21.5f, 8.2f)
+                curveTo(21.5f, 5.16f, 17.25f, 3f, 12f, 3f)
+                close()
+
+                addCirclePath(6.8f, 11.6f, 1.35f)
+                addCirclePath(9.6f, 7.6f, 1.35f)
+                addCirclePath(14.4f, 7.6f, 1.35f)
+                addCirclePath(17.2f, 10.2f, 1.35f)
+            }
+        }
+    }
+}

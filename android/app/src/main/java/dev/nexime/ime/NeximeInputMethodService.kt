@@ -1,53 +1,25 @@
 package dev.nexime.ime
 
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -66,17 +38,22 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
- * Production Android `InputMethodService` for Nexime.
+ * Production Android `InputMethodService` for Nexime, wired to the Gboard 18.6 Material 3
+ * Keyboard Architecture (`GboardImeRoot` / `GboardUiState` / `GboardKeyboardCallbacks`).
  *
  * Parity highlights with Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `panel-ui`):
  * 1. **96-character surrounding context**: `currentInputConnection?.getTextBeforeCursor(96, 0)`
  *    merged with progressive `partialPrefixText` and `rollingCtx`.
- * 2. **Inline underlined preedit**: `setComposingText(expanded.inlinePreedit, 1)` renders
- *    spaced Shuangpin pairs (`ni hk`, `bz j;`) directly inside the target app's editor.
- * 3. **Progressive partial selection**: Selecting a candidate with `consumedSyllables < spans.size`
- *    commits the prefix Hanzi immediately and slices `rawInput` at `spans[consumed].rawStart`.
+ * 2. **Gboard Composing Strip & Optional Inline Preedit**: Defaults to Gboard `inline_composing="false"`
+ *    so spaced Shuangpin preedit (`ni hk`, `bz j;`) renders cleanly in Gboard's top composing strip
+ *    without fighting target `EditText` underlines; optionally calls `setComposingText` when enabled.
+ * 3. **Progressive partial selection**: Selecting any candidate with `consumedSyllables < spans.size`
+ *    (including from `more_candidates` / `singleCharFilter` grid) commits the prefix Hanzi immediately
+ *    and slices `rawInput` at `spans[consumed].rawStart`.
  * 4. **2-phase hybrid latency**: Phase 0 (`< 2ms` SQLite + built-in commands) updates on every tap;
  *    Phase 1 (`NativeEngineBridge`, 220ms pause-debounce) merges Qwen3-0.6B neural candidates.
  * 5. **Zero idle RAM/battery**: Automatically calls `engineBridge.hibernate()` on
@@ -92,11 +69,15 @@ class NeximeInputMethodService :
         const val PREFS_NAME = "nexime_ime_prefs"
         const val PREF_SCHEMA_ID = "schema_id"
         const val PREF_TYPO_TOLERANT = "typo_tolerant"
-        const val PREF_FORCE_SEMICOLON_KEY = "force_semicolon_key"
         const val PREF_HAPTIC_ENABLED = "haptic_enabled"
+        const val PREF_SHOW_NUMBER_ROW = "show_number_row"
+        const val PREF_SHOW_SHUANGPIN_HINTS = "show_shuangpin_hints"
+        const val PREF_INLINE_COMPOSING = "inline_composing"
+        const val PREF_THEME_MODE = "theme_mode"
         const val PREF_MODEL_EPOCH = "model_epoch"
 
         private const val MAX_CTX_CHARS = 96
+        private const val SHIFT_DOUBLE_TAP_MS = 350L
     }
 
     // Compose hosting owners for InputMethodService window
@@ -117,13 +98,24 @@ class NeximeInputMethodService :
     private lateinit var phaseZeroLexicon: AndroidPhaseZeroLexicon
     private lateinit var pluginBridge: QuickJsPluginBridge
 
-    // Observable Compose UI state
+    // Observable Gboard Material 3 UI & preference state
     private var schemaId by mutableStateOf("microsoft")
     private var typoTolerant by mutableStateOf(true)
-    private var forceSemicolonKey by mutableStateOf(false)
     private var hapticEnabled by mutableStateOf(true)
+    private var showNumberRow by mutableStateOf(false)
+    private var showShuangpinHints by mutableStateOf(false)
+    private var inlineComposing by mutableStateOf(false)
+    private var themeMode by mutableStateOf("system")
+
+    private var currentLayer by mutableStateOf(GboardLayer.PRIME)
     private var englishMode by mutableStateOf(false)
-    private var shiftUppercase by mutableStateOf(false)
+    private var userPreferredEnglishMode: Boolean = false
+    private var shiftState by mutableStateOf(GboardShiftState.OFF)
+    private var lastShiftTapElapsedMs: Long = 0L
+    private var editorAction by mutableStateOf(GboardEditorAction.ENTER)
+    private var inputMode by mutableStateOf(GboardInputMode.NORMAL)
+    private var moreCandidatesExpanded by mutableStateOf(false)
+    private var singleCharFilter by mutableStateOf(false)
 
     private var rawInput by mutableStateOf("")
     private var currentExpanded by mutableStateOf(
@@ -133,16 +125,190 @@ class NeximeInputMethodService :
     private var highlightedIndex by mutableIntStateOf(0)
     private var lastNeuralLatencyMs by mutableStateOf<Int?>(null)
 
-    // Progressive partial commit & 96-char context state
+    // Progressive partial commit, inline composing tracking & 96-char context state
     private var rollingCtx: String = ""
     private var partialPrefixText: String = ""
     private val partialSyllables = ArrayList<String>()
     private var quoteDoubleOpen = true
+    private var hadInlineComposingInEditor = false
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
         reloadPreferences(sp)
         if (key == PREF_MODEL_EPOCH && ::engineBridge.isInitialized) {
             initNativeEngine()
+        }
+    }
+
+    private val keyboardCallbacks = object : GboardKeyboardCallbacks {
+        override fun onKeyPressHaptic() {
+            performKeyPressHaptic()
+        }
+
+        override fun onPrimaryChar(ch: Char) {
+            handleSoftKeyChar(ch)
+        }
+
+        override fun onSecondarySymbol(text: String) {
+            if (text.isEmpty()) return
+            if (text == "[" && rawInput.isNotEmpty() && !englishMode) {
+                if (!rawInput.contains("[")) {
+                    rawInput += "["
+                    runTranslationPipeline()
+                }
+                return
+            }
+            val resolved = if (!englishMode && text == "\"") {
+                nextChineseDoubleQuote()
+            } else {
+                text
+            }
+            if (rawInput.isNotEmpty()) {
+                flushComposeAndCommitPunctuation(resolved)
+            } else {
+                currentInputConnection?.commitText(resolved, 1)
+                appendCommittedContext(resolved)
+            }
+        }
+
+        override fun onCommitSymbolText(text: String) {
+            if (text.isEmpty()) return
+            if (rawInput.isNotEmpty()) {
+                flushComposeAndCommitPunctuation(text)
+            } else {
+                currentInputConnection?.commitText(text, 1)
+                appendCommittedContext(text)
+                if (moreCandidatesExpanded) {
+                    moreCandidatesExpanded = false
+                    singleCharFilter = false
+                }
+            }
+        }
+
+        override fun onBackspaceTap() {
+            handleBackspace()
+        }
+
+        override fun onClearComposing() {
+            clearComposeState(finishComposingInEditor = true)
+        }
+
+        override fun onSpaceTap() {
+            handleSpaceKey()
+        }
+
+        override fun onSpaceCursorMove(deltaSteps: Int) {
+            if (deltaSteps < 0) {
+                repeat(min(abs(deltaSteps), 6)) {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+                }
+            } else if (deltaSteps > 0) {
+                repeat(min(abs(deltaSteps), 6)) {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
+                }
+            }
+        }
+
+        override fun onEnterTap() {
+            handleEnterKey()
+        }
+
+        override fun onShiftTap() {
+            handleShiftTap()
+        }
+
+        override fun onToggleLanguage() {
+            if (rawInput.isNotEmpty()) {
+                commitRawBuffer()
+            }
+            val nextEnglish = !englishMode
+            englishMode = nextEnglish
+            if (inputMode == GboardInputMode.NORMAL) {
+                userPreferredEnglishMode = nextEnglish
+            }
+            shiftState = GboardShiftState.OFF
+            lastShiftTapElapsedMs = 0L
+            moreCandidatesExpanded = false
+            singleCharFilter = false
+            if (currentLayer != GboardLayer.PRIME) {
+                currentLayer = GboardLayer.PRIME
+            }
+        }
+
+        override fun onLongPressLanguagePicker() {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.showInputMethodPicker()
+        }
+
+        override fun onSwitchLayer(layer: GboardLayer) {
+            currentLayer = layer
+            moreCandidatesExpanded = false
+            singleCharFilter = false
+            if (layer != GboardLayer.PRIME && shiftState == GboardShiftState.ONCE) {
+                shiftState = GboardShiftState.OFF
+                lastShiftTapElapsedMs = 0L
+            }
+        }
+
+        override fun onCandidateTap(index: Int, candidate: RichCandidate) {
+            commitCandidate(candidate)
+        }
+
+        override fun onToggleMoreCandidates() {
+            if (candidates.isEmpty() && !moreCandidatesExpanded) return
+            moreCandidatesExpanded = !moreCandidatesExpanded
+            if (!moreCandidatesExpanded) {
+                singleCharFilter = false
+            }
+        }
+
+        override fun onToggleSingleCharFilter() {
+            singleCharFilter = !singleCharFilter
+        }
+
+        override fun onOpenSettings() {
+            clearComposeState(finishComposingInEditor = true)
+            val intent = Intent(this@NeximeInputMethodService, SettingsActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { startActivity(intent) }
+        }
+
+        override fun onToggleNumberRow() {
+            val next = !showNumberRow
+            showNumberRow = next
+            prefs.edit().putBoolean(PREF_SHOW_NUMBER_ROW, next).apply()
+        }
+
+        override fun onToggleShuangpinHints() {
+            val next = !showShuangpinHints
+            showShuangpinHints = next
+            prefs.edit().putBoolean(PREF_SHOW_SHUANGPIN_HINTS, next).apply()
+        }
+
+        override fun onCycleThemeMode() {
+            val next = when (themeMode) {
+                "system" -> "dark"
+                "dark" -> "light"
+                else -> "system"
+            }
+            themeMode = next
+            prefs.edit().putString(PREF_THEME_MODE, next).apply()
+        }
+
+        override fun onTriggerAuxOrSlash() {
+            if (rawInput.isNotEmpty() && !englishMode && !rawInput.contains("[")) {
+                rawInput += "["
+                runTranslationPipeline()
+            } else if (rawInput.isEmpty()) {
+                rawInput = "/"
+                runTranslationPipeline()
+            }
+        }
+
+        override fun onHideKeyboard() {
+            moreCandidatesExpanded = false
+            singleCharFilter = false
+            requestHideSelf(0)
         }
     }
 
@@ -202,11 +368,32 @@ class NeximeInputMethodService :
     }
 
     private fun reloadPreferences(sp: SharedPreferences) {
+        val prevSchema = schemaId
         val nextSchema = sp.getString(PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
         schemaId = if (ShuangpinDecoder.SCHEMAS.containsKey(nextSchema)) nextSchema else "microsoft"
         typoTolerant = sp.getBoolean(PREF_TYPO_TOLERANT, true)
-        forceSemicolonKey = sp.getBoolean(PREF_FORCE_SEMICOLON_KEY, false)
         hapticEnabled = sp.getBoolean(PREF_HAPTIC_ENABLED, true)
+        showNumberRow = sp.getBoolean(PREF_SHOW_NUMBER_ROW, false)
+        showShuangpinHints = sp.getBoolean(PREF_SHOW_SHUANGPIN_HINTS, false)
+
+        val nextInline = sp.getBoolean(PREF_INLINE_COMPOSING, false)
+        if (inlineComposing && !nextInline && hadInlineComposingInEditor) {
+            currentInputConnection?.setComposingText("", 1)
+            currentInputConnection?.finishComposingText()
+            hadInlineComposingInEditor = false
+        } else if (!inlineComposing && nextInline && rawInput.isNotEmpty()) {
+            val preedit = currentExpanded.inlinePreedit.ifEmpty { rawInput }
+            currentInputConnection?.setComposingText(preedit, 1)
+            hadInlineComposingInEditor = true
+        }
+        inlineComposing = nextInline
+
+        val rawTheme = sp.getString(PREF_THEME_MODE, "system") ?: "system"
+        themeMode = if (rawTheme == "dark" || rawTheme == "light") rawTheme else "system"
+
+        if (prevSchema != schemaId && rawInput.isNotEmpty() && ::phaseZeroLexicon.isInitialized) {
+            runTranslationPipeline()
+        }
     }
 
     override fun onCreateInputView(): View {
@@ -223,31 +410,33 @@ class NeximeInputMethodService :
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val schema = ShuangpinDecoder.getSchema(schemaId)
-                NeximeKeyboardPanel(
+                val composingPreedit = if (rawInput.isNotEmpty()) {
+                    currentExpanded.inlinePreedit.ifEmpty { rawInput }
+                } else {
+                    ""
+                }
+                val uiState = GboardUiState(
                     schema = schema,
+                    layer = currentLayer,
                     englishMode = englishMode,
-                    shiftUppercase = shiftUppercase,
-                    showSemicolonKey = schema.usesSemicolon || forceSemicolonKey,
+                    shiftState = shiftState,
+                    editorAction = editorAction,
+                    inputMode = inputMode,
+                    themeMode = themeMode,
+                    showNumberRow = showNumberRow,
+                    showShuangpinHints = showShuangpinHints,
+                    inlineComposing = inlineComposing,
+                    moreCandidatesExpanded = moreCandidatesExpanded,
+                    singleCharFilter = singleCharFilter,
                     rawInput = rawInput,
-                    displayPreedit = currentExpanded.displayPreedit,
+                    composingPreedit = composingPreedit,
                     candidates = candidates,
                     highlightedIndex = highlightedIndex,
-                    latencyMs = lastNeuralLatencyMs,
-                    onCandidateTap = { idx -> selectCandidateAt(idx) },
-                    onCharacterKey = { ch -> handleSoftKeyChar(ch) },
-                    onBackspace = { handleBackspace() },
-                    onSpace = { handleSpaceKey() },
-                    onEnter = { handleEnterKey() },
-                    onToggleLanguage = {
-                        if (rawInput.isNotEmpty()) {
-                            commitRawBuffer()
-                        }
-                        englishMode = !englishMode
-                        shiftUppercase = false
-                    },
-                    onToggleShift = {
-                        shiftUppercase = !shiftUppercase
-                    }
+                    neuralLatencyMs = lastNeuralLatencyMs
+                )
+                GboardImeRoot(
+                    state = uiState,
+                    callbacks = keyboardCallbacks
                 )
             }
         }
@@ -258,17 +447,66 @@ class NeximeInputMethodService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        // Automatically switch to English passthrough on password / URI / email fields
-        val variation = (info?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
-        val isPasswordOrUri = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-            variation == InputType.TYPE_TEXT_VARIATION_URI ||
-            variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        if (isPasswordOrUri) {
-            englishMode = true
+        val inputType = info?.inputType ?: InputType.TYPE_CLASS_TEXT
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+
+        val isDigitField = inputClass == InputType.TYPE_CLASS_NUMBER ||
+            inputClass == InputType.TYPE_CLASS_PHONE ||
+            inputClass == InputType.TYPE_CLASS_DATETIME
+
+        currentLayer = if (isDigitField) GboardLayer.DIGIT else GboardLayer.PRIME
+
+        val detectedMode = when (inputClass) {
+            InputType.TYPE_CLASS_TEXT -> when (variation) {
+                InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> GboardInputMode.PASSWORD
+                InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> GboardInputMode.EMAIL
+                InputType.TYPE_TEXT_VARIATION_URI -> GboardInputMode.URI
+                else -> GboardInputMode.NORMAL
+            }
+            InputType.TYPE_CLASS_NUMBER -> {
+                if (variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) {
+                    GboardInputMode.PASSWORD
+                } else {
+                    GboardInputMode.NORMAL
+                }
+            }
+            else -> GboardInputMode.NORMAL
         }
+        inputMode = detectedMode
+
+        englishMode = when (detectedMode) {
+            GboardInputMode.PASSWORD,
+            GboardInputMode.EMAIL,
+            GboardInputMode.URI -> true
+            GboardInputMode.NORMAL -> userPreferredEnglishMode
+        }
+
+        editorAction = resolveEditorAction(info)
+        shiftState = GboardShiftState.OFF
+        lastShiftTapElapsedMs = 0L
+        moreCandidatesExpanded = false
+        singleCharFilter = false
+        hadInlineComposingInEditor = false
         clearComposeState(finishComposingInEditor = false)
+    }
+
+    private fun resolveEditorAction(info: EditorInfo?): GboardEditorAction {
+        val imeOptions = info?.imeOptions ?: return GboardEditorAction.ENTER
+        if ((imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0) {
+            return GboardEditorAction.ENTER
+        }
+        return when (imeOptions and EditorInfo.IME_MASK_ACTION) {
+            EditorInfo.IME_ACTION_SEARCH -> GboardEditorAction.SEARCH
+            EditorInfo.IME_ACTION_SEND -> GboardEditorAction.SEND
+            EditorInfo.IME_ACTION_NEXT -> GboardEditorAction.NEXT
+            EditorInfo.IME_ACTION_GO -> GboardEditorAction.GO
+            EditorInfo.IME_ACTION_DONE -> GboardEditorAction.DONE
+            else -> GboardEditorAction.ENTER
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -296,8 +534,37 @@ class NeximeInputMethodService :
     }
 
     // =========================================================================
-    // 96-Char Context & Inline Composing Pipeline (Desktop Parity)
+    // 96-Char Context, Shift/CapsLock & Composing Pipeline (Desktop + Gboard Parity)
     // =========================================================================
+
+    private fun handleShiftTap() {
+        val now = SystemClock.elapsedRealtime()
+        when (shiftState) {
+            GboardShiftState.OFF -> {
+                shiftState = GboardShiftState.ONCE
+                lastShiftTapElapsedMs = now
+            }
+            GboardShiftState.ONCE -> {
+                shiftState = if (now - lastShiftTapElapsedMs <= SHIFT_DOUBLE_TAP_MS) {
+                    GboardShiftState.CAPS_LOCK
+                } else {
+                    GboardShiftState.OFF
+                }
+                lastShiftTapElapsedMs = 0L
+            }
+            GboardShiftState.CAPS_LOCK -> {
+                shiftState = GboardShiftState.OFF
+                lastShiftTapElapsedMs = 0L
+            }
+        }
+    }
+
+    private fun consumeOneShotShiftIfNeeded() {
+        if (shiftState == GboardShiftState.ONCE) {
+            shiftState = GboardShiftState.OFF
+            lastShiftTapElapsedMs = 0L
+        }
+    }
 
     /**
      * Reads up to 96 characters before the cursor from the target Android editor,
@@ -349,11 +616,16 @@ class NeximeInputMethodService :
     }
 
     private fun handleSoftKeyChar(ch: Char) {
-        performLightHaptic()
+        val isUpperActive = shiftState != GboardShiftState.OFF
 
         if (englishMode) {
-            val out = if (shiftUppercase && ch.isLetter()) ch.uppercaseChar().toString() else ch.toString()
-            shiftUppercase = false
+            val out = if (ch.isLetter()) {
+                val c = if (isUpperActive) ch.uppercaseChar() else ch.lowercaseChar()
+                consumeOneShotShiftIfNeeded()
+                c.toString()
+            } else {
+                ch.toString()
+            }
             currentInputConnection?.commitText(out, 1)
             appendCommittedContext(out)
             return
@@ -383,20 +655,30 @@ class NeximeInputMethodService :
             (rawInput.isEmpty() && (ch == '/' || ch == '=')) ||
             rawInput.startsWith("/") || rawInput.startsWith("=")
         ) {
-            val normalized = if (shiftUppercase && ch.isLetter() && !rawInput.startsWith("/")) {
+            val normalized = if (isUpperActive && ch.isLetter() && !rawInput.startsWith("/")) {
                 // Uppercase tap inside Chinese mode commits raw English letter if buffer is empty
                 if (rawInput.isEmpty()) {
-                    shiftUppercase = false
+                    consumeOneShotShiftIfNeeded()
                     val upper = ch.uppercaseChar().toString()
                     currentInputConnection?.commitText(upper, 1)
                     appendCommittedContext(upper)
                     return
                 }
+                consumeOneShotShiftIfNeeded()
                 ch.lowercaseChar()
             } else {
-                if (rawInput.startsWith("/")) ch else ch.lowercaseChar()
+                val c = if (rawInput.startsWith("/")) {
+                    if (ch.isLetter()) {
+                        if (isUpperActive) ch.uppercaseChar() else ch.lowercaseChar()
+                    } else {
+                        ch
+                    }
+                } else {
+                    ch.lowercaseChar()
+                }
+                if (ch.isLetter()) consumeOneShotShiftIfNeeded()
+                c
             }
-            shiftUppercase = false
             rawInput += normalized
             runTranslationPipeline()
             return
@@ -414,9 +696,20 @@ class NeximeInputMethodService :
         }
     }
 
+    private fun syncEditorComposing(preeditText: String) {
+        val ic = currentInputConnection ?: return
+        if (inlineComposing) {
+            ic.setComposingText(preeditText, 1)
+            hadInlineComposingInEditor = true
+        } else if (hadInlineComposingInEditor) {
+            ic.setComposingText("", 1)
+            ic.finishComposingText()
+            hadInlineComposingInEditor = false
+        }
+    }
+
     private fun runTranslationPipeline() {
         val gen = composeGenCounter.incrementAndGet()
-        val ic = currentInputConnection
 
         if (rawInput.isEmpty()) {
             clearComposeState(finishComposingInEditor = true)
@@ -436,10 +729,11 @@ class NeximeInputMethodService :
                 inlinePreedit = rawInput
             )
             currentExpanded = cmdExpanded
-            ic?.setComposingText(rawInput, 1)
+            syncEditorComposing(rawInput)
             val syncCmds = pluginBridge.evaluateBuiltinCommandsSync(rawInput, schemaId)
             candidates = syncCmds
             highlightedIndex = 0
+            lastNeuralLatencyMs = null
 
             val ctxSnapshot = resolveEffectiveContext()
             mainScope.launch {
@@ -457,11 +751,12 @@ class NeximeInputMethodService :
         highlightedIndex = 0
         lastNeuralLatencyMs = null
 
-        // Render underlined inline preedit (`ni hk` / `bz j;`) directly inside the target EditText
-        ic?.setComposingText(expanded.inlinePreedit, 1)
+        // Render underlined inline preedit only when `inlineComposing` is enabled;
+        // otherwise GboardImeRoot displays `composingPreedit` in the top composing strip.
+        syncEditorComposing(expanded.inlinePreedit.ifEmpty { rawInput })
 
         // Phase 0 (< 2ms synchronous SQLite + DAG sentence composer + Wubi aux recall)
-        val syncCands = phaseZeroLexicon.querySync(expanded, rawInput, schemaId)
+        val syncCands = phaseZeroLexicon.querySync(expanded, rawInput, schemaId, limit = 32)
         candidates = if (syncCands.isNotEmpty()) {
             syncCands
         } else {
@@ -520,18 +815,22 @@ class NeximeInputMethodService :
         return byText.values.sortedByDescending { it.score }
     }
 
-    /**
-     * Commits the selected candidate, supporting Rime/Desktop-identical progressive partial
-     * selection when `cand.consumedSyllables < currentExpanded.spans.size`.
-     */
     private fun selectCandidateAt(index: Int) {
-        performLightHaptic()
         val cand = candidates.getOrNull(index) ?: candidates.firstOrNull()
         if (cand == null) {
             commitRawBuffer()
-            return
+        } else {
+            commitCandidate(cand)
         }
+    }
 
+    /**
+     * Commits the exact tapped `RichCandidate` directly (supporting filtered `singleCharFilter`
+     * selections in `more_candidates`), preserving Rime/Desktop-identical progressive partial
+     * selection when `cand.consumedSyllables < currentExpanded.spans.size`, and auto-closing
+     * `moreCandidatesExpanded` when composition finishes.
+     */
+    private fun commitCandidate(cand: RichCandidate) {
         val action = cand.action
         when (action?.type) {
             CandidateActionType.REPLACE_INPUT -> {
@@ -563,6 +862,7 @@ class NeximeInputMethodService :
             val remainingRaw = rawInput.substring(nextSpanStart).trimStart('\'')
             if (remainingRaw.isNotEmpty()) {
                 currentInputConnection?.commitText(commitText, 1)
+                hadInlineComposingInEditor = false
                 partialPrefixText += commitText
                 partialSyllables.addAll(currentExpanded.syllables.take(consumed))
                 appendCommittedContext(commitText)
@@ -580,6 +880,7 @@ class NeximeInputMethodService :
         ic?.beginBatchEdit()
         ic?.commitText(text, 1)
         ic?.endBatchEdit()
+        hadInlineComposingInEditor = false
         appendCommittedContext(text)
         clearComposeState(finishComposingInEditor = false)
     }
@@ -588,6 +889,7 @@ class NeximeInputMethodService :
         val raw = rawInput
         if (raw.isNotEmpty()) {
             currentInputConnection?.commitText(raw, 1)
+            hadInlineComposingInEditor = false
             appendCommittedContext(raw)
         }
         clearComposeState(finishComposingInEditor = false)
@@ -597,6 +899,7 @@ class NeximeInputMethodService :
         if (rawInput.isNotEmpty()) {
             val topCand = candidates.getOrNull(highlightedIndex)?.text ?: rawInput
             currentInputConnection?.commitText(topCand + punct, 1)
+            hadInlineComposingInEditor = false
             appendCommittedContext(topCand + punct)
             clearComposeState(finishComposingInEditor = false)
         } else {
@@ -606,7 +909,6 @@ class NeximeInputMethodService :
     }
 
     private fun handleBackspace() {
-        performLightHaptic()
         if (rawInput.isNotEmpty()) {
             rawInput = rawInput.dropLast(1)
             if (rawInput.isEmpty()) {
@@ -621,7 +923,6 @@ class NeximeInputMethodService :
     }
 
     private fun handleSpaceKey() {
-        performLightHaptic()
         if (rawInput.isNotEmpty()) {
             selectCandidateAt(highlightedIndex)
         } else {
@@ -631,7 +932,6 @@ class NeximeInputMethodService :
     }
 
     private fun handleEnterKey() {
-        performLightHaptic()
         if (rawInput.isNotEmpty()) {
             commitRawBuffer()
             return
@@ -649,11 +949,14 @@ class NeximeInputMethodService :
 
     private fun clearComposeState(finishComposingInEditor: Boolean) {
         composeGenCounter.incrementAndGet()
-        engineBridge.cancelPendingPrediction()
-        if (finishComposingInEditor && rawInput.isNotEmpty()) {
+        if (::engineBridge.isInitialized) {
+            engineBridge.cancelPendingPrediction()
+        }
+        if (finishComposingInEditor && hadInlineComposingInEditor) {
             currentInputConnection?.setComposingText("", 1)
             currentInputConnection?.finishComposingText()
         }
+        hadInlineComposingInEditor = false
         rawInput = ""
         partialPrefixText = ""
         partialSyllables.clear()
@@ -661,6 +964,14 @@ class NeximeInputMethodService :
         candidates = emptyList()
         highlightedIndex = 0
         lastNeuralLatencyMs = null
+        moreCandidatesExpanded = false
+        singleCharFilter = false
+    }
+
+    private fun nextChineseDoubleQuote(): String {
+        val q = if (quoteDoubleOpen) "“" else "”"
+        quoteDoubleOpen = !quoteDoubleOpen
+        return q
     }
 
     private fun mapChinesePunctuation(ch: Char): String = when (ch) {
@@ -672,23 +983,26 @@ class NeximeInputMethodService :
         ':' -> "："
         '(' -> "（"
         ')' -> "）"
-        '"' -> {
-            val q = if (quoteDoubleOpen) "“" else "”"
-            quoteDoubleOpen = !quoteDoubleOpen
-            q
-        }
+        '"' -> nextChineseDoubleQuote()
         else -> ch.toString()
     }
 
-    private fun performLightHaptic() {
+    private fun performKeyPressHaptic() {
         if (!hapticEnabled) return
-        runCatching {
-            @Suppress("DEPRECATION")
-            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-            } else {
-                vibrator.vibrate(VibrationEffect.createOneShot(8L, VibrationEffect.DEFAULT_AMPLITUDE))
+        val performed = runCatching {
+            window?.window?.decorView?.performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP
+            ) ?: false
+        }.getOrDefault(false)
+        if (!performed) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
+                } else {
+                    vibrator.vibrate(VibrationEffect.createOneShot(8L, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
             }
         }
     }
@@ -702,7 +1016,9 @@ class NeximeInputMethodService :
             when (keyCode) {
                 in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
                     val ch = ('a'.code + (keyCode - KeyEvent.KEYCODE_A)).toChar()
-                    shiftUppercase = event.isShiftPressed
+                    if (event.isShiftPressed && shiftState == GboardShiftState.OFF) {
+                        shiftState = GboardShiftState.ONCE
+                    }
                     handleSoftKeyChar(ch)
                     return true
                 }
@@ -761,417 +1077,5 @@ class NeximeInputMethodService :
             }
         }
         return super.onKeyDown(keyCode, event)
-    }
-}
-
-// =============================================================================
-// Jetpack Compose Candidate Bar & 26-Key Shuangpin QWERTY Touch Keyboard
-// =============================================================================
-
-private val NxPanelBg = Color(0xFF16181C)
-private val NxPillBarBg = Color(0xFF202226)
-private val NxActiveBlue = Color(0xFF2F65F5)
-private val NxKeyBg = Color(0xFF2A2D34)
-private val NxKeyFuncBg = Color(0xFF202329)
-private val NxTextPrimary = Color(0xFFF2F4F8)
-private val NxTextSecondary = Color(0xFF868E9C)
-private val NxBorderSubtle = Color(0x24FFFFFF)
-
-/**
- * Source background tinting matching Desktop `panel-ui/src/styles/panel.css` (Zero Text-Tag Clutter).
- */
-private fun candidateTintForSource(source: String, isActive: Boolean): Color {
-    if (isActive) return NxActiveBlue
-    return when (source) {
-        "qwen_daemon" -> Color(0x246366F1)      // Indigo neural tint
-        "user_dict" -> Color(0x2610B981)        // Emerald user dict tint
-        "user_dict_prefix" -> Color(0x26F59E0B) // Amber prefix tint
-        "lexicon_acg" -> Color(0x26EC4899)      // Pink Moegirl/ACG tint
-        "lexicon_fuzzy" -> Color(0x2138BDF8)    // Sky fuzzy tint
-        else -> Color.Transparent
-    }
-}
-
-private fun parseColorHexOrNull(hex: String?): Color? {
-    if (hex == null || !hex.startsWith("#") || hex.length != 7) return null
-    return runCatching {
-        Color(android.graphics.Color.parseColor(hex))
-    }.getOrNull()
-}
-
-@Composable
-fun NeximeKeyboardPanel(
-    schema: SchemaDefinition,
-    englishMode: Boolean,
-    shiftUppercase: Boolean,
-    showSemicolonKey: Boolean,
-    rawInput: String,
-    displayPreedit: String,
-    candidates: List<RichCandidate>,
-    highlightedIndex: Int,
-    latencyMs: Int?,
-    onCandidateTap: (Int) -> Unit,
-    onCharacterKey: (Char) -> Unit,
-    onBackspace: () -> Unit,
-    onSpace: () -> Unit,
-    onEnter: () -> Unit,
-    onToggleLanguage: () -> Unit,
-    onToggleShift: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(NxPanelBg)
-            .navigationBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
-        // 1. Compact Single-Row Pill Candidate Bar (#202226 dark pill + #2f65f5 active pill)
-        NeximeCandidateBar(
-            schema = schema,
-            englishMode = englishMode,
-            rawInput = rawInput,
-            displayPreedit = displayPreedit,
-            candidates = candidates,
-            highlightedIndex = highlightedIndex,
-            latencyMs = latencyMs,
-            onCandidateTap = onCandidateTap
-        )
-
-        // 2. Row 1: Q W E R T Y U I O P
-        KeyRow {
-            for (ch in "qwertyuiop") {
-                ShuangpinLetterKey(
-                    letter = ch,
-                    schemaId = schema.id,
-                    englishMode = englishMode,
-                    uppercase = shiftUppercase,
-                    onClick = { onCharacterKey(ch) }
-                )
-            }
-        }
-
-        // 3. Row 2: A S D F G H J K L (+ optional `;` for Microsoft / Sogou `ing`)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = if (showSemicolonKey && !englishMode) 0.dp else 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            for (ch in "asdfghjkl") {
-                ShuangpinLetterKey(
-                    letter = ch,
-                    schemaId = schema.id,
-                    englishMode = englishMode,
-                    uppercase = shiftUppercase,
-                    onClick = { onCharacterKey(ch) }
-                )
-            }
-            if (showSemicolonKey && !englishMode) {
-                ShuangpinLetterKey(
-                    letter = ';',
-                    schemaId = schema.id,
-                    englishMode = false,
-                    uppercase = false,
-                    onClick = { onCharacterKey(';') }
-                )
-            }
-        }
-
-        // 4. Row 3: Shift + Z X C V B N M + Backspace
-        KeyRow {
-            FunctionKey(
-                label = if (shiftUppercase) "⬆" else "⇧",
-                weight = 1.35f,
-                highlighted = shiftUppercase,
-                onClick = onToggleShift
-            )
-            for (ch in "zxcvbnm") {
-                ShuangpinLetterKey(
-                    letter = ch,
-                    schemaId = schema.id,
-                    englishMode = englishMode,
-                    uppercase = shiftUppercase,
-                    onClick = { onCharacterKey(ch) }
-                )
-            }
-            FunctionKey(
-                label = "⌫",
-                weight = 1.35f,
-                onClick = onBackspace
-            )
-        }
-
-        // 5. Row 4: Language Toggle + `/` Cmd + `[` Aux + Spacebar + Punctuation + Enter
-        KeyRow {
-            FunctionKey(
-                label = if (englishMode) "En/中" else "中/En",
-                weight = 1.3f,
-                highlighted = !englishMode,
-                onClick = onToggleLanguage
-            )
-            FunctionKey(
-                label = if (rawInput.isNotEmpty() && !englishMode) "[" else "/",
-                weight = 0.95f,
-                onClick = {
-                    onCharacterKey(if (rawInput.isNotEmpty() && !englishMode) '[' else '/')
-                }
-            )
-            FunctionKey(
-                label = if (englishMode) "," else "，",
-                weight = 0.95f,
-                onClick = { onCharacterKey(',') }
-            )
-            SpacebarKey(
-                label = if (englishMode) {
-                    "English"
-                } else if (displayPreedit.isNotEmpty()) {
-                    displayPreedit
-                } else {
-                    "${schema.shortName} · Nexime"
-                },
-                weight = 3.8f,
-                onClick = onSpace
-            )
-            FunctionKey(
-                label = if (englishMode) "." else "。",
-                weight = 0.95f,
-                onClick = { onCharacterKey('.') }
-            )
-            FunctionKey(
-                label = "↵",
-                weight = 1.4f,
-                highlighted = rawInput.isNotEmpty(),
-                onClick = onEnter
-            )
-        }
-    }
-}
-
-@Composable
-private fun NeximeCandidateBar(
-    schema: SchemaDefinition,
-    englishMode: Boolean,
-    rawInput: String,
-    displayPreedit: String,
-    candidates: List<RichCandidate>,
-    highlightedIndex: Int,
-    latencyMs: Int?,
-    onCandidateTap: (Int) -> Unit
-) {
-    val scrollState = rememberScrollState()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(NxPillBarBg)
-            .border(1.dp, NxBorderSubtle, RoundedCornerShape(10.dp))
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (candidates.isEmpty()) {
-            // Idle status pill: active schema + quick slash hint
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color(0x246366F1))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = if (englishMode) "En 直通" else schema.name,
-                    color = NxTextPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (englishMode) "Tap En/中 for Shuangpin" else "输入 /schema 切换方案 · 支持 [ 五笔辅助码",
-                color = NxTextSecondary,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        } else {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                candidates.forEachIndexed { idx, cand ->
-                    val isActive = idx == highlightedIndex
-                    val pillBg = candidateTintForSource(cand.source, isActive)
-                    Row(
-                        modifier = Modifier
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(pillBg)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onCandidateTap(idx) }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "${idx + 1}",
-                            color = if (isActive) Color.White else Color(0xFFC2C8D4),
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold
-                        )
-                        parseColorHexOrNull(cand.rich?.colorHex)?.let { swatch ->
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(swatch)
-                                    .border(1.dp, Color(0x66FFFFFF), CircleShape)
-                            )
-                        }
-                        Text(
-                            text = cand.displayText ?: cand.text,
-                            color = if (isActive) Color.White else NxTextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        if (cand.comment.isNotEmpty()) {
-                            Text(
-                                text = cand.comment,
-                                color = if (isActive) Color(0xD9FFFFFF) else NxTextSecondary,
-                                fontSize = 11.sp,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-            if (latencyMs != null) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "${latencyMs}ms",
-                    color = NxTextSecondary,
-                    fontSize = 10.sp
-                )
-            } else if (rawInput.isNotEmpty() && displayPreedit.isNotEmpty()) {
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = schema.shortName,
-                    color = NxTextSecondary,
-                    fontSize = 10.5.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun KeyRow(content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content
-    )
-}
-
-@Composable
-private fun RowScope.ShuangpinLetterKey(
-    letter: Char,
-    schemaId: String,
-    englishMode: Boolean,
-    uppercase: Boolean,
-    onClick: () -> Unit
-) {
-    val hint = if (englishMode) null else ShuangpinDecoder.keycapHint(letter, schemaId)
-    val mainLabel = when {
-        letter == ';' -> ";"
-        uppercase -> letter.uppercaseChar().toString()
-        else -> letter.lowercaseChar().toString()
-    }
-
-    Box(
-        modifier = Modifier
-            .weight(1f)
-            .height(44.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(NxKeyBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 3.dp, vertical = 2.dp)
-    ) {
-        if (!hint.isNullOrEmpty()) {
-            Text(
-                text = hint,
-                color = NxTextSecondary,
-                fontSize = 8.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.align(Alignment.TopEnd)
-            )
-        }
-        Text(
-            text = mainLabel,
-            color = NxTextPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.align(if (hint.isNullOrEmpty()) Alignment.Center else Alignment.BottomCenter)
-        )
-    }
-}
-
-@Composable
-private fun RowScope.FunctionKey(
-    label: String,
-    weight: Float,
-    highlighted: Boolean = false,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .weight(weight)
-            .height(43.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(if (highlighted) NxActiveBlue else NxKeyFuncBg)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (highlighted) Color.White else NxTextPrimary,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun RowScope.SpacebarKey(
-    label: String,
-    weight: Float,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .weight(weight)
-            .height(43.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(NxKeyBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = NxTextSecondary,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
