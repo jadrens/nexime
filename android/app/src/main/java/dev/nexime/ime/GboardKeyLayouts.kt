@@ -1,14 +1,23 @@
 package dev.nexime.ime
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,21 +26,25 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -59,15 +72,21 @@ enum class GboardLayer { PRIME, SYMBOL_1, SYMBOL_2, DIGIT }
 enum class GboardShiftState { OFF, ONCE, CAPS_LOCK }
 enum class GboardEditorAction { ENTER, SEARCH, SEND, NEXT, GO, DONE }
 enum class GboardInputMode { NORMAL, EMAIL, URI, PASSWORD }
+enum class GboardOverlayPanel { NONE, RESIZE, CLIPBOARD, QUICK_SCHEMAS, EMOJI_KAOMOJI }
 
 data class GboardUiState(
     val schema: SchemaDefinition,
     val layer: GboardLayer = GboardLayer.PRIME,
+    val overlayPanel: GboardOverlayPanel = GboardOverlayPanel.NONE,
     val englishMode: Boolean = false,
     val shiftState: GboardShiftState = GboardShiftState.OFF,
     val editorAction: GboardEditorAction = GboardEditorAction.ENTER,
     val inputMode: GboardInputMode = GboardInputMode.NORMAL,
     val themeMode: String = "system", // "system" | "dark" | "light"
+    val bottomPaddingDp: Int = 8, // 0..64 extra bottom chin spacing
+    val respectNavBarInset: Boolean = true, // include WindowInsets.navigationBars
+    val keyboardHeightPercent: Int = 100, // 75..130 (% of 228dp/262dp)
+    val oneHandedMode: String = "off", // "off" | "left" | "right"
     val showNumberRow: Boolean = false,
     val showShuangpinHints: Boolean = false,
     val inlineComposing: Boolean = false,
@@ -77,7 +96,9 @@ data class GboardUiState(
     val composingPreedit: String = "",
     val candidates: List<RichCandidate> = emptyList(),
     val highlightedIndex: Int = 0,
-    val neuralLatencyMs: Int? = null
+    val neuralLatencyMs: Int? = null,
+    val clipboardItems: List<ClipboardClipItem> = emptyList(),
+    val clipboardSuggestion: ClipboardClipItem? = null
 )
 
 interface GboardKeyboardCallbacks {
@@ -95,6 +116,7 @@ interface GboardKeyboardCallbacks {
     fun onLongPressLanguagePicker()
     fun onSwitchLayer(layer: GboardLayer)
     fun onCandidateTap(index: Int, candidate: RichCandidate)
+    fun onCandidateLongPress(index: Int, candidate: RichCandidate)
     fun onToggleMoreCandidates()
     fun onToggleSingleCharFilter()
     fun onOpenSettings()
@@ -103,6 +125,18 @@ interface GboardKeyboardCallbacks {
     fun onCycleThemeMode()
     fun onTriggerAuxOrSlash()
     fun onHideKeyboard()
+    fun onSetOverlayPanel(panel: GboardOverlayPanel)
+    fun onUpdateBottomPaddingDp(dp: Int)
+    fun onToggleRespectNavBarInset()
+    fun onUpdateKeyboardHeightPercent(percent: Int)
+    fun onResetKeyboardDimensions()
+    fun onSetOneHandedMode(mode: String)
+    fun onSelectSchemaId(schemaId: String)
+    fun onCommitClipboardClip(clip: ClipboardClipItem)
+    fun onDismissClipboardSuggestion(clipId: String)
+    fun onTogglePinClipboardClip(clipId: String)
+    fun onDeleteClipboardClip(clipId: String)
+    fun onClearUnpinnedClips()
 }
 
 private enum class KeyVisualStyle {
@@ -132,6 +166,9 @@ private val PRIME_ROW_2_SEC_EN = listOf("@", "#", "$", "_", "&", "-", "+", "(", 
 private val PRIME_ROW_3 = listOf('z', 'x', 'c', 'v', 'b', 'n', 'm')
 private val PRIME_ROW_3_SEC_ZH = listOf("、", "\"", ".", "：", "；", "！", "？")
 private val PRIME_ROW_3_SEC_EN = listOf("*", "\"", "'", ":", ";", "!", "?")
+
+private val PERIOD_POPUP_ZH = listOf("？", "！", "、", "…", "：")
+private val PERIOD_POPUP_EN = listOf("?", "!", ",", ":", "/")
 
 private val SYMBOL_1_ROW_1 = listOf(
     SymbolKeySpec("1", "¹"),
@@ -220,6 +257,22 @@ private fun editorActionIcon(action: GboardEditorAction): ImageVector = when (ac
     GboardEditorAction.ENTER -> GboardIcons.EnterReturn
 }
 
+@Composable
+private fun rememberBottomIndicatorAlpha(isComposing: Boolean): Float {
+    if (!isComposing) return 0.14f
+    val transition = rememberInfiniteTransition(label = "bottomIndicatorBlink")
+    val alpha by transition.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0.16f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "bottomIndicatorAlpha"
+    )
+    return alpha
+}
+
 private fun Modifier.drawGboardKeySurface(
     bgColor: Color,
     shadowColor: Color,
@@ -253,8 +306,12 @@ private fun Modifier.drawGboardKeySurface(
 }
 
 /**
- * Root Gboard 18.6 Material 3 IME composable (`GboardComposingPreeditStrip` + `GboardHeaderBar`
- * + `GboardMoreCandidatesPanel` or 4-Layer QWERTY/Symbol/Digit Body).
+ * Root Gboard 18.6 Material 3 IME composable:
+ * - Scaled keyboard body (`keyboardHeightPercent` `75..130%`)
+ * - One-Handed Mode (`"off"` | `"left"` | `"right"` at `82%` width + `18%` side action gutter)
+ * - Overlay panels (`RESIZE` live frame, `CLIPBOARD`, `QUICK_SCHEMAS`, `EMOJI_KAOMOJI`)
+ * - Configurable Bottom Chin Spacing (`bottomPaddingDp` `0..64` + `respectNavBarInset`) with
+ *   ergonomic hide/resize bar (`>= 22dp`) and blinking/dimming bottom indicator capsule.
  */
 @Composable
 fun GboardImeRoot(
@@ -262,32 +319,225 @@ fun GboardImeRoot(
     callbacks: GboardKeyboardCallbacks
 ) {
     val palette = rememberGboardColorPalette(state.themeMode)
-    val bodyHeight = if (state.showNumberRow && state.layer == GboardLayer.PRIME) 262.dp else 228.dp
+    val baseBodyDp = if (state.showNumberRow && state.layer == GboardLayer.PRIME) 262f else 228f
+    val bodyHeight = (baseBodyDp * (state.keyboardHeightPercent.coerceIn(75, 130) / 100f)).dp
+    val clampedBottomDp = state.bottomPaddingDp.coerceIn(0, 64)
+    val chinHeight = clampedBottomDp.dp
+    val oneHanded = state.oneHandedMode.lowercase()
+    val isComposing = state.rawInput.isNotEmpty()
+    val bottomIndicatorAlpha = rememberBottomIndicatorAlpha(isComposing = isComposing)
 
     CompositionLocalProvider(LocalGboardColors provides palette) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(palette.keyboardBg)
-                .navigationBarsPadding()
+                .then(if (state.respectNavBarInset) Modifier.navigationBarsPadding() else Modifier)
         ) {
-            if (!state.inlineComposing && state.composingPreedit.isNotEmpty()) {
-                GboardComposingPreeditStrip(state = state)
+            when (oneHanded) {
+                "left" -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GboardDockedKeyboardColumn(
+                            state = state,
+                            baseBodyDp = baseBodyDp,
+                            bodyHeight = bodyHeight,
+                            bottomIndicatorAlpha = bottomIndicatorAlpha,
+                            callbacks = callbacks,
+                            modifier = Modifier.weight(0.82f)
+                        )
+                        GboardOneHandedSideGutter(
+                            isDockedLeft = true,
+                            gutterHeight = bodyHeight + 44.dp,
+                            callbacks = callbacks,
+                            modifier = Modifier.weight(0.18f)
+                        )
+                    }
+                }
+                "right" -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GboardOneHandedSideGutter(
+                            isDockedLeft = false,
+                            gutterHeight = bodyHeight + 44.dp,
+                            callbacks = callbacks,
+                            modifier = Modifier.weight(0.18f)
+                        )
+                        GboardDockedKeyboardColumn(
+                            state = state,
+                            baseBodyDp = baseBodyDp,
+                            bodyHeight = bodyHeight,
+                            bottomIndicatorAlpha = bottomIndicatorAlpha,
+                            callbacks = callbacks,
+                            modifier = Modifier.weight(0.82f)
+                        )
+                    }
+                }
+                else -> {
+                    GboardDockedKeyboardColumn(
+                        state = state,
+                        baseBodyDp = baseBodyDp,
+                        bodyHeight = bodyHeight,
+                        bottomIndicatorAlpha = bottomIndicatorAlpha,
+                        callbacks = callbacks,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
-            GboardHeaderBar(
-                state = state,
-                callbacks = callbacks
-            )
+            // Configurable Bottom Chin Area (0..64dp)
+            if (clampedBottomDp > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(chinHeight)
+                        .background(palette.keyboardBg)
+                        .padding(horizontal = 10.dp)
+                ) {
+                    if (clampedBottomDp >= 6) {
+                        val capsuleColor = if (isComposing) {
+                            palette.candidateHighlightText
+                        } else {
+                            palette.headerIcon
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .width(72.dp)
+                                .height(3.5.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(capsuleColor.copy(alpha = bottomIndicatorAlpha))
+                        )
+                    }
 
-            if (state.moreCandidatesExpanded && state.candidates.isNotEmpty()) {
+                    if (clampedBottomDp >= 22) {
+                        val chinBtnHeight = chinHeight.coerceAtMost(36.dp)
+                        // Bottom-left subtle hide keyboard button
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(width = 36.dp, height = chinBtnHeight)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    callbacks.onKeyPressHaptic()
+                                    callbacks.onHideKeyboard()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = GboardIcons.ChevronDown,
+                                contentDescription = "Hide keyboard",
+                                tint = palette.headerIcon,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .alpha(0.65f)
+                            )
+                        }
+
+                        // Bottom-right subtle quick-resize button
+                        val isResizeActive = state.overlayPanel == GboardOverlayPanel.RESIZE
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(width = 36.dp, height = chinBtnHeight)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    callbacks.onKeyPressHaptic()
+                                    callbacks.onSetOverlayPanel(
+                                        if (isResizeActive) {
+                                            GboardOverlayPanel.NONE
+                                        } else {
+                                            GboardOverlayPanel.RESIZE
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = GboardIcons.ResizeHeight,
+                                contentDescription = "Resize keyboard & bottom spacing",
+                                tint = if (isResizeActive) {
+                                    palette.candidateHighlightText
+                                } else {
+                                    palette.headerIcon
+                                },
+                                modifier = Modifier
+                                    .size(17.dp)
+                                    .alpha(if (isResizeActive) 0.9f else 0.65f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GboardDockedKeyboardColumn(
+    state: GboardUiState,
+    baseBodyDp: Float,
+    bodyHeight: Dp,
+    bottomIndicatorAlpha: Float,
+    callbacks: GboardKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        if (!state.inlineComposing && state.composingPreedit.isNotEmpty()) {
+            GboardComposingPreeditStrip(state = state)
+        }
+
+        GboardHeaderBar(
+            state = state,
+            callbacks = callbacks
+        )
+
+        when {
+            state.overlayPanel == GboardOverlayPanel.CLIPBOARD -> {
+                GboardClipboardPanel(
+                    state = state,
+                    bodyHeight = bodyHeight,
+                    callbacks = callbacks,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            state.overlayPanel == GboardOverlayPanel.QUICK_SCHEMAS -> {
+                GboardQuickSchemasPanel(
+                    state = state,
+                    bodyHeight = bodyHeight,
+                    callbacks = callbacks,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            state.overlayPanel == GboardOverlayPanel.EMOJI_KAOMOJI -> {
+                GboardEmojiKaomojiPanel(
+                    state = state,
+                    bodyHeight = bodyHeight,
+                    callbacks = callbacks,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            state.moreCandidatesExpanded &&
+                state.candidates.isNotEmpty() &&
+                state.overlayPanel != GboardOverlayPanel.RESIZE -> {
                 GboardMoreCandidatesPanel(
                     state = state,
                     bodyHeight = bodyHeight,
                     callbacks = callbacks,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
-            } else {
+            }
+            else -> {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -297,21 +547,32 @@ fun GboardImeRoot(
                     when (state.layer) {
                         GboardLayer.PRIME -> GboardPrimeLayer(
                             state = state,
+                            bottomIndicatorAlpha = bottomIndicatorAlpha,
                             callbacks = callbacks
                         )
                         GboardLayer.SYMBOL_1 -> GboardSymbolLayer(
                             state = state,
                             isPageTwo = false,
+                            bottomIndicatorAlpha = bottomIndicatorAlpha,
                             callbacks = callbacks
                         )
                         GboardLayer.SYMBOL_2 -> GboardSymbolLayer(
                             state = state,
                             isPageTwo = true,
+                            bottomIndicatorAlpha = bottomIndicatorAlpha,
                             callbacks = callbacks
                         )
                         GboardLayer.DIGIT -> GboardDigitLayer(
                             state = state,
                             bodyHeight = bodyHeight,
+                            callbacks = callbacks
+                        )
+                    }
+
+                    if (state.overlayPanel == GboardOverlayPanel.RESIZE) {
+                        GboardResizeOverlayPanel(
+                            state = state,
+                            baseBodyDp = baseBodyDp,
                             callbacks = callbacks
                         )
                     }
@@ -322,8 +583,70 @@ fun GboardImeRoot(
 }
 
 @Composable
+private fun GboardOneHandedSideGutter(
+    isDockedLeft: Boolean,
+    gutterHeight: Dp,
+    callbacks: GboardKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalGboardColors.current
+    Column(
+        modifier = modifier
+            .height(gutterHeight)
+            .background(colors.keyboardBg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // 1. Expand Full Width circular Gboard button
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colors.modifierKeyBg)
+                .border(0.6.dp, colors.divider, CircleShape)
+                .clickable {
+                    callbacks.onKeyPressHaptic()
+                    callbacks.onSetOneHandedMode("off")
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = GboardIcons.ExpandFull,
+                contentDescription = "Expand full width",
+                tint = colors.keyLabel,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // 2. Swap Hand (◀ or ▶) circular Gboard button
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(colors.modifierKeyBg)
+                .border(0.6.dp, colors.divider, CircleShape)
+                .clickable {
+                    callbacks.onKeyPressHaptic()
+                    callbacks.onSetOneHandedMode(if (isDockedLeft) "right" else "left")
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (isDockedLeft) GboardIcons.ChevronRight else GboardIcons.ChevronLeft,
+                contentDescription = if (isDockedLeft) "Dock right" else "Dock left",
+                tint = colors.keyLabel,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun GboardPrimeLayer(
     state: GboardUiState,
+    bottomIndicatorAlpha: Float,
     callbacks: GboardKeyboardCallbacks
 ) {
     val upperWeight = if (state.showNumberRow) 0.805f else 0.762f
@@ -554,6 +877,8 @@ private fun GboardPrimeLayer(
             GboardSpacebarKey(
                 label = spaceLabel,
                 rawInput = state.rawInput,
+                showFullCapsuleInSpacebar = state.bottomPaddingDp < 6,
+                bottomIndicatorAlpha = bottomIndicatorAlpha,
                 callbacks = callbacks,
                 modifier = Modifier.weight(4.0f)
             )
@@ -562,18 +887,12 @@ private fun GboardPrimeLayer(
                 state.inputMode == GboardInputMode.EMAIL ||
                 state.inputMode == GboardInputMode.URI
             val rightPeriodChar = if (useHalfPeriod) '.' else '。'
-            val rightPeriodSec = if (useHalfPeriod) "?" else "？"
+            val rightPeriodPopupItems = if (useHalfPeriod) PERIOD_POPUP_EN else PERIOD_POPUP_ZH
 
-            GboardTypingKey(
-                slotId = "prime_r4_right_punc",
-                label = rightPeriodChar.toString(),
-                hint = rightPeriodSec,
-                secondarySymbol = rightPeriodSec,
-                style = KeyVisualStyle.MODIFIER,
-                fontSizeSp = 18f,
+            GboardPeriodPopupKey(
+                primaryChar = rightPeriodChar,
+                popupSymbols = rightPeriodPopupItems,
                 callbacks = callbacks,
-                onTap = { callbacks.onPrimaryChar(rightPeriodChar) },
-                onLongPress = { callbacks.onSecondarySymbol(it) },
                 modifier = Modifier.weight(1.0f)
             )
 
@@ -590,6 +909,7 @@ private fun GboardPrimeLayer(
 private fun GboardSymbolLayer(
     state: GboardUiState,
     isPageTwo: Boolean,
+    bottomIndicatorAlpha: Float,
     callbacks: GboardKeyboardCallbacks
 ) {
     val row1 = if (isPageTwo) SYMBOL_2_ROW_1 else SYMBOL_1_ROW_1
@@ -734,6 +1054,8 @@ private fun GboardSymbolLayer(
             GboardSpacebarKey(
                 label = "",
                 rawInput = state.rawInput,
+                showFullCapsuleInSpacebar = state.bottomPaddingDp < 6,
+                bottomIndicatorAlpha = bottomIndicatorAlpha,
                 callbacks = callbacks,
                 modifier = Modifier.weight(4.0f)
             )
@@ -955,6 +1277,204 @@ private fun GboardDigitLayer(
                 callbacks = callbacks,
                 modifier = Modifier.weight(1.5f)
             )
+        }
+    }
+}
+
+/**
+ * Period `。` / `.` key with fast tap `。`, instant long-press `？` (default index 0),
+ * and horizontal slide multi-punctuation strip (`？ ！ 、 … ：`).
+ */
+@Composable
+private fun GboardPeriodPopupKey(
+    primaryChar: Char,
+    popupSymbols: List<String>,
+    callbacks: GboardKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalGboardColors.current
+    val density = LocalDensity.current
+    val hostView = LocalView.current
+
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentPrimary = rememberUpdatedState(primaryChar)
+    val currentSymbols = rememberUpdatedState(popupSymbols)
+
+    var pressed by remember { mutableStateOf(false) }
+    var longPressActive by remember { mutableStateOf(false) }
+    var selectedIdx by remember { mutableIntStateOf(0) }
+
+    val popupOffsetY = remember(density) { with(density) { 58.dp.roundToPx() } }
+    val slideStepPx = remember(density) { with(density) { 26.dp.toPx().coerceAtLeast(1f) } }
+    val defaultHint = popupSymbols.firstOrNull()
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .pointerInput("prime_r4_right_punc") {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val startX = down.position.x
+                        var pointerId = down.id
+                        pressed = true
+                        longPressActive = false
+                        selectedIdx = 0
+                        currentCallbacks.value.onKeyPressHaptic()
+
+                        val lpJob = launch {
+                            delay(280L)
+                            if (pressed) {
+                                longPressActive = true
+                                currentCallbacks.value.onKeyPressHaptic()
+                            }
+                        }
+
+                        var released = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            pointerId = change.id
+                            if (!change.pressed) {
+                                released = !change.isConsumed
+                                change.consume()
+                                break
+                            }
+                            if (longPressActive) {
+                                val symbols = currentSymbols.value
+                                // Sliding left/right picks adjacent punctuation; straight hold stays on index 0 (`？`)
+                                val rawStep = ((startX - change.position.x) / slideStepPx).toInt()
+                                val nextIdx = rawStep.coerceIn(0, maxOf(0, symbols.lastIndex))
+                                if (nextIdx != selectedIdx) {
+                                    selectedIdx = nextIdx
+                                    currentCallbacks.value.onKeyPressHaptic()
+                                }
+                            }
+                            change.consume()
+                        }
+
+                        lpJob.cancel()
+                        val wasLongPress = longPressActive
+                        val chosenIdx = selectedIdx
+                        pressed = false
+                        longPressActive = false
+                        selectedIdx = 0
+
+                        if (released) {
+                            val symbols = currentSymbols.value
+                            if (wasLongPress && symbols.isNotEmpty()) {
+                                val sym = symbols.getOrElse(chosenIdx) { symbols.first() }
+                                currentCallbacks.value.onSecondarySymbol(sym)
+                            } else {
+                                currentCallbacks.value.onPrimaryChar(currentPrimary.value)
+                            }
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = 3.5.dp)
+                .drawGboardKeySurface(
+                    bgColor = if (pressed) colors.modifierKeyPressedBg else colors.modifierKeyBg,
+                    shadowColor = colors.keyShadow,
+                    isPill = false,
+                    hasElevation = true
+                )
+        ) {
+            if (!defaultHint.isNullOrEmpty()) {
+                Text(
+                    text = defaultHint,
+                    color = colors.keyHintLabel,
+                    fontSize = 9.5.sp,
+                    lineHeight = 10.sp,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 2.dp, end = 3.5.dp)
+                )
+            }
+
+            Text(
+                text = primaryChar.toString(),
+                color = colors.keyLabel,
+                fontSize = 18.sp,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.Center)
+            )
+
+            if (pressed && hostView.isAttachedToWindow) {
+                Popup(
+                    alignment = if (longPressActive) Alignment.TopEnd else Alignment.TopCenter,
+                    offset = IntOffset(0, -popupOffsetY),
+                    properties = PopupProperties(
+                        focusable = false,
+                        dismissOnBackPress = false,
+                        dismissOnClickOutside = false,
+                        clippingEnabled = false
+                    )
+                ) {
+                    if (longPressActive) {
+                        // Reverse visual order so rightmost cell aligns right above the period key (`？` at index 0)
+                        Row(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.popupBg)
+                                .border(0.8.dp, colors.divider.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            for (i in popupSymbols.indices.reversed()) {
+                                val sym = popupSymbols[i]
+                                val isSel = i == selectedIdx
+                                Box(
+                                    modifier = Modifier
+                                        .width(34.dp)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(if (isSel) colors.popupSelectedBg else Color.Transparent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = sym,
+                                        color = if (isSel) colors.popupSelectedText else colors.popupText,
+                                        fontSize = 19.sp,
+                                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .widthIn(min = 46.dp)
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.popupBg)
+                                .border(0.8.dp, colors.divider.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = primaryChar.toString(),
+                                color = colors.popupText,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1465,11 +1985,14 @@ private fun GboardBackspaceKey(
  * Gboard Spacebar (`0x7f0b23f9`):
  * - Commits 1st candidate or space on tap release
  * - Horizontal drag (`14.dp` step) when idle enters free cursor-trackpad mode without committing space
+ * - Subtle bottom indicator capsule that gently pulses (`0.55f <-> 0.16f`) while composing and dims (`0.14f`) when idle
  */
 @Composable
 private fun GboardSpacebarKey(
     label: String,
     rawInput: String,
+    showFullCapsuleInSpacebar: Boolean,
+    bottomIndicatorAlpha: Float,
     callbacks: GboardKeyboardCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -1480,6 +2003,7 @@ private fun GboardSpacebarKey(
     val currentCallbacks = rememberUpdatedState(callbacks)
     val currentRawInput = rememberUpdatedState(rawInput)
     var pressed by remember { mutableStateOf(false) }
+    val isComposing = rawInput.isNotEmpty()
 
     Box(
         modifier = modifier
@@ -1560,6 +2084,23 @@ private fun GboardSpacebarKey(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1
+                )
+            }
+
+            if (isComposing || showFullCapsuleInSpacebar) {
+                val barColor = if (isComposing) {
+                    colors.candidateHighlightText
+                } else {
+                    colors.keyHintLabel
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = if (showFullCapsuleInSpacebar) 3.dp else 4.dp)
+                        .width(if (showFullCapsuleInSpacebar) 72.dp else 48.dp)
+                        .height(if (showFullCapsuleInSpacebar) 3.5.dp else 2.5.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(barColor.copy(alpha = bottomIndicatorAlpha))
                 )
             }
         }

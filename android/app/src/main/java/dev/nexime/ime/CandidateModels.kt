@@ -126,13 +126,23 @@ object NeximeAssetInstaller {
     @Synchronized
     fun ensureBundledAssetsExtracted(context: Context): File {
         val modelsDir = File(context.filesDir, "models").apply { mkdirs() }
+        val baseSqliteFile = File(modelsDir, "rime_base_words.sqlite")
+        val stamp = File(modelsDir, ".dict_bundle_v4")
+        if (!stamp.exists()) {
+            runCatching {
+                if (baseSqliteFile.exists()) baseSqliteFile.delete()
+            }
+        }
         extractSmartAssetIfMissing(
             context = context,
             plainAssetPath = "dict/rime_base_words.sqlite",
             gzAssetPath = "dict/rime_base_words.sqlite.gz",
-            destFile = File(modelsDir, "rime_base_words.sqlite"),
+            destFile = baseSqliteFile,
             minBytes = 1_000_000L
         )
+        if (!stamp.exists() && baseSqliteFile.exists() && baseSqliteFile.length() >= 1_000_000L) {
+            runCatching { stamp.writeText("3") }
+        }
         extractSmartAssetIfMissing(
             context = context,
             plainAssetPath = "dict/single_chars.json",
@@ -242,7 +252,10 @@ data class SingleCharEntry(
  * 2. `single_chars.json` (`51,855` 8105/41448 single characters + Wubi/Moqi/Flypy/Zrm aux codes)
  * 3. `custom_phrases.json` (`u->是`, `v->这`, `w->我`, `d->的`, etc.)
  * 4. K-Best (`K=4`) Syllable-DAG Sentence Composer (`viyuruhe -> 至于如何`, `yij;xplmwjle -> 已经训练完了`)
- * 5. Rime shortcuts (`date`/`rq`, `time`/`sj`, `week`/`xq`, `R1234.56` RMB, `U4e2d` Unicode)
+ *    with odd-keystroke trailing-initial lookahead (`bzj -> 北京`, `viyuruh -> 至于如何`)
+ * 5. Fuzzy Pinyin fallback (`z↔zh`, `c↔ch`, `s↔sh`, `an↔ang`, `en↔eng`, `in↔ing`, `l↔n`) &
+ *    Rime-ice subtle typo reminder comments (`按步就班 -> → 按部就班`)
+ * 6. Rime shortcuts (`date`/`rq`, `time`/`sj`, `week`/`xq`, `R1234.56` RMB, `U4e2d` Unicode)
  */
 class AndroidPhaseZeroLexicon(
     private val sqliteFile: File?,
@@ -251,6 +264,7 @@ class AndroidPhaseZeroLexicon(
 ) {
 
     private var db: SQLiteDatabase? = null
+    private var closed: Boolean = false
     private var hasBaseWordsTable: Boolean = false
     private var hasExactEntriesTable: Boolean = false
 
@@ -283,6 +297,81 @@ class AndroidPhaseZeroLexicon(
         "shuangpin" to listOf("双拼" to "lexicon_exact"),
         "ceshi" to listOf("测试" to "lexicon_exact", "侧室" to "lexicon_exact")
     )
+
+    companion object {
+        private val INCOMPLETE_INITIALS: Set<String> = setOf(
+            "b", "p", "m", "f",
+            "d", "t", "n", "l",
+            "g", "k", "h",
+            "j", "q", "x",
+            "r", "z", "c", "s",
+            "y", "w",
+            "zh", "ch", "sh"
+        )
+
+        /**
+         * Classic Chinese misspelling variants -> normative form (`@nexime/core` `corrector.ts` parity).
+         * Attaches a subtle `→ $normative` comment only when a candidate matches a known typo
+         * and currently has an empty comment.
+         */
+        private val TYPO_CORRECTIONS: Map<String, String> = mapOf(
+            "曾今" to "曾经",
+            "按步就班" to "按部就班",
+            "迫不急待" to "迫不及待",
+            "走头无路" to "走投无路",
+            "默守成规" to "墨守成规",
+            "再接再励" to "再接再厉",
+            "穿流不息" to "川流不息",
+            "甘败下风" to "甘拜下风",
+            "世外桃园" to "世外桃源",
+            "金榜提名" to "金榜题名",
+            "按耐" to "按捺",
+            "按耐不住" to "按捺不住",
+            "魔蝎座" to "摩羯座",
+            "血脉喷张" to "血脉偾张",
+            "一愁莫展" to "一筹莫展",
+            "一诺千斤" to "一诺千金",
+            "不径而走" to "不胫而走",
+            "不加思索" to "不假思索",
+            "不可思义" to "不可思议",
+            "出奇致胜" to "出奇制胜",
+            "专心至志" to "专心致志",
+            "滥芋充数" to "滥竽充数",
+            "烩炙人口" to "脍炙人口",
+            "既往不究" to "既往不咎",
+            "变本加利" to "变本加厉",
+            "名列前矛" to "名列前茅",
+            "谈笑风声" to "谈笑风生",
+            "欢渡春节" to "欢度春节",
+            "渡假" to "度假",
+            "渡假村" to "度假村",
+            "针贬时弊" to "针砭时弊",
+            "关怀倍至" to "关怀备至",
+            "相形见拙" to "相形见绌",
+            "草管人命" to "草菅人命",
+            "直接了当" to "直截了当",
+            "悬梁刺骨" to "悬梁刺股",
+            "委屈求全" to "委曲求全",
+            "试目以待" to "拭目以待",
+            "松驰" to "松弛",
+            "寒喧" to "寒暄",
+            "渲泄" to "宣泄",
+            "幅射" to "辐射",
+            "震憾" to "震撼",
+            "震憾人心" to "震撼人心",
+            "遗撼" to "遗憾",
+            "报歉" to "抱歉",
+            "烦燥" to "烦躁",
+            "急燥" to "急躁",
+            "步署" to "部署",
+            "峻工" to "竣工",
+            "家俱" to "家具",
+            "美仑美奂" to "美轮美奂",
+            "水笼头" to "水龙头",
+            "名信片" to "明信片",
+            "坐右铭" to "座右铭"
+        )
+    }
 
     init {
         loaderExecutor.execute {
@@ -383,6 +472,7 @@ class AndroidPhaseZeroLexicon(
 
     @Synchronized
     private fun ensureOpen(): SQLiteDatabase? {
+        if (closed) return null
         db?.let { if (it.isOpen) return it }
         val file = sqliteFile ?: return null
         if (!file.exists() || !file.isFile) return null
@@ -498,12 +588,15 @@ class AndroidPhaseZeroLexicon(
         expanded: ExpandedInput,
         rawInput: String = "",
         schemaId: String = "microsoft",
-        limit: Int = 16
+        limit: Int = 16,
+        typoTolerant: Boolean = true
     ): List<RichCandidate> {
         queryRimeToolsOrNull(rawInput)?.let { return it }
         if (expanded.syllables.isEmpty()) return emptyList()
 
         val totalSyls = expanded.syllables.size
+        val lastSyl = expanded.syllables.last()
+        val hasTrailingInitial = totalSyls >= 2 && lastSyl in INCOMPLETE_INITIALS
         val fullKey = expanded.cleanPinyin
         val aux = expanded.auxFilter?.trim()?.lowercase().orEmpty()
         val out = LinkedHashMap<String, RichCandidate>()
@@ -559,9 +652,89 @@ class AndroidPhaseZeroLexicon(
                 if (matchedRank >= limit) break
             }
 
-            // 3. K-Best Syllable-DAG Sentence Composer for multi-word inputs (`viyuruhe -> 至于如何`)
+            // 2b. Odd-keystroke trailing consonant initial expansion (`bzj -> 北京`, `ufm -> 什么`)
+            if (hasTrailingInitial) {
+                val trailRows = queryBaseWordsTrailingInitial(
+                    sqlite = sqlite,
+                    prefixSyllables = expanded.syllables.dropLast(1),
+                    lastSyl = lastSyl,
+                    schemaId = schemaId,
+                    limit = 12
+                )
+                var trailRank = 0
+                for ((word, weight, _) in trailRows) {
+                    if (aux.isNotEmpty() && !matchesWordAux(word, aux, schemaId)) continue
+                    val wBonus = min(14.0, log10(weight.coerceAtLeast(1L).toDouble()) * 2.6)
+                    upsert(
+                        RichCandidate(
+                            id = "bw_trail_${trailRank}_$word",
+                            text = word,
+                            score = (if (aux.isNotEmpty()) 232.0 else 185.0) + wBonus - trailRank * 2.2,
+                            source = "lexicon_exact",
+                            consumedSyllables = totalSyls
+                        )
+                    )
+                    trailRank++
+                    if (trailRank >= 12) break
+                }
+            }
+
+            // 2c. Fuzzy Pinyin fallback (`z↔zh`, `c↔ch`, `s↔sh`, `an↔ang`, `en↔eng`, `in↔ing`, `l↔n`)
+            if (typoTolerant &&
+                exactRows.size < 3 &&
+                aux.isEmpty() &&
+                totalSyls in 1..4 &&
+                lastSyl !in INCOMPLETE_INITIALS
+            ) {
+                val fuzzyVariants = generateFuzzySyllableVariants(expanded.syllables, maxVariants = 3)
+                var fuzzyIdx = 0
+                for (variantSyls in fuzzyVariants) {
+                    val fuzzyKey = variantSyls.joinToString("")
+                    val expectedSylStr = variantSyls.joinToString(" ")
+                    val fuzzyRows = queryBaseWordsRaw(sqlite, fuzzyKey, 4)
+                    for ((word, _, syls) in fuzzyRows) {
+                        if (syls.isNotEmpty() && syls != expectedSylStr) continue
+                        upsert(
+                            RichCandidate(
+                                id = "bw_fuzzy_${fuzzyIdx}_$word",
+                                text = word,
+                                score = 168.0 - fuzzyIdx * 3.0,
+                                source = "lexicon_fuzzy",
+                                consumedSyllables = totalSyls
+                            )
+                        )
+                        fuzzyIdx++
+                        if (fuzzyIdx >= 8) break
+                    }
+                    if (totalSyls == 1 && fuzzyRows.isEmpty()) {
+                        val exactCharCount = singleCharsBySyl[expanded.syllables[0]]?.size ?: 0
+                        if (exactCharCount < 3) {
+                            for (entry in singleCharsBySyl[variantSyls[0]].orEmpty().take(2)) {
+                                upsert(
+                                    RichCandidate(
+                                        id = "sc_fuzzy_${fuzzyIdx}_${entry.ch}",
+                                        text = entry.ch,
+                                        score = 168.0 - fuzzyIdx * 3.0,
+                                        source = "lexicon_fuzzy",
+                                        consumedSyllables = 1
+                                    )
+                                )
+                                fuzzyIdx++
+                            }
+                        }
+                    }
+                    if (fuzzyIdx >= 8) break
+                }
+            }
+
+            // 3. K-Best Syllable-DAG Sentence Composer for multi-word inputs (`viyuruhe -> 至于如何`, `viyuruh -> 至于如何`)
             if (totalSyls in 2..14 && aux.isEmpty()) {
-                val composed = composeSentencesDag(sqlite, expanded.syllables, topK = 4)
+                val composed = composeSentencesDag(
+                    sqlite = sqlite,
+                    syllables = expanded.syllables,
+                    schemaId = schemaId,
+                    topK = 4
+                )
                 composed.forEachIndexed { idx, sentence ->
                     if (!out.containsKey(sentence)) {
                         upsert(
@@ -642,9 +815,147 @@ class AndroidPhaseZeroLexicon(
                     )
                 )
             }
+            if (out.isEmpty() && hasTrailingInitial) {
+                var bootRank = 0
+                for ((k, entries) in bootstrapDict) {
+                    if (k.startsWith(fullKey) && k.length <= fullKey.length + 5) {
+                        for ((word, src) in entries) {
+                            upsert(
+                                RichCandidate(
+                                    id = "boot_trail_${bootRank}_$word",
+                                    text = word,
+                                    score = 172.0 - bootRank * 4.0,
+                                    source = src,
+                                    consumedSyllables = totalSyls
+                                )
+                            )
+                            bootRank++
+                        }
+                    }
+                }
+            }
         }
 
-        return out.values.sortedByDescending { it.score }.take(limit)
+        // 7. Sort, cap, and attach subtle Rime-ice typo reminders (`→ $normative`)
+        return out.values
+            .sortedByDescending { it.score }
+            .take(limit)
+            .map { cand ->
+                if (cand.comment.isEmpty() && cand.rich == null) {
+                    val normative = TYPO_CORRECTIONS[cand.text]
+                    if (normative != null && normative != cand.text) {
+                        cand.copy(comment = "→ $normative")
+                    } else {
+                        cand
+                    }
+                } else {
+                    cand
+                }
+            }
+    }
+
+    private fun fuzzyAlternativesForSyllable(syl: String): List<String> {
+        val valid = ShuangpinDecoder.validSyllables
+        val alts = LinkedHashSet<String>(4)
+
+        fun addIfValid(candidate: String) {
+            if (candidate != syl && candidate in valid) {
+                alts.add(candidate)
+            }
+        }
+
+        var retroAlt: String? = null
+        when {
+            syl.startsWith("zh") -> retroAlt = "z" + syl.substring(2)
+            syl.startsWith("z") -> retroAlt = "zh" + syl.substring(1)
+            syl.startsWith("ch") -> retroAlt = "c" + syl.substring(2)
+            syl.startsWith("c") -> retroAlt = "ch" + syl.substring(1)
+            syl.startsWith("sh") -> retroAlt = "s" + syl.substring(2)
+            syl.startsWith("s") -> retroAlt = "sh" + syl.substring(1)
+        }
+        if (retroAlt != null) addIfValid(retroAlt)
+
+        fun flipNasal(base: String): String? = when {
+            base.endsWith("ing") -> base.dropLast(3) + "in"
+            base.endsWith("in") -> base.dropLast(2) + "ing"
+            base.endsWith("eng") -> base.dropLast(3) + "en"
+            base.endsWith("en") -> base.dropLast(2) + "eng"
+            base.endsWith("ang") -> base.dropLast(3) + "an"
+            base.endsWith("an") -> base.dropLast(2) + "ang"
+            else -> null
+        }
+        flipNasal(syl)?.let(::addIfValid)
+
+        var lnAlt: String? = null
+        when {
+            syl.startsWith("l") -> lnAlt = "n" + syl.substring(1)
+            syl.startsWith("n") -> lnAlt = "l" + syl.substring(1)
+        }
+        if (lnAlt != null) addIfValid(lnAlt)
+
+        if (retroAlt != null) {
+            flipNasal(retroAlt)?.let(::addIfValid)
+        }
+        if (lnAlt != null) {
+            flipNasal(lnAlt)?.let(::addIfValid)
+        }
+
+        return alts.toList()
+    }
+
+    private fun generateFuzzySyllableVariants(
+        syllables: List<String>,
+        maxVariants: Int = 3
+    ): List<List<String>> {
+        if (syllables.isEmpty() || maxVariants <= 0) return emptyList()
+        val perSylAlts = syllables.map { fuzzyAlternativesForSyllable(it) }
+        if (perSylAlts.all { it.isEmpty() }) return emptyList()
+
+        val multiFuzzyCount = perSylAlts.count { it.isNotEmpty() }
+        val reserveCombined = syllables.size >= 2 && multiFuzzyCount >= 2 && maxVariants >= 3
+        val singleTarget = if (reserveCombined) maxVariants - 1 else maxVariants
+
+        val variants = ArrayList<List<String>>(maxVariants)
+        val seenKeys = HashSet<String>()
+        seenKeys.add(syllables.joinToString(" "))
+
+        val maxDepth = perSylAlts.maxOfOrNull { it.size } ?: 0
+        outer@ for (altRank in 0 until maxDepth) {
+            for (pos in syllables.indices) {
+                val alt = perSylAlts[pos].getOrNull(altRank) ?: continue
+                val mutated = ArrayList<String>(syllables)
+                mutated[pos] = alt
+                if (seenKeys.add(mutated.joinToString(" "))) {
+                    variants.add(mutated)
+                    if (variants.size >= singleTarget) break@outer
+                }
+            }
+        }
+
+        if (variants.size < maxVariants && syllables.size >= 2 && multiFuzzyCount >= 2) {
+            val combined = syllables.mapIndexed { idx, orig ->
+                perSylAlts[idx].firstOrNull() ?: orig
+            }
+            if (seenKeys.add(combined.joinToString(" "))) {
+                variants.add(combined)
+            }
+        }
+
+        if (variants.size < maxVariants) {
+            outerFill@ for (altRank in 0 until maxDepth) {
+                for (pos in syllables.indices) {
+                    val alt = perSylAlts[pos].getOrNull(altRank) ?: continue
+                    val mutated = ArrayList<String>(syllables)
+                    mutated[pos] = alt
+                    if (seenKeys.add(mutated.joinToString(" "))) {
+                        variants.add(mutated)
+                        if (variants.size >= maxVariants) break@outerFill
+                    }
+                }
+            }
+        }
+
+        return variants
     }
 
     private fun injectPhoneticShortcuts(
@@ -743,11 +1054,89 @@ class AndroidPhaseZeroLexicon(
         return rows
     }
 
+    private fun queryBaseWordsTrailingInitial(
+        sqlite: SQLiteDatabase,
+        prefixSyllables: List<String>,
+        lastSyl: String,
+        schemaId: String,
+        limit: Int = 12
+    ): List<WordRow> {
+        if (prefixSyllables.isEmpty() || lastSyl.isEmpty()) return emptyList()
+        val prefixKey = prefixSyllables.joinToString("") + lastSyl
+        val upperBound = prefixKey + "\uffff"
+        val maxPyLen = prefixKey.length + 5
+        val expectedSylCount = prefixSyllables.size + 1
+        val rows = ArrayList<WordRow>(limit)
+        val seenWords = HashSet<String>()
+
+        if (hasBaseWordsTable) {
+            runCatching {
+                sqlite.rawQuery(
+                    """
+                    SELECT word, weight, syls
+                    FROM base_words
+                    WHERE py >= ? AND py < ? AND length(py) <= ? AND rank < 8
+                    ORDER BY weight DESC
+                    LIMIT 36
+                    """.trimIndent(),
+                    arrayOf(prefixKey, upperBound, maxPyLen.toString())
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val w = c.getString(0) ?: continue
+                        if (w in seenWords) continue
+                        val wt = c.getLong(1)
+                        val sy = c.getString(2).orEmpty()
+                        if (sy.isEmpty()) continue
+                        val parts = sy.split(' ')
+                        if (parts.size != expectedSylCount) continue
+                        var prefixOk = true
+                        for (k in prefixSyllables.indices) {
+                            if (parts[k] != prefixSyllables[k]) {
+                                prefixOk = false
+                                break
+                            }
+                        }
+                        if (!prefixOk) continue
+                        val tailSyl = parts.last()
+                        if (!tailSyl.startsWith(lastSyl)) continue
+                        if (schemaId != "quanpin" &&
+                            (lastSyl == "z" || lastSyl == "c" || lastSyl == "s") &&
+                            tailSyl.startsWith("${lastSyl}h")
+                        ) {
+                            continue
+                        }
+                        seenWords.add(w)
+                        rows.add(WordRow(w, wt, sy))
+                        if (rows.size >= limit) break
+                    }
+                }
+            }
+        } else if (hasExactEntriesTable) {
+            runCatching {
+                sqlite.rawQuery(
+                    "SELECT word, boost FROM exact_entries WHERE py >= ? AND py < ? LIMIT ?",
+                    arrayOf(prefixKey, upperBound, limit.toString())
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val w = c.getString(0) ?: continue
+                        if (w.codePointCount(0, w.length) != expectedSylCount) continue
+                        if (seenWords.add(w)) {
+                            val b = (c.getDouble(1) * 1000.0).toLong().coerceAtLeast(1L)
+                            rows.add(WordRow(w, b, ""))
+                        }
+                    }
+                }
+            }
+        }
+        return rows
+    }
+
     private data class DagPath(val text: String, val score: Double)
 
     private fun composeSentencesDag(
         sqlite: SQLiteDatabase,
         syllables: List<String>,
+        schemaId: String = "microsoft",
         topK: Int = 4
     ): List<String> {
         val n = syllables.size
@@ -771,6 +1160,27 @@ class AndroidPhaseZeroLexicon(
                     val spanBonus = if (span >= 2) span * 6.2 else -2.5
                     candidatesAtSpan.add(hit.word to (logW + spanBonus))
                     if (candidatesAtSpan.size >= 3) break
+                }
+
+                // Odd-initial trailing lookahead on the final span (`viyuruh -> 至于如何`)
+                if (i + span == n &&
+                    span >= 2 &&
+                    candidatesAtSpan.isEmpty() &&
+                    subSyls.last() in INCOMPLETE_INITIALS
+                ) {
+                    val trailHits = queryBaseWordsTrailingInitial(
+                        sqlite = sqlite,
+                        prefixSyllables = subSyls.dropLast(1),
+                        lastSyl = subSyls.last(),
+                        schemaId = schemaId,
+                        limit = 4
+                    )
+                    for (hit in trailHits) {
+                        val logW = ln((hit.weight.coerceAtLeast(1L) + 10L).toDouble())
+                        val spanBonus = span * 6.2
+                        candidatesAtSpan.add(hit.word to (logW + spanBonus))
+                        if (candidatesAtSpan.size >= 3) break
+                    }
                 }
 
                 if (span == 1 && candidatesAtSpan.isEmpty()) {
@@ -820,6 +1230,7 @@ class AndroidPhaseZeroLexicon(
 
     @Synchronized
     fun close() {
+        closed = true
         loaderExecutor.shutdownNow()
         runCatching { db?.close() }
         db = null

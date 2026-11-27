@@ -603,4 +603,231 @@ object GboardIcons {
             }
         }
     }
+
+    val Clipboard: ImageVector by lazy {
+        buildIcon("Clipboard") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Board body with top gap for clip
+                moveTo(9.0f, 5.0f)
+                lineTo(7.0f, 5.0f)
+                quadTo(5.5f, 5.0f, 5.5f, 6.5f)
+                lineTo(5.5f, 19.0f)
+                quadTo(5.5f, 20.5f, 7.0f, 20.5f)
+                lineTo(17.0f, 20.5f)
+                quadTo(18.5f, 20.5f, 18.5f, 19.0f)
+                lineTo(18.5f, 6.5f)
+                quadTo(18.5f, 5.0f, 17.0f, 5.0f)
+                lineTo(15.0f, 5.0f)
+
+                // Top clip tab
+                addRoundedSquare(9.0f, 3.2f, 15.0f, 6.6f, 1.2f)
+
+                // Inner content lines
+                moveTo(8.8f, 11.2f)
+                lineTo(15.2f, 11.2f)
+                moveTo(8.8f, 15.0f)
+                lineTo(13.4f, 15.0f)
+            }
+        }
+    }
+
+    val ResizeHeight: ImageVector by lazy {
+        buildIcon("ResizeHeight") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.0f, 3.8f)
+                lineTo(19.0f, 3.8f)
+                moveTo(5.0f, 20.2f)
+                lineTo(19.0f, 20.2f)
+
+                moveTo(12.0f, 6.8f)
+                lineTo(12.0f, 17.2f)
+
+                moveTo(9.2f, 9.6f)
+                lineTo(12.0f, 6.8f)
+                lineTo(14.8f, 9.6f)
+
+                moveTo(9.2f, 14.4f)
+                lineTo(12.0f, 17.2f)
+                lineTo(14.8f, 14.4f)
+            }
+        }
+    }
+
+    val OneHanded: ImageVector by lazy {
+        buildIcon("OneHanded") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.75f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addRoundedSquare(3.8f, 4.5f, 20.2f, 19.5f, 2.2f)
+                moveTo(6.5f, 9.5f)
+                lineTo(9.2f, 6.8f)
+                moveTo(6.5f, 7.2f)
+                lineTo(6.5f, 9.5f)
+                lineTo(8.8f, 9.5f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                addRoundedSquare(10.2f, 10.4f, 18.2f, 17.6f, 1.3f)
+            }
+        }
+    }
+
+    val EmojiSmile: ImageVector by lazy {
+        buildIcon("EmojiSmile") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addCirclePath(12f, 12f, 8.8f)
+                moveTo(8.4f, 13.8f)
+                curveTo(9.3f, 16.3f, 14.7f, 16.3f, 15.6f, 13.8f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                addCirclePath(9.0f, 9.8f, 1.2f)
+                addCirclePath(15.0f, 9.8f, 1.2f)
+            }
+        }
+    }
+
+    val Pin: ImageVector by lazy {
+        buildIcon("Pin") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(8.5f, 4.2f)
+                lineTo(15.5f, 4.2f)
+                moveTo(9.5f, 4.2f)
+                lineTo(9.5f, 9.5f)
+                lineTo(6.8f, 12.6f)
+                lineTo(17.2f, 12.6f)
+                lineTo(14.5f, 9.5f)
+                lineTo(14.5f, 4.2f)
+                moveTo(12.0f, 12.6f)
+                lineTo(12.0f, 20.2f)
+            }
+        }
+    }
+
+    val DeleteTrash: ImageVector by lazy {
+        buildIcon("DeleteTrash") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.8f, 6.6f)
+                lineTo(19.2f, 6.6f)
+                moveTo(9.5f, 6.6f)
+                lineTo(9.5f, 4.4f)
+                quadTo(9.5f, 3.6f, 10.3f, 3.6f)
+                lineTo(13.7f, 3.6f)
+                quadTo(14.5f, 3.6f, 14.5f, 4.4f)
+                lineTo(14.5f, 6.6f)
+
+                moveTo(6.8f, 6.6f)
+                lineTo(7.6f, 19.0f)
+                quadTo(7.7f, 20.2f, 8.9f, 20.2f)
+                lineTo(15.1f, 20.2f)
+                quadTo(16.3f, 20.2f, 16.4f, 19.0f)
+                lineTo(17.2f, 6.6f)
+
+                moveTo(10.3f, 10.2f)
+                lineTo(10.3f, 16.6f)
+                moveTo(13.7f, 10.2f)
+                lineTo(13.7f, 16.6f)
+            }
+        }
+    }
+
+    val ExpandFull: ImageVector by lazy {
+        buildIcon("ExpandFull") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Top-left outward arrow
+                moveTo(9.2f, 4.6f)
+                lineTo(4.6f, 4.6f)
+                lineTo(4.6f, 9.2f)
+                moveTo(4.6f, 4.6f)
+                lineTo(9.6f, 9.6f)
+
+                // Top-right outward arrow
+                moveTo(14.8f, 4.6f)
+                lineTo(19.4f, 4.6f)
+                lineTo(19.4f, 9.2f)
+                moveTo(19.4f, 4.6f)
+                lineTo(14.4f, 9.6f)
+
+                // Bottom-left outward arrow
+                moveTo(4.6f, 14.8f)
+                lineTo(4.6f, 19.4f)
+                lineTo(9.2f, 19.4f)
+                moveTo(4.6f, 19.4f)
+                lineTo(9.6f, 14.4f)
+
+                // Bottom-right outward arrow
+                moveTo(19.4f, 14.8f)
+                lineTo(19.4f, 19.4f)
+                lineTo(14.8f, 19.4f)
+                moveTo(19.4f, 19.4f)
+                lineTo(14.4f, 14.4f)
+            }
+        }
+    }
+
+    val ChevronLeft: ImageVector by lazy {
+        buildIcon("ChevronLeft") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(15.41f, 7.41f)
+                lineTo(10.83f, 12f)
+                lineTo(15.41f, 16.59f)
+                lineTo(14f, 18f)
+                lineTo(8f, 12f)
+                lineTo(14f, 6f)
+                close()
+            }
+        }
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        buildIcon("ChevronRight") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(8.59f, 16.59f)
+                lineTo(13.17f, 12f)
+                lineTo(8.59f, 7.41f)
+                lineTo(10f, 6f)
+                lineTo(16f, 12f)
+                lineTo(10f, 18f)
+                close()
+            }
+        }
+    }
 }

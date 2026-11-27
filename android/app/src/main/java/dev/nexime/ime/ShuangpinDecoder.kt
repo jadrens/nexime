@@ -4,7 +4,8 @@ import java.util.Locale
 
 enum class SchemaType {
     QUANPIN,
-    SHUANGPIN
+    SHUANGPIN,
+    WUBI
 }
 
 data class SchemaDefinition(
@@ -88,6 +89,22 @@ object ShuangpinDecoder {
             type = SchemaType.QUANPIN,
             usesSemicolon = false,
             description = "标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）"
+        ),
+        "wubi86" to SchemaDefinition(
+            id = "wubi86",
+            name = "五笔86 (极点)",
+            shortName = "五笔",
+            type = SchemaType.WUBI,
+            usesSemicolon = false,
+            description = "王码/极点五笔86字词方案（纯本地高速查表，不唤醒大模型，支持 z 键拼音反查）"
+        ),
+        "wubi_pinyin" to SchemaDefinition(
+            id = "wubi_pinyin",
+            name = "五笔拼音混输",
+            shortName = "五拼",
+            type = SchemaType.WUBI,
+            usesSemicolon = false,
+            description = "极点五笔86优先 + 全拼自动混输候选（默认不唤醒大模型）"
         )
     )
 
@@ -515,6 +532,18 @@ object ShuangpinDecoder {
         val normalizedFull = rawInput.replace("ü", "v", ignoreCase = true)
         val schema = getSchema(schemaId)
 
+        if (schema.type == SchemaType.WUBI) {
+            val raw = rawInput.lowercase(Locale.ROOT).filter { it in 'a'..'z' }
+            return ExpandedInput(
+                syllables = if (raw.isEmpty()) emptyList() else listOf(raw),
+                spans = if (raw.isEmpty()) emptyList() else listOf(SyllableSpan(raw, 0, rawInput.length)),
+                expandedPinyin = raw,
+                cleanPinyin = raw,
+                displayPreedit = raw,
+                inlinePreedit = raw
+            )
+        }
+
         var mainInput = normalizedFull
         var auxFilter: String? = null
         val bracketIdx = normalizedFull.indexOf('[')
@@ -627,13 +656,26 @@ object ShuangpinDecoder {
         )
     }
 
+    private val WUBI86_KEYCAP_HINTS: Map<Char, String> = mapOf(
+        'g' to "王", 'f' to "土", 'd' to "大", 's' to "木", 'a' to "工",
+        'h' to "目", 'j' to "日", 'k' to "口", 'l' to "田", 'm' to "山",
+        't' to "禾", 'r' to "白", 'e' to "月", 'w' to "人", 'q' to "金",
+        'y' to "言", 'u' to "立", 'i' to "水", 'o' to "火", 'p' to "之",
+        'n' to "已", 'b' to "子", 'v' to "女", 'c' to "又", 'x' to "幺",
+        'z' to "反查"
+    )
+
     /**
-     * Compact secondary keycap hint for 26-key (+ `;`) Shuangpin touch keyboards.
+     * Compact secondary keycap hint for 26-key (+ `;`) Shuangpin & Wubi 86 touch keyboards.
      */
     fun keycapHint(key: Char, schemaId: String): String? {
+        val c = key.lowercaseChar()
+        if (schemaId == "wubi86" || schemaId == "wubi_pinyin") {
+            return WUBI86_KEYCAP_HINTS[c]
+        }
         val schema = getSchema(schemaId)
         if (schema.type == SchemaType.QUANPIN) return null
-        val c = key.lowercaseChar()
+        if (schema.type == SchemaType.WUBI) return WUBI86_KEYCAP_HINTS[c]
         if (c == ';') return if (schema.usesSemicolon) "ing" else null
         val (_, finalsMap) = getShuangpinTables(schema.id)
         val initialPrefix = when (c) {
