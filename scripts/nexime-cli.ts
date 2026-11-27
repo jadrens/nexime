@@ -59,8 +59,12 @@ interface CorePluginsResponse {
   }>;
 }
 
+const MAX_SOCK_LINE_BYTES = 64 * 1024;
+
 function getCoreOrigin(): string {
-  return process.env.NEXIME_PUBLIC_ORIGIN || "http://127.0.0.1:18990";
+  return (process.env.NEXIME_PUBLIC_ORIGIN || "http://127.0.0.1:18990")
+    .trim()
+    .replace(/\/+$/, "");
 }
 
 function getQwenSocketPath(): string {
@@ -76,7 +80,10 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 1500): Promise<T
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const resp = await fetch(url, { signal: ctrl.signal });
-    if (!resp.ok) return null;
+    if (!resp.ok) {
+      void resp.body?.cancel().catch(() => {});
+      return null;
+    }
     return (await resp.json()) as T;
   } catch {
     return null;
@@ -91,31 +98,33 @@ function sendQwenOp(
   timeoutMs = 8000
 ): Promise<QwenSockResponse | null> {
   return new Promise((resolve) => {
-    if (!existsSync(socketPath)) {
+    if (!socketPath || !existsSync(socketPath)) {
       resolve(null);
       return;
     }
 
     let done = false;
     let buf = "";
-    const sock = net.createConnection(socketPath);
+    let sock: net.Socket;
 
-    const finish = (val: QwenSockResponse | null) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      sock.destroy();
-      resolve(val);
+    try {
+      sock = net.createConnection(socketPath);
+    } catch {
+      resolve(null);
+      return;
+    }
+
+    const onConnect = () => {
+      if (done || sock.destroyed) return;
+      try {
+        sock.write(JSON.stringify({ op }) + "\n");
+      } catch {
+        finish(null);
+      }
     };
 
-    const timer = setTimeout(() => finish(null), timeoutMs);
-
-    sock.once("connect", () => {
-      sock.write(JSON.stringify({ op }) + "\n");
-    });
-
-    sock.on("data", (chunk) => {
-      buf += chunk.toString("utf8");
+    const onData = (chunk: Buffer | string) => {
+      buf += typeof chunk === "string" ? chunk : chunk.toString("utf8");
       const nl = buf.indexOf("\n");
       if (nl !== -1) {
         try {
@@ -123,53 +132,124 @@ function sendQwenOp(
         } catch {
           finish(null);
         }
+        return;
       }
-    });
+      if (buf.length > MAX_SOCK_LINE_BYTES) {
+        finish(null);
+      }
+    };
 
-    sock.once("error", () => finish(null));
-    sock.once("close", () => finish(null));
+    const onError = () => finish(null);
+    const onClose = () => finish(null);
+
+    const finish = (val: QwenSockResponse | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      sock.off("connect", onConnect);
+      sock.off("data", onData);
+      sock.off("close", onClose);
+      try {
+        sock.end();
+      } catch {
+        // ignore
+      }
+      try {
+        sock.destroy();
+      } catch {
+        // ignore
+      }
+      sock.unref?.();
+      resolve(val);
+    };
+
+    const timer = setTimeout(() => finish(null), timeoutMs);
+
+    // Keep an error listener registered for the entire lifetime of the socket
+    sock.on("error", onError);
+    sock.once("connect", onConnect);
+    sock.on("data", onData);
+    sock.once("close", onClose);
   });
 }
 
 async function sendWsSchemaUpdate(origin: string, schemaId: string): Promise<boolean> {
-  const wsUrl = origin.replace(/^http/, "ws") + "/ws?role=playground";
+  const cleanOrigin = origin.trim().replace(/\/+$/, "");
+  const wsUrl = cleanOrigin.replace(/^http/i, "ws") + "/ws?role=playground";
   return new Promise((resolve) => {
     let settled = false;
+    let sentAction = false;
+    let ackTimer: ReturnType<typeof setTimeout> | null = null;
+    let ws: WebSocket | null = null;
+
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      try {
-        ws.close();
-      } catch {
-        // ignore
+      if (ackTimer !== null) {
+        clearTimeout(ackTimer);
+        ackTimer = null;
+      }
+      if (ws) {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        try {
+          if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+            ws.close(1000);
+          }
+        } catch {
+          // ignore
+        }
       }
       resolve(ok);
     };
 
-    const timer = setTimeout(() => finish(false), 1500);
-    let ws: WebSocket;
+    const timer = setTimeout(() => finish(sentAction), 1500);
     try {
       ws = new WebSocket(wsUrl);
     } catch {
-      clearTimeout(timer);
-      resolve(false);
+      finish(false);
       return;
     }
 
     ws.onopen = () => {
-      ws.send(
-        JSON.stringify({
-          type: "plugin_action",
-          ic: "default",
-          pluginId: "schema_cmd",
-          actionId: "set_schema",
-          payload: { schemaId },
-        })
-      );
-      setTimeout(() => finish(true), 80);
+      if (settled || !ws) return;
+      try {
+        ws.send(
+          JSON.stringify({
+            type: "plugin_action",
+            ic: "default",
+            pluginId: "schema_cmd",
+            actionId: "set_schema",
+            payload: { schemaId },
+          })
+        );
+        sentAction = true;
+        ackTimer = setTimeout(() => finish(true), 80);
+      } catch {
+        finish(false);
+      }
     };
+
+    ws.onmessage = (ev) => {
+      if (!sentAction || settled) return;
+      try {
+        const msg = JSON.parse(typeof ev.data === "string" ? ev.data : String(ev.data)) as {
+          type?: string;
+          state?: { schemaId?: string };
+        };
+        if (msg.type === "render" && msg.state?.schemaId === schemaId) {
+          finish(true);
+        }
+      } catch {
+        // ignore non-JSON frames
+      }
+    };
+
     ws.onerror = () => finish(false);
+    ws.onclose = () => finish(sentAction);
   });
 }
 
@@ -279,7 +359,17 @@ async function cmdSchema(targetSchema?: string): Promise<void> {
 }
 
 async function cmdPower(mode: "sleep" | "warmup"): Promise<void> {
-  const sockPath = getQwenSocketPath();
+  let sockPath = getQwenSocketPath();
+  if (!existsSync(sockPath)) {
+    const core = await fetchJsonWithTimeout<CoreStatusResponse>(
+      `${getCoreOrigin()}/api/status`,
+      800
+    );
+    if (core?.qwenSocket && existsSync(core.qwenSocket)) {
+      sockPath = core.qwenSocket;
+    }
+  }
+
   if (!existsSync(sockPath)) {
     console.error(`[nexime-cli] Qwen daemon socket not found at ${sockPath}`);
     process.exit(1);
@@ -302,9 +392,23 @@ async function checkSystemdUnit(unit: string): Promise<string> {
       stdout: "pipe",
       stderr: "ignore",
     });
-    const out = (await new Response(proc.stdout).text()).trim();
-    await proc.exited;
-    return out || "inactive";
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        proc.kill();
+      } catch {
+        // ignore
+      }
+    }, 1500);
+    try {
+      const out = (await new Response(proc.stdout).text()).trim();
+      await proc.exited;
+      if (timedOut) return "timeout";
+      return out || "inactive";
+    } finally {
+      clearTimeout(timer);
+    }
   } catch {
     return "unavailable";
   }
@@ -313,7 +417,8 @@ async function checkSystemdUnit(unit: string): Promise<string> {
 function detectWaylandSocket(): string | null {
   const runtimeDir = getXdgRuntimeDir();
   if (process.env.WAYLAND_DISPLAY) {
-    const p = path.join(runtimeDir, process.env.WAYLAND_DISPLAY);
+    const wlDisplay = process.env.WAYLAND_DISPLAY.trim();
+    const p = path.isAbsolute(wlDisplay) ? wlDisplay : path.join(runtimeDir, wlDisplay);
     if (existsSync(p)) return p;
   }
   if (existsSync(runtimeDir)) {
@@ -373,7 +478,14 @@ async function cmdDoctor(): Promise<void> {
 
   for (const item of assetChecks) {
     const present = existsSync(item.filePath);
-    const sizeInfo = present ? ` (${formatBytes(statSync(item.filePath).size)})` : "";
+    let sizeInfo = "";
+    if (present) {
+      try {
+        sizeInfo = ` (${formatBytes(statSync(item.filePath).size)})`;
+      } catch {
+        sizeInfo = "";
+      }
+    }
     report(present, item.label, `${item.filePath}${sizeInfo}`, item.optional ?? false);
   }
 

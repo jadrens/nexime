@@ -3,9 +3,13 @@ package dev.nexime.ime
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
@@ -54,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,10 +77,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 /**
@@ -84,12 +98,57 @@ import kotlin.math.roundToInt
  */
 class SettingsActivity : ComponentActivity() {
 
+    companion object {
+        private const val MIN_VALID_GGUF_BYTES = 10_000_000L
+        private const val MIN_VALID_SQLITE_BYTES = 1_000_000L
+        private const val MAX_EXTERNAL_DICT_BYTES = 64L * 1024L * 1024L
+        private val ggufIoLock = Any()
+    }
+
+    private class DictStreamTooLargeException(message: String) : IOException(message)
+
+    private class BoundedInputStream(
+        delegate: InputStream,
+        private val maxBytes: Long
+    ) : FilterInputStream(delegate) {
+        private var totalRead = 0L
+
+        override fun read(): Int {
+            val b = super.read()
+            if (b >= 0) {
+                totalRead++
+                if (totalRead > maxBytes) {
+                    throw DictStreamTooLargeException("词库文件大小超出限制 (最大 ${maxBytes / (1024 * 1024)} MB)")
+                }
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = super.read(b, off, len)
+            if (n > 0) {
+                totalRead += n
+                if (totalRead > maxBytes) {
+                    throw DictStreamTooLargeException("词库文件大小超出限制 (最大 ${maxBytes / (1024 * 1024)} MB)")
+                }
+            }
+            return n
+        }
+    }
+
+    private data class ModelFileStatus(
+        val sqlitePresent: Boolean,
+        val ggufPresent: Boolean,
+        val ggufSizeMb: Int
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
-        val modelsDir = File(filesDir, "models").apply { mkdirs() }
+        val mainHandler = Handler(Looper.getMainLooper())
+        val modelsDir = File(filesDir, "models")
         val ggufTarget = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
         val sqliteTarget = File(modelsDir, "rime_base_words.sqlite")
         val userDictTarget = File(modelsDir, "user_dict.sqlite")
@@ -109,7 +168,7 @@ class SettingsActivity : ComponentActivity() {
             }
             var bottomPaddingDp by remember {
                 mutableIntStateOf(
-                    prefs.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 64)
+                    prefs.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
                 )
             }
             var respectNavBarInset by remember {
@@ -120,6 +179,16 @@ class SettingsActivity : ComponentActivity() {
             var keyboardHeightPercent by remember {
                 mutableIntStateOf(
                     prefs.getInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
+                )
+            }
+            var keyboardWidthPercent by remember {
+                mutableIntStateOf(
+                    prefs.getInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, 100).coerceIn(72, 100)
+                )
+            }
+            var keyboardOffsetXDp by remember {
+                mutableIntStateOf(
+                    prefs.getInt(NeximeInputMethodService.PREF_KEYBOARD_OFFSET_X_DP, 0).coerceIn(-80, 80)
                 )
             }
             var oneHandedMode by remember {
@@ -145,46 +214,98 @@ class SettingsActivity : ComponentActivity() {
             var userDictCount by remember { mutableIntStateOf(0) }
             var externalDictCount by remember { mutableIntStateOf(0) }
             var dictImportStatus by remember { mutableStateOf("") }
+            var isDictBusy by remember { mutableStateOf(false) }
 
-            var ggufPresent by remember {
-                mutableStateOf(ggufTarget.exists() && ggufTarget.length() > 10_000_000L)
-            }
-            var sqlitePresent by remember {
-                mutableStateOf(sqliteTarget.exists() && sqliteTarget.length() > 1_000_000L)
-            }
+            var ggufPresent by remember { mutableStateOf(false) }
+            var ggufSizeMb by remember { mutableIntStateOf(0) }
+            var sqlitePresent by remember { mutableStateOf(false) }
             var importStatus by remember { mutableStateOf("") }
+            var isGgufBusy by remember { mutableStateOf(false) }
             var sandboxText by remember { mutableStateOf("") }
+            var initialLoadDone by remember { mutableStateOf(false) }
+
+            var dictCountJob by remember { mutableStateOf<Job?>(null) }
+
+            suspend fun refreshDictCountsSuspend() {
+                val (uCount, extCount) = withContext(Dispatchers.IO) {
+                    readUserDictCount(userDictTarget) to readExternalDictCount(userDictTarget)
+                }
+                userDictCount = uCount
+                externalDictCount = extCount
+            }
 
             fun refreshDictCountsAsync() {
-                scope.launch {
-                    val (uCount, extCount) = withContext(Dispatchers.IO) {
-                        readUserDictCount(userDictTarget) to readExternalDictCount(userDictTarget)
-                    }
-                    userDictCount = uCount
-                    externalDictCount = extCount
+                dictCountJob?.cancel()
+                dictCountJob = scope.launch {
+                    refreshDictCountsSuspend()
                 }
             }
 
-            // Stay bidirectionally synchronized with live in-keyboard Resize overlay & toolbar toggles
+            // Stay bidirectionally synchronized with live in-keyboard Resize/Reposition overlay & toolbar toggles
             DisposableEffect(prefs) {
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
-                    selectedSchema = sp.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
-                    themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
-                    bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 64)
-                    respectNavBarInset = sp.getBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
-                    keyboardHeightPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
-                    val rawOh = sp.getString(NeximeInputMethodService.PREF_ONE_HANDED_MODE, "off") ?: "off"
-                    oneHandedMode = if (rawOh == "left" || rawOh == "right") rawOh else "off"
-                    showNumberRow = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, false)
-                    showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
-                    inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, false)
-                    hapticEnabled = sp.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true)
-                    typoTolerant = sp.getBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, true)
-                    if (
-                        key == NeximeInputMethodService.PREF_USER_DICT_EPOCH ||
-                        key == NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH
-                    ) {
-                        refreshDictCountsAsync()
+                    when (key) {
+                        NeximeInputMethodService.PREF_SCHEMA_ID -> {
+                            selectedSchema = sp.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
+                        }
+                        NeximeInputMethodService.PREF_THEME_MODE -> {
+                            themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
+                        }
+                        NeximeInputMethodService.PREF_BOTTOM_PADDING_DP -> {
+                            bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
+                        }
+                        NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET -> {
+                            respectNavBarInset = sp.getBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
+                        }
+                        NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT -> {
+                            keyboardHeightPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
+                        }
+                        NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT -> {
+                            keyboardWidthPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, 100).coerceIn(72, 100)
+                        }
+                        NeximeInputMethodService.PREF_KEYBOARD_OFFSET_X_DP -> {
+                            keyboardOffsetXDp = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_OFFSET_X_DP, 0).coerceIn(-80, 80)
+                        }
+                        NeximeInputMethodService.PREF_ONE_HANDED_MODE -> {
+                            val rawOh = sp.getString(NeximeInputMethodService.PREF_ONE_HANDED_MODE, "off") ?: "off"
+                            oneHandedMode = if (rawOh == "left" || rawOh == "right") rawOh else "off"
+                        }
+                        NeximeInputMethodService.PREF_SHOW_NUMBER_ROW -> {
+                            showNumberRow = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, false)
+                        }
+                        NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS -> {
+                            showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
+                        }
+                        NeximeInputMethodService.PREF_INLINE_COMPOSING -> {
+                            inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, false)
+                        }
+                        NeximeInputMethodService.PREF_HAPTIC_ENABLED -> {
+                            hapticEnabled = sp.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true)
+                        }
+                        NeximeInputMethodService.PREF_TYPO_TOLERANT -> {
+                            typoTolerant = sp.getBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, true)
+                        }
+                        NeximeInputMethodService.PREF_USER_DICT_EPOCH,
+                        NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH -> {
+                            refreshDictCountsAsync()
+                        }
+                        null -> {
+                            selectedSchema = sp.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
+                            themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
+                            bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
+                            respectNavBarInset = sp.getBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
+                            keyboardHeightPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
+                            keyboardWidthPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, 100).coerceIn(72, 100)
+                            keyboardOffsetXDp = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_OFFSET_X_DP, 0).coerceIn(-80, 80)
+                            val rawOh = sp.getString(NeximeInputMethodService.PREF_ONE_HANDED_MODE, "off") ?: "off"
+                            oneHandedMode = if (rawOh == "left" || rawOh == "right") rawOh else "off"
+                            showNumberRow = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, false)
+                            showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
+                            inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, false)
+                            hapticEnabled = sp.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true)
+                            typoTolerant = sp.getBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, true)
+                            refreshDictCountsAsync()
+                        }
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -195,7 +316,7 @@ class SettingsActivity : ComponentActivity() {
 
             DisposableEffect(Unit) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
+                    if (event == Lifecycle.Event.ON_RESUME && initialLoadDone) {
                         refreshDictCountsAsync()
                     }
                 }
@@ -206,30 +327,56 @@ class SettingsActivity : ComponentActivity() {
             }
 
             LaunchedEffect(sandboxText) {
-                refreshDictCountsAsync()
+                if (!initialLoadDone) return@LaunchedEffect
+                delay(300L)
+                refreshDictCountsSuspend()
             }
 
             LaunchedEffect(Unit) {
-                withContext(Dispatchers.IO) {
+                val (status, hasBundledGguf) = withContext(Dispatchers.IO) {
+                    modelsDir.mkdirs()
                     NeximeAssetInstaller.ensureBundledAssetsExtracted(this@SettingsActivity)
+                    inspectModelFilesIo(sqliteTarget, ggufTarget) to
+                        NeximeAssetInstaller.hasBundledGgufAsset(this@SettingsActivity)
                 }
-                sqlitePresent = sqliteTarget.exists() && sqliteTarget.length() > 1_000_000L
-                ggufPresent = ggufTarget.exists() && ggufTarget.length() > 10_000_000L
+                sqlitePresent = status.sqlitePresent
+                ggufPresent = status.ggufPresent
+                ggufSizeMb = status.ggufSizeMb
                 refreshDictCountsAsync()
-                if (!ggufPresent && NeximeAssetInstaller.hasBundledGgufAsset(this@SettingsActivity)) {
+                initialLoadDone = true
+
+                if (!ggufPresent && hasBundledGguf && !isGgufBusy) {
+                    isGgufBusy = true
                     importStatus = "正在解压内置 Qwen3-0.6B 模型..."
-                    val extracted = withContext(Dispatchers.IO) {
-                        NeximeAssetInstaller.ensureBundledGgufExtracted(this@SettingsActivity) { mb ->
-                            scope.launch(Dispatchers.Main) {
-                                importStatus = "正在解压内置 Qwen3-0.6B 模型 (${mb} MB)..."
+                    val progressActive = AtomicBoolean(true)
+                    try {
+                        val extractedStatus = withContext(Dispatchers.IO) {
+                            val ok = synchronized(ggufIoLock) {
+                                NeximeAssetInstaller.ensureBundledGgufExtracted(this@SettingsActivity) { mb ->
+                                    if (progressActive.get()) {
+                                        mainHandler.post {
+                                            if (progressActive.get()) {
+                                                importStatus = "正在解压内置 Qwen3-0.6B 模型 (${mb} MB)..."
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                            ok to inspectModelFilesIo(sqliteTarget, ggufTarget)
                         }
-                    }
-                    if (extracted) {
-                        ggufPresent = true
-                        val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
-                        prefs.edit().putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
-                        importStatus = "内置 Qwen3-0.6B 模型已就绪（${ggufTarget.length() / (1024 * 1024)} MB）"
+                        progressActive.set(false)
+                        val (extracted, updated) = extractedStatus
+                        sqlitePresent = updated.sqlitePresent
+                        ggufPresent = updated.ggufPresent
+                        ggufSizeMb = updated.ggufSizeMb
+                        if (extracted && updated.ggufPresent) {
+                            val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
+                            prefs.edit().putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
+                            importStatus = "内置 Qwen3-0.6B 模型已就绪（${updated.ggufSizeMb} MB）"
+                        }
+                    } finally {
+                        progressActive.set(false)
+                        isGgufBusy = false
                     }
                 }
             }
@@ -237,61 +384,124 @@ class SettingsActivity : ComponentActivity() {
             val externalDictPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri: Uri? ->
-                if (uri == null) return@rememberLauncherForActivityResult
-                val displayName = resolveDisplayFileName(uri)
-                dictImportStatus = "正在解析词库 $displayName..."
+                if (uri == null || isDictBusy) return@rememberLauncherForActivityResult
+                isDictBusy = true
+                dictImportStatus = "正在解析所选词库文件..."
+                val progressActive = AtomicBoolean(true)
                 scope.launch {
-                    val summary = withContext(Dispatchers.IO) {
-                        NeximeAssetInstaller.ensureBundledAssetsExtracted(this@SettingsActivity)
-                        contentResolver.openInputStream(uri)?.use { stream ->
-                            ExternalDictImporter.importDictionaryStream(
-                                inputStream = stream,
-                                fileName = displayName,
-                                baseSqliteFile = sqliteTarget,
-                                userSqliteFile = userDictTarget,
-                                onProgressCount = { count ->
-                                    scope.launch(Dispatchers.Main) {
-                                        dictImportStatus = "正在导入 $displayName（已解析 $count 条）..."
+                    try {
+                        val summary = withContext(Dispatchers.IO) {
+                            val displayName = resolveDisplayFileName(uri)
+                            if (progressActive.get()) {
+                                mainHandler.post {
+                                    if (progressActive.get()) {
+                                        dictImportStatus = "正在解析词库 $displayName..."
                                     }
                                 }
-                            )
-                        } ?: DictImportSummary(
-                            ok = false,
-                            importedCount = 0,
-                            formatName = "unknown",
-                            sourceName = displayName,
-                            message = "无法读取所选词库文件"
-                        )
+                            }
+                            runCatching {
+                                val knownSize = queryOpenableSize(uri)
+                                if (knownSize > MAX_EXTERNAL_DICT_BYTES) {
+                                    return@runCatching DictImportSummary(
+                                        ok = false,
+                                        importedCount = 0,
+                                        formatName = "Oversized",
+                                        sourceName = displayName,
+                                        message = "所选文件过大（超过 ${MAX_EXTERNAL_DICT_BYTES / (1024 * 1024)} MB），请选择词库文件而非模型文件"
+                                    )
+                                }
+                                NeximeAssetInstaller.ensureBundledAssetsExtracted(this@SettingsActivity)
+                                contentResolver.openInputStream(uri)?.use { rawStream ->
+                                    BoundedInputStream(rawStream, MAX_EXTERNAL_DICT_BYTES).use { stream ->
+                                        ExternalDictImporter.importDictionaryStream(
+                                            inputStream = stream,
+                                            fileName = displayName,
+                                            baseSqliteFile = sqliteTarget,
+                                            userSqliteFile = userDictTarget,
+                                            onProgressCount = { count ->
+                                                if (progressActive.get()) {
+                                                    mainHandler.post {
+                                                        if (progressActive.get()) {
+                                                            dictImportStatus = "正在导入 $displayName（已解析 $count 条）..."
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                                } ?: DictImportSummary(
+                                    ok = false,
+                                    importedCount = 0,
+                                    formatName = "unknown",
+                                    sourceName = displayName,
+                                    message = "无法读取所选词库文件"
+                                )
+                            }.getOrElse { err ->
+                                val reason = when (err) {
+                                    is DictStreamTooLargeException -> err.message ?: "词库文件过大"
+                                    is SecurityException -> "无权读取所选文件，请重新授权选择"
+                                    else -> "读取词库失败: ${err.message ?: err.javaClass.simpleName}"
+                                }
+                                DictImportSummary(
+                                    ok = false,
+                                    importedCount = 0,
+                                    formatName = "error",
+                                    sourceName = displayName,
+                                    message = reason
+                                )
+                            }
+                        }
+                        progressActive.set(false)
+                        dictImportStatus = summary.message
+                        if (summary.ok) {
+                            val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, 0L) + 1L
+                            prefs.edit().putLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, nextEpoch).apply()
+                        }
+                        refreshDictCountsAsync()
+                    } finally {
+                        progressActive.set(false)
+                        isDictBusy = false
                     }
-                    dictImportStatus = summary.message
-                    if (summary.ok) {
-                        val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, 0L) + 1L
-                        prefs.edit().putLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, nextEpoch).apply()
-                    }
-                    refreshDictCountsAsync()
                 }
             }
 
             val ggufPicker = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.OpenDocument()
             ) { uri: Uri? ->
-                if (uri == null) return@rememberLauncherForActivityResult
+                if (uri == null || isGgufBusy) return@rememberLauncherForActivityResult
+                isGgufBusy = true
                 importStatus = "正在导入 GGUF 模型..."
+                val progressActive = AtomicBoolean(true)
                 scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        importGgufUri(uri, ggufTarget) { copiedMb ->
-                            scope.launch(Dispatchers.Main) {
-                                importStatus = "正在导入 GGUF 模型 (${copiedMb} MB)..."
+                    try {
+                        val (ok, updated) = withContext(Dispatchers.IO) {
+                            val imported = synchronized(ggufIoLock) {
+                                importGgufUri(uri, ggufTarget) { copiedMb ->
+                                    if (progressActive.get()) {
+                                        mainHandler.post {
+                                            if (progressActive.get()) {
+                                                importStatus = "正在导入 GGUF 模型 (${copiedMb} MB)..."
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                            imported to inspectModelFilesIo(sqliteTarget, ggufTarget)
                         }
-                    }
-                    if (ok) {
-                        ggufPresent = true
-                        val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
-                        prefs.edit().putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
-                        importStatus = "Qwen3-0.6B GGUF 模型导入完成（${ggufTarget.length() / (1024 * 1024)} MB）"
-                    } else {
-                        importStatus = "导入失败，请选择有效的 .gguf 模型文件"
+                        progressActive.set(false)
+                        sqlitePresent = updated.sqlitePresent
+                        ggufPresent = updated.ggufPresent
+                        ggufSizeMb = updated.ggufSizeMb
+                        if (ok && updated.ggufPresent) {
+                            val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
+                            prefs.edit().putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
+                            importStatus = "Qwen3-0.6B GGUF 模型导入完成（${updated.ggufSizeMb} MB）"
+                        } else {
+                            importStatus = "导入失败，请选择有效的 .gguf 模型文件（需包含 GGUF 文件头且 >= 10 MB）"
+                        }
+                    } finally {
+                        progressActive.set(false)
+                        isGgufBusy = false
                     }
                 }
             }
@@ -352,6 +562,8 @@ class SettingsActivity : ComponentActivity() {
                         bottomPaddingDp = bottomPaddingDp,
                         respectNavBarInset = respectNavBarInset,
                         keyboardHeightPercent = keyboardHeightPercent,
+                        keyboardWidthPercent = keyboardWidthPercent,
+                        keyboardOffsetXDp = keyboardOffsetXDp,
                         oneHandedMode = oneHandedMode,
                         showNumberRow = showNumberRow,
                         showShuangpinHints = showShuangpinHints,
@@ -361,95 +573,150 @@ class SettingsActivity : ComponentActivity() {
                         userDictCount = userDictCount,
                         externalDictCount = externalDictCount,
                         dictImportStatus = dictImportStatus,
+                        isDictBusy = isDictBusy,
                         ggufPresent = ggufPresent,
-                        ggufSizeMb = if (ggufPresent) (ggufTarget.length() / (1024 * 1024)).toInt() else 0,
+                        ggufSizeMb = ggufSizeMb,
                         sqlitePresent = sqlitePresent,
                         jniLoaded = NativeEngineBridge.isNativeLibraryLoaded,
                         importStatus = importStatus,
+                        isGgufBusy = isGgufBusy,
                         sandboxText = sandboxText,
                         onSandboxChange = { sandboxText = it },
                         onOpenSystemImeSettings = {
-                            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            runCatching {
+                                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            }
                         },
                         onShowImePicker = {
                             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                             imm?.showInputMethodPicker()
                         },
                         onUpdateBottomPaddingDp = { dp ->
-                            val clamped = dp.coerceIn(0, 64)
-                            bottomPaddingDp = clamped
-                            prefs.edit().putInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, clamped).apply()
+                            val clamped = dp.coerceIn(0, 96)
+                            if (clamped != bottomPaddingDp) {
+                                bottomPaddingDp = clamped
+                                prefs.edit().putInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, clamped).apply()
+                            }
                         },
                         onToggleRespectNavBarInset = { enabled ->
-                            respectNavBarInset = enabled
-                            prefs.edit().putBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, enabled).apply()
+                            if (enabled != respectNavBarInset) {
+                                respectNavBarInset = enabled
+                                prefs.edit().putBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, enabled).apply()
+                            }
                         },
                         onUpdateKeyboardHeightPercent = { percent ->
                             val clamped = percent.coerceIn(75, 130)
-                            keyboardHeightPercent = clamped
-                            prefs.edit().putInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, clamped).apply()
+                            if (clamped != keyboardHeightPercent) {
+                                keyboardHeightPercent = clamped
+                                prefs.edit().putInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, clamped).apply()
+                            }
+                        },
+                        onUpdateKeyboardWidthPercent = { percent ->
+                            val clamped = percent.coerceIn(72, 100)
+                            if (clamped != keyboardWidthPercent) {
+                                keyboardWidthPercent = clamped
+                                prefs.edit().putInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, clamped).apply()
+                            }
+                        },
+                        onUpdateKeyboardOffsetXDp = { offsetDp ->
+                            val clamped = offsetDp.coerceIn(-80, 80)
+                            if (clamped != keyboardOffsetXDp) {
+                                keyboardOffsetXDp = clamped
+                                prefs.edit().putInt(NeximeInputMethodService.PREF_KEYBOARD_OFFSET_X_DP, clamped).apply()
+                            }
                         },
                         onResetKeyboardDimensions = {
                             bottomPaddingDp = 8
                             respectNavBarInset = true
                             keyboardHeightPercent = 100
+                            keyboardWidthPercent = 100
+                            keyboardOffsetXDp = 0
                             prefs.edit()
                                 .putInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8)
                                 .putBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
                                 .putInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100)
+                                .putInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, 100)
+                                .putInt(NeximeInputMethodService.PREF_KEYBOARD_OFFSET_X_DP, 0)
                                 .apply()
                         },
                         onSelectOneHandedMode = { mode ->
                             val normalized = if (mode == "left" || mode == "right") mode else "off"
-                            oneHandedMode = normalized
-                            prefs.edit().putString(NeximeInputMethodService.PREF_ONE_HANDED_MODE, normalized).apply()
+                            if (normalized != oneHandedMode) {
+                                oneHandedMode = normalized
+                                prefs.edit().putString(NeximeInputMethodService.PREF_ONE_HANDED_MODE, normalized).apply()
+                            }
                         },
                         onSelectThemeMode = { mode ->
-                            themeMode = mode
-                            prefs.edit().putString(NeximeInputMethodService.PREF_THEME_MODE, mode).apply()
+                            if (mode != themeMode) {
+                                themeMode = mode
+                                prefs.edit().putString(NeximeInputMethodService.PREF_THEME_MODE, mode).apply()
+                            }
                         },
                         onToggleNumberRow = { enabled ->
-                            showNumberRow = enabled
-                            prefs.edit().putBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, enabled).apply()
+                            if (enabled != showNumberRow) {
+                                showNumberRow = enabled
+                                prefs.edit().putBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, enabled).apply()
+                            }
                         },
                         onToggleShuangpinHints = { enabled ->
-                            showShuangpinHints = enabled
-                            prefs.edit().putBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, enabled).apply()
+                            if (enabled != showShuangpinHints) {
+                                showShuangpinHints = enabled
+                                prefs.edit().putBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, enabled).apply()
+                            }
                         },
                         onToggleInlineComposing = { enabled ->
-                            inlineComposing = enabled
-                            prefs.edit().putBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, enabled).apply()
+                            if (enabled != inlineComposing) {
+                                inlineComposing = enabled
+                                prefs.edit().putBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, enabled).apply()
+                            }
                         },
                         onToggleHaptic = { enabled ->
-                            hapticEnabled = enabled
-                            prefs.edit().putBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, enabled).apply()
+                            if (enabled != hapticEnabled) {
+                                hapticEnabled = enabled
+                                prefs.edit().putBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, enabled).apply()
+                            }
                         },
                         onToggleTypo = { enabled ->
-                            typoTolerant = enabled
-                            prefs.edit().putBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, enabled).apply()
+                            if (enabled != typoTolerant) {
+                                typoTolerant = enabled
+                                prefs.edit().putBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, enabled).apply()
+                            }
                         },
                         onSelectSchema = { id ->
-                            selectedSchema = id
-                            prefs.edit().putString(NeximeInputMethodService.PREF_SCHEMA_ID, id).apply()
+                            if (id != selectedSchema) {
+                                selectedSchema = id
+                                prefs.edit().putString(NeximeInputMethodService.PREF_SCHEMA_ID, id).apply()
+                            }
                         },
                         onImportExternalDict = {
-                            externalDictPicker.launch(arrayOf("*/*"))
+                            if (!isDictBusy) {
+                                externalDictPicker.launch(arrayOf("*/*"))
+                            }
                         },
                         onClearExternalDict = {
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    runCatching { ExternalDictImporter.clearExternalWords(userDictTarget) }
+                            if (!isDictBusy) {
+                                isDictBusy = true
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { ExternalDictImporter.clearExternalWords(userDictTarget) }
+                                        }
+                                        val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, 0L) + 1L
+                                        prefs.edit().putLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, nextEpoch).apply()
+                                        dictImportStatus = "已清空外部导入词库"
+                                        refreshDictCountsAsync()
+                                    } finally {
+                                        isDictBusy = false
+                                    }
                                 }
-                                val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, 0L) + 1L
-                                prefs.edit().putLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, nextEpoch).apply()
-                                dictImportStatus = "已清空外部导入词库"
-                                refreshDictCountsAsync()
                             }
                         },
                         onClearUserDict = {
                             scope.launch {
                                 withContext(Dispatchers.IO) {
-                                    runCatching { AndroidUserDict(userDictTarget).use { it.clearAll() } }
+                                    if (userDictTarget.exists() && userDictTarget.length() > 0L) {
+                                        runCatching { AndroidUserDict(userDictTarget).use { it.clearAll() } }
+                                    }
                                 }
                                 val nextEpoch = prefs.getLong(NeximeInputMethodService.PREF_USER_DICT_EPOCH, 0L) + 1L
                                 prefs.edit().putLong(NeximeInputMethodService.PREF_USER_DICT_EPOCH, nextEpoch).apply()
@@ -462,7 +729,9 @@ class SettingsActivity : ComponentActivity() {
                             }
                         },
                         onImportGguf = {
-                            ggufPicker.launch(arrayOf("*/*"))
+                            if (!isGgufBusy) {
+                                ggufPicker.launch(arrayOf("*/*"))
+                            }
                         }
                     )
                 }
@@ -470,18 +739,93 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun readUserDictCount(userDictFile: File): Int {
+    private fun inspectModelFilesIo(sqliteTarget: File, ggufTarget: File): ModelFileStatus {
+        val sqliteOk = runCatching {
+            sqliteTarget.exists() && sqliteTarget.isFile && sqliteTarget.length() >= MIN_VALID_SQLITE_BYTES
+        }.getOrDefault(false)
+        val ggufLen = runCatching {
+            if (ggufTarget.exists() && ggufTarget.isFile && hasGgufMagic(ggufTarget)) {
+                ggufTarget.length()
+            } else {
+                0L
+            }
+        }.getOrDefault(0L)
+        val ggufOk = ggufLen >= MIN_VALID_GGUF_BYTES
+        val ggufMb = if (ggufOk) (ggufLen / (1024L * 1024L)).toInt() else 0
+        return ModelFileStatus(
+            sqlitePresent = sqliteOk,
+            ggufPresent = ggufOk,
+            ggufSizeMb = ggufMb
+        )
+    }
+
+    private fun hasGgufMagic(file: File): Boolean {
         return runCatching {
-            userDictFile.parentFile?.mkdirs()
-            AndroidUserDict(userDictFile).use { it.countWords() }
+            if (!file.exists() || !file.isFile || file.length() < 8L) return false
+            val header = ByteArray(4)
+            FileInputStream(file).use { fis ->
+                var off = 0
+                while (off < 4) {
+                    val r = fis.read(header, off, 4 - off)
+                    if (r < 0) return false
+                    off += r
+                }
+            }
+            isGgufMagicBytes(header)
+        }.getOrDefault(false)
+    }
+
+    private fun isGgufMagicBytes(bytes: ByteArray): Boolean {
+        return bytes.size >= 4 &&
+            bytes[0] == 0x47.toByte() &&
+            bytes[1] == 0x47.toByte() &&
+            bytes[2] == 0x55.toByte() &&
+            bytes[3] == 0x46.toByte()
+    }
+
+    private fun readUserDictCount(userDictFile: File): Int {
+        if (!userDictFile.exists() || !userDictFile.isFile || userDictFile.length() == 0L) {
+            return 0
+        }
+        return runCatching {
+            SQLiteDatabase.openDatabase(
+                userDictFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+            ).use { db ->
+                val hasTable = db.rawQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_words' LIMIT 1",
+                    null
+                ).use { it.moveToFirst() }
+                if (!hasTable) {
+                    0
+                } else {
+                    db.rawQuery("SELECT COUNT(*) FROM user_words", null).use { c ->
+                        if (c.moveToFirst()) c.getInt(0) else 0
+                    }
+                }
+            }
         }.getOrDefault(0)
     }
 
     private fun readExternalDictCount(userDictFile: File): Int {
         return runCatching {
-            if (!userDictFile.exists()) return 0
+            if (!userDictFile.exists() || !userDictFile.isFile || userDictFile.length() == 0L) return 0
             ExternalDictImporter.countExternalWords(userDictFile)
         }.getOrDefault(0)
+    }
+
+    private fun queryOpenableSize(uri: Uri): Long {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else -1L
+                } else {
+                    -1L
+                }
+            } ?: -1L
+        }.getOrDefault(-1L)
     }
 
     private fun resolveDisplayFileName(uri: Uri): String {
@@ -489,7 +833,7 @@ class SettingsActivity : ComponentActivity() {
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0) cursor.getString(idx) else null
+                    if (idx >= 0 && !cursor.isNull(idx)) cursor.getString(idx) else null
                 } else {
                     null
                 }
@@ -500,34 +844,86 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun importGgufUri(uri: Uri, targetFile: File, onProgressMb: (Int) -> Unit): Boolean {
-        return runCatching {
-            targetFile.parentFile?.mkdirs()
-            val tmpFile = File(targetFile.parentFile, "${targetFile.name}.importing")
-            contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(tmpFile).use { output ->
-                    val buf = ByteArray(256 * 1024)
-                    var total = 0L
-                    var lastReportedMb = -1
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        output.write(buf, 0, n)
-                        total += n
-                        val mb = (total / (1024 * 1024)).toInt()
-                        if (mb != lastReportedMb && mb % 10 == 0) {
-                            lastReportedMb = mb
-                            onProgressMb(mb)
+        val parentDir = targetFile.parentFile ?: filesDir
+        parentDir.mkdirs()
+        val tmpFile = File(
+            parentDir,
+            "${targetFile.name}.${Process.myPid()}_${Thread.currentThread().id}.importing"
+        )
+        var replaced = false
+        return try {
+            runCatching {
+                var total = 0L
+                val magic = ByteArray(4)
+                var magicCollected = 0
+
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(tmpFile).use { output ->
+                        val buf = ByteArray(256 * 1024)
+                        var lastReportedMb = -1
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (n == 0) continue
+
+                            if (magicCollected < 4) {
+                                val take = minOf(4 - magicCollected, n)
+                                System.arraycopy(buf, 0, magic, magicCollected, take)
+                                magicCollected += take
+                                if (magicCollected == 4 && !isGgufMagicBytes(magic)) {
+                                    return@runCatching false
+                                }
+                            }
+
+                            output.write(buf, 0, n)
+                            total += n
+                            val mb = (total / (1024L * 1024L)).toInt()
+                            if (mb != lastReportedMb && mb % 10 == 0) {
+                                lastReportedMb = mb
+                                onProgressMb(mb)
+                            }
                         }
+                        output.flush()
+                        runCatching { output.fd.sync() }
                     }
+                } ?: return@runCatching false
+
+                if (magicCollected < 4 || !isGgufMagicBytes(magic)) {
+                    return@runCatching false
                 }
-            } ?: return false
-            if (tmpFile.length() < 10_000_000L) {
-                tmpFile.delete()
-                return false
+                if (total < MIN_VALID_GGUF_BYTES || tmpFile.length() < MIN_VALID_GGUF_BYTES) {
+                    return@runCatching false
+                }
+
+                replaced = atomicReplaceFile(tmpFile, targetFile)
+                replaced
+            }.getOrDefault(false)
+        } finally {
+            if (!replaced && tmpFile.exists()) {
+                runCatching { tmpFile.delete() }
             }
-            if (targetFile.exists()) targetFile.delete()
+        }
+    }
+
+    private fun atomicReplaceFile(tmpFile: File, targetFile: File): Boolean {
+        return runCatching {
+            Files.move(
+                tmpFile.toPath(),
+                targetFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+            true
+        }.recoverCatching {
+            Files.move(
+                tmpFile.toPath(),
+                targetFile.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+            true
+        }.getOrElse {
             tmpFile.renameTo(targetFile)
-        }.getOrDefault(false)
+        }
     }
 }
 
@@ -557,8 +953,8 @@ private val ONE_HANDED_OPTIONS = listOf(
 private val BOTTOM_PADDING_PRESETS = listOf(
     0 to "0dp 贴底",
     8 to "8dp 默认",
-    20 to "20dp 舒适抬高",
-    32 to "32dp 全面屏高位"
+    28 to "28dp 舒适",
+    64 to "64dp 悬浮"
 )
 
 private val HEIGHT_PERCENT_PRESETS = listOf(
@@ -567,6 +963,53 @@ private val HEIGHT_PERCENT_PRESETS = listOf(
     112 to "加高 112%"
 )
 
+private val WIDTH_PERCENT_PRESETS = listOf(
+    78 to "紧凑 78%",
+    88 to "适中 88%",
+    100 to "铺满 100%"
+)
+
+private val OFFSET_X_PRESETS = listOf(
+    -40 to "左移 -40dp",
+    0 to "居中 0dp",
+    40 to "右移 +40dp"
+)
+
+@Composable
+private fun Gm3IntSlider(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var sliderPos by remember {
+        mutableFloatStateOf(value.toFloat().coerceIn(valueRange.start, valueRange.endInclusive))
+    }
+    LaunchedEffect(value, isDragging) {
+        if (!isDragging) {
+            sliderPos = value.toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
+        }
+    }
+    Slider(
+        value = sliderPos,
+        onValueChange = { raw ->
+            isDragging = true
+            val clamped = raw.coerceIn(valueRange.start, valueRange.endInclusive)
+            sliderPos = clamped
+            onValueChange(clamped.roundToInt())
+        },
+        onValueChangeFinished = {
+            isDragging = false
+            val snapped = sliderPos.roundToInt().toFloat().coerceIn(valueRange.start, valueRange.endInclusive)
+            sliderPos = snapped
+            onValueChange(snapped.roundToInt())
+        },
+        valueRange = valueRange,
+        modifier = modifier
+    )
+}
+
 @Composable
 private fun NeximeSettingsScreen(
     selectedSchema: String,
@@ -574,6 +1017,8 @@ private fun NeximeSettingsScreen(
     bottomPaddingDp: Int,
     respectNavBarInset: Boolean,
     keyboardHeightPercent: Int,
+    keyboardWidthPercent: Int,
+    keyboardOffsetXDp: Int,
     oneHandedMode: String,
     showNumberRow: Boolean,
     showShuangpinHints: Boolean,
@@ -583,11 +1028,13 @@ private fun NeximeSettingsScreen(
     userDictCount: Int,
     externalDictCount: Int,
     dictImportStatus: String,
+    isDictBusy: Boolean,
     ggufPresent: Boolean,
     ggufSizeMb: Int,
     sqlitePresent: Boolean,
     jniLoaded: Boolean,
     importStatus: String,
+    isGgufBusy: Boolean,
     sandboxText: String,
     onSandboxChange: (String) -> Unit,
     onOpenSystemImeSettings: () -> Unit,
@@ -595,6 +1042,8 @@ private fun NeximeSettingsScreen(
     onUpdateBottomPaddingDp: (Int) -> Unit,
     onToggleRespectNavBarInset: (Boolean) -> Unit,
     onUpdateKeyboardHeightPercent: (Int) -> Unit,
+    onUpdateKeyboardWidthPercent: (Int) -> Unit,
+    onUpdateKeyboardOffsetXDp: (Int) -> Unit,
     onResetKeyboardDimensions: () -> Unit,
     onSelectOneHandedMode: (String) -> Unit,
     onSelectThemeMode: (String) -> Unit,
@@ -670,9 +1119,9 @@ private fun NeximeSettingsScreen(
             )
         }
 
-        // 2. 高度、底部间距与单手模式 (Height, Bottom Spacing & One-Handed)
-        Gm3SectionCard(title = "高度、底部间距与单手模式") {
-            // 2.1 Bottom Spacing Slider + Presets
+        // 2. 高度、底部间距与位置换位 (Height, Bottom Spacing, Reposition & One-Handed)
+        Gm3SectionCard(title = "高度、底部间距与位置换位") {
+            // 2.1 Bottom Spacing Slider (0..96 dp) + Presets
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -692,10 +1141,10 @@ private fun NeximeSettingsScreen(
                 )
             }
 
-            Slider(
-                value = bottomPaddingDp.toFloat(),
-                onValueChange = { onUpdateBottomPaddingDp(it.roundToInt()) },
-                valueRange = 0f..64f,
+            Gm3IntSlider(
+                value = bottomPaddingDp,
+                onValueChange = onUpdateBottomPaddingDp,
+                valueRange = 0f..96f,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -723,7 +1172,7 @@ private fun NeximeSettingsScreen(
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            // 2.2 Keyboard Height Percent Slider + Presets + Reset
+            // 2.2 Keyboard Height Percent Slider (75%..130%) + Presets
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -743,9 +1192,9 @@ private fun NeximeSettingsScreen(
                 )
             }
 
-            Slider(
-                value = keyboardHeightPercent.toFloat(),
-                onValueChange = { onUpdateKeyboardHeightPercent(it.roundToInt()) },
+            Gm3IntSlider(
+                value = keyboardHeightPercent,
+                onValueChange = onUpdateKeyboardHeightPercent,
                 valueRange = 75f..130f,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -764,17 +1213,119 @@ private fun NeximeSettingsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Gm3PresetChip(
-                    label = "恢复默认尺寸",
-                    active = false,
-                    onClick = onResetKeyboardDimensions,
-                    modifier = Modifier.weight(1.1f)
-                )
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            // 2.3 One-Handed Mode 3-Segment Selector
+            // 2.3 Keyboard Width Percent Slider (72%..100%) + Presets
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "键盘宽度 (72% ~ 100%)",
+                    color = cs.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "${keyboardWidthPercent}%",
+                    color = cs.primary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Gm3IntSlider(
+                value = keyboardWidthPercent,
+                onValueChange = onUpdateKeyboardWidthPercent,
+                valueRange = 72f..100f,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for ((presetWidth, label) in WIDTH_PERCENT_PRESETS) {
+                    val active = keyboardWidthPercent == presetWidth
+                    Gm3PresetChip(
+                        label = label,
+                        active = active,
+                        onClick = { onUpdateKeyboardWidthPercent(presetWidth) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
+            // 2.4 Horizontal Offset X Slider (-80..+80 dp) + Presets + Reset
+            val offsetSummary = when {
+                keyboardOffsetXDp > 0 -> "+${keyboardOffsetXDp} dp (偏右)"
+                keyboardOffsetXDp < 0 -> "${keyboardOffsetXDp} dp (偏左)"
+                else -> "0 dp (居中)"
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "水平左右偏移 (-80 ~ +80 dp)",
+                    color = cs.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = offsetSummary,
+                    color = cs.primary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Gm3IntSlider(
+                value = keyboardOffsetXDp,
+                onValueChange = onUpdateKeyboardOffsetXDp,
+                valueRange = -80f..80f,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for ((presetOffset, label) in OFFSET_X_PRESETS) {
+                    val active = keyboardOffsetXDp == presetOffset
+                    Gm3PresetChip(
+                        label = label,
+                        active = active,
+                        onClick = { onUpdateKeyboardOffsetXDp(presetOffset) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Gm3PresetChip(
+                    label = "恢复默认",
+                    active = false,
+                    onClick = onResetKeyboardDimensions,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Text(
+                text = "与键盘工具栏「位置与尺寸(换位)」面板双向实时同步，支持上抬悬浮与左右平移",
+                color = cs.onSurfaceVariant,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            )
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
+            // 2.5 One-Handed Mode 3-Segment Selector
             Text(
                 text = "单手模式",
                 color = cs.onSurface,
@@ -982,13 +1533,15 @@ private fun NeximeSettingsScreen(
             ) {
                 Button(
                     onClick = onImportExternalDict,
+                    enabled = !isDictBusy,
                     modifier = Modifier.weight(1.25f),
                     shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text("选择词库文件导入", fontWeight = FontWeight.SemiBold)
+                    Text(if (isDictBusy) "正在处理..." else "选择词库文件导入", fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
                     onClick = onClearExternalDict,
+                    enabled = !isDictBusy,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(24.dp)
                 ) {
@@ -1051,16 +1604,18 @@ private fun NeximeSettingsScreen(
             if (ggufPresent) {
                 FilledTonalButton(
                     onClick = onImportGguf,
+                    enabled = !isGgufBusy,
                     shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text("更换本地 .gguf 模型文件", fontWeight = FontWeight.Medium)
+                    Text(if (isGgufBusy) "正在处理模型..." else "更换本地 .gguf 模型文件", fontWeight = FontWeight.Medium)
                 }
             } else {
                 Button(
                     onClick = onImportGguf,
+                    enabled = !isGgufBusy,
                     shape = RoundedCornerShape(24.dp)
                 ) {
-                    Text("导入本地 .gguf 模型文件", fontWeight = FontWeight.SemiBold)
+                    Text(if (isGgufBusy) "正在处理模型..." else "导入本地 .gguf 模型文件", fontWeight = FontWeight.SemiBold)
                 }
             }
 

@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -126,15 +128,16 @@ val LocalGboardColors = staticCompositionLocalOf { StaticGboardDarkPalette }
 @Composable
 fun rememberGboardColorPalette(themeMode: String): GboardColorPalette {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     val systemDark = isSystemInDarkTheme()
-    val normalizedMode = themeMode.lowercase()
+    val normalizedMode = themeMode.trim().lowercase(Locale.ROOT)
     val useDark = when (normalizedMode) {
         "dark" -> true
         "light" -> false
         else -> systemDark
     }
 
-    return remember(context, normalizedMode, useDark) {
+    return remember(context, configuration, normalizedMode, useDark) {
         if (normalizedMode == "system" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (useDark) {
                 val scheme = dynamicDarkColorScheme(context)
@@ -157,7 +160,8 @@ fun rememberGboardColorPalette(themeMode: String): GboardColorPalette {
                         .compositeOver(scheme.secondaryContainer),
                     pillKeyContent = scheme.onSecondaryContainer,
                     actionKeyBg = scheme.primary,
-                    actionKeyPressedBg = scheme.primaryContainer,
+                    actionKeyPressedBg = Color.White.copy(alpha = 0.22f)
+                        .compositeOver(scheme.primary),
                     actionKeyContent = scheme.onPrimary,
                     keyLabel = scheme.onSurface,
                     keyHintLabel = scheme.outline,
@@ -191,7 +195,8 @@ fun rememberGboardColorPalette(themeMode: String): GboardColorPalette {
                         .compositeOver(scheme.secondaryContainer),
                     pillKeyContent = scheme.onSecondaryContainer,
                     actionKeyBg = scheme.primary,
-                    actionKeyPressedBg = scheme.onPrimaryContainer,
+                    actionKeyPressedBg = Color.Black.copy(alpha = 0.16f)
+                        .compositeOver(scheme.primary),
                     actionKeyContent = scheme.onPrimary,
                     keyLabel = scheme.onSurface,
                     keyHintLabel = scheme.outline,
@@ -235,23 +240,32 @@ object GboardIcons {
         ).apply(block).build()
     }
 
-    private fun PathBuilder.addCirclePath(cx: Float, cy: Float, r: Float) {
-        moveTo(cx, cy - r)
-        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx, cy + r)
-        arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, cx, cy - r)
+    private fun PathBuilder.addOvalPath(cx: Float, cy: Float, rx: Float, ry: Float) {
+        val kx = rx * 0.5522848f
+        val ky = ry * 0.5522848f
+        moveTo(cx, cy - ry)
+        curveTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy)
+        curveTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry)
+        curveTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy)
+        curveTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry)
         close()
     }
 
+    private fun PathBuilder.addCirclePath(cx: Float, cy: Float, r: Float) {
+        addOvalPath(cx, cy, r, r)
+    }
+
     private fun PathBuilder.addRoundedSquare(left: Float, top: Float, right: Float, bottom: Float, r: Float) {
-        moveTo(left + r, top)
-        lineTo(right - r, top)
-        quadTo(right, top, right, top + r)
-        lineTo(right, bottom - r)
-        quadTo(right, bottom, right - r, bottom)
-        lineTo(left + r, bottom)
-        quadTo(left, bottom, left, bottom - r)
-        lineTo(left, top + r)
-        quadTo(left, top, left + r, top)
+        val cr = r.coerceIn(0f, minOf(right - left, bottom - top) / 2f)
+        moveTo(left + cr, top)
+        lineTo(right - cr, top)
+        quadTo(right, top, right, top + cr)
+        lineTo(right, bottom - cr)
+        quadTo(right, bottom, right - cr, bottom)
+        lineTo(left + cr, bottom)
+        quadTo(left, bottom, left, bottom - cr)
+        lineTo(left, top + cr)
+        quadTo(left, top, left + cr, top)
         close()
     }
 
@@ -370,9 +384,7 @@ object GboardIcons {
                 strokeLineJoin = StrokeJoin.Round
             ) {
                 addCirclePath(12f, 12f, 8.8f)
-                moveTo(12f, 3.2f)
-                arcTo(4.1f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 20.8f)
-                arcTo(4.1f, 8.8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 12f, 3.2f)
+                addOvalPath(12f, 12f, 4.1f, 8.8f)
                 moveTo(3.75f, 9.2f)
                 lineTo(20.25f, 9.2f)
                 moveTo(3.75f, 14.8f)
@@ -675,11 +687,11 @@ object GboardIcons {
                 strokeLineJoin = StrokeJoin.Round
             ) {
                 addRoundedSquare(3.8f, 4.5f, 20.2f, 19.5f, 2.2f)
-                moveTo(6.5f, 9.5f)
-                lineTo(9.2f, 6.8f)
-                moveTo(6.5f, 7.2f)
-                lineTo(6.5f, 9.5f)
-                lineTo(8.8f, 9.5f)
+                moveTo(6.4f, 6.8f)
+                lineTo(9.3f, 9.7f)
+                moveTo(7.1f, 9.7f)
+                lineTo(9.3f, 9.7f)
+                lineTo(9.3f, 7.5f)
             }
             path(fill = SolidColor(Color.Black)) {
                 addRoundedSquare(10.2f, 10.4f, 18.2f, 17.6f, 1.3f)
@@ -827,6 +839,286 @@ object GboardIcons {
                 lineTo(16f, 12f)
                 lineTo(10f, 18f)
                 close()
+            }
+        }
+    }
+
+    val AppsGrid: ImageVector by lazy {
+        buildIcon("AppsGrid") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addRoundedSquare(4.0f, 4.0f, 10.4f, 10.4f, 1.8f)
+                addRoundedSquare(13.6f, 4.0f, 20.0f, 10.4f, 1.8f)
+                addRoundedSquare(4.0f, 13.6f, 10.4f, 20.0f, 1.8f)
+                addRoundedSquare(13.6f, 13.6f, 20.0f, 20.0f, 1.8f)
+            }
+        }
+    }
+
+    val CursorEdit: ImageVector by lazy {
+        buildIcon("CursorEdit") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Center I-beam cursor
+                moveTo(9.8f, 4.2f)
+                lineTo(14.2f, 4.2f)
+                moveTo(12.0f, 4.2f)
+                lineTo(12.0f, 19.8f)
+                moveTo(9.8f, 19.8f)
+                lineTo(14.2f, 19.8f)
+
+                // Left chevron <
+                moveTo(7.4f, 8.6f)
+                lineTo(4.0f, 12.0f)
+                lineTo(7.4f, 15.4f)
+
+                // Right chevron >
+                moveTo(16.6f, 8.6f)
+                lineTo(20.0f, 12.0f)
+                lineTo(16.6f, 15.4f)
+            }
+        }
+    }
+
+    val SymbolsOmega: ImageVector by lazy {
+        buildIcon("SymbolsOmega") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(4.5f, 19.2f)
+                lineTo(9.3f, 19.2f)
+                lineTo(9.3f, 16.5f)
+                curveTo(6.2f, 14.8f, 5.4f, 11.2f, 6.2f, 8.2f)
+                curveTo(7.0f, 5.5f, 9.3f, 4.3f, 12.0f, 4.3f)
+                curveTo(14.7f, 4.3f, 17.0f, 5.5f, 17.8f, 8.2f)
+                curveTo(18.6f, 11.2f, 17.8f, 14.8f, 14.7f, 16.5f)
+                lineTo(14.7f, 19.2f)
+                lineTo(19.5f, 19.2f)
+            }
+        }
+    }
+
+    val MoveFourWay: ImageVector by lazy {
+        buildIcon("MoveFourWay") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Crosshair axes
+                moveTo(12.0f, 3.6f)
+                lineTo(12.0f, 20.4f)
+                moveTo(3.6f, 12.0f)
+                lineTo(20.4f, 12.0f)
+
+                // Top arrow
+                moveTo(9.3f, 6.3f)
+                lineTo(12.0f, 3.6f)
+                lineTo(14.7f, 6.3f)
+
+                // Bottom arrow
+                moveTo(9.3f, 17.7f)
+                lineTo(12.0f, 20.4f)
+                lineTo(14.7f, 17.7f)
+
+                // Left arrow
+                moveTo(6.3f, 9.3f)
+                lineTo(3.6f, 12.0f)
+                lineTo(6.3f, 14.7f)
+
+                // Right arrow
+                moveTo(17.7f, 9.3f)
+                lineTo(20.4f, 12.0f)
+                lineTo(17.7f, 14.7f)
+            }
+        }
+    }
+
+    val LockClosed: ImageVector by lazy {
+        buildIcon("LockClosed") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addRoundedSquare(6.0f, 10.8f, 18.0f, 20.2f, 2.0f)
+                moveTo(8.5f, 10.8f)
+                lineTo(8.5f, 7.6f)
+                curveTo(8.5f, 5.3f, 10.0f, 3.8f, 12.0f, 3.8f)
+                curveTo(14.0f, 3.8f, 15.5f, 5.3f, 15.5f, 7.6f)
+                lineTo(15.5f, 10.8f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                addCirclePath(12.0f, 15.4f, 1.35f)
+            }
+        }
+    }
+
+    val LockOpen: ImageVector by lazy {
+        buildIcon("LockOpen") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                addRoundedSquare(6.0f, 10.8f, 18.0f, 20.2f, 2.0f)
+                moveTo(8.5f, 10.8f)
+                lineTo(8.5f, 7.4f)
+                curveTo(8.5f, 5.1f, 10.0f, 3.6f, 12.0f, 3.6f)
+                curveTo(14.0f, 3.6f, 15.5f, 4.9f, 15.8f, 6.9f)
+            }
+            path(fill = SolidColor(Color.Black)) {
+                addCirclePath(12.0f, 15.4f, 1.35f)
+            }
+        }
+    }
+
+    val PasteAction: ImageVector by lazy {
+        buildIcon("PasteAction") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(9.0f, 5.0f)
+                lineTo(6.8f, 5.0f)
+                quadTo(5.4f, 5.0f, 5.4f, 6.4f)
+                lineTo(5.4f, 19.0f)
+                quadTo(5.4f, 20.4f, 6.8f, 20.4f)
+                lineTo(17.2f, 20.4f)
+                quadTo(18.6f, 20.4f, 18.6f, 19.0f)
+                lineTo(18.6f, 6.4f)
+                quadTo(18.6f, 5.0f, 17.2f, 5.0f)
+                lineTo(15.0f, 5.0f)
+
+                addRoundedSquare(9.0f, 3.2f, 15.0f, 6.4f, 1.2f)
+
+                // Downward paste arrow inside board
+                moveTo(12.0f, 9.2f)
+                lineTo(12.0f, 16.4f)
+                moveTo(9.2f, 13.6f)
+                lineTo(12.0f, 16.4f)
+                lineTo(14.8f, 13.6f)
+            }
+        }
+    }
+
+    val SwapHoriz: ImageVector by lazy {
+        buildIcon("SwapHoriz") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Top left-pointing arrow
+                moveTo(19.5f, 8.5f)
+                lineTo(4.5f, 8.5f)
+                moveTo(8.2f, 5.0f)
+                lineTo(4.5f, 8.5f)
+                lineTo(8.2f, 12.0f)
+
+                // Bottom right-pointing arrow
+                moveTo(4.5f, 15.5f)
+                lineTo(19.5f, 15.5f)
+                moveTo(15.8f, 12.0f)
+                lineTo(19.5f, 15.5f)
+                lineTo(15.8f, 19.0f)
+            }
+        }
+    }
+
+    val DpadUp: ImageVector by lazy {
+        buildIcon("DpadUp") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12.0f, 18.8f)
+                lineTo(12.0f, 5.4f)
+                moveTo(7.2f, 10.2f)
+                lineTo(12.0f, 5.4f)
+                lineTo(16.8f, 10.2f)
+            }
+        }
+    }
+
+    val DpadDown: ImageVector by lazy {
+        buildIcon("DpadDown") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(12.0f, 5.2f)
+                lineTo(12.0f, 18.6f)
+                moveTo(7.2f, 13.8f)
+                lineTo(12.0f, 18.6f)
+                lineTo(16.8f, 13.8f)
+            }
+        }
+    }
+
+    val DpadLeft: ImageVector by lazy {
+        buildIcon("DpadLeft") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(18.8f, 12.0f)
+                lineTo(5.4f, 12.0f)
+                moveTo(10.2f, 7.2f)
+                lineTo(5.4f, 12.0f)
+                lineTo(10.2f, 16.8f)
+            }
+        }
+    }
+
+    val DpadRight: ImageVector by lazy {
+        buildIcon("DpadRight") {
+            path(
+                fill = null,
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(5.2f, 12.0f)
+                lineTo(18.6f, 12.0f)
+                moveTo(13.8f, 7.2f)
+                lineTo(18.6f, 12.0f)
+                lineTo(13.8f, 16.8f)
             }
         }
     }

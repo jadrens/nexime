@@ -4,7 +4,9 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
+  statSync,
   symlinkSync,
+  unlinkSync,
   watch,
   type FSWatcher,
 } from "node:fs";
@@ -72,8 +74,12 @@ function ensureUserPluginSdkSymlink(pluginDir: string): void {
     mkdirSync(scopeDir, { recursive: true });
     const linkPath = path.join(scopeDir, "sdk");
     try {
-      lstatSync(linkPath);
-      return; // symlink or dir already exists
+      const st = lstatSync(linkPath);
+      if (st.isSymbolicLink() && !existsSync(linkPath)) {
+        unlinkSync(linkPath);
+      } else {
+        return; // valid symlink or dir already exists
+      }
     } catch {
       // does not exist yet
     }
@@ -119,82 +125,134 @@ export function getTotalHotReloadCount(): number {
   return activeHostInstance ? activeHostInstance.totalHotReloads : 0;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  fallback: T,
+  signal?: AbortSignal
+): Promise<T> {
+  if (signal?.aborted) {
+    promise.catch(() => {});
+    return Promise.resolve(fallback);
+  }
   return new Promise((resolve) => {
     let done = false;
-    const timer = setTimeout(() => {
-      if (!done) {
-        done = true;
-        resolve(fallback);
+    const finish = (val: T) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener("abort", onAbort);
       }
-    }, ms);
+      resolve(val);
+    };
+    const onAbort = () => finish(fallback);
+    if (signal) {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+    const timer = setTimeout(() => finish(fallback), Math.max(1, ms));
     promise
-      .then((val) => {
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          resolve(val);
-        }
-      })
+      .then((val) => finish(val))
       .catch((err) => {
         console.error("[PluginHost] Async plugin error:", err);
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          resolve(fallback);
-        }
+        finish(fallback);
       });
   });
+}
+
+const ALLOWED_IMAGE_MIME_BY_EXT: Record<string, string> = {
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+};
+
+const MAX_CLIPBOARD_IMAGE_BYTES = 20 * 1024 * 1024;
+const WL_COPY_TIMEOUT_MS = 2000;
+
+async function runWlCopyWithTimeout(
+  mime: string,
+  bytes: Uint8Array,
+  timeoutMs = WL_COPY_TIMEOUT_MS
+): Promise<boolean> {
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_CLIPBOARD_IMAGE_BYTES) {
+    return false;
+  }
+  const proc = Bun.spawn(["wl-copy", "--type", mime], {
+    stdin: bytes,
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      proc.kill();
+    } catch {
+      // ignore
+    }
+  }, timeoutMs);
+  try {
+    const code = await proc.exited;
+    return !timedOut && code === 0;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function copyImageToWaylandClipboard(
   imagePathOrDataUrl: string
 ): Promise<boolean> {
   try {
-    if (imagePathOrDataUrl.startsWith("data:")) {
-      const match = imagePathOrDataUrl.match(/^data:([^;]+);base64,(.+)$/);
-      if (!match) return false;
-      const mime = match[1];
-      const bytes = Buffer.from(match[2], "base64");
-      const proc = Bun.spawn(["wl-copy", "--type", mime], {
-        stdin: bytes,
-        stdout: "ignore",
-        stderr: "ignore",
-      });
-      const code = await proc.exited;
-      return code === 0;
+    if (!imagePathOrDataUrl || typeof imagePathOrDataUrl !== "string") {
+      return false;
     }
 
-    if (!existsSync(imagePathOrDataUrl)) return false;
-    const ext = path.extname(imagePathOrDataUrl).toLowerCase();
-    // Prefer companion PNG if an SVG path was provided and a rendered PNG exists next to it
-    let targetPath = imagePathOrDataUrl;
+    if (imagePathOrDataUrl.startsWith("data:")) {
+      if (imagePathOrDataUrl.length > Math.ceil(MAX_CLIPBOARD_IMAGE_BYTES * 1.4)) {
+        return false;
+      }
+      const match = imagePathOrDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
+      if (!match) return false;
+      const mime = match[1].toLowerCase();
+      const bytes = Buffer.from(match[2], "base64");
+      return await runWlCopyWithTimeout(mime, bytes);
+    }
+
+    if (imagePathOrDataUrl.includes("\0")) return false;
+    const resolvedTarget = path.resolve(imagePathOrDataUrl);
+    if (!existsSync(resolvedTarget)) return false;
+
+    const ext = path.extname(resolvedTarget).toLowerCase();
+    if (!ALLOWED_IMAGE_MIME_BY_EXT[ext]) return false;
+
+    // Prefer companion PNG if an SVG path was provided and a valid non-symlink rendered PNG exists next to it
+    let targetPath = resolvedTarget;
     if (ext === ".svg") {
-      const pngCandidate = imagePathOrDataUrl.slice(0, -4) + ".png";
-      if (existsSync(pngCandidate)) {
-        targetPath = pngCandidate;
+      const pngCandidate = resolvedTarget.slice(0, -4) + ".png";
+      try {
+        const pngLstat = lstatSync(pngCandidate);
+        if (!pngLstat.isSymbolicLink() && pngLstat.isFile() && pngLstat.size > 0) {
+          targetPath = pngCandidate;
+        }
+      } catch {
+        // companion PNG absent
       }
     }
+
+    const st = statSync(targetPath);
+    if (!st.isFile() || st.size <= 0 || st.size > MAX_CLIPBOARD_IMAGE_BYTES) {
+      return false;
+    }
+
     const finalExt = path.extname(targetPath).toLowerCase();
-    const mime =
-      finalExt === ".png"
-        ? "image/png"
-        : finalExt === ".svg"
-          ? "image/svg+xml"
-          : finalExt === ".gif"
-            ? "image/gif"
-            : finalExt === ".webp"
-              ? "image/webp"
-              : "image/jpeg";
+    const mime = ALLOWED_IMAGE_MIME_BY_EXT[finalExt];
+    if (!mime) return false;
 
     const fileBytes = await Bun.file(targetPath).arrayBuffer();
-    const proc = Bun.spawn(["wl-copy", "--type", mime], {
-      stdin: new Uint8Array(fileBytes),
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-    const code = await proc.exited;
-    return code === 0;
+    return await runWlCopyWithTimeout(mime, new Uint8Array(fileBytes));
   } catch (err) {
     console.error("[PluginHost] wl-copy failed:", err);
     return false;
@@ -208,18 +266,23 @@ export class PluginHost {
   private byFile = new Map<string, LoadedPluginRecord>();
   private watchers: FSWatcher[] = [];
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private reloadChains = new Map<string, Promise<LoadedPluginRecord | null>>();
+  private closed = false;
   public totalHotReloads = 0;
   public onReloadCallback?: (info: LoadedPluginRecord) => void;
 
   constructor(options?: { builtinDir?: string; userDir?: string }) {
     ensureSdkResolverRegistered();
     this.customBuiltinDir = Boolean(options?.builtinDir);
-    this.builtinDir = options?.builtinDir || path.resolve(import.meta.dir, "plugins");
-    this.userDir = options?.userDir || getUserPluginsDir();
+    this.builtinDir = path.resolve(
+      options?.builtinDir || path.resolve(import.meta.dir, "plugins")
+    );
+    this.userDir = path.resolve(options?.userDir || getUserPluginsDir());
     activeHostInstance = this;
   }
 
   async init(): Promise<void> {
+    this.closed = false;
     if (this.customBuiltinDir || !this.builtinDir.startsWith("/$bunfs")) {
       try {
         mkdirSync(this.builtinDir, { recursive: true });
@@ -227,8 +290,12 @@ export class PluginHost {
         // ignore if read-only / bundled virtual fs
       }
     }
-    mkdirSync(this.userDir, { recursive: true });
-    ensureUserPluginSdkSymlink(this.userDir);
+    try {
+      mkdirSync(this.userDir, { recursive: true });
+      ensureUserPluginSdkSymlink(this.userDir);
+    } catch {
+      // ignore if read-only user config dir
+    }
 
     if (!this.customBuiltinDir) {
       await this.registerStaticBuiltins();
@@ -236,13 +303,16 @@ export class PluginHost {
     await this.scanDirectory(this.builtinDir, "builtin");
     await this.scanDirectory(this.userDir, "user");
 
-    this.watchDirectory(this.builtinDir, "builtin");
-    this.watchDirectory(this.userDir, "user");
+    if (!this.closed) {
+      this.watchDirectory(this.builtinDir, "builtin");
+      this.watchDirectory(this.userDir, "user");
+    }
   }
 
   private async registerStaticBuiltins(): Promise<void> {
     for (const { fileName, plugin } of BUILTIN_PLUGIN_ENTRIES) {
-      const filePath = path.join(this.builtinDir, fileName);
+      if (this.closed) return;
+      const filePath = path.resolve(this.builtinDir, fileName);
       if (this.byFile.has(filePath)) continue;
       try {
         if (plugin.onLoad) {
@@ -267,10 +337,16 @@ export class PluginHost {
 
   private async scanDirectory(dir: string, origin: "builtin" | "user"): Promise<void> {
     if (!existsSync(dir)) return;
-    const entries = readdirSync(dir, { withFileTypes: true });
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
     for (const entry of entries) {
+      if (this.closed) return;
       if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
-        const fullPath = path.join(dir, entry.name);
+        const fullPath = path.resolve(dir, entry.name);
         if (this.byFile.has(fullPath)) continue;
         await this.loadPluginFile(fullPath, origin, false);
       }
@@ -281,22 +357,37 @@ export class PluginHost {
     if (!existsSync(dir)) return;
     try {
       const watcher = watch(dir, (_eventType, filename) => {
-        if (!filename || !filename.endsWith(".ts") || filename.endsWith(".d.ts")) {
+        if (
+          this.closed ||
+          !filename ||
+          path.basename(filename) !== filename ||
+          !filename.endsWith(".ts") ||
+          filename.endsWith(".d.ts")
+        ) {
           return;
         }
-        const fullPath = path.join(dir, filename);
+        const fullPath = path.resolve(dir, filename);
         const existingTimer = this.debounceTimers.get(fullPath);
         if (existingTimer) clearTimeout(existingTimer);
 
         const timer = setTimeout(async () => {
           this.debounceTimers.delete(fullPath);
-          if (!existsSync(fullPath)) {
+          if (this.closed) return;
+          try {
+            if (!existsSync(fullPath) || !statSync(fullPath).isFile()) {
+              await this.unloadPluginFile(fullPath);
+              return;
+            }
+          } catch {
             await this.unloadPluginFile(fullPath);
             return;
           }
           await this.loadPluginFile(fullPath, origin, true);
         }, 100);
         this.debounceTimers.set(fullPath, timer);
+      });
+      watcher.on?.("error", (err) => {
+        console.error(`[PluginHost] Watcher error on ${dir}:`, err);
       });
       this.watchers.push(watcher);
     } catch (err) {
@@ -309,14 +400,55 @@ export class PluginHost {
     origin: "builtin" | "user",
     isHotReload: boolean
   ): Promise<LoadedPluginRecord | null> {
+    const resolvedPath = path.resolve(filePath);
+    const prior = this.reloadChains.get(resolvedPath) ?? Promise.resolve(null);
+    const next = prior
+      .catch(() => null)
+      .then(() => this.loadPluginFileInner(resolvedPath, origin, isHotReload));
+    this.reloadChains.set(resolvedPath, next);
+    try {
+      return await next;
+    } finally {
+      if (this.reloadChains.get(resolvedPath) === next) {
+        this.reloadChains.delete(resolvedPath);
+      }
+    }
+  }
+
+  private async loadPluginFileInner(
+    filePath: string,
+    origin: "builtin" | "user",
+    isHotReload: boolean
+  ): Promise<LoadedPluginRecord | null> {
+    if (this.closed) return null;
     const prev = this.byFile.get(filePath);
     const prevReloads = prev ? prev.reloadCount : 0;
 
     try {
       const mod = await import(`${filePath}?t=${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
       const plugin: NeximePlugin | undefined = mod.default || mod.plugin;
-      if (!plugin || typeof plugin !== "object" || !plugin.id) {
+      if (
+        !plugin ||
+        typeof plugin !== "object" ||
+        typeof plugin.id !== "string" ||
+        plugin.id.trim().length === 0
+      ) {
         throw new Error(`Plugin ${filePath} must export default NeximePlugin with an 'id'`);
+      }
+
+      if (plugin.onLoad) {
+        await plugin.onLoad();
+      }
+
+      if (this.closed) {
+        if (plugin.onUnload) {
+          try {
+            await plugin.onUnload();
+          } catch {
+            // ignore
+          }
+        }
+        return null;
       }
 
       if (prev?.plugin?.onUnload) {
@@ -327,8 +459,18 @@ export class PluginHost {
         }
       }
 
-      if (plugin.onLoad) {
-        await plugin.onLoad();
+      // Evict any duplicate plugin ID from another user file (e.g., renamed plugin file)
+      for (const [otherPath, otherRec] of this.byFile.entries()) {
+        if (otherPath !== filePath && otherRec.id === plugin.id && otherRec.origin === origin) {
+          this.byFile.delete(otherPath);
+          if (otherRec.plugin.onUnload) {
+            try {
+              await otherRec.plugin.onUnload();
+            } catch (err) {
+              console.error(`[PluginHost] onUnload error in ${otherRec.id}:`, err);
+            }
+          }
+        }
       }
 
       const nextReloadCount = isHotReload ? prevReloads + 1 : prevReloads;
@@ -348,7 +490,7 @@ export class PluginHost {
         plugin,
       };
       this.byFile.set(filePath, rec);
-      if (isHotReload) {
+      if (isHotReload && !this.closed) {
         this.onReloadCallback?.(rec);
       }
       return rec;
@@ -364,9 +506,10 @@ export class PluginHost {
   }
 
   private async unloadPluginFile(filePath: string): Promise<void> {
-    const prev = this.byFile.get(filePath);
+    const resolvedPath = path.resolve(filePath);
+    const prev = this.byFile.get(resolvedPath);
     if (!prev) return;
-    this.byFile.delete(filePath);
+    this.byFile.delete(resolvedPath);
     if (prev.plugin.onUnload) {
       try {
         await prev.plugin.onUnload();
@@ -475,20 +618,24 @@ export class PluginHost {
   }
 
   async runAsyncTranslators(ctx: TranslationContext): Promise<RichCandidate[]> {
+    if (ctx.signal.aborted) return [];
     const translators = this.getAsyncTranslators();
     if (translators.length === 0) return [];
     const results = await Promise.all(
       translators.map((t) => {
         const timeout = t.timeoutMs ?? 350;
         try {
-          const p = Promise.resolve(t.translate(ctx));
-          return withTimeout(p, timeout, [] as RichCandidate[]);
+          const p = Promise.resolve(t.translate(ctx)).then((val) =>
+            Array.isArray(val) ? val : ([] as RichCandidate[])
+          );
+          return withTimeout(p, timeout, [] as RichCandidate[], ctx.signal);
         } catch (err) {
           console.error(`[PluginHost] Async translator ${t.name} threw:`, err);
           return Promise.resolve([] as RichCandidate[]);
         }
       })
     );
+    if (ctx.signal.aborted) return [];
     return results.flat();
   }
 
@@ -519,8 +666,11 @@ export class PluginHost {
         const res = f.filter(current, ctx);
         if (Array.isArray(res)) {
           current = res;
-        } else {
-          current = await withTimeout(res, 350, current);
+        } else if (res && typeof (res as Promise<RichCandidate[]>).then === "function") {
+          const awaited = await withTimeout(res, 350, current, ctx.signal);
+          if (Array.isArray(awaited)) {
+            current = awaited;
+          }
         }
       } catch (err) {
         console.error(`[PluginHost] Async filter ${f.name} error:`, err);
@@ -555,6 +705,7 @@ export class PluginHost {
   }
 
   close(): void {
+    this.closed = true;
     for (const timer of this.debounceTimers.values()) {
       clearTimeout(timer);
     }
@@ -567,5 +718,18 @@ export class PluginHost {
       }
     }
     this.watchers = [];
+    for (const rec of this.byFile.values()) {
+      if (rec.plugin.onUnload) {
+        Promise.resolve()
+          .then(() => rec.plugin.onUnload!())
+          .catch((err) => {
+            console.error(`[PluginHost] onUnload error in ${rec.id}:`, err);
+          });
+      }
+    }
+    this.byFile.clear();
+    if (activeHostInstance === this) {
+      activeHostInstance = null;
+    }
   }
 }

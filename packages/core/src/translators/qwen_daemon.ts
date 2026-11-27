@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import net from "node:net";
 import type { NeximeTranslator, RichCandidate, TranslationContext } from "@nexime/sdk";
+import { VALID_SYLLABLES } from "../schemas";
 
 interface QwenDaemonResponse {
   ok: boolean;
@@ -9,6 +10,8 @@ interface QwenDaemonResponse {
   ms?: number;
   error?: string;
 }
+
+const MAX_DAEMON_RESPONSE_CHARS = 262_144;
 
 function sleepWithAbort(ms: number, signal: AbortSignal): Promise<boolean> {
   if (signal.aborted) return Promise.resolve(false);
@@ -34,6 +37,8 @@ export class QwenDaemonTranslator implements NeximeTranslator {
   private socketPath: string;
   private debounceMs: number;
   private lastWarmupAt = 0;
+  private activeCleanups = new Set<() => void>();
+  private latencyByCtx = new WeakMap<TranslationContext, number>();
   public lastLatencyMs: number | undefined;
   public lastSegments: string[] | undefined;
 
@@ -41,10 +46,24 @@ export class QwenDaemonTranslator implements NeximeTranslator {
     const xdg = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
     this.socketPath =
       options?.socketPath || process.env.QWEN_PINYIN_SOCK || `${xdg}/qwen-pinyin.sock`;
+
+    const envDebounce =
+      process.env.QWEN_PINYIN_DEBOUNCE_MS !== undefined &&
+      process.env.QWEN_PINYIN_DEBOUNCE_MS.trim() !== ""
+        ? Number(process.env.QWEN_PINYIN_DEBOUNCE_MS)
+        : NaN;
     this.debounceMs =
-      options?.debounceMs ?? (Number(process.env.QWEN_PINYIN_DEBOUNCE_MS) || 220);
+      options?.debounceMs ??
+      (Number.isFinite(envDebounce) && envDebounce >= 0 ? envDebounce : 220);
+
+    const envTimeout =
+      process.env.QWEN_PINYIN_TIMEOUT_MS !== undefined &&
+      process.env.QWEN_PINYIN_TIMEOUT_MS.trim() !== ""
+        ? Number(process.env.QWEN_PINYIN_TIMEOUT_MS)
+        : NaN;
     this.timeoutMs =
-      options?.timeoutMs ?? (Number(process.env.QWEN_PINYIN_TIMEOUT_MS) || 1200);
+      options?.timeoutMs ??
+      (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 1200);
   }
 
   getSocketPath(): string {
@@ -53,6 +72,21 @@ export class QwenDaemonTranslator implements NeximeTranslator {
 
   isSocketPresent(): boolean {
     return existsSync(this.socketPath);
+  }
+
+  getLatencyForContext(ctx: TranslationContext): number | undefined {
+    return this.latencyByCtx.get(ctx);
+  }
+
+  close(): void {
+    for (const cleanup of Array.from(this.activeCleanups)) {
+      try {
+        cleanup();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeCleanups.clear();
   }
 
   async translate(ctx: TranslationContext): Promise<RichCandidate[]> {
@@ -71,11 +105,36 @@ export class QwenDaemonTranslator implements NeximeTranslator {
     }
 
     const isShuangpin = seg.tag === "shuangpin";
-    const expectedChars =
-      seg.syllables?.length ?? seg.expandedPinyin.split("'").filter(Boolean).length;
-    if (isShuangpin && expectedChars <= 1) {
-      return [];
+    const syls =
+      seg.syllables && seg.syllables.length > 0
+        ? seg.syllables
+        : seg.expandedPinyin.split("'").filter(Boolean);
+    const rawSpanCount = seg.spans?.length ?? syls.length;
+    const rawCompact = seg.raw.replace(/'/g, "").toLowerCase();
+    const allInitials = /^[bpmfdtnlgkhjqxrzcsyw]+$/.test(rawCompact);
+
+    let queryPy = syls.join("'");
+    let expectedChars = syls.length;
+    let jianpinFallbackMode = false;
+
+    if (isShuangpin && syls.length <= 1) {
+      if (rawCompact.length === 2 && allInitials) {
+        queryPy = `${rawCompact[0]}'${rawCompact[1]}`;
+        expectedChars = 2;
+        jianpinFallbackMode = true;
+      } else {
+        return [];
+      }
+    } else if (
+      isShuangpin &&
+      allInitials &&
+      syls.slice(0, -1).some((s) => !VALID_SYLLABLES.has(s))
+    ) {
+      queryPy = Array.from(rawCompact).join("'");
+      expectedChars = rawCompact.length;
+      jianpinFallbackMode = true;
     }
+
     if (expectedChars >= 2) {
       this.triggerWarmupIfNeeded();
     }
@@ -91,7 +150,7 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       {
         op: "predict",
         ctx: ctx.surroundingCtx || "",
-        py: seg.expandedPinyin,
+        py: queryPy,
         top_k: 5,
         hybrid: true,
         typo_tolerant: ctx.typoTolerant,
@@ -103,14 +162,19 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       return [];
     }
 
-    const ms = typeof resp.ms === "number" ? Math.round(resp.ms) : undefined;
+    const ms =
+      typeof resp.ms === "number" && Number.isFinite(resp.ms) ? Math.round(resp.ms) : undefined;
     this.lastLatencyMs = ms;
-    this.lastSegments = resp.segments;
+    if (ms !== undefined) {
+      this.latencyByCtx.set(ctx, ms);
+    }
+    this.lastSegments = Array.isArray(resp.segments) ? resp.segments : undefined;
 
     const out: RichCandidate[] = [];
     for (let i = 0; i < resp.candidates.length; i++) {
       const word = resp.candidates[i];
       if (!word || typeof word !== "string") continue;
+      if (/[A-Za-z]/.test(word)) continue;
 
       const charLen = Array.from(word).length;
       if (charLen === 0) continue;
@@ -121,25 +185,43 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       if (expectedChars === 1) {
         if (charLen === 1) {
           score = i === 0 ? 196 : 184 - i * 4;
-          consumedSyllables = 1;
+          consumedSyllables = rawSpanCount;
         } else if (!isShuangpin && charLen <= 3) {
           const base = i === 0 ? 196 : 184 - i * 4;
-          score = base - 35;
-          consumedSyllables = 1;
+          score = base - 20;
+          consumedSyllables = rawSpanCount;
         } else {
           continue;
         }
       } else if (expectedChars >= 2) {
-        const baseScore = i === 0 ? 205 : i === 1 ? 194 : 175 - i * 4;
+        const baseScore =
+          jianpinFallbackMode && rawSpanCount === 1
+            ? i === 0
+              ? 186
+              : 176 - i * 4
+            : i === 0
+              ? 205
+              : i === 1
+                ? 194
+                : 175 - i * 4;
         if (charLen === expectedChars) {
           score = baseScore;
-          consumedSyllables = expectedChars;
+          consumedSyllables = rawSpanCount;
         } else if (charLen < expectedChars) {
-          score = baseScore - 55;
-          consumedSyllables = charLen;
-        } else if (charLen <= expectedChars + 2) {
-          score = baseScore - 35;
-          consumedSyllables = expectedChars;
+          if (isShuangpin && jianpinFallbackMode) {
+            if (rawSpanCount <= 1 || charLen % 2 !== 0) {
+              continue;
+            }
+            score = baseScore - 55;
+            consumedSyllables = Math.max(1, Math.min(Math.floor(charLen / 2), rawSpanCount - 1));
+          } else {
+            if (rawSpanCount <= 1) continue;
+            score = baseScore - 55;
+            consumedSyllables = Math.max(1, Math.min(charLen, rawSpanCount - 1));
+          }
+        } else if (charLen <= expectedChars + 3) {
+          score = baseScore - 18;
+          consumedSyllables = rawSpanCount;
         } else {
           continue;
         }
@@ -162,29 +244,65 @@ export class QwenDaemonTranslator implements NeximeTranslator {
   }
 
   private triggerWarmupIfNeeded(): void {
+    if (!existsSync(this.socketPath)) return;
     const now = Date.now();
     if (now - this.lastWarmupAt < 25_000) return;
     this.lastWarmupAt = now;
-    try {
-      const sock = net.createConnection(this.socketPath);
-      const cleanup = () => {
+
+    let cleaned = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let sock: net.Socket | null = null;
+
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      if (timer !== undefined) {
         clearTimeout(timer);
-        sock.destroy();
-      };
-      const timer = setTimeout(cleanup, 3000);
-      timer.unref?.();
-      sock.unref?.();
-      sock.once("connect", () => {
-        sock.write('{"op":"warmup"}\n');
-      });
-      sock.once("data", cleanup);
-      sock.once("error", () => {
+        timer = undefined;
+      }
+      this.activeCleanups.delete(cleanup);
+      if (sock) {
+        const s = sock;
+        sock = null;
+        s.removeAllListeners("connect");
+        s.removeAllListeners("data");
+        s.removeAllListeners("close");
+        try {
+          s.destroy();
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    try {
+      sock = net.createConnection(this.socketPath);
+      this.activeCleanups.add(cleanup);
+      // Permanent error listener prevents uncaught Socket error events on write/destroy races
+      sock.on("error", () => {
         this.lastWarmupAt = 0;
         cleanup();
       });
+      timer = setTimeout(cleanup, 3000);
+      timer.unref?.();
+      sock.unref?.();
+      sock.once("connect", () => {
+        if (cleaned || !sock || sock.destroyed || !sock.writable) {
+          cleanup();
+          return;
+        }
+        try {
+          sock.write('{"op":"warmup"}\n');
+        } catch {
+          this.lastWarmupAt = 0;
+          cleanup();
+        }
+      });
+      sock.once("data", cleanup);
       sock.once("close", cleanup);
     } catch {
       this.lastWarmupAt = 0;
+      cleanup();
     }
   }
 
@@ -193,54 +311,101 @@ export class QwenDaemonTranslator implements NeximeTranslator {
     signal: AbortSignal
   ): Promise<QwenDaemonResponse | null> {
     return new Promise((resolve) => {
-      if (signal.aborted) {
+      if (signal.aborted || !existsSync(this.socketPath)) {
         resolve(null);
         return;
       }
 
       let settled = false;
       let buf = "";
-      const sock = net.createConnection(this.socketPath);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let sock: net.Socket | null = null;
 
       const finish = (val: QwenDaemonResponse | null) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        if (timer !== undefined) {
+          clearTimeout(timer);
+          timer = undefined;
+        }
         signal.removeEventListener("abort", onAbort);
-        sock.destroy();
+        this.activeCleanups.delete(abortCleanup);
+        if (sock) {
+          const s = sock;
+          sock = null;
+          s.removeAllListeners("connect");
+          s.removeAllListeners("data");
+          s.removeAllListeners("close");
+          try {
+            s.destroy();
+          } catch {
+            // ignore
+          }
+        }
         resolve(val);
       };
 
       const onAbort = () => finish(null);
-      signal.addEventListener("abort", onAbort, { once: true });
+      const abortCleanup = () => finish(null);
 
-      const timer = setTimeout(() => {
+      try {
+        sock = net.createConnection(this.socketPath);
+      } catch {
+        resolve(null);
+        return;
+      }
+
+      this.activeCleanups.add(abortCleanup);
+      // Keep error handler attached across the entire socket lifetime
+      sock.on("error", () => finish(null));
+      sock.setEncoding("utf8");
+
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) {
+        finish(null);
+        return;
+      }
+
+      timer = setTimeout(() => {
         finish(null);
       }, this.timeoutMs);
 
-      sock.on("connect", () => {
-        if (signal.aborted) {
+      sock.once("connect", () => {
+        if (settled || signal.aborted || !sock || sock.destroyed || !sock.writable) {
           finish(null);
           return;
         }
-        sock.write(JSON.stringify(payload) + "\n");
+        try {
+          sock.write(JSON.stringify(payload) + "\n");
+        } catch {
+          finish(null);
+        }
       });
 
-      sock.on("data", (chunk) => {
-        buf += chunk.toString("utf8");
+      sock.on("data", (chunk: string | Buffer) => {
+        if (settled) return;
+        buf += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+        if (buf.length > MAX_DAEMON_RESPONSE_CHARS) {
+          finish(null);
+          return;
+        }
         const nl = buf.indexOf("\n");
         if (nl !== -1) {
           const line = buf.slice(0, nl).trim();
           try {
-            finish(JSON.parse(line) as QwenDaemonResponse);
+            const parsed = JSON.parse(line);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              finish(parsed as QwenDaemonResponse);
+            } else {
+              finish(null);
+            }
           } catch {
             finish(null);
           }
         }
       });
 
-      sock.on("error", () => finish(null));
-      sock.on("close", () => finish(null));
+      sock.once("close", () => finish(null));
     });
   }
 }

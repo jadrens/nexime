@@ -26,6 +26,8 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <climits>
+#include <cmath>
 #include <cstdio>
 
 namespace {
@@ -46,14 +48,6 @@ void applyLayerShellScreen(LayerShellQt::Window *ls, QScreen *targetScreen) {
     return;
   }
   if (targetScreen) {
-#if defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-    ls->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
     ls->setWantsToBeOnActiveScreen(false);
     ls->setScreen(targetScreen);
   } else {
@@ -99,6 +93,19 @@ struct OverlayGeometry {
   QString screen;
 };
 
+int jsonRoundedInt(const QJsonValue &val, int fallback) {
+  if (!val.isDouble()) {
+    return fallback;
+  }
+  const double d = val.toDouble();
+  if (!std::isfinite(d)) {
+    return fallback;
+  }
+  const qint64 r = qRound64(d);
+  return static_cast<int>(
+      std::clamp<qint64>(r, INT_MIN / 2, INT_MAX / 2));
+}
+
 bool parseNeximeTitle(const QString &title, OverlayGeometry &out) {
   static const QString kPrefix = QStringLiteral("NEXIME:");
   if (!title.startsWith(kPrefix)) {
@@ -114,11 +121,13 @@ bool parseNeximeTitle(const QString &title, OverlayGeometry &out) {
 
   const QJsonObject obj = doc.object();
   out.visible = obj.value(QStringLiteral("visible")).toBool(false);
-  out.x = obj.value(QStringLiteral("x")).toInt(0);
-  out.y = obj.value(QStringLiteral("y")).toInt(0);
-  out.w = std::max(1, obj.value(QStringLiteral("w")).toInt(1));
-  out.h = std::max(1, obj.value(QStringLiteral("h")).toInt(1));
-  out.seq = static_cast<qint64>(obj.value(QStringLiteral("seq")).toDouble(0));
+  out.x = jsonRoundedInt(obj.value(QStringLiteral("x")), 0);
+  out.y = jsonRoundedInt(obj.value(QStringLiteral("y")), 0);
+  out.w = std::max(1, jsonRoundedInt(obj.value(QStringLiteral("w")), 1));
+  out.h = std::max(1, jsonRoundedInt(obj.value(QStringLiteral("h")), 1));
+  const double seqD = obj.value(QStringLiteral("seq")).toDouble(0);
+  out.seq =
+      (std::isfinite(seqD) && seqD >= 0.0) ? static_cast<qint64>(seqD) : 0;
   out.screen = obj.value(QStringLiteral("screen")).toString().trimmed();
   return true;
 }
@@ -159,12 +168,48 @@ public:
             &OverlayController::onTitleChanged);
     connect(view_, &QWebEngineView::loadFinished, this,
             &OverlayController::onLoadFinished);
+    connect(view_, &QWebEngineView::renderProcessTerminated, this,
+            [this](QWebEnginePage::RenderProcessTerminationStatus, int) {
+              if (selfTest_) {
+                std::fprintf(
+                    stderr,
+                    "[nexime-overlay] self-test renderProcessTerminated\n");
+                QCoreApplication::exit(2);
+                return;
+              }
+              applyHiddenState();
+              pageReady_ = false;
+              lastSeq_ = 0;
+              retryTimer_.start(300);
+            });
+    if (qGuiApp) {
+      connect(qGuiApp, &QGuiApplication::screenRemoved, this,
+              [this](QScreen *removed) {
+                if (!removed || removed != boundScreen_) {
+                  return;
+                }
+                boundScreen_ = nullptr;
+                const int targetW =
+                    currentlyVisible_ ? std::max(1, lastVisibleW_) : 1;
+                const int targetH =
+                    currentlyVisible_ ? std::max(1, lastVisibleH_) : 1;
+                syncMonitorBinding(nullptr, lastVisibleX_, lastVisibleY_,
+                                   targetW, targetH);
+              });
+    }
   }
 
   bool eventFilter(QObject *watched, QEvent *event) override {
     if (watched == win_ && event->type() == QEvent::WinIdChange) {
       if (win_->windowHandle()) {
         ls_ = configureLayerShell(win_, boundScreen_.data());
+        if (ls_) {
+          ls_->setMargins(QMargins(lastVisibleX_, lastVisibleY_, 0, 0));
+          ls_->setDesiredSize(currentlyVisible_
+                                  ? QSize(std::max(1, lastVisibleW_),
+                                          std::max(1, lastVisibleH_))
+                                  : QSize(1, 1));
+        }
       }
     }
     return QObject::eventFilter(watched, event);
@@ -180,28 +225,31 @@ public:
     return ls_.data();
   }
 
-  void ensureMonitorBound(const QString &screenName) {
-    if (!win_ || screenName.isEmpty()) {
-      return;
-    }
-    QScreen *targetScreen = findScreenByName(screenName);
-    if (!targetScreen) {
-      return;
+  bool syncMonitorBinding(QScreen *targetScreen, int marginX, int marginY,
+                          int desiredW, int desiredH) {
+    if (!win_) {
+      return false;
     }
 
     QWindow *wh = win_->windowHandle();
     auto *ls = ensureLayerShell();
-    const bool alreadyBound =
-        (boundScreen_ == targetScreen) &&
-        (wh && wh->screen() == targetScreen) &&
-        (!ls || (!ls->wantsToBeOnActiveScreen() && ls->screen() == targetScreen));
-    if (alreadyBound) {
-      return;
+    const bool alreadyMatches =
+        targetScreen
+            ? ((boundScreen_ == targetScreen) &&
+               (wh && wh->screen() == targetScreen) &&
+               (!ls || (!ls->wantsToBeOnActiveScreen() &&
+                        ls->screen() == targetScreen)))
+            : (boundScreen_.isNull() &&
+               (!ls || ls->wantsToBeOnActiveScreen()));
+    if (alreadyMatches) {
+      return false;
     }
 
     boundScreen_ = targetScreen;
     if (ls) {
       applyLayerShellScreen(ls, targetScreen);
+      ls->setMargins(QMargins(marginX, marginY, 0, 0));
+      ls->setDesiredSize(QSize(desiredW, desiredH));
     }
 
     const bool wasVisible = win_->isVisible();
@@ -211,18 +259,29 @@ public:
 
     (void)win_->winId();
     if (QWindow *nextWh = win_->windowHandle()) {
-      nextWh->setScreen(targetScreen);
+      if (targetScreen) {
+        nextWh->setScreen(targetScreen);
+      } else if (QScreen *prim = QGuiApplication::primaryScreen()) {
+        nextWh->setScreen(prim);
+      }
     }
     if (auto *nextLs = ensureLayerShell()) {
       applyLayerShellScreen(nextLs, targetScreen);
+      nextLs->setMargins(QMargins(marginX, marginY, 0, 0));
+      nextLs->setDesiredSize(QSize(desiredW, desiredH));
     }
+    win_->resize(desiredW, desiredH);
 
     if (wasVisible) {
       win_->show();
     }
+    return true;
   }
 
   void applyHiddenState() {
+    if (!win_ || !view_) {
+      return;
+    }
     currentlyVisible_ = false;
     win_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     view_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
@@ -241,14 +300,37 @@ public:
 
   void applyVisibleState(int x, int y, int w, int h,
                          const QString &screenName) {
-    ensureMonitorBound(screenName);
+    if (!win_ || !view_) {
+      return;
+    }
+
+    QScreen *targetScreen = findScreenByName(screenName);
+    QScreen *clampScreen =
+        targetScreen
+            ? targetScreen
+            : (win_->screen() ? win_->screen()
+                              : QGuiApplication::primaryScreen());
+
+    int safeW = std::max(1, w);
+    int safeH = std::max(1, h);
+    int safeX = x;
+    int safeY = y;
+    if (clampScreen) {
+      const QSize scrSize = clampScreen->size();
+      if (scrSize.width() > 0 && scrSize.height() > 0) {
+        safeW = std::clamp(safeW, 1, scrSize.width());
+        safeH = std::clamp(safeH, 1, scrSize.height());
+        safeX = std::clamp(safeX, 0, std::max(0, scrSize.width() - safeW));
+        safeY = std::clamp(safeY, 0, std::max(0, scrSize.height() - safeH));
+      }
+    } else {
+      safeX = std::max(0, safeX);
+      safeY = std::max(0, safeY);
+    }
 
     currentlyVisible_ = true;
-    const int safeW = std::max(1, w);
-    const int safeH = std::max(1, h);
-
-    lastVisibleX_ = x;
-    lastVisibleY_ = y;
+    lastVisibleX_ = safeX;
+    lastVisibleY_ = safeY;
     lastVisibleW_ = safeW;
     lastVisibleH_ = safeH;
 
@@ -256,11 +338,13 @@ public:
     win_->setAttribute(Qt::WA_TransparentForMouseEvents, false);
     view_->setAttribute(Qt::WA_TransparentForMouseEvents, false);
 
-    if (auto *ls = ensureLayerShell()) {
-      ls->setMargins(QMargins(lastVisibleX_, lastVisibleY_, 0, 0));
-      ls->setDesiredSize(QSize(safeW, safeH));
+    if (!syncMonitorBinding(targetScreen, safeX, safeY, safeW, safeH)) {
+      if (auto *ls = ensureLayerShell()) {
+        ls->setMargins(QMargins(safeX, safeY, 0, 0));
+        ls->setDesiredSize(QSize(safeW, safeH));
+      }
+      win_->resize(safeW, safeH);
     }
-    win_->resize(safeW, safeH);
 
     if (QWindow *wh = win_->windowHandle()) {
       wh->requestUpdate();
@@ -287,6 +371,13 @@ private:
       return;
     }
 
+    if (geom.seq > 0) {
+      if (geom.seq < lastSeq_) {
+        return;
+      }
+      lastSeq_ = geom.seq;
+    }
+
     pageReady_ = true;
     retryDelayMs_ = 300;
     retryTimer_.stop();
@@ -295,10 +386,6 @@ private:
       applyVisibleState(geom.x, geom.y, geom.w, geom.h, geom.screen);
       if (selfTest_) {
         sawVisibleGeometry_ = true;
-        lastVisibleW_ = geom.w;
-        lastVisibleH_ = geom.h;
-        lastVisibleX_ = geom.x;
-        lastVisibleY_ = geom.y;
         maybeAdvanceSelfTest();
       }
     } else {
@@ -311,6 +398,7 @@ private:
   }
 
   void onLoadFinished(bool ok) {
+    lastSeq_ = 0;
     if (selfTest_) {
       if (!ok) {
         std::fprintf(stderr, "[nexime-overlay] self-test loadFinished(false)\n");
@@ -358,6 +446,9 @@ private:
       const int wait = retryDelayMs_;
       retryDelayMs_ = std::min(2000, retryDelayMs_ * 2);
       retryTimer_.start(wait);
+    } else {
+      retryDelayMs_ = 300;
+      retryTimer_.stop();
     }
   }
 
@@ -463,6 +554,7 @@ private:
   bool selfTest_ = false;
   bool pageReady_ = false;
   bool currentlyVisible_ = false;
+  qint64 lastSeq_ = 0;
   int retryDelayMs_ = 300;
   QTimer retryTimer_;
 
@@ -486,7 +578,7 @@ int main(int argc, char *argv[]) {
   const QByteArray defaultChromiumFlags = QByteArrayLiteral(
       "--renderer-process-limit=1 --disable-gpu-shader-disk-cache "
       "--disable-extensions --disable-background-networking "
-      "--enable-low-end-device-mode --js-flags=--max-old-space-size=32");
+      "--enable-low-end-device-mode --js-flags=--max-old-space-size=64");
   const QByteArray existingFlags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
   if (existingFlags.isEmpty()) {
     qputenv("QTWEBENGINE_CHROMIUM_FLAGS", defaultChromiumFlags);
@@ -551,7 +643,12 @@ int main(int argc, char *argv[]) {
   page->setBackgroundColor(Qt::transparent);
   page->settings()->setAttribute(QWebEngineSettings::ShowScrollBars, false);
   page->settings()->setAttribute(
-      QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
+      QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
+  page->settings()->setAttribute(
+      QWebEngineSettings::LocalContentCanAccessFileUrls, false);
+  page->settings()->setAttribute(
+      QWebEngineSettings::JavascriptCanOpenWindows, false);
+  page->settings()->setAttribute(QWebEngineSettings::PluginsEnabled, false);
 
   layout->addWidget(view);
 

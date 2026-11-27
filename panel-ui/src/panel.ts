@@ -29,10 +29,14 @@ function bootOverlayPanel(): void {
   const panelRoot = root;
 
   let ws: WebSocket | null = null;
+  let manualMode = false;
   let reconnectDelay = 250;
   let reconnectTimer: number | null = null;
   let rafId: number | null = null;
   let lastTitle = "";
+
+  const finiteOr = (val: unknown, fallback: number): number =>
+    typeof val === "number" && Number.isFinite(val) ? val : fallback;
 
   const sendEvent = (event: PanelClientEvent): void => {
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -50,6 +54,7 @@ function bootOverlayPanel(): void {
     const padX = 3;
     const padY = 2;
     const state = renderer.getState();
+    const safeSeq = Math.max(0, Math.trunc(finiteOr(state?.seq, 0)));
     if (!state || !state.visible) {
       const hiddenTitle =
         "NEXIME:" +
@@ -59,10 +64,10 @@ function bootOverlayPanel(): void {
           y: 0,
           w: 1,
           h: 1,
-          seq: state?.seq ?? 0,
-          screen: state?.anchor?.monitorName || "",
+          seq: safeSeq,
+          screen: typeof state?.anchor?.monitorName === "string" ? state.anchor.monitorName : "",
         });
-      if (hiddenTitle !== lastTitle) {
+      if (hiddenTitle !== lastTitle || document.title !== hiddenTitle) {
         lastTitle = hiddenTitle;
         document.title = hiddenTitle;
       }
@@ -70,8 +75,10 @@ function bootOverlayPanel(): void {
     }
 
     const rect = panelRoot.getBoundingClientRect();
-    const w = Math.max(1, Math.ceil(rect.width));
-    const h = Math.max(1, Math.ceil(rect.height));
+    const rawW = finiteOr(rect.width, 1);
+    const rawH = finiteOr(rect.height, 1);
+    const w = Math.max(1, Math.ceil(rawW));
+    const h = Math.max(1, Math.ceil(rawH));
 
     const anchor = state.anchor ?? {
       x: 200,
@@ -81,23 +88,30 @@ function bootOverlayPanel(): void {
       screenH: 1080,
       scale: 1,
     };
-    const screenW = anchor.screenW > 0 ? anchor.screenW : 1920;
-    const screenH = anchor.screenH > 0 ? anchor.screenH : 1080;
-    const cursorH = anchor.cursorH >= 0 ? anchor.cursorH : 24;
+    const rawScreenW = finiteOr(anchor.screenW, 1920);
+    const rawScreenH = finiteOr(anchor.screenH, 1080);
+    const screenW = rawScreenW > 0 ? rawScreenW : 1920;
+    const screenH = rawScreenH > 0 ? rawScreenH : 1080;
+    const rawCursorH = finiteOr(anchor.cursorH, 24);
+    const cursorH = rawCursorH >= 0 ? rawCursorH : 24;
+    const anchorX = finiteOr(anchor.x, 200);
+    const anchorY = finiteOr(anchor.y, 200);
 
-    let y = Math.round(anchor.y - padY);
+    const minX = Math.max(0, Math.min(8 - padX, screenW - w));
+    const maxX = Math.max(minX, screenW - w - 8 + padX);
+    const x = Math.max(minX, Math.min(Math.round(anchorX - padX), maxX));
+
+    const minY = Math.max(0, Math.min(8 - padY, screenH - h));
+    const maxY = Math.max(minY, screenH - h);
+    let y = Math.round(anchorY - padY);
     if (y + h - padY > screenH - 8) {
       y = Math.max(
-        8 - padY,
-        Math.round(anchor.y - cursorH - 4 - h - 4 + padY)
+        minY,
+        Math.min(maxY, Math.round(anchorY - cursorH - 4 - h - 4 + padY))
       );
     } else {
-      y = Math.max(8 - padY, y);
+      y = Math.max(minY, Math.min(maxY, y));
     }
-    const x = Math.max(
-      8 - padX,
-      Math.min(Math.round(anchor.x - padX), screenW - w - 8 + padX)
-    );
 
     const nextTitle =
       "NEXIME:" +
@@ -107,11 +121,11 @@ function bootOverlayPanel(): void {
         y,
         w,
         h,
-        seq: state.seq ?? 0,
-        screen: anchor.monitorName || "",
+        seq: safeSeq,
+        screen: typeof anchor.monitorName === "string" ? anchor.monitorName : "",
       });
 
-    if (nextTitle !== lastTitle) {
+    if (nextTitle !== lastTitle || document.title !== nextTitle) {
       lastTitle = nextTitle;
       document.title = nextTitle;
     }
@@ -162,34 +176,61 @@ function bootOverlayPanel(): void {
   scheduleGeometrySync();
 
   window.__NEXIME_APPLY_STATE__ = (state: RenderState) => {
+    manualMode = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (ws) {
+      const prev = ws;
+      ws = null;
+      try {
+        prev.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
     renderer.render(state);
   };
 
   const scheduleReconnect = (): void => {
-    if (reconnectTimer !== null) return;
+    if (manualMode || reconnectTimer !== null) return;
     const wait = reconnectDelay;
     reconnectDelay = Math.min(2000, reconnectDelay * 2);
     reconnectTimer = window.setTimeout(() => {
       reconnectTimer = null;
-      connect();
+      if (!manualMode) {
+        connect();
+      }
     }, wait);
   };
 
   const connect = (): void => {
+    if (manualMode) return;
+    let sock: WebSocket;
     try {
-      ws = new WebSocket(getWsUrl());
+      sock = new WebSocket(getWsUrl());
+      ws = sock;
     } catch {
       scheduleReconnect();
       return;
     }
 
-    ws.addEventListener("open", () => {
+    sock.addEventListener("open", () => {
+      if (ws !== sock || manualMode) {
+        try {
+          sock.close();
+        } catch {
+          // Ignore
+        }
+        return;
+      }
       reconnectDelay = 250;
-      ws?.send(JSON.stringify({ type: "hello", role: "overlay" }));
+      sock.send(JSON.stringify({ type: "hello", role: "overlay" }));
     });
 
-    ws.addEventListener("message", (ev: MessageEvent) => {
-      if (typeof ev.data !== "string") return;
+    sock.addEventListener("message", (ev: MessageEvent) => {
+      if (ws !== sock || manualMode || typeof ev.data !== "string") return;
       try {
         const msg = JSON.parse(ev.data) as { type?: string; state?: RenderState };
         if (msg.type === "render" && msg.state) {
@@ -202,8 +243,10 @@ function bootOverlayPanel(): void {
       }
     });
 
-    ws.addEventListener("close", () => {
+    sock.addEventListener("close", () => {
+      if (ws !== sock) return;
       ws = null;
+      if (manualMode) return;
       const cur = renderer.getState();
       if (cur && cur.visible) {
         renderer.render({ ...cur, visible: false });
@@ -211,9 +254,10 @@ function bootOverlayPanel(): void {
       scheduleReconnect();
     });
 
-    ws.addEventListener("error", () => {
+    sock.addEventListener("error", () => {
+      if (ws !== sock) return;
       try {
-        ws?.close();
+        sock.close();
       } catch {
         // Ignore close errors
       }

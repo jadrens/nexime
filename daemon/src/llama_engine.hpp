@@ -81,16 +81,19 @@ private:
                     const std::vector<float> &first_logits,
                     int num_beams, int min_keep_finished,
                     int max_steps,
-                    const std::function<bool()> &should_cancel);
+                    const std::function<bool()> &should_cancel,
+                    bool &out_ok);
 
     std::vector<double>
     score_candidates_batched(const std::vector<llama_token> &prompt_ids,
                              const std::vector<float> &first_logits,
                              const std::vector<std::string> &candidates,
-                             const std::function<bool()> &should_cancel);
+                             const std::function<bool()> &should_cancel,
+                             bool &out_ok);
 
     EngineConfig cfg_;
     LexiconDB lex_;
+    bool initialized_ = false;
 
     llama_model *model_ = nullptr;
     llama_context *ctx_ = nullptr;

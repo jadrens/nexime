@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, unlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import type { Server, ServerWebSocket } from "bun";
@@ -40,14 +40,33 @@ function getMimeType(filePath: string): string {
   return MIME_BY_EXT[ext] || "application/octet-stream";
 }
 
+const MAX_UNIX_BUFFER_CHARS = 1_048_576;
+
 function safeResolveUnder(rootDir: string, relPath: string): string | null {
-  const decoded = decodeURIComponent(relPath).replace(/^\/+/, "");
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(relPath).replace(/^\/+/, "");
+  } catch {
+    return null;
+  }
+  if (!decoded || decoded.includes("\0")) {
+    return null;
+  }
   const resolvedRoot = path.resolve(rootDir);
   const full = path.resolve(resolvedRoot, decoded);
   if (full !== resolvedRoot && !full.startsWith(resolvedRoot + path.sep)) {
     return null;
   }
   return full;
+}
+
+function isExistingRegularFile(filePath: string | null): filePath is string {
+  if (!filePath) return false;
+  try {
+    return existsSync(filePath) && statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
 }
 
 const FALLBACK_PANEL_HTML = `<!doctype html>
@@ -75,8 +94,13 @@ const FALLBACK_PANEL_HTML = `<!doctype html>
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?role=" + role);
   ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role }));
   ws.onmessage = (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (msg.type !== "render") return;
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    if (!msg || msg.type !== "render" || !msg.state) return;
     const st = msg.state;
     if (!st.visible) {
       root.innerHTML = "";
@@ -137,8 +161,13 @@ const FALLBACK_PLAYGROUND_HTML = `<!doctype html>
     const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?role=playground");
     ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role: "playground" }));
     ws.onmessage = (e) => {
-      const msg = JSON.parse(e.data);
-      if (msg.type === "render") {
+      let msg;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (msg && msg.type === "render" && msg.state) {
         stateEl.textContent = JSON.stringify(msg.state, null, 2);
         const c = msg.state.candidates?.[0];
         prevEl.innerHTML = c?.rich?.html || "";
@@ -181,9 +210,15 @@ export class NeximeServer {
       process.env.NEXIME_SOCK ||
       (xdg ? path.join(xdg, "nexime.sock") : `/tmp/nexime-${uid}.sock`);
     this.host = options?.host || process.env.NEXIME_HOST || "127.0.0.1";
+    const parsedEnvPort =
+      process.env.NEXIME_PORT !== undefined && process.env.NEXIME_PORT.trim() !== ""
+        ? Number(process.env.NEXIME_PORT)
+        : NaN;
     this.port =
       options?.port ??
-      (process.env.NEXIME_PORT !== undefined ? Number(process.env.NEXIME_PORT) : 18990);
+      (Number.isInteger(parsedEnvPort) && parsedEnvPort >= 0 && parsedEnvPort <= 65535
+        ? parsedEnvPort
+        : 18990);
     this.panelDistDir =
       options?.panelDistDir || path.resolve(import.meta.dir, "../../../panel-ui/dist");
     this.pipeline = options?.pipeline ?? new NeximePipeline();
@@ -255,12 +290,18 @@ export class NeximeServer {
       websocket: {
         open(ws) {
           self.wsClients.add(ws);
-          const target = self.getSessionForRole(ws.data.role);
-          const rs = target.toRenderState(self.pipeline.hyprland.resolveSync(target.lastCursor));
-          ws.send(JSON.stringify({ type: "render", state: rs }));
+          try {
+            const target = self.getSessionForRole(ws.data.role);
+            const rs = target.toRenderState(self.pipeline.hyprland.resolveSync(target.lastCursor));
+            ws.send(JSON.stringify({ type: "render", state: rs }));
+          } catch {
+            // ignore closed socket race
+          }
         },
         message(ws, message) {
-          void self.handleWsMessage(ws, typeof message === "string" ? message : message.toString());
+          const text =
+            typeof message === "string" ? message : Buffer.from(message).toString("utf8");
+          void self.handleWsMessage(ws, text);
         },
         close(ws) {
           self.wsClients.delete(ws);
@@ -311,9 +352,16 @@ export class NeximeServer {
   private handleUnixConnection(sock: net.Socket): void {
     let buf = "";
     sock.setNoDelay?.(true);
+    sock.setEncoding("utf8");
 
-    sock.on("data", (chunk) => {
-      buf += chunk.toString("utf8");
+    sock.on("data", (chunk: string | Buffer) => {
+      buf += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+      if (buf.length > MAX_UNIX_BUFFER_CHARS) {
+        this.safeWriteUnix(sock, { type: "error", error: "frame_too_large" });
+        this.eventSubscribers.delete(sock);
+        sock.destroy();
+        return;
+      }
       let nl = buf.indexOf("\n");
       while (nl !== -1) {
         const line = buf.slice(0, nl).trim();
@@ -333,50 +381,66 @@ export class NeximeServer {
   }
 
   private processUnixLine(sock: net.Socket, line: string): void {
-    let msg: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      msg = JSON.parse(line);
+      parsed = JSON.parse(line);
     } catch {
       this.safeWriteUnix(sock, { type: "error", error: "invalid_json" });
       return;
     }
 
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      this.safeWriteUnix(sock, { type: "error", error: "invalid_json_object" });
+      return;
+    }
+
+    const msg = parsed as Record<string, unknown>;
     const type = msg.type;
-    if (type === "key_event") {
-      const reply = this.pipeline.handleKeyEvent(
-        msg as unknown as KeyInputEvent & { forceClassicUI?: boolean }
-      );
-      this.safeWriteUnix(sock, reply);
-      return;
-    }
 
-    if (type === "reset") {
-      const ack = this.pipeline.handleReset(
-        String(msg.ic || "default"),
-        msg.reason ? String(msg.reason) : undefined
-      );
-      this.safeWriteUnix(sock, ack);
-      return;
-    }
+    try {
+      if (type === "key_event") {
+        const reply = this.pipeline.handleKeyEvent(
+          msg as unknown as KeyInputEvent & { forceClassicUI?: boolean }
+        );
+        this.safeWriteUnix(sock, reply);
+        return;
+      }
 
-    if (type === "select_candidate") {
-      const reply = this.pipeline.handleSelectCandidateClassic(
-        String(msg.ic || "default"),
-        Number(msg.globalIndex ?? 0)
-      );
-      this.safeWriteUnix(sock, reply);
-      return;
-    }
+      if (type === "reset") {
+        const ack = this.pipeline.handleReset(
+          String(msg.ic || "default"),
+          msg.reason ? String(msg.reason) : undefined
+        );
+        this.safeWriteUnix(sock, ack);
+        return;
+      }
 
-    if (type === "subscribe_events") {
-      this.eventSubscribers.add(sock);
-      this.safeWriteUnix(sock, { type: "subscribed" });
-      return;
-    }
+      if (type === "select_candidate") {
+        const reply = this.pipeline.handleSelectCandidateClassic(
+          String(msg.ic || "default"),
+          Number(msg.globalIndex ?? 0)
+        );
+        this.safeWriteUnix(sock, reply);
+        return;
+      }
 
-    if (type === "ping") {
-      this.safeWriteUnix(sock, { type: "pong", ok: true });
-      return;
+      if (type === "subscribe_events") {
+        this.eventSubscribers.add(sock);
+        this.safeWriteUnix(sock, { type: "subscribed" });
+        return;
+      }
+
+      if (type === "ping") {
+        this.safeWriteUnix(sock, { type: "pong", ok: true });
+        return;
+      }
+
+      this.safeWriteUnix(sock, { type: "error", error: "unknown_message_type" });
+    } catch (err) {
+      this.safeWriteUnix(sock, {
+        type: "error",
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
@@ -426,51 +490,65 @@ export class NeximeServer {
     ws: ServerWebSocket<WsClientData>,
     raw: string
   ): Promise<void> {
-    let msg: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      msg = JSON.parse(raw);
+      parsed = JSON.parse(raw);
     } catch {
       return;
     }
 
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return;
+    }
+
+    const msg = parsed as Record<string, unknown>;
     const type = msg.type;
-    if (type === "hello") {
-      const role = msg.role === "overlay" ? "overlay" : "playground";
-      ws.data.role = role;
-      const target = this.getSessionForRole(role);
-      const rs = target.toRenderState(this.pipeline.hyprland.resolveSync(target.lastCursor));
-      ws.send(JSON.stringify({ type: "render", state: rs }));
-      return;
-    }
 
-    const fallbackIc =
-      ws.data.role === "playground"
-        ? "playground"
-        : this.getSessionForRole("overlay").ic;
-    const ic = msg.ic ? String(msg.ic) : fallbackIc;
+    try {
+      if (type === "hello") {
+        const role = msg.role === "overlay" ? "overlay" : "playground";
+        ws.data.role = role;
+        const target = this.getSessionForRole(role);
+        const rs = target.toRenderState(this.pipeline.hyprland.resolveSync(target.lastCursor));
+        ws.send(JSON.stringify({ type: "render", state: rs }));
+        return;
+      }
 
-    if (type === "select_on_page") {
-      await this.pipeline.handleWebSelectOnPage(ic, Number(msg.index ?? 0));
-      return;
-    }
+      const fallbackIc =
+        ws.data.role === "playground"
+          ? "playground"
+          : this.getSessionForRole("overlay").ic;
+      const ic = msg.ic ? String(msg.ic) : fallbackIc;
 
-    if (type === "page") {
-      this.pipeline.handleWebPage(ic, Number(msg.delta ?? 1));
-      return;
-    }
+      if (type === "select_on_page") {
+        await this.pipeline.handleWebSelectOnPage(ic, Number(msg.index ?? 0));
+        return;
+      }
 
-    if (type === "direct_commit") {
-      this.pipeline.handleWebDirectCommit(ic, String(msg.text ?? ""));
-      return;
-    }
+      if (type === "page") {
+        this.pipeline.handleWebPage(ic, Number(msg.delta ?? 1));
+        return;
+      }
 
-    if (type === "plugin_action") {
-      await this.pipeline.handleWebPluginAction(
-        ic,
-        String(msg.pluginId ?? ""),
-        String(msg.actionId ?? ""),
-        (msg.payload as Record<string, unknown>) || {}
-      );
+      if (type === "direct_commit") {
+        this.pipeline.handleWebDirectCommit(ic, String(msg.text ?? ""));
+        return;
+      }
+
+      if (type === "plugin_action") {
+        const safePayload =
+          msg.payload && typeof msg.payload === "object" && !Array.isArray(msg.payload)
+            ? (msg.payload as Record<string, unknown>)
+            : {};
+        await this.pipeline.handleWebPluginAction(
+          ic,
+          String(msg.pluginId ?? ""),
+          String(msg.actionId ?? ""),
+          safePayload
+        );
+      }
+    } catch (err) {
+      console.error("[NeximeServer] WebSocket message handler error:", err);
     }
   }
 
@@ -478,167 +556,185 @@ export class NeximeServer {
     req: Request,
     server: Server<WsClientData>
   ): Promise<Response> {
-    if (req.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
+    try {
+      if (req.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
+      }
 
-    const url = new URL(req.url);
-    const pathname = url.pathname;
+      const url = new URL(req.url);
+      const pathname = url.pathname;
 
-    // 1. WebSocket upgrade
-    if (pathname === "/ws") {
-      const qRole = url.searchParams.get("role");
-      const role: WsClientData["role"] =
-        qRole === "overlay" ? "overlay" : qRole === "playground" ? "playground" : "unknown";
-      const upgraded = server.upgrade(req, { data: { role } });
-      if (upgraded) return undefined as unknown as Response;
-      return new Response("WebSocket upgrade failed", { status: 400 });
-    }
+      // 1. WebSocket upgrade
+      if (pathname === "/ws") {
+        const qRole = url.searchParams.get("role");
+        const role: WsClientData["role"] =
+          qRole === "overlay" ? "overlay" : qRole === "playground" ? "playground" : "unknown";
+        const upgraded = server.upgrade(req, { data: { role } });
+        if (upgraded) return undefined as unknown as Response;
+        return new Response("WebSocket upgrade failed", { status: 400, headers: CORS_HEADERS });
+      }
 
-    // 2. JSON APIs
-    if (pathname === "/api/status" && req.method === "GET") {
-      const active = this.pipeline.sessions.getActive();
-      const rs = active.toRenderState(this.pipeline.hyprland.resolveSync(active.lastCursor));
-      return Response.json(
-        {
-          ok: true,
-          pid: process.pid,
-          uptimeSec: Math.round((Date.now() - this.startedAt) / 1000),
-          unixSocket: this.unixSocketPath,
-          httpOrigin: `http://${this.host}:${this.port}`,
-          overlayClients: this.getOverlayClientCount(),
-          playgroundClients: this.getPlaygroundClientCount(),
-          activeIc: active.ic,
-          defaultSchemaId: this.pipeline.sessions.defaultSchemaId,
-          typoTolerant: this.pipeline.sessions.defaultTypoTolerant,
-          lexiconReady: this.pipeline.lexicon.isReady(),
-          qwenSocket: this.pipeline.qwenDaemon.getSocketPath(),
-          qwenSocketPresent: this.pipeline.qwenDaemon.isSocketPresent(),
-          pluginCount: this.pipeline.pluginHost.getDiagnostics().length,
-          totalHotReloads: this.pipeline.pluginHost.totalHotReloads,
-          state: rs,
-        },
-        { headers: CORS_HEADERS }
-      );
-    }
-
-    if (pathname === "/api/plugins" && req.method === "GET") {
-      return Response.json(
-        {
-          ok: true,
-          totalHotReloads: this.pipeline.pluginHost.totalHotReloads,
-          plugins: this.pipeline.pluginHost.getDiagnostics(),
-        },
-        { headers: CORS_HEADERS }
-      );
-    }
-
-    if (pathname === "/api/simulate" && req.method === "POST") {
-      try {
-        const body = (await req.json()) as Record<string, unknown>;
-        const ic = body.ic ? String(body.ic) : "playground";
-        if (body.reset) {
-          this.pipeline.handleReset(ic, "simulate_reset");
-          const s = this.pipeline.sessions.getOrCreate(ic);
-          return Response.json(
-            {
-              ok: true,
-              state: s.toRenderState(this.pipeline.hyprland.resolveSync(s.lastCursor)),
-            },
-            { headers: CORS_HEADERS }
-          );
-        }
-
-        let state = this.pipeline.simulateInput({
-          ic,
-          key: typeof body.key === "string" ? body.key : undefined,
-          sym: typeof body.sym === "number" ? body.sym : undefined,
-          states: typeof body.states === "number" ? body.states : undefined,
-          input: typeof body.input === "string" ? body.input : undefined,
-          ctx: typeof body.ctx === "string" ? body.ctx : undefined,
-          schemaId: typeof body.schemaId === "string" ? body.schemaId : undefined,
-        });
-
-        if (body.waitAsync) {
-          const s = this.pipeline.sessions.getOrCreate(ic);
-          const deadline = Date.now() + 1300;
-          while (s.phase === "sync" && Date.now() < deadline) {
-            await Bun.sleep(15);
-          }
-          state = s.toRenderState(this.pipeline.hyprland.resolveSync(s.lastCursor));
-        }
-
-        return Response.json({ ok: true, state }, { headers: CORS_HEADERS });
-      } catch (err) {
+      // 2. JSON APIs
+      if (pathname === "/api/status" && req.method === "GET") {
+        const active = this.pipeline.sessions.getActive();
+        const rs = active.toRenderState(this.pipeline.hyprland.resolveSync(active.lastCursor));
         return Response.json(
-          { ok: false, error: String(err) },
-          { status: 400, headers: CORS_HEADERS }
+          {
+            ok: true,
+            pid: process.pid,
+            uptimeSec: Math.round((Date.now() - this.startedAt) / 1000),
+            unixSocket: this.unixSocketPath,
+            httpOrigin: `http://${this.host}:${this.port}`,
+            overlayClients: this.getOverlayClientCount(),
+            playgroundClients: this.getPlaygroundClientCount(),
+            activeIc: active.ic,
+            defaultSchemaId: this.pipeline.sessions.defaultSchemaId,
+            typoTolerant: this.pipeline.sessions.defaultTypoTolerant,
+            lexiconReady: this.pipeline.lexicon.isReady(),
+            qwenSocket: this.pipeline.qwenDaemon.getSocketPath(),
+            qwenSocketPresent: this.pipeline.qwenDaemon.isSocketPresent(),
+            pluginCount: this.pipeline.pluginHost.getDiagnostics().length,
+            totalHotReloads: this.pipeline.pluginHost.totalHotReloads,
+            state: rs,
+          },
+          { headers: CORS_HEADERS }
         );
       }
-    }
 
-    // 3. Stickers static files (/stickers/*)
-    if (pathname.startsWith("/stickers/")) {
-      const rel = pathname.slice("/stickers/".length);
-      const filePath = safeResolveUnder(STICKERS_DIR, rel);
-      if (filePath && existsSync(filePath)) {
-        return new Response(Bun.file(filePath), {
+      if (pathname === "/api/plugins" && req.method === "GET") {
+        return Response.json(
+          {
+            ok: true,
+            totalHotReloads: this.pipeline.pluginHost.totalHotReloads,
+            plugins: this.pipeline.pluginHost.getDiagnostics(),
+          },
+          { headers: CORS_HEADERS }
+        );
+      }
+
+      if (pathname === "/api/simulate" && req.method === "POST") {
+        try {
+          const rawBody: unknown = await req.json();
+          if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+            return Response.json(
+              { ok: false, error: "Expected JSON object body" },
+              { status: 400, headers: CORS_HEADERS }
+            );
+          }
+          const body = rawBody as Record<string, unknown>;
+          const ic = body.ic ? String(body.ic) : "playground";
+          if (body.reset) {
+            this.pipeline.handleReset(ic, "simulate_reset");
+            const s = this.pipeline.sessions.getOrCreate(ic);
+            return Response.json(
+              {
+                ok: true,
+                state: s.toRenderState(this.pipeline.hyprland.resolveSync(s.lastCursor)),
+              },
+              { headers: CORS_HEADERS }
+            );
+          }
+
+          let state = this.pipeline.simulateInput({
+            ic,
+            key: typeof body.key === "string" ? body.key : undefined,
+            sym: typeof body.sym === "number" ? body.sym : undefined,
+            states: typeof body.states === "number" ? body.states : undefined,
+            input: typeof body.input === "string" ? body.input : undefined,
+            ctx: typeof body.ctx === "string" ? body.ctx : undefined,
+            schemaId: typeof body.schemaId === "string" ? body.schemaId : undefined,
+          });
+
+          if (body.waitAsync) {
+            const s = this.pipeline.sessions.getOrCreate(ic);
+            const deadline = Date.now() + 1300;
+            while (s.phase === "sync" && Date.now() < deadline) {
+              await Bun.sleep(15);
+            }
+            state = s.toRenderState(this.pipeline.hyprland.resolveSync(s.lastCursor));
+          }
+
+          return Response.json({ ok: true, state }, { headers: CORS_HEADERS });
+        } catch (err) {
+          return Response.json(
+            { ok: false, error: err instanceof Error ? err.message : String(err) },
+            { status: 400, headers: CORS_HEADERS }
+          );
+        }
+      }
+
+      // 3. Stickers static files (/stickers/*)
+      if (pathname.startsWith("/stickers/")) {
+        const rel = pathname.slice("/stickers/".length);
+        const filePath = safeResolveUnder(STICKERS_DIR, rel);
+        if (isExistingRegularFile(filePath)) {
+          return new Response(Bun.file(filePath), {
+            headers: {
+              ...CORS_HEADERS,
+              "Content-Type": getMimeType(filePath),
+              "Cache-Control": "public, max-age=300",
+            },
+          });
+        }
+        return new Response("Sticker not found", { status: 404, headers: CORS_HEADERS });
+      }
+
+      // 4. Dynamic Panel & Playground HTML (reads from panel-ui/dist on disk dynamically!)
+      const noCacheHeaders = {
+        ...CORS_HEADERS,
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      };
+      if (pathname === "/panel" || pathname === "/panel.html") {
+        const diskPath = path.join(this.panelDistDir, "panel.html");
+        if (isExistingRegularFile(diskPath)) {
+          return new Response(Bun.file(diskPath), {
+            headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
+          });
+        }
+        return new Response(FALLBACK_PANEL_HTML, {
+          headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+
+      if (pathname === "/" || pathname === "/playground" || pathname === "/playground.html") {
+        const pgPath = path.join(this.panelDistDir, "playground.html");
+        const idxPath = path.join(this.panelDistDir, "index.html");
+        const chosen = isExistingRegularFile(pgPath)
+          ? pgPath
+          : isExistingRegularFile(idxPath)
+            ? idxPath
+            : null;
+        if (chosen) {
+          return new Response(Bun.file(chosen), {
+            headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
+          });
+        }
+        return new Response(FALLBACK_PLAYGROUND_HTML, {
+          headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+
+      // 5. Static UI bundles (/ui/*, /assets/*, or any built file in panel-ui/dist)
+      const strippedRel = pathname.startsWith("/ui/")
+        ? pathname.slice("/ui/".length)
+        : pathname.slice(1);
+      const distCandidate = safeResolveUnder(this.panelDistDir, strippedRel);
+      if (isExistingRegularFile(distCandidate)) {
+        return new Response(Bun.file(distCandidate), {
           headers: {
-            ...CORS_HEADERS,
-            "Content-Type": getMimeType(filePath),
-            "Cache-Control": "public, max-age=300",
+            ...noCacheHeaders,
+            "Content-Type": getMimeType(distCandidate),
           },
         });
       }
-      return new Response("Sticker not found", { status: 404, headers: CORS_HEADERS });
-    }
 
-    // 4. Dynamic Panel & Playground HTML (reads from panel-ui/dist on disk dynamically!)
-    const noCacheHeaders = {
-      ...CORS_HEADERS,
-      "Cache-Control": "no-store, no-cache, must-revalidate",
-    };
-    if (pathname === "/panel" || pathname === "/panel.html") {
-      const diskPath = path.join(this.panelDistDir, "panel.html");
-      if (existsSync(diskPath)) {
-        return new Response(Bun.file(diskPath), {
-          headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
-        });
-      }
-      return new Response(FALLBACK_PANEL_HTML, {
-        headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
-      });
+      return new Response("Not Found", { status: 404, headers: CORS_HEADERS });
+    } catch (err) {
+      return Response.json(
+        { ok: false, error: err instanceof Error ? err.message : String(err) },
+        { status: 500, headers: CORS_HEADERS }
+      );
     }
-
-    if (pathname === "/" || pathname === "/playground" || pathname === "/playground.html") {
-      const pgPath = path.join(this.panelDistDir, "playground.html");
-      const idxPath = path.join(this.panelDistDir, "index.html");
-      const chosen = existsSync(pgPath) ? pgPath : existsSync(idxPath) ? idxPath : null;
-      if (chosen) {
-        return new Response(Bun.file(chosen), {
-          headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
-        });
-      }
-      return new Response(FALLBACK_PLAYGROUND_HTML, {
-        headers: { ...noCacheHeaders, "Content-Type": "text/html; charset=utf-8" },
-      });
-    }
-
-    // 5. Static UI bundles (/ui/*, /assets/*, or any built file in panel-ui/dist)
-    const strippedRel = pathname.startsWith("/ui/")
-      ? pathname.slice("/ui/".length)
-      : pathname.slice(1);
-    const distCandidate = safeResolveUnder(this.panelDistDir, strippedRel);
-    if (distCandidate && existsSync(distCandidate)) {
-      return new Response(Bun.file(distCandidate), {
-        headers: {
-          ...noCacheHeaders,
-          "Content-Type": getMimeType(distCandidate),
-        },
-      });
-    }
-
-    return new Response("Not Found", { status: 404, headers: CORS_HEADERS });
   }
 
   async stop(): Promise<void> {
@@ -668,6 +764,7 @@ export class NeximeServer {
       this.httpServer = null;
     }
 
+    this.pipeline.qwenDaemon.close();
     this.pipeline.pluginHost.close();
     this.pipeline.userDict.close();
     this.pipeline.lexicon.close();

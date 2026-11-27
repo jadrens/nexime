@@ -70,6 +70,7 @@ public:
     std::string uuid_hex_;
     std::string rolling_ctx_;
     std::string sub_mode_ = "中";
+    bool active_ = false;
     bool composing_ = false;
     uint64_t last_seq_ = 0;
     uint64_t req_seq_ = 0;
@@ -126,6 +127,7 @@ private:
 
     void trackIC(InputContext *ic, NeximeState *state);
     InputContext *lookupIC(const std::string &uuidHex);
+    bool isIcActiveForNexime(InputContext *ic, const NeximeState *state) const;
 
     void clearPanelUI(InputContext *ic);
     void applyRenderSummary(InputContext *ic, NeximeState *state,
@@ -154,6 +156,7 @@ private:
     // Connection A: Fast synchronous command socket
     std::mutex cmd_mu_;
     int cmd_fd_ = -1;
+    std::string cmd_target_sock_path_;
     std::string cmd_sock_path_;
     std::string cmd_rx_buf_;
 
@@ -162,7 +165,9 @@ private:
     std::mutex evt_mu_;
     std::condition_variable stop_cv_;
     int evt_fd_ = -1;
+    std::string evt_target_sock_path_;
     std::string evt_sock_path_;
+    uint64_t evt_config_gen_ = 0;
     std::thread evt_thread_;
 };
 

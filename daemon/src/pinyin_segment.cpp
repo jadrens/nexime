@@ -175,23 +175,153 @@ std::string fuzzy_canonical_str(const std::string &py_clean) {
     return s2;
 }
 
+namespace {
+
+bool is_extended_hanzi_cp(uint32_t cp) {
+    return cp == 0x3007 ||
+           (cp >= 0x3400 && cp <= 0x4DBF) ||
+           (cp >= 0x4E00 && cp <= 0x9FFF) ||
+           (cp >= 0xF900 && cp <= 0xFAFF) ||
+           (cp >= 0x20000 && cp <= 0x2EE5F) ||
+           (cp >= 0x2F800 && cp <= 0x2FA1F) ||
+           (cp >= 0x30000 && cp <= 0x323AF);
+}
+
+/// Decodes one UTF-8 codepoint or maximal ill-formed subpart starting at `i` within `[0, limit)`.
+size_t decode_utf8_at(const std::string &s, size_t i, size_t limit,
+                      uint32_t &out_cp, bool &out_valid) {
+    out_cp = 0;
+    out_valid = false;
+    if (i >= limit) {
+        return 0;
+    }
+    const unsigned char b0 = static_cast<unsigned char>(s[i]);
+    if (b0 < 0x80) {
+        out_cp = b0;
+        out_valid = true;
+        return 1;
+    }
+    if (b0 >= 0xC2 && b0 <= 0xDF) {
+        if (i + 1 < limit) {
+            const unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+            if ((b1 & 0xC0) == 0x80) {
+                out_cp = ((static_cast<uint32_t>(b0 & 0x1F)) << 6) |
+                         static_cast<uint32_t>(b1 & 0x3F);
+                out_valid = true;
+                return 2;
+            }
+        }
+        return 1;
+    }
+    if (b0 >= 0xE0 && b0 <= 0xEF) {
+        if (i + 1 >= limit) {
+            return 1;
+        }
+        const unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+        const bool ok_b1 =
+            (b0 == 0xE0) ? (b1 >= 0xA0 && b1 <= 0xBF)
+            : (b0 == 0xED) ? (b1 >= 0x80 && b1 <= 0x9F)
+                           : ((b1 & 0xC0) == 0x80);
+        if (!ok_b1) {
+            return 1;
+        }
+        if (i + 2 >= limit) {
+            return 2;
+        }
+        const unsigned char b2 = static_cast<unsigned char>(s[i + 2]);
+        if ((b2 & 0xC0) != 0x80) {
+            return 2;
+        }
+        out_cp = ((static_cast<uint32_t>(b0 & 0x0F)) << 12) |
+                 ((static_cast<uint32_t>(b1 & 0x3F)) << 6) |
+                 static_cast<uint32_t>(b2 & 0x3F);
+        out_valid = true;
+        return 3;
+    }
+    if (b0 >= 0xF0 && b0 <= 0xF4) {
+        if (i + 1 >= limit) {
+            return 1;
+        }
+        const unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+        const bool ok_b1 =
+            (b0 == 0xF0) ? (b1 >= 0x90 && b1 <= 0xBF)
+            : (b0 == 0xF4) ? (b1 >= 0x80 && b1 <= 0x8F)
+                           : ((b1 & 0xC0) == 0x80);
+        if (!ok_b1) {
+            return 1;
+        }
+        if (i + 2 >= limit) {
+            return 2;
+        }
+        const unsigned char b2 = static_cast<unsigned char>(s[i + 2]);
+        if ((b2 & 0xC0) != 0x80) {
+            return 2;
+        }
+        if (i + 3 >= limit) {
+            return 3;
+        }
+        const unsigned char b3 = static_cast<unsigned char>(s[i + 3]);
+        if ((b3 & 0xC0) != 0x80) {
+            return 3;
+        }
+        out_cp = ((static_cast<uint32_t>(b0 & 0x07)) << 18) |
+                 ((static_cast<uint32_t>(b1 & 0x3F)) << 12) |
+                 ((static_cast<uint32_t>(b2 & 0x3F)) << 6) |
+                 static_cast<uint32_t>(b3 & 0x3F);
+        out_valid = true;
+        return 4;
+    }
+    return 1;
+}
+
+/// Steps backwards one valid UTF-8 codepoint or maximal ill-formed subpart ending at `pos` (`pos > 0`).
+size_t step_utf8_prev(const std::string &s, size_t pos, bool &out_valid) {
+    const unsigned char last = static_cast<unsigned char>(s[pos - 1]);
+    if (last < 0x80) {
+        out_valid = true;
+        return pos - 1;
+    }
+    if ((last & 0xC0) != 0x80) {
+        out_valid = false;
+        return pos - 1;
+    }
+    const size_t min_m = (pos >= 4) ? (pos - 4) : 0;
+    size_t m = pos - 1;
+    bool found_non_cont = false;
+    while (m > min_m) {
+        --m;
+        if ((static_cast<unsigned char>(s[m]) & 0xC0) != 0x80) {
+            found_non_cont = true;
+            break;
+        }
+    }
+    if (!found_non_cont) {
+        out_valid = false;
+        return pos - 1;
+    }
+    uint32_t cp = 0;
+    bool valid = false;
+    const size_t dlen = decode_utf8_at(s, m, pos, cp, valid);
+    if (m + dlen == pos) {
+        out_valid = valid;
+        return m;
+    }
+    out_valid = false;
+    return pos - 1;
+}
+
+} // namespace
+
 std::vector<std::string> split_utf8_chars(const std::string &s) {
     std::vector<std::string> out;
     size_t i = 0;
-    while (i < s.size()) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        size_t clen = 1;
-        if ((c & 0x80) == 0) {
-            clen = 1;
-        } else if ((c & 0xE0) == 0xC0) {
-            clen = 2;
-        } else if ((c & 0xF0) == 0xE0) {
-            clen = 3;
-        } else if ((c & 0xF8) == 0xF0) {
-            clen = 4;
-        }
-        if (i + clen > s.size()) {
-            clen = s.size() - i;
+    const size_t n = s.size();
+    while (i < n) {
+        uint32_t cp = 0;
+        bool valid = false;
+        size_t clen = decode_utf8_at(s, i, n, cp, valid);
+        if (clen == 0) {
+            break;
         }
         out.push_back(s.substr(i, clen));
         i += clen;
@@ -203,26 +333,10 @@ uint32_t utf8_first_cp(const std::string &ch) {
     if (ch.empty()) {
         return 0;
     }
-    unsigned char b0 = static_cast<unsigned char>(ch[0]);
-    if (b0 < 0x80) {
-        return b0;
-    }
-    if ((b0 & 0xE0) == 0xC0 && ch.size() >= 2) {
-        return ((b0 & 0x1F) << 6) |
-               (static_cast<unsigned char>(ch[1]) & 0x3F);
-    }
-    if ((b0 & 0xF0) == 0xE0 && ch.size() >= 3) {
-        return ((b0 & 0x0F) << 12) |
-               ((static_cast<unsigned char>(ch[1]) & 0x3F) << 6) |
-               (static_cast<unsigned char>(ch[2]) & 0x3F);
-    }
-    if ((b0 & 0xF8) == 0xF0 && ch.size() >= 4) {
-        return ((b0 & 0x07) << 18) |
-               ((static_cast<unsigned char>(ch[1]) & 0x3F) << 12) |
-               ((static_cast<unsigned char>(ch[2]) & 0x3F) << 6) |
-               (static_cast<unsigned char>(ch[3]) & 0x3F);
-    }
-    return 0;
+    uint32_t cp = 0;
+    bool valid = false;
+    decode_utf8_at(ch, 0, ch.size(), cp, valid);
+    return valid ? cp : 0;
 }
 
 std::string jianpin_of_syls(const std::string &word,
@@ -232,7 +346,7 @@ std::string jianpin_of_syls(const std::string &word,
     size_t n = std::min(chars.size(), syls.size());
     for (size_t i = 0; i < n; ++i) {
         uint32_t cp = utf8_first_cp(chars[i]);
-        if (is_hanzi_cp(cp)) {
+        if (is_hanzi_cp(cp) || is_extended_hanzi_cp(cp)) {
             if (!syls[i].empty()) {
                 out.push_back(syls[i][0]);
             }
@@ -248,13 +362,40 @@ std::string jianpin_of_syls(const std::string &word,
 }
 
 std::string utf8_tail(const std::string &s, size_t max_chars) {
-    auto chars = split_utf8_chars(s);
-    if (chars.size() <= max_chars) {
-        return s;
+    if (s.empty() || max_chars == 0) {
+        return {};
+    }
+    size_t pos = s.size();
+    size_t valid_count = 0;
+    bool saw_invalid = false;
+    while (pos > 0 && valid_count < max_chars) {
+        bool valid = false;
+        size_t prev = step_utf8_prev(s, pos, valid);
+        if (valid) {
+            ++valid_count;
+        } else {
+            saw_invalid = true;
+        }
+        pos = prev;
+    }
+    if (!saw_invalid) {
+        return s.substr(pos);
     }
     std::string out;
-    for (size_t i = chars.size() - max_chars; i < chars.size(); ++i) {
-        out += chars[i];
+    out.reserve(s.size() - pos);
+    size_t i = pos;
+    const size_t n = s.size();
+    while (i < n) {
+        uint32_t cp = 0;
+        bool valid = false;
+        size_t clen = decode_utf8_at(s, i, n, cp, valid);
+        if (clen == 0) {
+            break;
+        }
+        if (valid) {
+            out.append(s, i, clen);
+        }
+        i += clen;
     }
     return out;
 }
@@ -263,11 +404,9 @@ void utf8_pop_back(std::string &s) {
     if (s.empty()) {
         return;
     }
-    size_t pos = s.size() - 1;
-    while (pos > 0 && (static_cast<unsigned char>(s[pos]) & 0xC0) == 0x80) {
-        --pos;
-    }
-    s.erase(pos);
+    bool valid = false;
+    size_t prev = step_utf8_prev(s, s.size(), valid);
+    s.erase(prev);
 }
 
 } // namespace qwen_pinyin

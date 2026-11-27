@@ -3,6 +3,9 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { NeximeTranslator, RichCandidate, TranslationContext } from "@nexime/sdk";
 import { getDefaultUserDictPath } from "../paths";
+import { VALID_SYLLABLES } from "../schemas";
+
+const HANZI_REGEX = /[\u3007\u3400-\u9fff\uf900-\ufaff\u{20000}-\u{323af}]/u;
 
 interface UserDictRow {
   py_key: string;
@@ -17,6 +20,7 @@ export class UserDictTranslator implements NeximeTranslator {
   readonly priority = 100;
 
   private db: Database;
+  private closed = false;
   private stmtExact;
   private stmtPrefix;
   private stmtUpsert;
@@ -27,6 +31,7 @@ export class UserDictTranslator implements NeximeTranslator {
   constructor(dbPath = getDefaultUserDictPath()) {
     mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new Database(dbPath, { create: true });
+    this.db.exec("PRAGMA busy_timeout = 3000;");
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.db.exec(`
@@ -66,18 +71,20 @@ export class UserDictTranslator implements NeximeTranslator {
   }
 
   recordCommit(syllables: string[], cleanPinyin: string, word: string): void {
+    if (this.closed) return;
     const trimmed = word.trim();
     if (!trimmed || !cleanPinyin || !/^[a-z]+$/.test(cleanPinyin)) return;
-    // Only learn CJK/alphanumeric words matching user composition
-    if (!/[\u4e00-\u9fff]/.test(trimmed)) return;
+    // Only learn CJK words matching user composition
+    if (!HANZI_REGEX.test(trimmed)) return;
 
     const now = Date.now();
     try {
       this.stmtUpsert.run(cleanPinyin, trimmed, now);
       // Also record jianpin abbreviation for multi-syllable words (>= 2 syllables)
-      if (syllables.length >= 2 && syllables.length <= 10) {
-        const jp = syllables.map((s) => s[0]).join("");
-        if (jp.length >= 2 && jp !== cleanPinyin) {
+      const validSyls = syllables.filter((s) => typeof s === "string" && s.length > 0);
+      if (validSyls.length >= 2 && validSyls.length <= 10) {
+        const jp = validSyls.map((s) => s[0].toLowerCase()).join("");
+        if (jp.length >= 2 && jp !== cleanPinyin && /^[a-z]+$/.test(jp)) {
           this.stmtUpsert.run(jp, trimmed, now);
         }
       }
@@ -87,6 +94,7 @@ export class UserDictTranslator implements NeximeTranslator {
   }
 
   deleteWord(cleanPinyin: string, word: string): boolean {
+    if (this.closed) return false;
     const trimmed = word.trim();
     if (!trimmed) return false;
     const cleanKey = cleanPinyin.replace(/'/g, "").toLowerCase();
@@ -106,7 +114,7 @@ export class UserDictTranslator implements NeximeTranslator {
   }
 
   getWordFreq(cleanPinyin: string, word: string): number {
-    if (!cleanPinyin || !word) return 0;
+    if (this.closed || !cleanPinyin || !word) return 0;
     try {
       const row = this.stmtLookupWord.get(cleanPinyin, word);
       return row?.freq ?? 0;
@@ -116,6 +124,7 @@ export class UserDictTranslator implements NeximeTranslator {
   }
 
   translate(ctx: TranslationContext): RichCandidate[] {
+    if (this.closed) return [];
     const seg = ctx.segments[0];
     if (!seg || (seg.tag !== "pinyin" && seg.tag !== "shuangpin")) {
       return [];
@@ -133,46 +142,75 @@ export class UserDictTranslator implements NeximeTranslator {
     const out: RichCandidate[] = [];
     const seen = new Set<string>();
 
-    const exactRows = this.stmtExact.all(pyKey);
-    for (let i = 0; i < exactRows.length; i++) {
-      const r = exactRows[i];
-      if (seg.tag === "shuangpin" && sylCount === 1 && Array.from(r.word).length !== 1) {
-        continue;
-      }
-      seen.add(r.word);
-      out.push({
-        id: `ud_${i}_${r.word}`,
-        text: r.word,
-        comment: "",
-        score: 193 + Math.min(42, (r.freq - 1) * 6) - i,
-        source: "user_dict",
-        consumedSyllables: sylCount > 0 ? sylCount : undefined,
-      });
-    }
-
-    if (pyKey.length >= 4 && out.length < 3) {
-      const nextBound =
-        pyKey.slice(0, -1) + String.fromCharCode(pyKey.charCodeAt(pyKey.length - 1) + 1);
-      const prefRows = this.stmtPrefix.all(pyKey, nextBound);
-      for (let i = 0; i < prefRows.length; i++) {
-        const r = prefRows[i];
-        if (seen.has(r.word)) continue;
+    try {
+      const exactRows = this.stmtExact.all(pyKey);
+      for (let i = 0; i < exactRows.length; i++) {
+        const r = exactRows[i];
+        const charLen = Array.from(r.word).length;
+        if (seg.tag === "shuangpin" && sylCount >= 1 && charLen !== sylCount) {
+          continue;
+        }
         seen.add(r.word);
+        const isSingleSylJianpinCollision =
+          seg.tag === "pinyin" &&
+          sylCount === 1 &&
+          VALID_SYLLABLES.has(pyKey) &&
+          charLen > 1;
+        const score = isSingleSylJianpinCollision
+          ? 168 + Math.min(18, (r.freq - 1) * 4) - i
+          : 193 + Math.min(42, (r.freq - 1) * 6) - i;
         out.push({
-          id: `udp_${i}_${r.word}`,
+          id: `ud_${i}_${r.word}`,
           text: r.word,
           comment: "",
-          score: 125 + Math.min(20, r.freq * 2) - i,
-          source: "user_dict_prefix",
+          score,
+          source: "user_dict",
           consumedSyllables: sylCount > 0 ? sylCount : undefined,
         });
       }
+
+      if (pyKey.length >= 4 && out.length < 3) {
+        const nextBound =
+          pyKey.slice(0, -1) + String.fromCharCode(pyKey.charCodeAt(pyKey.length - 1) + 1);
+        const prefRows = this.stmtPrefix.all(pyKey, nextBound);
+        for (let i = 0; i < prefRows.length; i++) {
+          const r = prefRows[i];
+          if (seen.has(r.word)) continue;
+          seen.add(r.word);
+          out.push({
+            id: `udp_${i}_${r.word}`,
+            text: r.word,
+            comment: "",
+            score: 125 + Math.min(20, r.freq * 2) - i,
+            source: "user_dict_prefix",
+            consumedSyllables: sylCount > 0 ? sylCount : undefined,
+          });
+        }
+      }
+    } catch {
+      return out;
     }
 
     return out;
   }
 
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const stmt of [
+      this.stmtExact,
+      this.stmtPrefix,
+      this.stmtUpsert,
+      this.stmtLookupWord,
+      this.stmtDeleteExact,
+      this.stmtDeleteByWord,
+    ]) {
+      try {
+        stmt.finalize();
+      } catch {
+        // ignore
+      }
+    }
     try {
       this.db.close();
     } catch {

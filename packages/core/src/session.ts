@@ -8,7 +8,7 @@ import type {
   SessionView,
 } from "@nexime/sdk";
 import { loadUserConfig, saveUserConfig } from "./config";
-import { getSchema, SCHEMAS } from "./schemas";
+import { getSchema, hasSchema } from "./schemas";
 
 const MAX_CTX_CHARS = 96;
 
@@ -84,7 +84,7 @@ export class Session implements SessionView {
     setGlobalRollingCtx: (val: string) => void = () => {}
   ) {
     this.ic = ic;
-    this.schemaId = SCHEMAS[defaultSchemaId] ? defaultSchemaId : "microsoft";
+    this.schemaId = hasSchema(defaultSchemaId) ? defaultSchemaId : "microsoft";
     this.typoTolerant = defaultTypoTolerant;
     this.uiScale = defaultUiScale;
     this.onPrefsChange = onPrefsChange;
@@ -93,7 +93,8 @@ export class Session implements SessionView {
   }
 
   get globalCursor(): number {
-    return this.page * this.pageSize + this.cursorInPage;
+    const ps = Math.max(1, this.pageSize);
+    return this.page * ps + this.cursorInPage;
   }
 
   get candidates(): RichCandidate[] {
@@ -102,12 +103,13 @@ export class Session implements SessionView {
 
   get totalPages(): number {
     if (this.allCandidates.length === 0) return 0;
-    return Math.ceil(this.allCandidates.length / this.pageSize);
+    return Math.ceil(this.allCandidates.length / Math.max(1, this.pageSize));
   }
 
   get pageCandidates(): RichCandidate[] {
-    const start = this.page * this.pageSize;
-    return this.allCandidates.slice(start, start + this.pageSize);
+    const ps = Math.max(1, this.pageSize);
+    const start = Math.max(0, this.page) * ps;
+    return this.allCandidates.slice(start, start + ps);
   }
 
   get highlightedCandidate(): RichCandidate | undefined {
@@ -115,7 +117,7 @@ export class Session implements SessionView {
   }
 
   setSchema(schemaId: string): void {
-    if (SCHEMAS[schemaId]) {
+    if (hasSchema(schemaId)) {
       this.schemaId = schemaId;
       this.onPrefsChange?.(this.schemaId, this.typoTolerant, this.uiScale);
     }
@@ -230,26 +232,30 @@ export class Session implements SessionView {
       this.cursorInPage = 0;
       return;
     }
-    const maxPage = Math.max(0, Math.ceil(this.allCandidates.length / this.pageSize) - 1);
+    const ps = Math.max(1, this.pageSize);
+    const maxPage = Math.max(0, Math.ceil(this.allCandidates.length / ps) - 1);
+    if (!Number.isFinite(this.page) || this.page < 0) this.page = 0;
     if (this.page > maxPage) this.page = maxPage;
-    if (this.page < 0) this.page = 0;
     const pcLen = this.pageCandidates.length;
+    if (!Number.isFinite(this.cursorInPage) || this.cursorInPage < 0) this.cursorInPage = 0;
     if (this.cursorInPage >= pcLen) this.cursorInPage = Math.max(0, pcLen - 1);
-    if (this.cursorInPage < 0) this.cursorInPage = 0;
   }
 
   moveCursor(delta: number): void {
     const total = this.allCandidates.length;
-    if (total === 0) return;
-    const nextGlobal = (this.globalCursor + delta + total) % total;
-    this.page = Math.floor(nextGlobal / this.pageSize);
-    this.cursorInPage = nextGlobal % this.pageSize;
+    if (total === 0 || !Number.isFinite(delta)) return;
+    const step = Math.trunc(delta);
+    const ps = Math.max(1, this.pageSize);
+    const nextGlobal = (((this.globalCursor + step) % total) + total) % total;
+    this.page = Math.floor(nextGlobal / ps);
+    this.cursorInPage = nextGlobal % ps;
   }
 
   movePage(delta: number): void {
     const tp = this.totalPages;
-    if (tp <= 1) return;
-    const nextPage = Math.max(0, Math.min(tp - 1, this.page + delta));
+    if (tp <= 1 || !Number.isFinite(delta)) return;
+    const step = Math.trunc(delta);
+    const nextPage = Math.max(0, Math.min(tp - 1, this.page + step));
     if (nextPage !== this.page) {
       this.page = nextPage;
       this.cursorInPage = 0;
@@ -307,7 +313,8 @@ export class SessionManager {
     const saved = this.persistConfig
       ? loadUserConfig()
       : { schemaId: "microsoft", typoTolerant: true, uiScale: 1.0 };
-    this.defaultSchemaId = options?.defaultSchemaId ?? saved.schemaId;
+    const candidateSchema = options?.defaultSchemaId ?? saved.schemaId;
+    this.defaultSchemaId = hasSchema(candidateSchema) ? candidateSchema : "microsoft";
     this.defaultTypoTolerant = options?.defaultTypoTolerant ?? saved.typoTolerant;
     this.defaultUiScale = options?.defaultUiScale ?? saved.uiScale;
     globalSessionManager = this;
@@ -391,10 +398,17 @@ export function applySessionPreference(
 ): { schemaId: string; typoTolerant: boolean; uiScale: number } {
   const mgr = globalSessionManager;
   if (!mgr) {
+    const safeScale =
+      typeof prefs.uiScale === "number" &&
+      Number.isFinite(prefs.uiScale) &&
+      prefs.uiScale >= 0.75 &&
+      prefs.uiScale <= 1.5
+        ? Number(prefs.uiScale.toFixed(2))
+        : 1.0;
     return {
-      schemaId: prefs.schemaId ?? "microsoft",
-      typoTolerant: true,
-      uiScale: prefs.uiScale ?? 1.0,
+      schemaId: prefs.schemaId && hasSchema(prefs.schemaId) ? prefs.schemaId : "microsoft",
+      typoTolerant: prefs.toggleTypoTolerant ? false : (prefs.typoTolerant ?? true),
+      uiScale: safeScale,
     };
   }
   const session = mgr.getOrCreate(ic);

@@ -4,6 +4,7 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,8 +33,11 @@ namespace fcitx {
 namespace {
 
 constexpr size_t kMaxContextChars = 96;
+constexpr size_t kMaxFrameBytes = 1u << 20;
+constexpr int kCmdTotalTimeoutMs = 60;
 constexpr int kProbeSurfaceWidth = 4096;
 constexpr const char kHexDigits[] = "0123456789abcdef";
+constexpr const char kUtf8Replacement[] = "\xEF\xBF\xBD";
 
 int hexVal(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -58,26 +62,83 @@ std::optional<ICUUID> hexToIcUuid(const std::string &hex) {
     return uuid;
 }
 
+bool isContByte(unsigned char b) { return (b & 0xC0) == 0x80; }
+
 std::vector<std::string> splitUtf8(const std::string &s) {
     std::vector<std::string> out;
+    const size_t n = s.size();
     size_t i = 0;
-    while (i < s.size()) {
-        unsigned char c = static_cast<unsigned char>(s[i]);
-        size_t len = 1;
-        if ((c & 0x80) == 0) {
-            len = 1;
-        } else if ((c & 0xE0) == 0xC0) {
-            len = 2;
-        } else if ((c & 0xF0) == 0xE0) {
-            len = 3;
-        } else if ((c & 0xF8) == 0xF0) {
-            len = 4;
+    while (i < n) {
+        const unsigned char b0 = static_cast<unsigned char>(s[i]);
+        if (b0 < 0x80) {
+            out.push_back(s.substr(i, 1));
+            ++i;
+            continue;
         }
-        if (i + len > s.size()) {
-            len = s.size() - i;
+        if (b0 >= 0xC2 && b0 <= 0xDF) {
+            if (i + 1 < n && isContByte(static_cast<unsigned char>(s[i + 1]))) {
+                out.push_back(s.substr(i, 2));
+                i += 2;
+                continue;
+            }
+            out.emplace_back(kUtf8Replacement);
+            ++i;
+            continue;
         }
-        out.push_back(s.substr(i, len));
-        i += len;
+        if (b0 >= 0xE0 && b0 <= 0xEF) {
+            if (i + 1 < n) {
+                const unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+                const bool validB1 =
+                    (b0 == 0xE0) ? (b1 >= 0xA0 && b1 <= 0xBF)
+                    : (b0 == 0xED) ? (b1 >= 0x80 && b1 <= 0x9F)
+                                   : isContByte(b1);
+                if (validB1) {
+                    if (i + 2 < n &&
+                        isContByte(static_cast<unsigned char>(s[i + 2]))) {
+                        out.push_back(s.substr(i, 3));
+                        i += 3;
+                        continue;
+                    }
+                    out.emplace_back(kUtf8Replacement);
+                    i += 2;
+                    continue;
+                }
+            }
+            out.emplace_back(kUtf8Replacement);
+            ++i;
+            continue;
+        }
+        if (b0 >= 0xF0 && b0 <= 0xF4) {
+            if (i + 1 < n) {
+                const unsigned char b1 = static_cast<unsigned char>(s[i + 1]);
+                const bool validB1 =
+                    (b0 == 0xF0) ? (b1 >= 0x90 && b1 <= 0xBF)
+                    : (b0 == 0xF4) ? (b1 >= 0x80 && b1 <= 0x8F)
+                                   : isContByte(b1);
+                if (validB1) {
+                    if (i + 2 < n &&
+                        isContByte(static_cast<unsigned char>(s[i + 2]))) {
+                        if (i + 3 < n &&
+                            isContByte(static_cast<unsigned char>(s[i + 3]))) {
+                            out.push_back(s.substr(i, 4));
+                            i += 4;
+                            continue;
+                        }
+                        out.emplace_back(kUtf8Replacement);
+                        i += 3;
+                        continue;
+                    }
+                    out.emplace_back(kUtf8Replacement);
+                    i += 2;
+                    continue;
+                }
+            }
+            out.emplace_back(kUtf8Replacement);
+            ++i;
+            continue;
+        }
+        out.emplace_back(kUtf8Replacement);
+        ++i;
     }
     return out;
 }
@@ -93,9 +154,6 @@ std::string joinUtf8Tail(const std::vector<std::string> &chars, size_t maxChars)
 
 std::string utf8Tail(const std::string &s, size_t maxChars) {
     auto chars = splitUtf8(s);
-    if (chars.size() <= maxChars) {
-        return s;
-    }
     return joinUtf8Tail(chars, maxChars);
 }
 
@@ -104,10 +162,73 @@ void utf8PopBack(std::string &s) {
         return;
     }
     size_t pos = s.size() - 1;
-    while (pos > 0 && (static_cast<unsigned char>(s[pos]) & 0xC0) == 0x80) {
+    size_t contCount = 0;
+    while (pos > 0 && contCount < 3 &&
+           (static_cast<unsigned char>(s[pos]) & 0xC0) == 0x80) {
         --pos;
+        ++contCount;
+    }
+    if (contCount > 0 &&
+        (static_cast<unsigned char>(s[pos]) & 0xC0) != 0xC0) {
+        s.pop_back();
+        return;
     }
     s.erase(pos);
+}
+
+std::string jsonStringOr(const nlohmann::json &obj, const char *key,
+                         const std::string &fallback = {}) {
+    auto it = obj.find(key);
+    if (it != obj.end() && it->is_string()) {
+        return it->get<std::string>();
+    }
+    return fallback;
+}
+
+int jsonIntOr(const nlohmann::json &obj, const char *key, int fallback = 0) {
+    auto it = obj.find(key);
+    if (it == obj.end()) {
+        return fallback;
+    }
+    if (it->is_number_unsigned()) {
+        const uint64_t v = it->get<uint64_t>();
+        return v > static_cast<uint64_t>(INT_MAX) ? INT_MAX
+                                                  : static_cast<int>(v);
+    }
+    if (it->is_number_integer()) {
+        const int64_t v = it->get<int64_t>();
+        return static_cast<int>(
+            std::clamp<int64_t>(v, INT_MIN, INT_MAX));
+    }
+    return fallback;
+}
+
+bool jsonBoolOr(const nlohmann::json &obj, const char *key,
+                bool fallback = false) {
+    auto it = obj.find(key);
+    if (it != obj.end() && it->is_boolean()) {
+        return it->get<bool>();
+    }
+    return fallback;
+}
+
+std::optional<uint64_t> extractSeq(const nlohmann::json &obj) {
+    auto it = obj.find("seq");
+    if (it == obj.end()) {
+        return std::nullopt;
+    }
+    constexpr uint64_t kMaxSafeSeq = UINT64_MAX - 2;
+    if (it->is_number_unsigned()) {
+        return std::min<uint64_t>(it->get<uint64_t>(), kMaxSafeSeq);
+    }
+    if (it->is_number_integer()) {
+        const int64_t signedSeq = it->get<int64_t>();
+        if (signedSeq >= 0) {
+            return std::min<uint64_t>(static_cast<uint64_t>(signedSeq),
+                                      kMaxSafeSeq);
+        }
+    }
+    return std::nullopt;
 }
 
 std::string mergeSurroundingAndRolling(const std::vector<std::string> &beforeChars,
@@ -219,16 +340,29 @@ wl_proxy *extractValidatedImV2Proxy(wayland::ZwpInputMethodV2 *imV2) {
     // Verified via libclassicui.so & libwaylandim.so disassembly:
     // fcitx::wayland::ZwpInputMethodV2 stores its raw zwp_input_method_v2* (wl_proxy*)
     // at byte offset +0x80, with wl_proxy user_data pointing back to `imV2`.
-    auto *rawPtr = *reinterpret_cast<wl_proxy *const *>(
-        reinterpret_cast<const unsigned char *>(imV2) + 0x80);
+    wl_proxy *rawPtr = nullptr;
+    std::memcpy(&rawPtr, reinterpret_cast<const unsigned char *>(imV2) + 0x80,
+                sizeof(rawPtr));
     if (!rawPtr) {
         return nullptr;
     }
+    const auto addr = reinterpret_cast<uintptr_t>(rawPtr);
+    if (addr < 4096u || (addr % alignof(void *)) != 0) {
+        return nullptr;
+    }
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    if ((addr >> 56) != 0) {
+        return nullptr;
+    }
+#endif
     if (wl_proxy_get_user_data(rawPtr) != static_cast<void *>(imV2)) {
         return nullptr;
     }
     const char *cls = wl_proxy_get_class(rawPtr);
     if (!cls || std::strcmp(cls, "zwp_input_method_v2") != 0) {
+        return nullptr;
+    }
+    if (!wl_proxy_get_display(rawPtr) || wl_proxy_get_id(rawPtr) == 0) {
         return nullptr;
     }
     return rawPtr;
@@ -290,6 +424,7 @@ struct WaylandConnProbe {
     wp_viewport *viewport = nullptr;
     zwp_input_popup_surface_v2 *popup = nullptr;
     wl_proxy *bound_im_proxy = nullptr;
+    uint32_t bound_im_id = 0;
 
     bool globals_synced = false;
     bool got_rect = false;
@@ -387,6 +522,7 @@ struct WaylandConnProbe {
             surf = nullptr;
         }
         bound_im_proxy = nullptr;
+        bound_im_id = 0;
         entered_output = nullptr;
     }
 
@@ -411,11 +547,27 @@ struct WaylandConnProbe {
             return false;
         }
 
-        timespec ts{};
-        ts.tv_sec = timeoutMs / 1000;
-        ts.tv_nsec = static_cast<long>(timeoutMs % 1000) * 1000000L;
+        const auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(std::max(1, timeoutMs));
         while (!done) {
+            const auto nowTp = std::chrono::steady_clock::now();
+            if (nowTp >= deadline) {
+                wl_callback_destroy(cb);
+                return false;
+            }
+            const auto remNs =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(deadline -
+                                                                     nowTp)
+                    .count();
+            timespec ts{};
+            ts.tv_sec = static_cast<time_t>(remNs / 1000000000LL);
+            ts.tv_nsec = static_cast<long>(remNs % 1000000000LL);
+
             int ret = wl_display_dispatch_queue_timeout(display, queue, &ts);
+            if (ret < 0 && errno == EINTR) {
+                continue;
+            }
             if (ret <= 0 && !done) {
                 wl_callback_destroy(cb);
                 return false;
@@ -459,7 +611,12 @@ struct WaylandConnProbe {
         if (!imProxy || !compositor || !viewporter || !ensureShmBuffer()) {
             return false;
         }
-        if (popup && surf && viewport && bound_im_proxy == imProxy) {
+        const uint32_t imId = wl_proxy_get_id(imProxy);
+        if (imId == 0) {
+            return false;
+        }
+        if (popup && surf && viewport && bound_im_proxy == imProxy &&
+            bound_im_id == imId) {
             return true;
         }
 
@@ -493,6 +650,7 @@ struct WaylandConnProbe {
 
         zwp_input_popup_surface_v2_add_listener(popup, &kPopupListener, this);
         bound_im_proxy = imProxy;
+        bound_im_id = imId;
         return true;
     }
 
@@ -555,10 +713,17 @@ struct WaylandConnProbe {
             ~UnmapGuard() { self->unmapNow(); }
         } guard{this};
 
-        // Initial 1-roundtrip probe at (4096, 1): maps the 1x1 transparent surface,
+        int maxKnownMonW = 1920;
+        for (const auto &[_, info] : outputs) {
+            maxKnownMonW = std::max<int>(maxKnownMonW, info->effectiveLogicalW());
+        }
+        int probeW = std::max(kProbeSurfaceWidth, maxKnownMonW + 64);
+
+        // Initial 1-roundtrip probe at (probeW, 1): maps the 1x1 transparent surface,
         // triggers wl_surface.enter(wl_output) for the active monitor AND yields
-        // exact (rect_x, rect_y, rect_w, rect_h).
-        if (!probeOnce(kProbeSurfaceWidth, 1, true)) {
+        // exact (rect_x, rect_y, rect_w, rect_h) even on 5K / 32:9 ultrawide monitors.
+        if (!probeOnce(probeW, 1, true)) {
+            destroyPopupObjects();
             return std::nullopt;
         }
 
@@ -568,12 +733,21 @@ struct WaylandConnProbe {
             std::max<int>(1, outInfo ? outInfo->effectiveLogicalH() : 1080);
         const std::string outputName = outInfo ? outInfo->name : std::string{};
 
+        if (monLogicalW >= probeW) {
+            probeW = monLogicalW + 64;
+            if (!probeOnce(probeW, 1, false)) {
+                destroyPopupObjects();
+                return std::nullopt;
+            }
+        }
+
         const bool needBinarySearch =
             forceBinarySearch || !state->has_cached_bottom_y_ ||
             state->cached_monitor_ != outputName;
 
         int bottomY = state->cached_bottom_y_;
         if (needBinarySearch) {
+            bool searchOk = true;
             int lo = 1;
             if (rect_y > 0) {
                 // Already flipped even with popH = 1 -> cursor is at very bottom edge
@@ -583,7 +757,8 @@ struct WaylandConnProbe {
                 int hi = monLogicalH + 1;
                 while (lo < hi) {
                     const int mid = lo + (hi - lo) / 2;
-                    if (!probeOnce(kProbeSurfaceWidth, mid, false)) {
+                    if (!probeOnce(probeW, mid, false)) {
+                        searchOk = false;
                         break;
                     }
                     if (rect_y > 0) {
@@ -593,14 +768,19 @@ struct WaylandConnProbe {
                     }
                 }
             }
-            bottomY = std::clamp(monLogicalH - lo + 1, 0, monLogicalH);
-            state->cached_bottom_y_ = bottomY;
-            state->cached_monitor_ = outputName;
-            state->has_cached_bottom_y_ = true;
+            if (searchOk) {
+                bottomY = std::clamp(monLogicalH - lo + 1, 0, monLogicalH);
+                state->cached_bottom_y_ = bottomY;
+                state->cached_monitor_ = outputName;
+                state->has_cached_bottom_y_ = true;
+            } else if (!state->has_cached_bottom_y_ ||
+                       state->cached_monitor_ != outputName) {
+                return std::nullopt;
+            }
         }
 
-        const int localCursorX =
-            std::max(0, static_cast<int>(rect_x) + monLogicalW - kProbeSurfaceWidth);
+        const int localCursorX = std::clamp(
+            static_cast<int>(rect_x) + monLogicalW - probeW, 0, monLogicalW);
         const int cursorW = std::max(0, static_cast<int>(rect_w));
         const int cursorH = rect_h > 0 ? static_cast<int>(rect_h) : 24;
         const int localCursorY = std::max(0, bottomY - cursorH);
@@ -843,8 +1023,13 @@ NeximeEngine::NeximeEngine(Instance *instance)
                 });
         wl_closed_slot_ =
             wl->call<IWaylandModule::addConnectionClosedCallback>(
-                [this](const std::string &name, wl_display *) {
-                    wl_probes_.erase(name);
+                [this](const std::string &name, wl_display *display) {
+                    auto it = wl_probes_.find(name);
+                    if (it != wl_probes_.end() &&
+                        (!display || !it->second ||
+                         it->second->display == display)) {
+                        wl_probes_.erase(it);
+                    }
                 });
     }
 
@@ -896,17 +1081,27 @@ void NeximeEngine::notifySocketConfigChanged() {
     const std::string target = resolvedSocketPath();
     {
         std::lock_guard<std::mutex> lk(cmd_mu_);
+        cmd_target_sock_path_ = target;
         if (cmd_fd_ >= 0 && cmd_sock_path_ != target) {
             close(cmd_fd_);
             cmd_fd_ = -1;
             cmd_rx_buf_.clear();
         }
     }
+    bool changedEvtTarget = false;
     {
         std::lock_guard<std::mutex> lk(evt_mu_);
+        if (evt_target_sock_path_ != target) {
+            evt_target_sock_path_ = target;
+            ++evt_config_gen_;
+            changedEvtTarget = true;
+        }
         if (evt_fd_ >= 0 && evt_sock_path_ != target) {
             shutdown(evt_fd_, SHUT_RDWR);
         }
+    }
+    if (changedEvtTarget) {
+        stop_cv_.notify_all();
     }
 }
 
@@ -923,6 +1118,9 @@ std::string NeximeEngine::resolvedSocketPath() const {
 
 std::string NeximeEngine::extractContext(InputContext *ic,
                                          NeximeState *state) const {
+    if (ic && ic->capabilityFlags().test(CapabilityFlag::Password)) {
+        return {};
+    }
     const std::vector<std::string> rollingChars =
         state ? splitUtf8(utf8Tail(state->rolling_ctx_, kMaxContextChars))
               : std::vector<std::string>{};
@@ -947,7 +1145,8 @@ std::string NeximeEngine::extractContext(InputContext *ic,
 
 void NeximeEngine::appendRollingCtx(NeximeState *state,
                                     const std::string &committed) {
-    if (!state || committed.empty()) {
+    if (!state || committed.empty() ||
+        state->ic_.capabilityFlags().test(CapabilityFlag::Password)) {
         return;
     }
     state->rolling_ctx_ = utf8Tail(state->rolling_ctx_ + committed, kMaxContextChars);
@@ -955,7 +1154,8 @@ void NeximeEngine::appendRollingCtx(NeximeState *state,
 
 void NeximeEngine::trackPassthroughKey(NeximeState *state,
                                        const KeyEvent &event) {
-    if (!state || event.isRelease()) {
+    if (!state || event.isRelease() ||
+        state->ic_.capabilityFlags().test(CapabilityFlag::Password)) {
         return;
     }
     const bool hasNonShiftMod = event.key().states().testAny(KeyStates{
@@ -999,6 +1199,11 @@ NeximeEngine::probeWaylandV2Cursor(InputContext *ic, NeximeState *state,
         return state->last_wayland_cursor_;
     }
 
+    wl_display *targetDisplay = wl_proxy_get_display(imProxy);
+    if (!targetDisplay) {
+        return state->last_wayland_cursor_;
+    }
+
     std::string connName;
     const std::string disp = ic->display();
     constexpr std::string_view kPrefix = "wayland:";
@@ -1008,10 +1213,16 @@ NeximeEngine::probeWaylandV2Cursor(InputContext *ic, NeximeState *state,
 
     WaylandConnProbe *probe = nullptr;
     auto it = wl_probes_.find(connName);
-    if (it != wl_probes_.end()) {
+    if (it != wl_probes_.end() && it->second &&
+        it->second->display == targetDisplay) {
         probe = it->second.get();
-    } else if (!wl_probes_.empty()) {
-        probe = wl_probes_.begin()->second.get();
+    } else {
+        for (const auto &[_, candidate] : wl_probes_) {
+            if (candidate && candidate->display == targetDisplay) {
+                probe = candidate.get();
+                break;
+            }
+        }
     }
     if (!probe) {
         return state->last_wayland_cursor_;
@@ -1060,6 +1271,18 @@ InputContext *NeximeEngine::lookupIC(const std::string &uuidHex) {
     return nullptr;
 }
 
+bool NeximeEngine::isIcActiveForNexime(InputContext *ic,
+                                       const NeximeState *state) const {
+    if (!ic || !state || !ic->hasFocus() || !state->active_) {
+        return false;
+    }
+    const std::string activeIm = instance_->inputMethod(ic);
+    if (!activeIm.empty() && activeIm != "nexime") {
+        return false;
+    }
+    return true;
+}
+
 std::string NeximeEngine::subModeLabelImpl(const InputMethodEntry &,
                                            InputContext &ic) {
     auto *state = ic.propertyFor(&factory_);
@@ -1086,19 +1309,18 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
         return;
     }
 
-    if (msg.contains("subMode") && msg["subMode"].is_string()) {
-        std::string newSubMode = msg["subMode"].get<std::string>();
-        if (!newSubMode.empty() && newSubMode != state->sub_mode_) {
-            state->sub_mode_ = std::move(newSubMode);
-            ic->updateUserInterface(UserInterfaceComponent::StatusArea);
-        }
+    std::string newSubMode = jsonStringOr(msg, "subMode");
+    if (!newSubMode.empty() && newSubMode != state->sub_mode_) {
+        state->sub_mode_ = std::move(newSubMode);
+        ic->updateUserInterface(UserInterfaceComponent::StatusArea);
     }
 
-    const std::string preedit = msg.value("preedit", std::string{});
-    const std::string auxUp = msg.value("auxUp", std::string{});
-    const bool useOverlay = msg.value("useOverlay", false);
-    const int pageSize = std::max(1, msg.value("pageSize", 5));
-    const int cursorInPage = std::max(0, msg.value("cursorInPage", 0));
+    const std::string preedit = jsonStringOr(msg, "preedit");
+    const std::string auxUp = jsonStringOr(msg, "auxUp");
+    const bool useOverlay = jsonBoolOr(msg, "useOverlay", false);
+    const int pageSize = std::max(1, jsonIntOr(msg, "pageSize", 5));
+    const int page = std::max(0, jsonIntOr(msg, "page", 0));
+    const int cursorInPage = std::max(0, jsonIntOr(msg, "cursorInPage", 0));
 
     struct CandItem {
         std::string text;
@@ -1106,21 +1328,24 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
         int globalIndex;
     };
     std::vector<CandItem> candidates;
-    if (msg.contains("candidates") && msg["candidates"].is_array()) {
-        const auto &arr = msg["candidates"];
+    auto candsIt = msg.find("candidates");
+    if (candsIt != msg.end() && candsIt->is_array()) {
+        const auto &arr = *candsIt;
         candidates.reserve(arr.size());
         for (size_t i = 0; i < arr.size(); ++i) {
             const auto &item = arr[i];
+            const int defaultGlobalIdx =
+                page * pageSize + static_cast<int>(i);
             if (item.is_object()) {
                 CandItem c;
-                c.text = item.value("text", std::string{});
-                c.comment = item.value("comment", std::string{});
-                c.globalIndex =
-                    item.value("globalIndex", static_cast<int>(i));
+                c.text = jsonStringOr(item, "text");
+                c.comment = jsonStringOr(item, "comment");
+                c.globalIndex = std::max(
+                    0, jsonIntOr(item, "globalIndex", defaultGlobalIdx));
                 candidates.push_back(std::move(c));
             } else if (item.is_string()) {
                 candidates.push_back(
-                    CandItem{item.get<std::string>(), "", static_cast<int>(i)});
+                    CandItem{item.get<std::string>(), "", defaultGlobalIdx});
             }
         }
     }
@@ -1200,21 +1425,18 @@ void NeximeEngine::applyKeyReply(InputContext *ic, NeximeState *state,
         return;
     }
 
-    if (reply.contains("seq") && reply["seq"].is_number()) {
-        const uint64_t rseq = reply["seq"].get<uint64_t>();
-        state->last_seq_ = std::max(state->last_seq_, rseq);
-        state->req_seq_ = std::max(state->req_seq_, rseq);
+    if (auto rseq = extractSeq(reply)) {
+        state->last_seq_ = std::max(state->last_seq_, *rseq);
+        state->req_seq_ = std::max(state->req_seq_, *rseq);
     }
 
-    if (reply.contains("subMode") && reply["subMode"].is_string()) {
-        std::string newSubMode = reply["subMode"].get<std::string>();
-        if (!newSubMode.empty() && newSubMode != state->sub_mode_) {
-            state->sub_mode_ = std::move(newSubMode);
-            ic->updateUserInterface(UserInterfaceComponent::StatusArea);
-        }
+    std::string newSubMode = jsonStringOr(reply, "subMode");
+    if (!newSubMode.empty() && newSubMode != state->sub_mode_) {
+        state->sub_mode_ = std::move(newSubMode);
+        ic->updateUserInterface(UserInterfaceComponent::StatusArea);
     }
 
-    const std::string commit = reply.value("commit", std::string{});
+    const std::string commit = jsonStringOr(reply, "commit");
     if (!commit.empty()) {
         state->composing_ = false;
         state->has_cached_bottom_y_ = false;
@@ -1228,9 +1450,20 @@ void NeximeEngine::applyKeyReply(InputContext *ic, NeximeState *state,
 
 std::optional<nlohmann::json>
 NeximeEngine::sendCommand(const nlohmann::json &req) {
+    std::string payload;
+    try {
+        payload =
+            req.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) +
+            "\n";
+    } catch (...) {
+        return std::nullopt;
+    }
+
     std::lock_guard<std::mutex> lk(cmd_mu_);
-    const std::string sockPath = resolvedSocketPath();
-    const std::string payload = req.dump() + "\n";
+    const std::string sockPath = cmd_target_sock_path_;
+    if (sockPath.empty()) {
+        return std::nullopt;
+    }
 
     if (cmd_fd_ >= 0 && cmd_sock_path_ != sockPath) {
         close(cmd_fd_);
@@ -1241,7 +1474,7 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (cmd_fd_ < 0) {
             // SO_SNDTIMEO = 30ms, SO_RCVTIMEO = 60ms
-            cmd_fd_ = connectUnixSocket(sockPath, 30, 60);
+            cmd_fd_ = connectUnixSocket(sockPath, 30, kCmdTotalTimeoutMs);
             if (cmd_fd_ < 0) {
                 return std::nullopt;
             }
@@ -1260,6 +1493,9 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
             continue;
         }
 
+        const auto deadline =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(kCmdTotalTimeoutMs);
         char buf[4096];
         bool readOk = true;
         std::string line;
@@ -1273,13 +1509,46 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
                 }
                 break;
             }
-            ssize_t n = recv(cmd_fd_, buf, sizeof(buf), 0);
-            if (n < 0) {
+            if (cmd_rx_buf_.size() > kMaxFrameBytes) {
+                timedOut = true;
+                readOk = false;
+                break;
+            }
+            const auto nowTp = std::chrono::steady_clock::now();
+            if (nowTp >= deadline) {
+                timedOut = true;
+                readOk = false;
+                break;
+            }
+            const int remMs = std::max(
+                1,
+                static_cast<int>(
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        deadline - nowTp)
+                        .count()));
+
+            pollfd pfd{};
+            pfd.fd = cmd_fd_;
+            pfd.events = POLLIN;
+            int prc = poll(&pfd, 1, remMs);
+            if (prc == 0) {
+                timedOut = true;
+                readOk = false;
+                break;
+            }
+            if (prc < 0) {
                 if (errno == EINTR) {
                     continue;
                 }
-                if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                    timedOut = true;
+                readOk = false;
+                break;
+            }
+
+            ssize_t n = recv(cmd_fd_, buf, sizeof(buf), MSG_DONTWAIT);
+            if (n < 0) {
+                if (errno == EINTR || errno == EAGAIN ||
+                    errno == EWOULDBLOCK) {
+                    continue;
                 }
                 readOk = false;
                 break;
@@ -1289,6 +1558,11 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
                 break;
             }
             cmd_rx_buf_.append(buf, static_cast<size_t>(n));
+            if (cmd_rx_buf_.size() > kMaxFrameBytes) {
+                timedOut = true;
+                readOk = false;
+                break;
+            }
         }
 
         if (!readOk) {
@@ -1321,6 +1595,9 @@ void NeximeEngine::activate(const InputMethodEntry &,
         return;
     }
     auto *state = ic->propertyFor(&factory_);
+    if (state) {
+        state->active_ = true;
+    }
     trackIC(ic, state);
     ic->updateUserInterface(UserInterfaceComponent::StatusArea);
 }
@@ -1334,9 +1611,12 @@ void NeximeEngine::deactivate(const InputMethodEntry &,
     auto *state = ic->propertyFor(&factory_);
     const std::string uuidHex = state ? state->uuid_hex_ : icUuidHex(ic);
     if (state) {
+        state->active_ = false;
         state->composing_ = false;
         state->has_cached_bottom_y_ = false;
-        state->last_seq_ = std::max(state->last_seq_, state->req_seq_) + 1;
+        state->last_wayland_cursor_.reset();
+        const uint64_t topSeq = std::max(state->last_seq_, state->req_seq_);
+        state->last_seq_ = (topSeq < UINT64_MAX) ? (topSeq + 1) : UINT64_MAX;
         state->req_seq_ = state->last_seq_;
     }
 
@@ -1354,7 +1634,7 @@ void NeximeEngine::deactivate(const InputMethodEntry &,
     clearPanelUI(ic);
 
     if (replyOpt.has_value()) {
-        const std::string commit = replyOpt->value("commit", std::string{});
+        const std::string commit = jsonStringOr(*replyOpt, "commit");
         if (!commit.empty()) {
             ic->commitString(commit);
             appendRollingCtx(state, commit);
@@ -1372,7 +1652,9 @@ void NeximeEngine::reset(const InputMethodEntry &, InputContextEvent &event) {
     if (state) {
         state->composing_ = false;
         state->has_cached_bottom_y_ = false;
-        state->last_seq_ = std::max(state->last_seq_, state->req_seq_) + 1;
+        state->last_wayland_cursor_.reset();
+        const uint64_t topSeq = std::max(state->last_seq_, state->req_seq_);
+        state->last_seq_ = (topSeq < UINT64_MAX) ? (topSeq + 1) : UINT64_MAX;
         state->req_seq_ = state->last_seq_;
     }
 
@@ -1393,6 +1675,7 @@ void NeximeEngine::selectCandidate(InputContext *ic, int globalIdx) {
     if (!state) {
         return;
     }
+    state->active_ = true;
     trackIC(ic, state);
 
     auto replyOpt = sendCommand(nlohmann::json{
@@ -1414,6 +1697,7 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
     if (!state) {
         return;
     }
+    state->active_ = true;
     trackIC(ic, state);
 
     const std::string frontend(ic->frontendName());
@@ -1453,7 +1737,8 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
         };
     }
 
-    state->req_seq_ = std::max(state->req_seq_, state->last_seq_) + 1;
+    const uint64_t topSeq = std::max(state->req_seq_, state->last_seq_);
+    state->req_seq_ = (topSeq < UINT64_MAX) ? (topSeq + 1) : UINT64_MAX;
     const uint64_t seq = state->req_seq_;
 
     nlohmann::json req{
@@ -1487,7 +1772,7 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
         state->has_cached_bottom_y_ = false;
     }
 
-    if (replyOpt->value("handled", false)) {
+    if (jsonBoolOr(*replyOpt, "handled", false)) {
         event.filterAndAccept();
     } else {
         trackPassthroughKey(state, event);
@@ -1495,17 +1780,31 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
 }
 
 void NeximeEngine::eventStreamLoop() {
-    auto waitReconnect = [this]() {
+    auto waitReconnect = [this](uint64_t prevGen) {
         std::unique_lock<std::mutex> lk(evt_mu_);
         stop_cv_.wait_for(lk, std::chrono::milliseconds(500),
-                          [this]() { return stop_.load(); });
+                          [this, prevGen]() {
+                              return stop_.load() ||
+                                     evt_config_gen_ != prevGen;
+                          });
     };
 
     while (!stop_.load()) {
-        const std::string sockPath = resolvedSocketPath();
+        std::string sockPath;
+        uint64_t gen = 0;
+        {
+            std::lock_guard<std::mutex> lk(evt_mu_);
+            sockPath = evt_target_sock_path_;
+            gen = evt_config_gen_;
+        }
+        if (sockPath.empty()) {
+            waitReconnect(gen);
+            continue;
+        }
+
         int fd = connectUnixSocket(sockPath, 200, 0);
         if (fd < 0) {
-            waitReconnect();
+            waitReconnect(gen);
             continue;
         }
 
@@ -1513,18 +1812,27 @@ void NeximeEngine::eventStreamLoop() {
         const std::string subMsg = "{\"type\":\"subscribe_events\"}\n";
         if (!sendAll(fd, subMsg, timedOut)) {
             close(fd);
-            waitReconnect();
+            waitReconnect(gen);
             continue;
         }
 
+        bool targetChanged = false;
         {
             std::lock_guard<std::mutex> lk(evt_mu_);
             if (stop_.load()) {
                 close(fd);
                 break;
             }
-            evt_fd_ = fd;
-            evt_sock_path_ = sockPath;
+            if (evt_target_sock_path_ != sockPath || evt_config_gen_ != gen) {
+                targetChanged = true;
+            } else {
+                evt_fd_ = fd;
+                evt_sock_path_ = sockPath;
+            }
+        }
+        if (targetChanged) {
+            close(fd);
+            continue;
         }
 
         std::string rxBuf;
@@ -1538,6 +1846,14 @@ void NeximeEngine::eventStreamLoop() {
             int rc = poll(&pfd, 1, 250);
             if (stop_.load()) {
                 break;
+            }
+            {
+                std::lock_guard<std::mutex> lk(evt_mu_);
+                if (evt_target_sock_path_ != sockPath ||
+                    evt_config_gen_ != gen) {
+                    targetChanged = true;
+                    break;
+                }
             }
             if (rc == 0) {
                 continue;
@@ -1567,7 +1883,7 @@ void NeximeEngine::eventStreamLoop() {
                             handleAsyncEventLine(line);
                         }
                     }
-                    if (rxBuf.size() > (1u << 20)) {
+                    if (rxBuf.size() > kMaxFrameBytes) {
                         // Guard against unbounded malformed frame
                         break;
                     }
@@ -1586,11 +1902,12 @@ void NeximeEngine::eventStreamLoop() {
         {
             std::lock_guard<std::mutex> lk(evt_mu_);
             evt_fd_ = -1;
+            evt_sock_path_.clear();
         }
         close(fd);
 
-        if (!stop_.load()) {
-            waitReconnect();
+        if (!stop_.load() && !targetChanged) {
+            waitReconnect(gen);
         }
     }
 }
@@ -1601,7 +1918,7 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
         return;
     }
 
-    const std::string type = msg.value("type", std::string{});
+    const std::string type = jsonStringOr(msg, "type");
     if (type == "subscribed") {
         return;
     }
@@ -1612,7 +1929,7 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
                 if (!*alive) {
                     return;
                 }
-                const std::string icHex = msg.value("ic", std::string{});
+                const std::string icHex = jsonStringOr(msg, "ic");
                 if (icHex.empty()) {
                     return;
                 }
@@ -1621,16 +1938,15 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
                     return;
                 }
                 auto *state = ic->propertyFor(&factory_);
-                if (!state) {
+                if (!isIcActiveForNexime(ic, state)) {
                     return;
                 }
-                if (msg.contains("seq") && msg["seq"].is_number()) {
-                    const uint64_t seq = msg["seq"].get<uint64_t>();
-                    if (seq < state->last_seq_) {
+                if (auto seq = extractSeq(msg)) {
+                    if (*seq < state->last_seq_) {
                         return;
                     }
-                    state->last_seq_ = seq;
-                    state->req_seq_ = std::max(state->req_seq_, seq);
+                    state->last_seq_ = *seq;
+                    state->req_seq_ = std::max(state->req_seq_, *seq);
                 }
                 applyRenderSummary(ic, state, msg);
             });
@@ -1640,32 +1956,34 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
                 if (!*alive) {
                     return;
                 }
-                const std::string icHex = msg.value("ic", std::string{});
+                const std::string icHex = jsonStringOr(msg, "ic");
                 if (icHex.empty()) {
                     return;
                 }
                 InputContext *ic = lookupIC(icHex);
-                if (!ic || !ic->hasFocus()) {
+                if (!ic) {
                     return;
                 }
-                const std::string text = msg.value("text", std::string{});
                 auto *state = ic->propertyFor(&factory_);
-                if (state) {
-                    state->composing_ = false;
-                    state->has_cached_bottom_y_ = false;
-                    if (msg.contains("seq") && msg["seq"].is_number()) {
-                        const uint64_t seq = msg["seq"].get<uint64_t>();
-                        state->last_seq_ = std::max(state->last_seq_, seq);
-                        state->req_seq_ = std::max(state->req_seq_, seq);
-                    } else {
-                        // WebView click increments session.seq by 1 in core and immediately
-                        // follows `commit` with a `state_update` carrying that new `seq`
-                        // (needed for partial candidate selection!). Keep `last_seq_`
-                        // monotonic without overshooting that `state_update`, while advancing
-                        // `req_seq_` so the next key_event stays strictly above it.
-                        state->req_seq_ =
-                            std::max(state->req_seq_, state->last_seq_ + 1);
-                    }
+                if (!isIcActiveForNexime(ic, state)) {
+                    return;
+                }
+                const std::string text = jsonStringOr(msg, "text");
+                state->composing_ = false;
+                state->has_cached_bottom_y_ = false;
+                if (auto seq = extractSeq(msg)) {
+                    state->last_seq_ = std::max(state->last_seq_, *seq);
+                    state->req_seq_ = std::max(state->req_seq_, *seq);
+                } else {
+                    // WebView click increments session.seq by 1 in core and immediately
+                    // follows `commit` with a `state_update` carrying that new `seq`
+                    // (needed for partial candidate selection!). Keep `last_seq_`
+                    // monotonic without overshooting that `state_update`, while advancing
+                    // `req_seq_` so the next key_event stays strictly above it.
+                    const uint64_t nextReq = (state->last_seq_ < UINT64_MAX)
+                                                 ? (state->last_seq_ + 1)
+                                                 : UINT64_MAX;
+                    state->req_seq_ = std::max(state->req_seq_, nextReq);
                 }
                 clearPanelUI(ic);
                 if (!text.empty()) {

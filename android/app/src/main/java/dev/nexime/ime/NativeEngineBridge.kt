@@ -15,6 +15,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 data class NativeEngineConfig(
@@ -45,10 +47,12 @@ data class NativePredictResponse(
  * Kotlin JNI + Coroutines bridge over shared C++ `qwen_pinyin::LlamaPinyinEngine`.
  *
  * Key mobile behaviors:
- * - **220ms pause-debounce (`Dispatchers.Default`)**: Rapid touch typing cancels the previous
- *   coroutine `Job` before waking up `llama.cpp`, keeping keystroke latency < 1ms and battery draw ~0mW.
- * - **Cooperative C++ beam cancellation**: `nativeCancelCurrent` increments an atomic request token
- *   polled by `PredictOptions::should_cancel` inside `llama_engine.cpp`.
+ * - **220ms pause-debounce + serialized engine lane (`limitedParallelism(1)`)**: Rapid touch typing
+ *   cancels the previous coroutine `Job` before waking up `llama.cpp`, and `nativeWarmup`,
+ *   `nativePredict`, and `nativeSleep` execute in strict FIFO order so background warmup can never
+ *   reorder after `hibernate()`.
+ * - **Pre-dispatch & cooperative C++ beam cancellation**: Monotonic request epochs captured at
+ *   scheduling time abort stale warmup/predict JNI calls both before `wakeup()` and mid-beam-search.
  * - **Aggressive mobile hibernation**: `hibernate()` calls `LlamaPinyinEngine::sleep_now()` on
  *   `InputMethodService.onFinishInputView()` and `ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN`,
  *   immediately releasing ~260MB of Qwen3 GGUF weights + KV cache when the keyboard closes.
@@ -70,9 +74,20 @@ class NativeEngineBridge(
         }
     }
 
+    private val engineDispatcher = Dispatchers.Default.limitedParallelism(1)
+    private val lifecycleLock = Any()
+    private val stateLock = Any()
+
     private val engineHandle = AtomicLong(0L)
+    private val epochCounter = AtomicLong(0L)
+    private val hibernated = AtomicBoolean(false)
+    private val closed = AtomicBoolean(false)
+
+    @Volatile
     private var activeConfig: NativeEngineConfig = NativeEngineConfig("", "", "")
     private var predictJob: Job? = null
+    private var warmupJob: Job? = null
+    private var sleepJob: Job? = null
     private var lastWarmupElapsedMs: Long = 0L
 
     @Volatile
@@ -88,10 +103,19 @@ class NativeEngineBridge(
             return if (ptr == 0L || !isNativeLibraryLoaded) true else nativeIsSleeping(ptr)
         }
 
-    fun initialize(config: NativeEngineConfig): Boolean {
-        activeConfig = config
+    fun initialize(config: NativeEngineConfig): Boolean = synchronized(lifecycleLock) {
+        if (closed.get()) return false
+        synchronized(stateLock) {
+            activeConfig = config
+            lastWarmupElapsedMs = 0L
+            sleepJob?.cancel()
+            sleepJob = null
+        }
+        hibernated.set(false)
         if (!isNativeLibraryLoaded) return false
-        releaseEngineOnly()
+
+        releaseEngineOnlyLocked()
+        val initEpoch = epochCounter.get()
         val handle = nativeInit(
             modelPath = config.modelPath,
             lexiconPath = config.lexiconPath,
@@ -101,28 +125,70 @@ class NativeEngineBridge(
             numBeams = config.numBeams,
             nCtx = config.nCtx,
             idleSleepSec = config.idleSleepSec,
-            lazyLoad = config.lazyLoad
+            lazyLoad = config.lazyLoad,
+            initialEpoch = initEpoch
         )
+        if (closed.get()) {
+            if (handle != 0L) {
+                nativeRelease(handle)
+            }
+            return false
+        }
         engineHandle.set(handle)
         return handle != 0L
     }
 
     /**
-     * Cancels any pending 220ms debounce timer and signals any in-flight C++ `run_beam_search`
-     * to abort immediately on the next token step.
+     * Cancels any pending 220ms debounce timer or queued warmup and signals any in-flight C++
+     * `run_beam_search` to abort immediately on the next token step.
      */
     fun cancelPendingPrediction() {
-        predictJob?.cancel()
-        predictJob = null
+        cancelPendingInternal()
+    }
+
+    private fun cancelPendingInternal(): Long {
+        val nextEpoch: Long
+        synchronized(stateLock) {
+            nextEpoch = epochCounter.incrementAndGet()
+            predictJob?.cancel()
+            predictJob = null
+            warmupJob?.cancel()
+            warmupJob = null
+        }
         val ptr = engineHandle.get()
         if (ptr != 0L && isNativeLibraryLoaded) {
-            nativeCancelCurrent(ptr)
+            nativeCancelCurrent(ptr, nextEpoch)
         }
+        return nextEpoch
+    }
+
+    private val jianpinInitialChars = "bpmfdtnlgkhjqxrzcsyw"
+
+    /**
+     * Canonical complete Mandarin syllables (excluding bare consonant initials `m` and `n`,
+     * and accepting `lue`/`nue` aliases alongside `ShuangpinDecoder.validSyllables`).
+     */
+    private fun isValidCompleteSyllable(syl: String): Boolean {
+        if (syl.isEmpty() || syl == "m" || syl == "n") return false
+        return syl == "lue" || syl == "nue" || syl in ShuangpinDecoder.validSyllables
+    }
+
+    /**
+     * Normalizes standalone incomplete retroflex initials (`zh`/`ch`/`sh`) to 1-letter initials
+     * (`z`/`c`/`s`) matching Qwen3's `<py:a>..<py:z>` vocabulary and `LexiconDB` abbreviation DP.
+     */
+    private fun normalizeQuerySyllable(syl: String): String = when (syl) {
+        "zh" -> "z"
+        "ch" -> "c"
+        "sh" -> "s"
+        else -> syl
     }
 
     /**
      * Schedules an asynchronous Qwen3-0.6B neural prediction with Desktop-identical
-     * 220ms pause-debounce and candidate scoring rules (`qwen_daemon.ts` parity).
+     * 220ms pause-debounce, supporting complete Pinyin/Shuangpin, odd-keystroke incomplete
+     * trailing initials (`zhi'yu'ru'h`, `zhi'yu'ru'z`), Quanpin Jianpin (`c'q'm'y'g`),
+     * and Shuangpin Jianpin fallback.
      */
     fun schedulePrediction(
         composeGeneration: Long,
@@ -132,125 +198,274 @@ class NativeEngineBridge(
         typoTolerant: Boolean,
         onResult: (composeGen: Long, candidates: List<RichCandidate>, latencyMs: Int?) -> Unit
     ) {
-        cancelPendingPrediction()
+        val requestEpoch = cancelPendingInternal()
+        if (closed.get()) return
 
-        // Match Desktop qwen_daemon.ts guardrails: skip neural inference on aux codes or 1-char Shuangpin
-        if (expanded.auxFilter != null || expanded.expandedPinyin.isEmpty()) {
+        if (expanded.auxFilter != null || expanded.syllables.isEmpty() || schema.type == SchemaType.WUBI) {
             return
         }
-        val expectedChars = expanded.syllables.size
+
+        val syllableCount = expanded.syllables.size
+        val rawSpanCount = if (expanded.spans.isNotEmpty()) expanded.spans.size else syllableCount
         val isShuangpin = schema.type == SchemaType.SHUANGPIN
-        if (isShuangpin && expectedChars <= 1) {
-            return
+        val rawCompact = expanded.inlinePreedit.replace(" ", "").replace("'", "").lowercase(Locale.ROOT)
+        val allInitials = rawCompact.isNotEmpty() && rawCompact.all { jianpinInitialChars.indexOf(it) >= 0 }
+        val trimmedCtx = surroundingCtx.trim()
+        val hasStrongContext = trimmedCtx.codePointCount(0, trimmedCtx.length) >= 2
+
+        val queryPy: String
+        var effectiveExpectedChars = syllableCount
+        var jianpinFallbackMode = false
+
+        if (isShuangpin) {
+            if (syllableCount == 1) {
+                if (rawCompact.length == 2 && allInitials) {
+                    // e.g. user paused on 2-letter Jianpin `nh` / `wm` / `jt` inside Shuangpin
+                    queryPy = "${rawCompact[0]}'${rawCompact[1]}"
+                    effectiveExpectedChars = 2
+                    jianpinFallbackMode = true
+                } else if (rawCompact.length == 1 && hasStrongContext) {
+                    // Single incomplete initial after strong context (e.g. `床前明月` + `g` -> `光`, `人工智能` + `u` -> `s`)
+                    val normInit = normalizeQuerySyllable(expanded.syllables[0])
+                    if (normInit.isEmpty() || !normInit.all { it in 'a'..'z' }) {
+                        return
+                    }
+                    queryPy = normInit
+                    effectiveExpectedChars = 1
+                } else {
+                    return
+                }
+            } else {
+                val nonTailInvalid = expanded.syllables.dropLast(1).any { !isValidCompleteSyllable(it) }
+                if (nonTailInvalid && rawCompact.length in 3..10 && allInitials) {
+                    // Split per Shuangpin keystroke without merging `z`+`h` / `c`+`h` / `s`+`h`
+                    val jpToks = rawCompact.map { it.toString() }
+                    queryPy = jpToks.joinToString("'")
+                    effectiveExpectedChars = jpToks.size
+                    jianpinFallbackMode = true
+                } else {
+                    queryPy = expanded.syllables.joinToString("'") { normalizeQuerySyllable(it) }
+                }
+            }
+        } else {
+            // Quanpin: join DP-segmented syllables & normalized incomplete initials (`chuang'qian'ming'y'g`, `shen'z`)
+            if (syllableCount == 1 &&
+                (rawCompact.length == 1 || !isValidCompleteSyllable(expanded.syllables[0])) &&
+                !hasStrongContext
+            ) {
+                return
+            }
+            queryPy = expanded.syllables.joinToString("'") { normalizeQuerySyllable(it) }
         }
+
+        if (queryPy.isEmpty()) return
+
+        val singleValidShuangpin = isShuangpin &&
+            syllableCount == 1 &&
+            isValidCompleteSyllable(expanded.syllables[0])
+
+        val hasIncompleteSyllable = jianpinFallbackMode ||
+            expanded.syllables.any { !isValidCompleteSyllable(it) }
 
         val ptr = engineHandle.get()
         if (ptr == 0L || !isNativeLibraryLoaded) {
             return
         }
-        if (activeConfig.modelPath.isEmpty() || !File(activeConfig.modelPath).exists()) {
+        val configSnapshot = activeConfig
+        if (configSnapshot.modelPath.isEmpty()) {
             return
         }
 
-        if (expectedChars >= 2) {
-            triggerWarmupIfNeeded(ptr)
-        }
+        val spansSnapshot = expanded.spans
+        val shouldWarmup = effectiveExpectedChars >= 2 || hasStrongContext
+        val debounceMs = configSnapshot.debounceMs
 
-        val debounceMs = activeConfig.debounceMs
-        predictJob = scope.launch {
-            if (debounceMs > 0L) {
-                delay(debounceMs)
+        synchronized(stateLock) {
+            if (closed.get() || epochCounter.get() != requestEpoch) {
+                return
             }
-            ensureActive()
+            hibernated.set(false)
+            sleepJob?.cancel()
+            sleepJob = null
 
-            val response = try {
-                nativePredict(
-                    enginePtr = ptr,
-                    ctx = surroundingCtx,
-                    pyRaw = expanded.expandedPinyin,
-                    topK = 5,
-                    useHybrid = true,
-                    typoTolerant = typoTolerant
+            if (shouldWarmup) {
+                triggerWarmupLocked(ptr, configSnapshot.modelPath, requestEpoch)
+            }
+
+            predictJob = scope.launch(engineDispatcher) {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                ensureActive()
+                if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
+                    return@launch
+                }
+                if (engineHandle.get() != ptr || !isModelFileReady(configSnapshot.modelPath)) {
+                    return@launch
+                }
+
+                val response = try {
+                    nativePredict(
+                        enginePtr = ptr,
+                        ctx = surroundingCtx,
+                        pyRaw = queryPy,
+                        topK = 5,
+                        useHybrid = true,
+                        typoTolerant = typoTolerant,
+                        expectedEpoch = requestEpoch
+                    )
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Log.e(TAG, "nativePredict failed", t)
+                    null
+                }
+
+                ensureActive()
+                if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
+                    return@launch
+                }
+                if (response == null || !response.ok || response.candidates.isEmpty()) {
+                    return@launch
+                }
+
+                val latency = response.latencyMs.toInt().coerceAtLeast(0)
+                lastLatencyMs = latency
+
+                val ranked = mapDaemonCandidates(
+                    rawWords = response.candidates,
+                    expectedChars = effectiveExpectedChars,
+                    rawSpanCount = rawSpanCount,
+                    spans = spansSnapshot,
+                    isShuangpin = isShuangpin,
+                    singleValidShuangpin = singleValidShuangpin,
+                    hasStrongContext = hasStrongContext,
+                    hasIncompleteSyllable = hasIncompleteSyllable,
+                    jianpinFallbackMode = jianpinFallbackMode
                 )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (t: Throwable) {
-                Log.e(TAG, "nativePredict failed", t)
-                null
-            }
 
-            ensureActive()
-            if (response == null || !response.ok || response.candidates.isEmpty()) {
-                return@launch
-            }
-
-            val latency = response.latencyMs.toInt().coerceAtLeast(0)
-            lastLatencyMs = latency
-
-            val ranked = mapDaemonCandidates(
-                rawWords = response.candidates,
-                expectedChars = expectedChars,
-                isShuangpin = isShuangpin
-            )
-
-            if (ranked.isNotEmpty()) {
-                withContext(Dispatchers.Main.immediate) {
-                    onResult(composeGeneration, ranked, latency)
+                if (ranked.isNotEmpty()) {
+                    withContext(Dispatchers.Main.immediate) {
+                        if (!closed.get() && !hibernated.get() && epochCounter.get() == requestEpoch) {
+                            onResult(composeGeneration, ranked, latency)
+                        }
+                    }
                 }
             }
         }
     }
 
+    private fun isModelFileReady(modelPath: String): Boolean {
+        if (modelPath.isEmpty()) return false
+        val f = File(modelPath)
+        return f.isFile && f.length() > 0L
+    }
+
+    private fun resolveShuangpinJianpinPartialSpans(
+        spans: List<SyllableSpan>,
+        rawSpanCount: Int,
+        charLen: Int
+    ): Int? {
+        if (spans.size >= 2) {
+            var cumulativeKeys = 0
+            for (idx in 0 until spans.size - 1) {
+                val spanKeys = (spans[idx].rawEnd - spans[idx].rawStart).coerceIn(1, 2)
+                cumulativeKeys += spanKeys
+                if (cumulativeKeys == charLen) {
+                    return idx + 1
+                }
+                if (cumulativeKeys > charLen) {
+                    return null
+                }
+            }
+            return null
+        }
+        if (charLen % 2 != 0) return null
+        val spanEstimate = (charLen / 2).coerceAtLeast(1)
+        return if (spanEstimate < rawSpanCount) spanEstimate else null
+    }
+
     private fun mapDaemonCandidates(
         rawWords: Array<String>,
         expectedChars: Int,
-        isShuangpin: Boolean
+        rawSpanCount: Int,
+        spans: List<SyllableSpan>,
+        isShuangpin: Boolean,
+        singleValidShuangpin: Boolean,
+        hasStrongContext: Boolean,
+        hasIncompleteSyllable: Boolean,
+        jianpinFallbackMode: Boolean
     ): List<RichCandidate> {
         val out = ArrayList<RichCandidate>(rawWords.size)
+        val seenWords = HashSet<String>(rawWords.size)
         for (i in rawWords.indices) {
-            val word = rawWords[i]
+            val word = rawWords[i].trim()
             if (word.isEmpty()) continue
+            // Reject stray leaked ASCII letters (e.g. `已经训练完l`) or U+FFFD replacement chars
+            if (word.any { it in 'a'..'z' || it in 'A'..'Z' || it == '\uFFFD' }) continue
             val charLen = word.codePointCount(0, word.length)
             if (charLen == 0) continue
+            if (!seenWords.add(word)) continue
 
             val score: Double
             val consumedSyllables: Int?
 
             if (expectedChars == 1) {
                 if (charLen == 1) {
-                    score = if (i == 0) 196.0 else (184.0 - i * 4.0)
-                    consumedSyllables = 1
-                } else if (!isShuangpin && charLen <= 3) {
-                    val base = if (i == 0) 196.0 else (184.0 - i * 4.0)
-                    score = base - 35.0
-                    consumedSyllables = 1
+                    score = if (hasStrongContext && hasIncompleteSyllable) {
+                        if (i == 0) 206.0 else (194.0 - i * 4.0)
+                    } else {
+                        if (i == 0) 196.0 else (184.0 - i * 4.0)
+                    }
+                    consumedSyllables = rawSpanCount
+                } else if (charLen <= 3 && (!isShuangpin || hasIncompleteSyllable)) {
+                    score = if (hasStrongContext && hasIncompleteSyllable) {
+                        if (i == 0) 184.0 else (178.0 - i * 4.0)
+                    } else {
+                        val base = if (i == 0) 192.0 else (180.0 - i * 4.0)
+                        base - 16.0
+                    }
+                    consumedSyllables = rawSpanCount
                 } else {
                     continue
                 }
             } else if (expectedChars >= 2) {
-                val baseScore = when (i) {
-                    0 -> 205.0
-                    1 -> 194.0
-                    else -> 175.0 - i * 4.0
+                val baseScore = when {
+                    jianpinFallbackMode && rawSpanCount == 1 && singleValidShuangpin ->
+                        if (i == 0) 174.0 else (166.0 - i * 4.0)
+                    jianpinFallbackMode && rawSpanCount == 1 ->
+                        if (i == 0) 186.0 else (176.0 - i * 4.0)
+                    i == 0 -> 206.0
+                    i == 1 -> 195.0
+                    else -> 176.0 - i * 4.0
                 }
                 when {
                     charLen == expectedChars -> {
                         score = baseScore
-                        consumedSyllables = expectedChars
+                        consumedSyllables = rawSpanCount
                     }
                     charLen < expectedChars -> {
-                        score = baseScore - 55.0
-                        consumedSyllables = charLen
+                        if (isShuangpin && jianpinFallbackMode) {
+                            val partialSpans = resolveShuangpinJianpinPartialSpans(spans, rawSpanCount, charLen)
+                                ?: continue
+                            score = baseScore - 55.0
+                            consumedSyllables = partialSpans
+                        } else {
+                            score = baseScore - 55.0
+                            consumedSyllables = charLen.coerceIn(1, rawSpanCount)
+                        }
                     }
-                    charLen <= expectedChars + 2 -> {
-                        score = baseScore - 35.0
-                        consumedSyllables = expectedChars
+                    charLen <= expectedChars + 3 -> {
+                        // Keep unverified over-long continuations below exact-syllable-count candidates (<= 184.0)
+                        val penalty = if (hasIncompleteSyllable) 24.0 else 34.0
+                        score = (baseScore - penalty).coerceAtMost(184.0)
+                        consumedSyllables = rawSpanCount
                     }
                     else -> continue
                 }
             } else {
                 score = if (i == 0) 205.0 else if (i == 1) 194.0 else 175.0 - i * 4.0
-                consumedSyllables = null
+                consumedSyllables = rawSpanCount
             }
 
             out.add(
@@ -267,26 +482,52 @@ class NativeEngineBridge(
         return out
     }
 
-    private fun triggerWarmupIfNeeded(ptr: Long) {
+    private fun triggerWarmupLocked(ptr: Long, modelPath: String, requestEpoch: Long) {
+        if (warmupJob?.isActive == true) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastWarmupElapsedMs < WARMUP_COOLDOWN_MS) return
-        lastWarmupElapsedMs = now
-        scope.launch {
-            runCatching { nativeWarmup(ptr) }
+        if (lastWarmupElapsedMs != 0L && now - lastWarmupElapsedMs < WARMUP_COOLDOWN_MS) return
+
+        warmupJob = scope.launch(engineDispatcher) {
+            ensureActive()
+            if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
+                return@launch
+            }
+            if (engineHandle.get() != ptr || !isModelFileReady(modelPath)) {
+                return@launch
+            }
+            val warmed = runCatching { nativeWarmup(ptr, requestEpoch) }.getOrDefault(false)
+            if (warmed) {
+                synchronized(stateLock) {
+                    if (!hibernated.get() && !closed.get()) {
+                        lastWarmupElapsedMs = SystemClock.elapsedRealtime()
+                    }
+                }
+            }
         }
     }
 
     /**
-     * Immediately unloads Qwen3 GGUF weights + KV cache on background thread.
+     * Immediately unloads Qwen3 GGUF weights + KV cache on the serialized engine lane.
      * Invoked from `NeximeInputMethodService.onFinishInputView()` and `onTrimMemory()`.
      */
     fun hibernate(reason: String = "ime_hidden") {
-        cancelPendingPrediction()
+        hibernated.set(true)
+        val sleepEpoch = cancelPendingInternal()
         val ptr = engineHandle.get()
-        if (ptr == 0L || !isNativeLibraryLoaded) return
-        scope.launch {
-            val slept = runCatching { nativeSleep(ptr) }.getOrDefault(false)
-            Log.d(TAG, "Hibernated Qwen3 engine (reason=$reason, ok=$slept)")
+        synchronized(stateLock) {
+            lastWarmupElapsedMs = 0L
+            sleepJob?.cancel()
+            if (closed.get() || ptr == 0L || !isNativeLibraryLoaded) {
+                sleepJob = null
+                return
+            }
+            sleepJob = scope.launch(engineDispatcher) {
+                if (closed.get() || !hibernated.get() || engineHandle.get() != ptr) {
+                    return@launch
+                }
+                val slept = runCatching { nativeSleep(ptr, sleepEpoch) }.getOrDefault(false)
+                Log.d(TAG, "Hibernated Qwen3 engine (reason=$reason, ok=$slept)")
+            }
         }
     }
 
@@ -301,8 +542,13 @@ class NativeEngineBridge(
         }
     }
 
-    private fun releaseEngineOnly() {
-        cancelPendingPrediction()
+    private fun releaseEngineOnlyLocked() {
+        cancelPendingInternal()
+        synchronized(stateLock) {
+            lastWarmupElapsedMs = 0L
+            sleepJob?.cancel()
+            sleepJob = null
+        }
         val prev = engineHandle.getAndSet(0L)
         if (prev != 0L && isNativeLibraryLoaded) {
             nativeRelease(prev)
@@ -310,8 +556,12 @@ class NativeEngineBridge(
     }
 
     override fun close() {
-        releaseEngineOnly()
-        scope.cancel()
+        synchronized(lifecycleLock) {
+            closed.set(true)
+            hibernated.set(true)
+            releaseEngineOnlyLocked()
+            scope.cancel()
+        }
     }
 
     // =========================================================================
@@ -327,7 +577,8 @@ class NativeEngineBridge(
         numBeams: Int,
         nCtx: Int,
         idleSleepSec: Int,
-        lazyLoad: Boolean
+        lazyLoad: Boolean,
+        initialEpoch: Long
     ): Long
 
     private external fun nativePredict(
@@ -336,14 +587,15 @@ class NativeEngineBridge(
         pyRaw: String,
         topK: Int,
         useHybrid: Boolean,
-        typoTolerant: Boolean
+        typoTolerant: Boolean,
+        expectedEpoch: Long
     ): NativePredictResponse?
 
-    private external fun nativeCancelCurrent(enginePtr: Long)
+    private external fun nativeCancelCurrent(enginePtr: Long, minEpoch: Long)
 
-    private external fun nativeWarmup(enginePtr: Long): Boolean
+    private external fun nativeWarmup(enginePtr: Long, expectedEpoch: Long): Boolean
 
-    private external fun nativeSleep(enginePtr: Long): Boolean
+    private external fun nativeSleep(enginePtr: Long, minEpoch: Long): Boolean
 
     private external fun nativeIsSleeping(enginePtr: Long): Boolean
 

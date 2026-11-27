@@ -10,6 +10,7 @@ import {
   type TranslationContext,
 } from "@nexime/sdk";
 
+const MOD_SHIFT = 1 << 0; // 1
 const MOD_CTRL = 1 << 2; // 4
 const MOD_ALT = 1 << 3; // 8
 const MOD_SUPER = 1 << 6; // 64
@@ -17,7 +18,10 @@ const MOD_SUPER = 1 << 6; // 64
 const SYM_RETURN = 65293;
 const SYM_KP_ENTER = 65421;
 const DEFAULT_TIMEOUT_MS = 5000;
+const MIN_TIMEOUT_MS = 500;
 const MAX_CANDIDATES = 3;
+const MAX_PENDING_TRIGGERS = 64;
+const MAX_RESPONSE_BODY_CHARS = 262_144;
 
 export interface CloudLlmConfig {
   endpoint: string;
@@ -46,18 +50,49 @@ const SYSTEM_PROMPT_BASE =
 function unquoteValue(raw: string): string {
   const s = raw.trim();
   if (
-    (s.startsWith('"') && s.endsWith('"')) ||
-    (s.startsWith("'") && s.endsWith("'"))
+    s.length >= 2 &&
+    ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))
   ) {
     return s.slice(1, -1);
   }
   return s;
 }
 
+function isValidCloudEndpointAndKey(endpoint: string, apiKey: string, model: string): boolean {
+  if (!endpoint || !apiKey || !model) return false;
+  if (/[\r\n\0]/.test(endpoint) || /[\r\n\0]/.test(apiKey) || /[\r\n\0]/.test(model)) {
+    return false;
+  }
+  try {
+    const parsedUrl = new URL(endpoint);
+    return parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeTimeoutMs(rawTimeout: number): number {
+  if (!Number.isFinite(rawTimeout) || rawTimeout <= 0) {
+    return DEFAULT_TIMEOUT_MS;
+  }
+  const ms = rawTimeout < 100 ? Math.round(rawTimeout * 1000) : Math.round(rawTimeout);
+  return Math.min(DEFAULT_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, ms));
+}
+
+function normalizeMaxTokens(rawMaxTokens: number): number {
+  if (!Number.isFinite(rawMaxTokens) || rawMaxTokens <= 0) {
+    return 64;
+  }
+  return Math.min(512, Math.max(1, Math.round(rawMaxTokens)));
+}
+
 function parseJsonConfigFile(filePath: string): CloudLlmConfig | null {
   try {
     const raw = readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
     const endpoint = typeof parsed.endpoint === "string" ? parsed.endpoint.trim() : "";
     const apiKey =
       typeof parsed.apiKey === "string"
@@ -66,20 +101,12 @@ function parseJsonConfigFile(filePath: string): CloudLlmConfig | null {
           ? parsed.api_key.trim()
           : "";
     const model = typeof parsed.model === "string" ? parsed.model.trim() : "";
-    if (!endpoint || !apiKey || !model) {
+    if (!isValidCloudEndpointAndKey(endpoint, apiKey, model)) {
       return null;
     }
 
-    const rawTimeout = Number(parsed.timeoutMs ?? parsed.timeout);
-    const timeoutMs =
-      Number.isFinite(rawTimeout) && rawTimeout > 0
-        ? rawTimeout < 100
-          ? Math.round(rawTimeout * 1000)
-          : Math.round(rawTimeout)
-        : DEFAULT_TIMEOUT_MS;
-    const rawMaxTokens = Number(parsed.maxTokens ?? parsed.max_tokens);
-    const maxTokens =
-      Number.isFinite(rawMaxTokens) && rawMaxTokens > 0 ? Math.round(rawMaxTokens) : 64;
+    const timeoutMs = normalizeTimeoutMs(Number(parsed.timeoutMs ?? parsed.timeout));
+    const maxTokens = normalizeMaxTokens(Number(parsed.maxTokens ?? parsed.max_tokens));
     const hint =
       typeof parsed.hint === "string" && parsed.hint.trim().length > 0
         ? parsed.hint.trim()
@@ -114,20 +141,12 @@ function parseRimeKeyValueConfigFile(filePath: string): CloudLlmConfig | null {
     const endpoint = (kv.endpoint || "").trim();
     const apiKey = (kv.api_key || kv.apiKey || "").trim();
     const model = (kv.model || "").trim();
-    if (!endpoint || !apiKey || !model) {
+    if (!isValidCloudEndpointAndKey(endpoint, apiKey, model)) {
       return null;
     }
 
-    const rawTimeout = Number(kv.timeoutMs ?? kv.timeout);
-    const timeoutMs =
-      Number.isFinite(rawTimeout) && rawTimeout > 0
-        ? rawTimeout < 100
-          ? Math.min(DEFAULT_TIMEOUT_MS, Math.max(1000, Math.round(rawTimeout * 1000)))
-          : Math.round(rawTimeout)
-        : DEFAULT_TIMEOUT_MS;
-    const rawMaxTokens = Number(kv.max_tokens);
-    const maxTokens =
-      Number.isFinite(rawMaxTokens) && rawMaxTokens > 0 ? Math.round(rawMaxTokens) : 64;
+    const timeoutMs = normalizeTimeoutMs(Number(kv.timeoutMs ?? kv.timeout));
+    const maxTokens = normalizeMaxTokens(Number(kv.max_tokens ?? kv.maxTokens));
     const hint = kv.hint && kv.hint.trim().length > 0 ? kv.hint.trim() : undefined;
 
     let extraBody: Record<string, unknown> | undefined = {
@@ -189,7 +208,7 @@ export function resolveCloudLlmConfig(): CloudLlmConfig | null {
 function isAltReturnChord(event: KeyInputEvent): boolean {
   const states = event.states || 0;
   if ((states & MOD_ALT) === 0) return false;
-  if ((states & (MOD_CTRL | MOD_SUPER)) !== 0) return false;
+  if ((states & (MOD_SHIFT | MOD_CTRL | MOD_SUPER)) !== 0) return false;
   const key = event.key || "";
   return (
     event.sym === SYM_RETURN ||
@@ -207,6 +226,27 @@ function pruneStaleTriggers(now: number): void {
       pendingCloudTriggers.delete(k);
     }
   }
+  while (pendingCloudTriggers.size >= MAX_PENDING_TRIGGERS) {
+    const oldestKey = pendingCloudTriggers.keys().next().value;
+    if (oldestKey === undefined) break;
+    pendingCloudTriggers.delete(oldestKey);
+  }
+}
+
+function extractMessageContentText(rawContent: unknown): string {
+  if (typeof rawContent === "string") {
+    return rawContent;
+  }
+  if (Array.isArray(rawContent)) {
+    const parts: string[] = [];
+    for (const part of rawContent) {
+      if (part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string") {
+        parts.push((part as { text: string }).text);
+      }
+    }
+    return parts.join("\n");
+  }
+  return "";
 }
 
 function cleanLlmCandidateLines(content: string, syllableCount: number): string[] {
@@ -214,9 +254,17 @@ function cleanLlmCandidateLines(content: string, syllableCount: number): string[
   const seen = new Set<string>();
   const maxCharLen = syllableCount > 0 ? syllableCount + 4 : 32;
 
-  for (const rawLine of content.split(/\r?\n/)) {
+  // Strip `<think>...</think>` reasoning blocks and markdown code fences
+  const strippedThinking = content
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/i, "")
+    .replace(/```[a-zA-Z0-9_-]*\r?\n?/g, "")
+    .replace(/```/g, "");
+
+  for (const rawLine of strippedThinking.split(/\r?\n/)) {
     const cleaned = rawLine
-      .replace(/^\s*(?:\d+[.、)\]]|[-*•])\s*/, "")
+      .replace(/[\x00-\x1f\x7f]/g, "")
+      .replace(/^\s*(?:\(\d+\)|\d+[.、)\]]|[-*•])\s*/, "")
       .trim();
     if (!cleaned || seen.has(cleaned)) continue;
     const charLen = Array.from(cleaned).length;
@@ -238,7 +286,8 @@ function handleAltReturnProcessor(
   if (
     session.rawInput.length === 0 ||
     session.rawInput.startsWith("/") ||
-    session.rawInput.startsWith("=")
+    session.rawInput.startsWith("=") ||
+    /^(?:R[0-9.]*|U[0-9a-fA-F]*)$/.test(session.rawInput)
   ) {
     return { status: "rejected" };
   }
@@ -273,6 +322,10 @@ async function translateCloudLlmOnDemand(
   }
   pendingCloudTriggers.delete(triggerKey);
 
+  if (ctx.signal.aborted) {
+    return [];
+  }
+
   const seg = ctx.segments[0];
   if (!seg || (seg.tag !== "pinyin" && seg.tag !== "shuangpin")) {
     return [];
@@ -287,6 +340,8 @@ async function translateCloudLlmOnDemand(
     seg.syllables && seg.syllables.length > 0
       ? seg.syllables
       : seg.expandedPinyin.split("'").filter(Boolean);
+  const spanCount =
+    seg.spans && seg.spans.length > 0 ? seg.spans.length : syllables.length;
   const pinyinDisplay =
     syllables.length > 0 ? syllables.join(" ") : seg.expandedPinyin || seg.raw;
 
@@ -311,11 +366,18 @@ async function translateCloudLlmOnDemand(
     ],
   };
 
-  const timeoutMs = Math.min(DEFAULT_TIMEOUT_MS, Math.max(500, conf.timeoutMs));
-  const combinedSignal = AbortSignal.any([
-    ctx.signal,
-    AbortSignal.timeout(timeoutMs),
-  ]);
+  const timeoutMs = Math.min(DEFAULT_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, conf.timeoutMs));
+  const reqController = new AbortController();
+  const onParentAbort = () => {
+    reqController.abort();
+  };
+  if (ctx.signal.aborted) {
+    return [];
+  }
+  ctx.signal.addEventListener("abort", onParentAbort, { once: true });
+  const timer = setTimeout(() => {
+    reqController.abort();
+  }, timeoutMs);
 
   try {
     const resp = await fetch(conf.endpoint, {
@@ -325,18 +387,29 @@ async function translateCloudLlmOnDemand(
         Authorization: `Bearer ${conf.apiKey}`,
       },
       body: JSON.stringify(requestBody),
-      signal: combinedSignal,
+      signal: reqController.signal,
     });
 
-    if (!resp.ok || ctx.signal.aborted) {
+    if (!resp.ok || ctx.signal.aborted || reqController.signal.aborted) {
+      void resp.body?.cancel().catch(() => {});
       return [];
     }
 
-    const data = (await resp.json()) as {
-      choices?: Array<{ message?: { content?: string | null } }>;
+    const rawText = await resp.text();
+    if (
+      ctx.signal.aborted ||
+      reqController.signal.aborted ||
+      !rawText ||
+      rawText.length > MAX_RESPONSE_BODY_CHARS
+    ) {
+      return [];
+    }
+
+    const data = JSON.parse(rawText) as {
+      choices?: Array<{ message?: { content?: unknown } }>;
     };
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== "string" || !content.trim()) {
+    const content = extractMessageContentText(data?.choices?.[0]?.message?.content);
+    if (!content.trim() || ctx.signal.aborted) {
       return [];
     }
 
@@ -348,11 +421,14 @@ async function translateCloudLlmOnDemand(
       badges: undefined,
       score: 240 - i * 3,
       source: "qwen_daemon",
-      consumedSyllables: syllables.length > 0 ? syllables.length : undefined,
+      consumedSyllables: spanCount > 0 ? spanCount : undefined,
     }));
   } catch {
-    // Aborted, timed out, or network unreachable — fail silently without ever logging credentials
+    // Aborted, timed out, malformed JSON, or network unreachable — fail silently without ever logging credentials
     return [];
+  } finally {
+    clearTimeout(timer);
+    ctx.signal.removeEventListener("abort", onParentAbort);
   }
 }
 
@@ -362,6 +438,9 @@ export default definePlugin({
   version: "1.0.0",
   description:
     "对标 Rime lua/llm (Alt+Return)：日常打字 100% 离线零流量，按下 Alt+Return 时非阻塞异步请求云端 LLM 生成高阶候选",
+  onUnload() {
+    pendingCloudTriggers.clear();
+  },
   processors: [
     {
       name: "cloud_llm_processor",

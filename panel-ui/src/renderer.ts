@@ -33,6 +33,250 @@ const SCHEMA_SHORT_MAP: Record<string, string> = {
   墨奇双拼: "墨奇",
 };
 
+const BLOCKED_HTML_TAGS = new Set<string>([
+  "script",
+  "iframe",
+  "frame",
+  "frameset",
+  "object",
+  "embed",
+  "applet",
+  "base",
+  "link",
+  "meta",
+  "title",
+  "style",
+  "noscript",
+  "template",
+  "form",
+  "input",
+  "textarea",
+  "select",
+  "option",
+  "optgroup",
+  "datalist",
+  "output",
+  "portal",
+  "fencedframe",
+  "audio",
+  "video",
+  "source",
+  "track",
+  "canvas",
+  "math",
+  "foreignobject",
+  "animate",
+  "animatemotion",
+  "animatetransform",
+  "set",
+  "mpath",
+  "use",
+  "feimage",
+  "handler",
+  "listener",
+]);
+
+const ALLOWED_HTML_AND_SVG_TAGS = new Set<string>([
+  "div",
+  "span",
+  "p",
+  "br",
+  "hr",
+  "b",
+  "strong",
+  "i",
+  "em",
+  "u",
+  "s",
+  "del",
+  "ins",
+  "mark",
+  "small",
+  "sub",
+  "sup",
+  "code",
+  "pre",
+  "kbd",
+  "samp",
+  "var",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "dl",
+  "dt",
+  "dd",
+  "table",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "th",
+  "td",
+  "caption",
+  "colgroup",
+  "col",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "button",
+  "img",
+  "a",
+  "abbr",
+  "cite",
+  "q",
+  "time",
+  "dfn",
+  "ruby",
+  "rt",
+  "rp",
+  "bdi",
+  "bdo",
+  "wbr",
+  "details",
+  "summary",
+  "figure",
+  "figcaption",
+  "meter",
+  "progress",
+  "section",
+  "article",
+  "header",
+  "footer",
+  "aside",
+  "main",
+  "nav",
+  // Safe inline SVG vector elements
+  "svg",
+  "g",
+  "path",
+  "rect",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+  "text",
+  "tspan",
+  "defs",
+  "lineargradient",
+  "radialgradient",
+  "stop",
+  "clippath",
+  "mask",
+  "pattern",
+  "symbol",
+]);
+
+const SVG_DEF_ID_TAGS = new Set<string>([
+  "lineargradient",
+  "radialgradient",
+  "clippath",
+  "mask",
+  "pattern",
+  "symbol",
+]);
+
+const ALLOWED_ATTRIBUTES = new Set<string>([
+  "class",
+  "title",
+  "role",
+  "aria-label",
+  "aria-hidden",
+  "dir",
+  "lang",
+  "align",
+  "valign",
+  "width",
+  "height",
+  "colspan",
+  "rowspan",
+  "span",
+  "alt",
+  "disabled",
+  "value",
+  "max",
+  "min",
+  "low",
+  "high",
+  "optimum",
+  "open",
+  // SVG presentation attributes
+  "xmlns",
+  "viewbox",
+  "preserveaspectratio",
+  "d",
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "stroke",
+  "stroke-width",
+  "stroke-opacity",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "opacity",
+  "transform",
+  "cx",
+  "cy",
+  "r",
+  "rx",
+  "ry",
+  "x",
+  "y",
+  "x1",
+  "y1",
+  "x2",
+  "y2",
+  "points",
+  "offset",
+  "stop-color",
+  "stop-opacity",
+  "gradientunits",
+  "gradienttransform",
+  "patternunits",
+  "clippathunits",
+  "text-anchor",
+  "dominant-baseline",
+  "font-size",
+  "font-weight",
+  "font-family",
+  "letter-spacing",
+]);
+
+export function escapeHtml(raw: string): string {
+  return String(raw)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function isSafeSvgDataUri(uri: string): boolean {
+  const commaIdx = uri.indexOf(",");
+  if (commaIdx < 0) return false;
+  const meta = uri.slice(0, commaIdx).toLowerCase();
+  const payload = uri.slice(commaIdx + 1);
+  let decoded = payload;
+  try {
+    if (meta.includes(";base64")) {
+      decoded = typeof atob === "function" ? atob(payload) : payload;
+    } else {
+      decoded = decodeURIComponent(payload);
+    }
+  } catch {
+    return false;
+  }
+  return !/<\s*(?:script|foreignobject|iframe|object|embed)\b|javascript\s*:|vbscript\s*:|\bon[a-z]+\s*=/i.test(
+    decoded
+  );
+}
+
 function formatSchemaLabel(state: RenderState): string {
   const raw = (state.schemaShortName || state.schemaName || state.schemaId || "").trim();
   if (!raw) return "";
@@ -189,31 +433,231 @@ export class PanelRenderer {
     return this.currentState;
   }
 
-  public resolveUrl(url: string | undefined): string {
-    if (!url) return "";
-    if (
-      url.startsWith("http://") ||
-      url.startsWith("https://") ||
-      url.startsWith("data:") ||
-      url.startsWith("blob:")
-    ) {
-      return url;
+  public resolveUrl(url: string | undefined, allowImageData = true): string {
+    if (!url || typeof url !== "string") return "";
+    const cleaned = url.replace(/[\u0000-\u001f\u007f]+/g, "").trim();
+    if (!cleaned) return "";
+
+    if (cleaned.startsWith("/") && !cleaned.startsWith("//")) {
+      return `${this.assetOrigin}${cleaned}`;
     }
-    if (url.startsWith("/")) {
-      return `${this.assetOrigin}${url}`;
+
+    const lower = cleaned.toLowerCase();
+    if (lower.startsWith("http://") || lower.startsWith("https://")) {
+      return cleaned;
     }
-    return url;
+
+    if (allowImageData) {
+      if (lower.startsWith("blob:")) {
+        return cleaned;
+      }
+      if (
+        /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)(?:;[a-z0-9=+-]+)*,/i.test(
+          cleaned
+        )
+      ) {
+        return cleaned;
+      }
+      if (/^data:image\/svg\+xml(?:;[a-z0-9=+-]+)*,/i.test(cleaned)) {
+        return isSafeSvgDataUri(cleaned) ? cleaned : "";
+      }
+    }
+
+    return "";
   }
 
-  private rewriteHtmlUrls(html: string): string {
-    if (!html || (typeof window !== "undefined" && window.location.protocol.startsWith("http") && window.location.origin === this.assetOrigin)) {
-      return html;
+  private sanitizeCssUrls(css: string): string {
+    return css.replace(/url\s*\(([^)]*)\)/gi, (_full, rawInner: string) => {
+      const inner = rawInner.trim().replace(/^['"]|['"]$/g, "").trim();
+      if (/^#[a-zA-Z][\w-]{0,63}$/.test(inner)) {
+        return `url(${inner})`;
+      }
+      const resolved = this.resolveUrl(inner, true);
+      if (!resolved) {
+        return "none";
+      }
+      const safeEscaped = resolved.replace(/["'()\\\r\n]/g, "");
+      return `url("${safeEscaped}")`;
+    });
+  }
+
+  private sanitizeInlineStyle(styleText: string): string {
+    if (!styleText) return "";
+    let cleaned = styleText.replace(/[\u0000-\u001f\u007f]+/g, " ");
+    cleaned = cleaned
+      .replace(/@import\b[^;{}]*/gi, "")
+      .replace(/expression\s*\([^)]*\)/gi, "")
+      .replace(/(?:javascript|vbscript)\s*:/gi, "")
+      .replace(/(?:-moz-binding|behavior)\s*:[^;]*/gi, "");
+    return this.sanitizeCssUrls(cleaned).trim();
+  }
+
+  private sanitizeScopedCss(cssText: string): string {
+    if (!cssText) return "";
+    let cleaned = cssText
+      .replace(/<\/style/gi, "")
+      .replace(/@import\b[^;{}]*;?/gi, "")
+      .replace(/expression\s*\([^)]*\)/gi, "")
+      .replace(/(?:javascript|vbscript)\s*:/gi, "")
+      .replace(/(?:-moz-binding|behavior)\s*:[^;}]*/gi, "");
+    return this.sanitizeCssUrls(cleaned);
+  }
+
+  private sanitizeDomSubtree(parent: Node): void {
+    const children = Array.from(parent.childNodes);
+    for (const node of children) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        continue;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) {
+        parent.removeChild(node);
+        continue;
+      }
+
+      const el = node as Element;
+      const tag = el.tagName.toLowerCase();
+
+      if (BLOCKED_HTML_TAGS.has(tag)) {
+        parent.removeChild(el);
+        continue;
+      }
+
+      if (!ALLOWED_HTML_AND_SVG_TAGS.has(tag)) {
+        this.sanitizeDomSubtree(el);
+        const promoted = Array.from(el.childNodes);
+        for (const child of promoted) {
+          parent.insertBefore(child, el);
+        }
+        parent.removeChild(el);
+        continue;
+      }
+
+      const attrs = Array.from(el.attributes);
+      let removeImgElement = false;
+
+      for (const attr of attrs) {
+        const attrName = attr.name.toLowerCase();
+        const attrVal = attr.value;
+
+        if (
+          attrName.startsWith("on") ||
+          attrName === "srcdoc" ||
+          attrName === "formaction" ||
+          attrName === "action" ||
+          attrName === "xlink:href" ||
+          attrName === "xmlns:xlink" ||
+          attrName === "is" ||
+          attrName === "autofocus" ||
+          attrName === "ping" ||
+          attrName === "attributionsrc"
+        ) {
+          el.removeAttribute(attr.name);
+          continue;
+        }
+
+        if (attrName.startsWith("data-")) {
+          if (
+            attrName === "data-nexime-index" ||
+            attrName === "data-nexime-page"
+          ) {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+
+        if (attrName === "src") {
+          if (tag !== "img") {
+            el.removeAttribute(attr.name);
+            continue;
+          }
+          const resolved = this.resolveUrl(attrVal, true);
+          if (!resolved) {
+            el.removeAttribute(attr.name);
+            removeImgElement = true;
+          } else {
+            el.setAttribute("src", resolved);
+          }
+          continue;
+        }
+
+        if (attrName === "href") {
+          if (tag !== "a") {
+            el.removeAttribute(attr.name);
+            continue;
+          }
+          const resolved = this.resolveUrl(attrVal, false);
+          if (!resolved) {
+            el.removeAttribute(attr.name);
+          } else {
+            el.setAttribute("href", resolved);
+            el.setAttribute("rel", "noopener noreferrer");
+          }
+          continue;
+        }
+
+        if (attrName === "style") {
+          const safeStyle = this.sanitizeInlineStyle(attrVal);
+          if (safeStyle) {
+            el.setAttribute("style", safeStyle);
+          } else {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+
+        if (attrName === "id") {
+          if (
+            SVG_DEF_ID_TAGS.has(tag) &&
+            /^[a-zA-Z][\w-]{0,63}$/.test(attrVal) &&
+            !/^(?:nx-|panel-|pg-)/i.test(attrVal)
+          ) {
+            continue;
+          }
+          el.removeAttribute(attr.name);
+          continue;
+        }
+
+        if (attrName === "type") {
+          if (tag === "button") {
+            el.setAttribute("type", "button");
+          } else {
+            el.removeAttribute(attr.name);
+          }
+          continue;
+        }
+
+        if (!ALLOWED_ATTRIBUTES.has(attrName)) {
+          el.removeAttribute(attr.name);
+        }
+      }
+
+      if (tag === "img" && (removeImgElement || !el.getAttribute("src"))) {
+        parent.removeChild(el);
+        continue;
+      }
+
+      if (tag === "button") {
+        el.setAttribute("type", "button");
+      }
+
+      this.sanitizeDomSubtree(el);
     }
-    return html.replace(
-      /\b(src|href)=(["'])(\/(?:stickers|assets)\/[^"']+)\2/g,
-      (_m, attr: string, quote: string, path: string) =>
-        `${attr}=${quote}${this.assetOrigin}${path}${quote}`
-    );
+  }
+
+  public sanitizeHtmlFragment(html: string): DocumentFragment {
+    const tpl = document.createElement("template");
+    if (!html) {
+      return tpl.content;
+    }
+    tpl.innerHTML = String(html);
+    this.sanitizeDomSubtree(tpl.content);
+    return tpl.content;
+  }
+
+  public sanitizeHtml(html: string): string {
+    const wrap = document.createElement("div");
+    wrap.appendChild(this.sanitizeHtmlFragment(html));
+    return wrap.innerHTML;
   }
 
   private bindInteractions(): void {
@@ -327,6 +771,11 @@ export class PanelRenderer {
 
     // Fallback for synthetic .click() calls when no preceding mousedown fired
     this.root.addEventListener("click", (e: MouseEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      const anchorEl = target?.closest("a[href]");
+      if (anchorEl && this.root.contains(anchorEl)) {
+        e.preventDefault();
+      }
       if (performance.now() - lastMouseDownHandledAt < 600) {
         e.preventDefault();
         e.stopPropagation();
@@ -356,9 +805,12 @@ export class PanelRenderer {
       return;
     }
 
+    const effectiveLayout = state.layout || "horizontal";
+    const candidates = state.candidates ?? [];
+
     this.root.dataset.visible = "true";
-    this.cardEl.dataset.phase = state.phase;
-    this.cardEl.dataset.layout = state.layout;
+    this.cardEl.dataset.phase = state.phase || "sync";
+    this.cardEl.dataset.layout = effectiveLayout;
 
     this.updateScopedCss(state);
     this.renderHeader(state);
@@ -377,9 +829,9 @@ export class PanelRenderer {
 
     const hasAside = this.asideEl.childElementCount > 0;
     this.bodyEl.dataset.stackAside =
-      hasAside && state.layout === "horizontal" ? "true" : "false";
+      hasAside && effectiveLayout === "horizontal" ? "true" : "false";
     this.candidatesWrapEl.style.display =
-      state.candidates.length === 0 && hasAside ? "none" : "";
+      candidates.length === 0 && hasAside ? "none" : "";
 
     this.onAfterRender?.(state);
   }
@@ -390,13 +842,13 @@ export class PanelRenderer {
     for (const w of state.widgets ?? []) {
       if (w.css && !seen.has(w.css)) {
         seen.add(w.css);
-        rules.push(w.css);
+        rules.push(this.sanitizeScopedCss(w.css));
       }
     }
     for (const c of state.candidates ?? []) {
       if (c.rich?.css && !seen.has(c.rich.css)) {
         seen.add(c.rich.css);
-        rules.push(c.rich.css);
+        rules.push(this.sanitizeScopedCss(c.rich.css));
       }
     }
     const merged = rules.join("\n");
@@ -531,9 +983,9 @@ export class PanelRenderer {
     widgets: PanelWidget[],
     kind: "header" | "footer"
   ): void {
-    const sig = widgets.map((w) => `${w.id}:${w.html}`).join("||");
+    const sig = JSON.stringify(widgets.map((w) => [w.id, w.html]));
     const lastSig = kind === "header" ? this.lastSlotHeaderSig : this.lastSlotFooterSig;
-    if (sig === lastSig) return;
+    if (sig === lastSig && container.childElementCount === widgets.length) return;
 
     if (kind === "header") {
       this.lastSlotHeaderSig = sig;
@@ -545,8 +997,8 @@ export class PanelRenderer {
     for (const w of widgets) {
       const box = document.createElement("div");
       box.className = "nx-widget-box";
-      box.dataset.widgetId = w.id;
-      box.innerHTML = this.rewriteHtmlUrls(w.html);
+      box.dataset.widgetId = String(w.id ?? "");
+      box.replaceChildren(this.sanitizeHtmlFragment(w.html));
       container.appendChild(box);
     }
   }
@@ -605,27 +1057,30 @@ export class PanelRenderer {
         main.appendChild(swatch);
       }
       if (rich.imageUrl && rich.placement !== "preview") {
-        const img = document.createElement("img");
-        img.className = "nx-inline-thumb";
-        img.src = this.resolveUrl(rich.imageUrl);
-        img.alt = rich.imageAlt || cand.displayText || cand.text;
-        const w = clamp(rich.width ?? 18, 14, 22);
-        const h = clamp(rich.height ?? 18, 14, 22);
-        img.style.width = `${w}px`;
-        img.style.height = `${h}px`;
-        main.appendChild(img);
+        const safeSrc = this.resolveUrl(rich.imageUrl, true);
+        if (safeSrc) {
+          const img = document.createElement("img");
+          img.className = "nx-inline-thumb";
+          img.src = safeSrc;
+          img.alt = String(rich.imageAlt || cand.displayText || cand.text || "");
+          const w = clamp(rich.width ?? 18, 14, 22);
+          const h = clamp(rich.height ?? 18, 14, 22);
+          img.style.width = `${w}px`;
+          img.style.height = `${h}px`;
+          main.appendChild(img);
+        }
       }
       if (rich.html && rich.placement === "inline") {
         const inlineHtml = document.createElement("span");
         inlineHtml.className = "nx-inline-html";
-        inlineHtml.innerHTML = this.rewriteHtmlUrls(rich.html);
+        inlineHtml.replaceChildren(this.sanitizeHtmlFragment(rich.html));
         main.appendChild(inlineHtml);
       }
     }
 
     const textSpan = document.createElement("span");
     textSpan.className = "nx-cand-text";
-    textSpan.textContent = cand.displayText || cand.text;
+    textSpan.textContent = String(cand.displayText || cand.text || "");
     main.appendChild(textSpan);
 
     row.appendChild(main);
@@ -633,7 +1088,7 @@ export class PanelRenderer {
     if (cand.comment) {
       const commentSpan = document.createElement("span");
       commentSpan.className = "nx-cand-comment";
-      commentSpan.textContent = cand.comment;
+      commentSpan.textContent = String(cand.comment);
       row.appendChild(commentSpan);
     }
 
@@ -658,10 +1113,10 @@ export class PanelRenderer {
     const media = document.createElement("div");
     media.className = "nx-grid-media";
 
-    const imgUrl = cand.rich?.imageUrl ? this.resolveUrl(cand.rich.imageUrl) : "";
+    const imgUrl = cand.rich?.imageUrl ? this.resolveUrl(cand.rich.imageUrl, true) : "";
     if (imgUrl) {
       let img = this.gridImgCache.get(imgUrl);
-      if (!img || img.parentElement) {
+      if (!img || img.isConnected) {
         img = document.createElement("img");
         img.className = "nx-grid-img";
         img.src = imgUrl;
@@ -671,21 +1126,21 @@ export class PanelRenderer {
           if (oldest) this.gridImgCache.delete(oldest);
         }
       }
-      img.alt = cand.rich?.imageAlt || cand.displayText || cand.text;
+      img.alt = String(cand.rich?.imageAlt || cand.displayText || cand.text || "");
       media.appendChild(img);
     } else if (cand.rich?.html) {
-      media.innerHTML = this.rewriteHtmlUrls(cand.rich.html);
+      media.replaceChildren(this.sanitizeHtmlFragment(cand.rich.html));
     } else if (cand.rich?.colorHex) {
       const swatch = document.createElement("div");
       swatch.style.width = "44px";
       swatch.style.height = "44px";
       swatch.style.borderRadius = "8px";
-      swatch.style.background = cand.rich.colorHex;
+      swatch.style.backgroundColor = cand.rich.colorHex;
       media.appendChild(swatch);
     } else {
       const fallback = document.createElement("span");
       fallback.style.fontSize = "20px";
-      fallback.textContent = cand.displayText || cand.text;
+      fallback.textContent = String(cand.displayText || cand.text || "");
       media.appendChild(fallback);
     }
 
@@ -693,8 +1148,9 @@ export class PanelRenderer {
 
     const caption = document.createElement("div");
     caption.className = "nx-grid-caption";
-    caption.textContent =
-      cand.rich?.title || cand.displayText || cand.comment || cand.text;
+    caption.textContent = String(
+      cand.rich?.title || cand.displayText || cand.comment || cand.text || ""
+    );
     tile.appendChild(caption);
 
     return tile;
@@ -742,18 +1198,31 @@ export class PanelRenderer {
       }
     }
 
-    const sigParts: string[] = [];
-    for (const w of asideWidgets) {
-      sigParts.push(`w:${w.id}:${w.html}`);
+    const sig = JSON.stringify({
+      w: asideWidgets.map((w) => [w.id, w.html]),
+      p: previewAttachments.map((p) => {
+        const r = p.rich;
+        return [
+          p.key,
+          r.kind,
+          r.title ?? "",
+          r.subtitle ?? "",
+          r.imageUrl ?? "",
+          r.imageAlt ?? "",
+          r.width ?? 0,
+          r.height ?? 0,
+          r.colorHex ?? "",
+          r.html ?? "",
+          r.footer ?? "",
+        ];
+      }),
+    });
+    if (
+      sig === this.lastAsideSig &&
+      this.asideEl.childElementCount === asideWidgets.length + previewAttachments.length
+    ) {
+      return;
     }
-    for (const p of previewAttachments) {
-      const r = p.rich;
-      sigParts.push(
-        `r:${p.key}:${r.kind}:${r.title ?? ""}:${r.subtitle ?? ""}:${r.imageUrl ?? ""}:${r.colorHex ?? ""}:${r.html ?? ""}:${r.footer ?? ""}`
-      );
-    }
-    const sig = sigParts.join("||");
-    if (sig === this.lastAsideSig) return;
     this.lastAsideSig = sig;
 
     this.asideEl.replaceChildren();
@@ -761,8 +1230,8 @@ export class PanelRenderer {
     for (const w of asideWidgets) {
       const box = document.createElement("div");
       box.className = "nx-widget-box";
-      box.dataset.widgetId = w.id;
-      box.innerHTML = this.rewriteHtmlUrls(w.html);
+      box.dataset.widgetId = String(w.id ?? "");
+      box.replaceChildren(this.sanitizeHtmlFragment(w.html));
       this.asideEl.appendChild(box);
     }
 
@@ -786,13 +1255,13 @@ export class PanelRenderer {
       if (rich.title) {
         const t = document.createElement("div");
         t.className = "nx-rich-title";
-        t.textContent = rich.title;
+        t.textContent = String(rich.title);
         titles.appendChild(t);
       }
       if (rich.subtitle) {
         const sub = document.createElement("div");
         sub.className = "nx-rich-subtitle";
-        sub.textContent = rich.subtitle;
+        sub.textContent = String(rich.subtitle);
         titles.appendChild(sub);
       }
       head.appendChild(titles);
@@ -808,33 +1277,38 @@ export class PanelRenderer {
     }
 
     if (rich.imageUrl) {
-      const wrap = document.createElement("div");
-      wrap.className = "nx-rich-img-wrap";
-      const img = document.createElement("img");
-      img.className = "nx-rich-img";
-      img.src = this.resolveUrl(rich.imageUrl);
-      img.alt = rich.imageAlt || rich.title || cand.displayText || cand.text;
-      if (rich.width) {
-        img.style.maxWidth = `${clamp(rich.width, 32, 180)}px`;
+      const safeSrc = this.resolveUrl(rich.imageUrl, true);
+      if (safeSrc) {
+        const wrap = document.createElement("div");
+        wrap.className = "nx-rich-img-wrap";
+        const img = document.createElement("img");
+        img.className = "nx-rich-img";
+        img.src = safeSrc;
+        img.alt = String(
+          rich.imageAlt || rich.title || cand.displayText || cand.text || ""
+        );
+        if (rich.width) {
+          img.style.maxWidth = `${clamp(rich.width, 32, 180)}px`;
+        }
+        if (rich.height) {
+          img.style.maxHeight = `${clamp(rich.height, 32, 120)}px`;
+        }
+        wrap.appendChild(img);
+        card.appendChild(wrap);
       }
-      if (rich.height) {
-        img.style.maxHeight = `${clamp(rich.height, 32, 120)}px`;
-      }
-      wrap.appendChild(img);
-      card.appendChild(wrap);
     }
 
     if (rich.html) {
       const htmlBox = document.createElement("div");
       htmlBox.className = "nx-rich-html";
-      htmlBox.innerHTML = this.rewriteHtmlUrls(rich.html);
+      htmlBox.replaceChildren(this.sanitizeHtmlFragment(rich.html));
       card.appendChild(htmlBox);
     }
 
     if (rich.footer) {
       const foot = document.createElement("div");
       foot.className = "nx-rich-footer";
-      foot.textContent = rich.footer;
+      foot.textContent = String(rich.footer);
       card.appendChild(foot);
     }
 

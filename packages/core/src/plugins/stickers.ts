@@ -1,9 +1,87 @@
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { definePlugin, type RichCandidate } from "@nexime/sdk";
 import { getDefaultStickersDir } from "../paths";
 
 export const STICKERS_DIR = getDefaultStickersDir();
+
+const ALLOWED_STICKER_EXTS = new Set([".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"]);
+const MAX_STICKER_BYTES = 16 * 1024 * 1024;
+
+export function isSafeStickerFilename(name: string): boolean {
+  if (!name || name.length > 128) return false;
+  if (
+    name === "." ||
+    name === ".." ||
+    name.startsWith(".") ||
+    name.includes("/") ||
+    name.includes("\\") ||
+    name.includes("..") ||
+    /[\x00-\x1f\x7f]/.test(name)
+  ) {
+    return false;
+  }
+  return path.basename(name) === name;
+}
+
+export function resolveSafeStickerPath(
+  rootDir: string,
+  filename: string,
+  mustExist = true
+): string | null {
+  if (!isSafeStickerFilename(filename)) return null;
+  const resolvedRoot = path.resolve(rootDir);
+  const candidate = path.resolve(resolvedRoot, filename);
+  if (!candidate.startsWith(resolvedRoot + path.sep)) {
+    return null;
+  }
+
+  if (!mustExist) {
+    try {
+      const rootLstat = lstatSync(resolvedRoot);
+      if (rootLstat.isSymbolicLink() || !rootLstat.isDirectory()) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+    try {
+      const st = lstatSync(candidate);
+      if (st.isSymbolicLink() || !st.isFile()) {
+        return null;
+      }
+    } catch {
+      // File does not exist yet — safe to create inside resolvedRoot
+    }
+    return candidate;
+  }
+
+  try {
+    const st = lstatSync(candidate);
+    if (st.isSymbolicLink() || !st.isFile() || st.size <= 0 || st.size > MAX_STICKER_BYTES) {
+      return null;
+    }
+    const realRoot = realpathSync(resolvedRoot);
+    const realFile = realpathSync(candidate);
+    if (!realFile.startsWith(realRoot + path.sep)) {
+      return null;
+    }
+    return realFile;
+  } catch {
+    return null;
+  }
+}
 
 interface BuiltinStickerSpec {
   id: string;
@@ -213,22 +291,92 @@ const BUILTIN_STICKERS: BuiltinStickerSpec[] = [
 ];
 
 function getPublicOrigin(): string {
-  return process.env.NEXIME_PUBLIC_ORIGIN || "http://127.0.0.1:18990";
+  const raw = (process.env.NEXIME_PUBLIC_ORIGIN || "http://127.0.0.1:18990")
+    .trim()
+    .replace(/\/+$/, "");
+  if (/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(raw)) {
+    return raw;
+  }
+  return "http://127.0.0.1:18990";
 }
 
 async function ensureBuiltinStickers(): Promise<void> {
-  mkdirSync(STICKERS_DIR, { recursive: true });
+  try {
+    mkdirSync(STICKERS_DIR, { recursive: true });
+  } catch {
+    return;
+  }
+
   for (const spec of BUILTIN_STICKERS) {
-    const svgPath = path.join(STICKERS_DIR, spec.filename);
-    writeFileSync(svgPath, spec.svg, "utf8");
-    const pngPath = path.join(STICKERS_DIR, spec.id + ".png");
-    if (!existsSync(pngPath)) {
+    const svgPath = resolveSafeStickerPath(STICKERS_DIR, spec.filename, false);
+    if (!svgPath) continue;
+
+    try {
+      let needsWrite = true;
+      if (existsSync(svgPath)) {
+        try {
+          if (readFileSync(svgPath, "utf8") === spec.svg) {
+            needsWrite = false;
+          }
+        } catch {
+          needsWrite = true;
+        }
+      }
+      if (needsWrite) {
+        writeFileSync(svgPath, spec.svg, "utf8");
+      }
+    } catch {
+      continue;
+    }
+
+    const pngFilename = `${spec.id}.png`;
+    if (resolveSafeStickerPath(STICKERS_DIR, pngFilename, true)) {
+      continue;
+    }
+    const pngPath = resolveSafeStickerPath(STICKERS_DIR, pngFilename, false);
+    if (!pngPath) continue;
+
+    const tmpPngName = `${spec.id}_${process.pid}.tmp.png`;
+    const tmpPngPath = path.resolve(STICKERS_DIR, tmpPngName);
+    if (!tmpPngPath.startsWith(path.resolve(STICKERS_DIR) + path.sep)) continue;
+
+    try {
+      const tmpSt = (() => {
+        try {
+          return lstatSync(tmpPngPath);
+        } catch {
+          return null;
+        }
+      })();
+      if (tmpSt) {
+        if (tmpSt.isSymbolicLink()) continue;
+        rmSync(tmpPngPath, { force: true });
+      }
+
+      const proc = Bun.spawn(
+        ["rsvg-convert", "-w", "256", "-h", "256", svgPath, "-o", tmpPngPath],
+        { stdout: "ignore", stderr: "ignore" }
+      );
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        try {
+          proc.kill();
+        } catch {
+          // ignore
+        }
+      }, 3000);
+      const code = await proc.exited;
+      clearTimeout(timer);
+
+      if (!timedOut && code === 0 && existsSync(tmpPngPath) && statSync(tmpPngPath).size > 0) {
+        renameSync(tmpPngPath, pngPath);
+      } else {
+        rmSync(tmpPngPath, { force: true });
+      }
+    } catch {
       try {
-        const proc = Bun.spawn(
-          ["rsvg-convert", "-w", "256", "-h", "256", svgPath, "-o", pngPath],
-          { stdout: "ignore", stderr: "ignore" }
-        );
-        await proc.exited;
+        rmSync(tmpPngPath, { force: true });
       } catch {
         // SVG still works directly if rsvg-convert is unavailable
       }
@@ -250,8 +398,12 @@ interface ResolvedStickerItem {
 function listAllStickers(): ResolvedStickerItem[] {
   const originMap = new Map<string, ResolvedStickerItem>();
   for (const b of BUILTIN_STICKERS) {
-    const pngPath = path.join(STICKERS_DIR, `${b.id}.png`);
-    const svgPath = path.join(STICKERS_DIR, b.filename);
+    if (!isSafeStickerFilename(b.filename) || !isSafeStickerFilename(`${b.id}.png`)) {
+      continue;
+    }
+    const validPng = resolveSafeStickerPath(STICKERS_DIR, `${b.id}.png`, true);
+    const validSvg = resolveSafeStickerPath(STICKERS_DIR, b.filename, true);
+    const fallbackSvg = path.resolve(STICKERS_DIR, b.filename);
     originMap.set(b.id, {
       id: b.id,
       filename: b.filename,
@@ -260,18 +412,36 @@ function listAllStickers(): ResolvedStickerItem[] {
       emoji: b.emoji,
       keywords: b.keywords,
       pinyinTriggers: b.pinyinTriggers,
-      copyPath: existsSync(pngPath) ? pngPath : svgPath,
+      copyPath: validPng ?? validSvg ?? fallbackSvg,
     });
   }
 
   // Also discover any custom user-dropped .png/.jpg/.gif/.webp/.svg in ~/.local/share/nexime/stickers/
   if (existsSync(STICKERS_DIR)) {
     try {
-      for (const file of readdirSync(STICKERS_DIR)) {
+      const entries = readdirSync(STICKERS_DIR, { withFileTypes: true }).sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
+      for (const entry of entries) {
+        if (!entry.isFile() || entry.isSymbolicLink()) continue;
+        const file = entry.name;
+        if (!isSafeStickerFilename(file)) continue;
         const ext = path.extname(file).toLowerCase();
-        if (![".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp"].includes(ext)) continue;
+        if (!ALLOWED_STICKER_EXTS.has(ext)) continue;
+
+        const safeCopyPath = resolveSafeStickerPath(STICKERS_DIR, file, true);
+        if (!safeCopyPath) continue;
+
         const base = path.basename(file, ext);
-        if (originMap.has(base)) continue;
+        if (!base || base === "." || base === ".." || base.startsWith(".")) continue;
+
+        const existing = originMap.get(base);
+        if (existing) {
+          if (ext === ".png" && existing.copyPath.toLowerCase().endsWith(".svg")) {
+            existing.copyPath = safeCopyPath;
+          }
+          continue;
+        }
         originMap.set(base, {
           id: base,
           filename: file,
@@ -280,7 +450,7 @@ function listAllStickers(): ResolvedStickerItem[] {
           emoji: `[${base}]`,
           keywords: [base.toLowerCase()],
           pinyinTriggers: [base.toLowerCase()],
-          copyPath: path.join(STICKERS_DIR, file),
+          copyPath: safeCopyPath,
         });
       }
     } catch {

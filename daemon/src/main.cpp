@@ -1,4 +1,5 @@
 #include "llama_engine.hpp"
+#include "pinyin_segment.hpp"
 
 #include <atomic>
 #include <cerrno>
@@ -10,6 +11,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <list>
+#include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <poll.h>
 #include <sstream>
@@ -22,6 +26,9 @@
 
 namespace {
 
+constexpr size_t kMaxLineBufferBytes = 64 * 1024;
+constexpr size_t kMaxConcurrentClients = 64;
+
 volatile sig_atomic_t g_stop = 0;
 std::atomic<uint64_t> g_latest_predict_gen{0};
 
@@ -30,20 +37,63 @@ void handle_signal(int) {
 }
 
 bool is_client_alive(int cfd) {
-    pollfd pfd{cfd, POLLIN, 0};
-    int rc = poll(&pfd, 1, 0);
-    if (rc < 0 && errno != EINTR) {
+    if (cfd < 0) {
         return false;
+    }
+    pollfd pfd{cfd, 0, 0};
+    int rc = poll(&pfd, 1, 0);
+    if (rc < 0) {
+        return errno == EINTR;
     }
     if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) {
         return false;
     }
-    char tmp;
-    ssize_t r = recv(cfd, &tmp, 1, MSG_PEEK | MSG_DONTWAIT);
-    if (r == 0 || (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
-        return false;
-    }
     return true;
+}
+
+std::string json_string_or(const nlohmann::json &obj, const char *key,
+                           const std::string &def_val) {
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) {
+        return def_val;
+    }
+    if (it->is_string()) {
+        return it->get<std::string>();
+    }
+    throw std::invalid_argument(std::string("Field '") + key + "' must be a string");
+}
+
+int json_int_or(const nlohmann::json &obj, const char *key, int def_val) {
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) {
+        return def_val;
+    }
+    if (it->is_number_integer()) {
+        return it->get<int>();
+    }
+    throw std::invalid_argument(std::string("Field '") + key + "' must be an integer");
+}
+
+bool json_bool_or(const nlohmann::json &obj, const char *key, bool def_val) {
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) {
+        return def_val;
+    }
+    if (it->is_boolean()) {
+        return it->get<bool>();
+    }
+    throw std::invalid_argument(std::string("Field '") + key + "' must be a boolean");
+}
+
+double json_double_or(const nlohmann::json &obj, const char *key, double def_val) {
+    auto it = obj.find(key);
+    if (it == obj.end() || it->is_null()) {
+        return def_val;
+    }
+    if (it->is_number()) {
+        return it->get<double>();
+    }
+    throw std::invalid_argument(std::string("Field '") + key + "' must be a number");
 }
 
 std::string get_xdg_data_home() {
@@ -100,90 +150,145 @@ bool send_all(int fd, const std::string &data) {
     size_t sent = 0;
     while (sent < data.size()) {
         ssize_t n = send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL);
-        if (n <= 0) return false;
+        if (n < 0) {
+            if (errno == EINTR) {
+                if (g_stop && sent == 0) {
+                    return false;
+                }
+                continue;
+            }
+            if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                pollfd pfd{fd, POLLOUT, 0};
+                int prc = poll(&pfd, 1, 1000);
+                if (prc <= 0) {
+                    return false;
+                }
+                continue;
+            }
+            return false;
+        }
+        if (n == 0) {
+            return false;
+        }
         sent += static_cast<size_t>(n);
     }
     return true;
 }
 
 void handle_client_connection(int cfd, qwen_pinyin::LlamaPinyinEngine &engine) {
-    std::string buf;
-    char tmp[4096];
-    while (!g_stop) {
-        ssize_t n = recv(cfd, tmp, sizeof(tmp), 0);
-        if (n <= 0) break;
-        buf.append(tmp, static_cast<size_t>(n));
-        size_t nl;
-        while ((nl = buf.find('\n')) != std::string::npos) {
-            std::string line = buf.substr(0, nl);
-            buf.erase(0, nl + 1);
-            if (line.empty()) continue;
-
-            nlohmann::json resp;
-            try {
-                auto req = nlohmann::json::parse(line);
-                std::string op = req.value("op", "predict");
-                if (req.contains("req_id")) {
-                    resp["req_id"] = req["req_id"];
+    try {
+        std::string buf;
+        char tmp[4096];
+        while (!g_stop) {
+            ssize_t n = recv(cfd, tmp, sizeof(tmp), 0);
+            if (n < 0) {
+                if (errno == EINTR && !g_stop) {
+                    continue;
                 }
-                if (op == "ping" || op == "status") {
-                    resp["ok"] = true;
-                    resp["sleeping"] = engine.is_sleeping();
-                    resp["rss_mb"] = read_rss_mb();
-                } else if (op == "warmup") {
-                    bool ok = engine.wakeup();
-                    resp["ok"] = ok;
-                    resp["sleeping"] = engine.is_sleeping();
-                    resp["rss_mb"] = read_rss_mb();
-                    if (!ok) {
-                        resp["error"] = "Failed to wake model";
-                    }
-                } else if (op == "sleep") {
-                    engine.sleep_now();
-                    resp["ok"] = true;
-                    resp["sleeping"] = engine.is_sleeping();
-                    resp["rss_mb"] = read_rss_mb();
-                } else if (op == "clear_cache") {
-                    engine.clear_caches();
-                    resp["ok"] = true;
-                } else if (op == "predict") {
-                    const uint64_t my_gen =
-                        g_latest_predict_gen.fetch_add(1, std::memory_order_relaxed) + 1;
-                    qwen_pinyin::PredictOptions opts;
-                    opts.ctx = req.value("ctx", "");
-                    opts.py_raw = req.value("py", "");
-                    opts.top_k = req.value("top_k", 5);
-                    opts.use_hybrid = req.value("hybrid", true);
-                    opts.typo_tolerant = req.value("typo_tolerant", true);
-                    opts.typo_penalty_scale = req.value("typo_penalty", 1.0);
-                    opts.should_cancel = [cfd, my_gen]() {
-                        return g_latest_predict_gen.load(std::memory_order_relaxed) != my_gen ||
-                               !is_client_alive(cfd);
-                    };
-
-                    auto r = engine.predict(opts);
-                    if (!r.ok && r.error == "cancelled" && !is_client_alive(cfd)) {
-                        return;
-                    }
-                    resp["ok"] = r.ok;
-                    resp["candidates"] = r.candidates;
-                    resp["segments"] = r.segments;
-                    resp["ms"] = r.latency_ms;
-                    if (!r.ok && !r.error.empty()) {
-                        resp["error"] = r.error;
-                    }
-                } else {
-                    resp["ok"] = false;
-                    resp["error"] = "Unknown op: " + op;
-                }
-            } catch (const std::exception &e) {
-                resp["ok"] = false;
-                resp["error"] = e.what();
+                break;
             }
-            if (!send_all(cfd, resp.dump() + "\n")) {
+            if (n == 0) {
+                break;
+            }
+            if (buf.size() + static_cast<size_t>(n) > kMaxLineBufferBytes) {
+                const std::string err_msg =
+                    "{\"ok\":false,\"error\":\"Request line exceeds maximum size\"}\n";
+                send_all(cfd, err_msg);
                 return;
             }
+            buf.append(tmp, static_cast<size_t>(n));
+            size_t nl;
+            while (!g_stop && (nl = buf.find('\n')) != std::string::npos) {
+                std::string line = buf.substr(0, nl);
+                buf.erase(0, nl + 1);
+                if (!line.empty() && line.back() == '\r') {
+                    line.pop_back();
+                }
+                if (line.empty()) continue;
+
+                nlohmann::json resp;
+                try {
+                    auto req = nlohmann::json::parse(line);
+                    if (!req.is_object()) {
+                        throw std::invalid_argument("Request must be a JSON object");
+                    }
+                    std::string op = json_string_or(req, "op", "predict");
+                    if (req.contains("req_id")) {
+                        resp["req_id"] = req["req_id"];
+                    }
+                    if (op == "ping" || op == "status") {
+                        resp["ok"] = true;
+                        resp["sleeping"] = engine.is_sleeping();
+                        resp["rss_mb"] = read_rss_mb();
+                    } else if (op == "warmup") {
+                        bool ok = engine.wakeup();
+                        resp["ok"] = ok;
+                        resp["sleeping"] = engine.is_sleeping();
+                        resp["rss_mb"] = read_rss_mb();
+                        if (!ok) {
+                            resp["error"] = "Failed to wake model";
+                        }
+                    } else if (op == "sleep") {
+                        engine.sleep_now();
+                        resp["ok"] = true;
+                        resp["sleeping"] = engine.is_sleeping();
+                        resp["rss_mb"] = read_rss_mb();
+                    } else if (op == "clear_cache") {
+                        engine.clear_caches();
+                        resp["ok"] = true;
+                    } else if (op == "predict") {
+                        const uint64_t my_gen =
+                            g_latest_predict_gen.fetch_add(1, std::memory_order_relaxed) + 1;
+                        qwen_pinyin::PredictOptions opts;
+                        opts.ctx = qwen_pinyin::utf8_tail(
+                            json_string_or(req, "ctx", ""), 96);
+                        opts.py_raw = json_string_or(req, "py", "");
+                        opts.top_k = json_int_or(req, "top_k", 5);
+                        opts.use_hybrid = json_bool_or(req, "hybrid", true);
+                        opts.typo_tolerant = json_bool_or(req, "typo_tolerant", true);
+                        opts.typo_penalty_scale = json_double_or(req, "typo_penalty", 1.0);
+                        opts.should_cancel = [cfd, my_gen]() {
+                            return g_stop != 0 ||
+                                   g_latest_predict_gen.load(std::memory_order_relaxed) != my_gen ||
+                                   !is_client_alive(cfd);
+                        };
+
+                        auto r = engine.predict(opts);
+                        if (!r.ok && r.error == "cancelled" &&
+                            (g_stop != 0 || !is_client_alive(cfd))) {
+                            return;
+                        }
+                        resp["ok"] = r.ok;
+                        resp["candidates"] = r.candidates;
+                        resp["segments"] = r.segments;
+                        resp["ms"] = r.latency_ms;
+                        if (!r.ok && !r.error.empty()) {
+                            resp["error"] = r.error;
+                        }
+                    } else {
+                        resp["ok"] = false;
+                        resp["error"] = "Unknown op: " + op;
+                    }
+                } catch (const std::exception &e) {
+                    resp["ok"] = false;
+                    resp["error"] = e.what();
+                }
+
+                std::string wire;
+                try {
+                    wire = resp.dump(-1, ' ', false,
+                                     nlohmann::json::error_handler_t::replace);
+                    wire.push_back('\n');
+                } catch (const std::exception &) {
+                    wire = "{\"ok\":false,\"error\":\"Response serialization failed\"}\n";
+                }
+                if (!send_all(cfd, wire)) {
+                    return;
+                }
+            }
         }
+    } catch (...) {
+        // Never allow exceptions to escape onto std::thread and terminate the daemon
     }
 }
 
@@ -213,12 +318,12 @@ void run_benchmark(qwen_pinyin::LlamaPinyinEngine &engine) {
         {"", "jttqzh", true, true},
     };
     // Warmup
-    engine.predict({"", "nihao", 5, true, true, 1.0});
+    engine.predict({"", "nihao", 5, true, true, 1.0, {}});
     engine.clear_caches();
 
     double total_ms = 0.0;
     for (const auto &c : cases) {
-        auto r = engine.predict({c.ctx, c.py, 5, c.hybrid, c.typo, 1.0});
+        auto r = engine.predict({c.ctx, c.py, 5, c.hybrid, c.typo, 1.0, {}});
         total_ms += r.latency_ms;
         std::cout << "ctx=[" << c.ctx << "] py=[" << c.py << "] ("
                   << r.latency_ms << " ms): ";
@@ -245,37 +350,42 @@ int main(int argc, char **argv) {
     bool bench = false;
     qwen_pinyin::PredictOptions shot_opts;
 
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
-        auto next = [&]() -> std::string {
-            if (i + 1 >= argc) {
-                std::cerr << "Missing argument after " << a << "\n";
-                std::exit(2);
+    try {
+        for (int i = 1; i < argc; ++i) {
+            std::string a = argv[i];
+            auto next = [&]() -> std::string {
+                if (i + 1 >= argc) {
+                    std::cerr << "Missing argument after " << a << "\n";
+                    std::exit(2);
+                }
+                return argv[++i];
+            };
+            if (a == "--model") cfg.model_path = next();
+            else if (a == "--lexicon") cfg.lexicon_path = next();
+            else if (a == "--typo-graph") cfg.typo_graph_path = next();
+            else if (a == "--socket") socket_path = next();
+            else if (a == "--threads") cfg.n_threads = std::stoi(next());
+            else if (a == "--ngl") cfg.n_gpu_layers = std::stoi(next());
+            else if (a == "--beams") cfg.num_beams = std::stoi(next());
+            else if (a == "--n-ctx") cfg.n_ctx = std::stoi(next());
+            else if (a == "--idle-sleep-sec") cfg.idle_sleep_sec = std::stoi(next());
+            else if (a == "--lazy-load") cfg.lazy_load = true;
+            else if (a == "--oneshot") oneshot = true;
+            else if (a == "--bench") bench = true;
+            else if (a == "--ctx") shot_opts.ctx = next();
+            else if (a == "--py") shot_opts.py_raw = next();
+            else if (a == "--top-k") shot_opts.top_k = std::stoi(next());
+            else if (a == "--no-hybrid") shot_opts.use_hybrid = false;
+            else if (a == "--no-typo") shot_opts.typo_tolerant = false;
+            else if (a == "--typo-penalty") shot_opts.typo_penalty_scale = std::stod(next());
+            else {
+                std::cerr << "Unknown flag: " << a << "\n";
+                return 2;
             }
-            return argv[++i];
-        };
-        if (a == "--model") cfg.model_path = next();
-        else if (a == "--lexicon") cfg.lexicon_path = next();
-        else if (a == "--typo-graph") cfg.typo_graph_path = next();
-        else if (a == "--socket") socket_path = next();
-        else if (a == "--threads") cfg.n_threads = std::stoi(next());
-        else if (a == "--ngl") cfg.n_gpu_layers = std::stoi(next());
-        else if (a == "--beams") cfg.num_beams = std::stoi(next());
-        else if (a == "--n-ctx") cfg.n_ctx = std::stoi(next());
-        else if (a == "--idle-sleep-sec") cfg.idle_sleep_sec = std::stoi(next());
-        else if (a == "--lazy-load") cfg.lazy_load = true;
-        else if (a == "--oneshot") oneshot = true;
-        else if (a == "--bench") bench = true;
-        else if (a == "--ctx") shot_opts.ctx = next();
-        else if (a == "--py") shot_opts.py_raw = next();
-        else if (a == "--top-k") shot_opts.top_k = std::stoi(next());
-        else if (a == "--no-hybrid") shot_opts.use_hybrid = false;
-        else if (a == "--no-typo") shot_opts.typo_tolerant = false;
-        else if (a == "--typo-penalty") shot_opts.typo_penalty_scale = std::stod(next());
-        else {
-            std::cerr << "Unknown flag: " << a << "\n";
-            return 2;
         }
+    } catch (const std::exception &e) {
+        std::cerr << "Invalid CLI argument: " << e.what() << "\n";
+        return 2;
     }
 
     qwen_pinyin::LlamaPinyinEngine engine;
@@ -284,6 +394,7 @@ int main(int argc, char **argv) {
     }
 
     if (oneshot) {
+        shot_opts.ctx = qwen_pinyin::utf8_tail(shot_opts.ctx, 96);
         auto r = engine.predict(shot_opts);
         nlohmann::json j{
             {"ok", r.ok},
@@ -292,7 +403,11 @@ int main(int argc, char **argv) {
             {"ms", r.latency_ms},
             {"rss_mb", read_rss_mb()},
         };
-        std::cout << j.dump(2) << "\n";
+        if (!r.ok && !r.error.empty()) {
+            j["error"] = r.error;
+        }
+        std::cout << j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace)
+                  << "\n";
         return r.ok ? 0 : 1;
     }
 
@@ -301,16 +416,27 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    // Unix domain socket daemon
-    std::signal(SIGINT, handle_signal);
-    std::signal(SIGTERM, handle_signal);
+    // Unix domain socket daemon (install signal handlers without SA_RESTART so blocking I/O wakes)
+    struct sigaction sa{};
+    sa.sa_handler = handle_signal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGTERM, &sa, nullptr);
     std::signal(SIGPIPE, SIG_IGN);
 
-    std::filesystem::create_directories(
-        std::filesystem::path(socket_path).parent_path());
+    const auto parent_dir = std::filesystem::path(socket_path).parent_path();
+    if (!parent_dir.empty()) {
+        std::error_code ec;
+        std::filesystem::create_directories(parent_dir, ec);
+    }
     unlink(socket_path.c_str());
 
+#ifdef SOCK_CLOEXEC
+    int sfd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
     int sfd = socket(AF_UNIX, SOCK_STREAM, 0);
+#endif
     if (sfd < 0) {
         std::perror("socket");
         return 1;
@@ -343,24 +469,107 @@ int main(int argc, char **argv) {
               << " sleeping=" << (engine.is_sleeping() ? "true" : "false")
               << " RSS=" << read_rss_mb() << " MB\n";
 
+    struct ClientSlot {
+        int fd = -1;
+        std::atomic<bool> done{false};
+        std::thread worker;
+    };
+    std::mutex clients_mu;
+    std::list<std::unique_ptr<ClientSlot>> clients;
+
+    auto reap_finished_clients = [&]() -> size_t {
+        std::vector<std::unique_ptr<ClientSlot>> finished_slots;
+        size_t remaining = 0;
+        {
+            std::lock_guard<std::mutex> lk(clients_mu);
+            for (auto it = clients.begin(); it != clients.end();) {
+                if ((*it)->done.load(std::memory_order_acquire)) {
+                    finished_slots.push_back(std::move(*it));
+                    it = clients.erase(it);
+                } else {
+                    ++remaining;
+                    ++it;
+                }
+            }
+        }
+        for (auto &slot : finished_slots) {
+            if (slot->worker.joinable()) {
+                slot->worker.join();
+            }
+        }
+        return remaining;
+    };
+
     int idle_ticks = 0;
     while (!g_stop) {
         pollfd pfd{sfd, POLLIN, 0};
         int rc = poll(&pfd, 1, 250);
+        reap_finished_clients();
         if (++idle_ticks >= 20) {
             idle_ticks = 0;
             engine.maybe_hibernate_idle();
         }
-        if (rc <= 0) continue;
+        if (rc <= 0 || g_stop) continue;
+
+#ifdef SOCK_CLOEXEC
+        int cfd = accept4(sfd, nullptr, nullptr, SOCK_CLOEXEC);
+#else
         int cfd = accept(sfd, nullptr, nullptr);
+#endif
         if (cfd < 0) continue;
-        std::thread([cfd, &engine]() {
-            handle_client_connection(cfd, engine);
+
+        if (reap_finished_clients() >= kMaxConcurrentClients) {
+            send_all(cfd, "{\"ok\":false,\"error\":\"Too many concurrent connections\"}\n");
             close(cfd);
-        }).detach();
+            continue;
+        }
+
+        auto slot = std::make_unique<ClientSlot>();
+        slot->fd = cfd;
+        ClientSlot *slot_ptr = slot.get();
+
+        std::lock_guard<std::mutex> lk(clients_mu);
+        try {
+            slot->worker = std::thread([cfd, slot_ptr, &clients_mu, &engine]() {
+                handle_client_connection(cfd, engine);
+                std::lock_guard<std::mutex> clk(clients_mu);
+                if (slot_ptr->fd >= 0) {
+                    close(slot_ptr->fd);
+                    slot_ptr->fd = -1;
+                }
+                slot_ptr->done.store(true, std::memory_order_release);
+            });
+            clients.push_back(std::move(slot));
+        } catch (const std::exception &) {
+            close(cfd);
+        }
     }
 
     close(sfd);
     unlink(socket_path.c_str());
+
+    // Signal active predictions and unblock any client sockets blocked in recv()/send()
+    g_latest_predict_gen.fetch_add(1, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> lk(clients_mu);
+        for (auto &slot : clients) {
+            if (slot->fd >= 0) {
+                shutdown(slot->fd, SHUT_RDWR);
+            }
+        }
+    }
+
+    // Join all worker threads before `engine` is destroyed
+    std::list<std::unique_ptr<ClientSlot>> remaining_clients;
+    {
+        std::lock_guard<std::mutex> lk(clients_mu);
+        remaining_clients.swap(clients);
+    }
+    for (auto &slot : remaining_clients) {
+        if (slot->worker.joinable()) {
+            slot->worker.join();
+        }
+    }
+
     return 0;
 }

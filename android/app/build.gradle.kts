@@ -14,8 +14,8 @@ android {
         applicationId = "dev.nexime.ime"
         minSdk = 28
         targetSdk = 35
-        versionCode = if (bundleGguf) 5 else 4
-        versionName = if (bundleGguf) "0.3.0-qwen3" else "0.3.0"
+        versionCode = if (bundleGguf) 7 else 6
+        versionName = if (bundleGguf) "0.4.0-qwen3" else "0.4.0"
 
         ndk {
             abiFilters += if (bundleGguf) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
@@ -71,7 +71,7 @@ android {
     }
 
     if (bundleGguf) {
-        sourceSets.getByName("main").assets.srcDir("src/bundledModel/assets")
+        sourceSets.getByName("main").assets.directories.add("src/bundledModel/assets")
     }
 
     packaging {

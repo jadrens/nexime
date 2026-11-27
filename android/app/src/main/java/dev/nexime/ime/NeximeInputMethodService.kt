@@ -1,11 +1,14 @@
 package dev.nexime.ime
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.SystemClock
+import android.os.UserManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.text.InputType
@@ -34,9 +37,12 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -48,7 +54,7 @@ import kotlin.math.min
  *
  * Parity highlights with Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `panel-ui`):
  * 1. **96-character surrounding context**: `currentInputConnection?.getTextBeforeCursor(96, 0)`
- *    merged with progressive `partialPrefixText` and `rollingCtx`.
+ *    merged with progressive `partialPrefixText` and `rollingCtx` (strictly isolated in PASSWORD mode).
  * 2. **Gboard Composing Strip & Optional Inline Preedit**: Defaults to Gboard `inline_composing="false"`
  *    so spaced Shuangpin preedit (`ni hk`, `bz j;`) renders cleanly in Gboard's top composing strip
  *    without fighting target `EditText` underlines; optionally calls `setComposingText` when enabled.
@@ -64,10 +70,13 @@ import kotlin.math.min
  * 6. **2-phase hybrid latency**: Phase 0 (`< 2ms` SQLite + `AndroidUserDict` + built-in commands)
  *    updates on every tap; Phase 1 (`NativeEngineBridge`, 220ms pause-debounce) merges Qwen3-0.6B
  *    neural candidates.
- * 7. **Ergonomics & Productivity**: Live bottom spacing (`0..64dp` + nav-bar inset toggle),
- *    keyboard height scaling (`75%..130%`), one-handed mode, and `AndroidClipboardStore`.
+ * 7. **Ergonomics & Productivity**: Live bottom spacing (`0..96dp` + nav-bar inset toggle),
+ *    keyboard height (`75%..130%`) & width (`72%..100%`) scaling, horizontal offset (`-80..+80dp`),
+ *    one-handed mode, customizable toolbar (`toolbarOrder`), Gboard text-editing cursor/selection
+ *    panel (`TEXT_EDIT`), categorized symbols (`FULL_SYMBOLS`), and active `onWindowShown()`
+ *    clipboard sync via `AndroidClipboardStore`.
  * 8. **Zero idle RAM/battery**: Automatically calls `engineBridge.hibernate()` on
- *    `onFinishInputView()` and `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`.
+ *    `onFinishInputView()`, `onWindowHidden()`, and `onTrimMemory(TRIM_MEMORY_UI_HIDDEN)`.
  */
 class NeximeInputMethodService :
     InputMethodService(),
@@ -88,9 +97,30 @@ class NeximeInputMethodService :
         const val PREF_BOTTOM_PADDING_DP = "bottom_padding_dp"
         const val PREF_RESPECT_NAV_BAR_INSET = "respect_nav_bar_inset"
         const val PREF_KEYBOARD_HEIGHT_PERCENT = "keyboard_height_percent"
+        const val PREF_KEYBOARD_WIDTH_PERCENT = "keyboard_width_percent"
+        const val PREF_KEYBOARD_OFFSET_X_DP = "keyboard_offset_x_dp"
         const val PREF_ONE_HANDED_MODE = "one_handed_mode"
+        const val PREF_TOOLBAR_ORDER = "toolbar_order"
         const val PREF_USER_DICT_EPOCH = "user_dict_epoch"
         const val PREF_EXTERNAL_DICT_EPOCH = "external_dict_epoch"
+
+        val DEFAULT_TOOLBAR_ORDER = listOf(
+            "clipboard",
+            "full_symbols",
+            "text_edit",
+            "resize",
+            "settings"
+        )
+
+        fun parseToolbarOrder(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return DEFAULT_TOOLBAR_ORDER
+            val parsed = raw
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            return parsed.ifEmpty { DEFAULT_TOOLBAR_ORDER }
+        }
 
         private const val MAX_CTX_CHARS = 96
         private const val SHIFT_DOUBLE_TAP_MS = 350L
@@ -108,6 +138,12 @@ class NeximeInputMethodService :
 
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val composeGenCounter = AtomicLong(0L)
+
+    private var activeComposeView: ComposeView? = null
+    private var pluginQueryJob: Job? = null
+    private var clipboardSyncJob: Job? = null
+    private var assetInitJob: Job? = null
+    private var userUnlockedReceiver: BroadcastReceiver? = null
 
     private lateinit var prefs: SharedPreferences
     private lateinit var engineBridge: NativeEngineBridge
@@ -129,7 +165,11 @@ class NeximeInputMethodService :
     private var bottomPaddingDp by mutableIntStateOf(8)
     private var respectNavBarInset by mutableStateOf(true)
     private var keyboardHeightPercent by mutableIntStateOf(100)
+    private var keyboardWidthPercent by mutableIntStateOf(100)
+    private var keyboardOffsetXDp by mutableIntStateOf(0)
     private var oneHandedMode by mutableStateOf("off")
+    private var selectionLockActive by mutableStateOf(false)
+    private var toolbarOrder by mutableStateOf(DEFAULT_TOOLBAR_ORDER)
 
     private var currentLayer by mutableStateOf(GboardLayer.PRIME)
     private var overlayPanel by mutableStateOf(GboardOverlayPanel.NONE)
@@ -139,6 +179,7 @@ class NeximeInputMethodService :
     private var lastShiftTapElapsedMs: Long = 0L
     private var editorAction by mutableStateOf(GboardEditorAction.ENTER)
     private var inputMode by mutableStateOf(GboardInputMode.NORMAL)
+    private var incognitoNoPersonalizedLearning: Boolean = false
     private var moreCandidatesExpanded by mutableStateOf(false)
     private var singleCharFilter by mutableStateOf(false)
 
@@ -156,6 +197,7 @@ class NeximeInputMethodService :
     private var rollingCtx: String = ""
     private var partialPrefixText: String = ""
     private val partialSyllables = ArrayList<String>()
+    private var partialIneligibleForUserDict: Boolean = false
     private var quoteDoubleOpen = true
     private var hadInlineComposingInEditor = false
     private var hadEnglishComposingInEditor = false
@@ -166,22 +208,39 @@ class NeximeInputMethodService :
     private val isEnglishAutocompleteActive: Boolean
         get() = englishMode && inputMode == GboardInputMode.NORMAL
 
+    private fun isUserUnlocked(): Boolean {
+        return runCatching {
+            getSystemService(UserManager::class.java)?.isUserUnlocked != false
+        }.getOrDefault(true)
+    }
+
+    private fun activeStorageContext(): Context {
+        return if (isUserUnlocked()) this else createDeviceProtectedStorageContext()
+    }
+
+    private fun moveLifecycleTo(target: Lifecycle.State) {
+        val current = lifecycleRegistry.currentState
+        if (current == Lifecycle.State.DESTROYED || current == target) return
+        if (current == Lifecycle.State.INITIALIZED && target != Lifecycle.State.CREATED) return
+        lifecycleRegistry.currentState = target
+    }
+
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
         reloadPreferences(sp)
         if (key == PREF_MODEL_EPOCH && ::engineBridge.isInitialized) {
-            initNativeEngine()
+            initNativeEngine(activeStorageContext())
         }
         if (key == PREF_USER_DICT_EPOCH && ::userDict.isInitialized) {
-            userDict.clearAll()
-            reopenUserAndLexiconHelpers()
+            runCatching { userDict.clearAll() }
+            reopenUserAndLexiconHelpers(activeStorageContext())
         }
         if (key == PREF_EXTERNAL_DICT_EPOCH) {
-            reopenUserAndLexiconHelpers()
+            reopenUserAndLexiconHelpers(activeStorageContext())
         }
     }
 
-    private fun reopenUserAndLexiconHelpers() {
-        val modelsDir = File(filesDir, "models")
+    private fun reopenUserAndLexiconHelpers(storageCtx: Context = activeStorageContext()) {
+        val modelsDir = File(storageCtx.filesDir, "models")
         val sqliteFile = File(modelsDir, "rime_base_words.sqlite")
         val userDictFile = File(modelsDir, "user_dict.sqlite")
         if (::autocorrectAndNextWord.isInitialized) {
@@ -206,7 +265,7 @@ class NeximeInputMethodService :
     }
 
     private fun dismissNextWordPredictions() {
-        if (showingNextWordPredictions) {
+        if (showingNextWordPredictions || (rawInput.isEmpty() && candidates.isNotEmpty())) {
             showingNextWordPredictions = false
             if (rawInput.isEmpty()) {
                 candidates = emptyList()
@@ -217,10 +276,42 @@ class NeximeInputMethodService :
         }
     }
 
-    private fun refreshClipboardState() {
+    private fun refreshClipboardState(syncSystem: Boolean = true) {
         if (!::clipboardStore.isInitialized) return
-        clipboardItems = clipboardStore.getClips()
-        clipboardSuggestion = clipboardStore.getRecentSuggestion()
+        val shouldSync = syncSystem && inputMode != GboardInputMode.PASSWORD
+        clipboardItems = if (shouldSync) {
+            clipboardStore.syncSystemClipboardNow()
+        } else {
+            clipboardStore.getClips()
+        }
+        clipboardSuggestion = if (inputMode == GboardInputMode.PASSWORD) {
+            null
+        } else {
+            clipboardStore.getRecentSuggestion()
+        }
+    }
+
+    private fun applySelectedSchemaId(requestedSchemaId: String) {
+        val nextSchema = if (ShuangpinDecoder.SCHEMAS.containsKey(requestedSchemaId)) {
+            requestedSchemaId
+        } else {
+            "microsoft"
+        }
+        if (::prefs.isInitialized) {
+            prefs.edit().putString(PREF_SCHEMA_ID, nextSchema).apply()
+        }
+        schemaId = nextSchema
+        if (englishMode && inputMode == GboardInputMode.NORMAL) {
+            englishMode = false
+            userPreferredEnglishMode = false
+        }
+        shiftState = GboardShiftState.OFF
+        lastShiftTapElapsedMs = 0L
+        dismissNextWordPredictions()
+        lastCommittedChineseWord = ""
+        lastEnglishWord = ""
+        overlayPanel = GboardOverlayPanel.NONE
+        clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
     }
 
     private val keyboardCallbacks = object : GboardKeyboardCallbacks {
@@ -253,10 +344,7 @@ class NeximeInputMethodService :
                 dismissNextWordPredictions()
                 lastCommittedChineseWord = ""
                 lastEnglishWord = ""
-                if (englishMode && candidates.isNotEmpty()) {
-                    candidates = emptyList()
-                }
-                currentInputConnection?.commitText(resolved, 1)
+                safeCommitText(resolved)
                 appendCommittedContext(resolved)
             }
         }
@@ -269,10 +357,7 @@ class NeximeInputMethodService :
                 dismissNextWordPredictions()
                 lastCommittedChineseWord = ""
                 lastEnglishWord = ""
-                if (englishMode && candidates.isNotEmpty()) {
-                    candidates = emptyList()
-                }
-                currentInputConnection?.commitText(text, 1)
+                safeCommitText(text)
                 appendCommittedContext(text)
                 if (moreCandidatesExpanded) {
                     moreCandidatesExpanded = false
@@ -289,7 +374,7 @@ class NeximeInputMethodService :
             dismissNextWordPredictions()
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
-            clearComposeState(finishComposingInEditor = true)
+            clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
         }
 
         override fun onSpaceTap() {
@@ -297,20 +382,18 @@ class NeximeInputMethodService :
         }
 
         override fun onSpaceCursorMove(deltaSteps: Int) {
+            if (deltaSteps == 0) return
+            // When actively composing with candidates, horizontal scrub highlights candidates left/right
+            if (rawInput.isNotEmpty() && candidates.isNotEmpty()) {
+                highlightedIndex = (highlightedIndex + deltaSteps).coerceIn(0, candidates.lastIndex)
+                return
+            }
             dismissNextWordPredictions()
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
-            if (englishMode && rawInput.isEmpty() && candidates.isNotEmpty()) {
-                candidates = emptyList()
-            }
-            if (deltaSteps < 0) {
-                repeat(min(abs(deltaSteps), 6)) {
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
-                }
-            } else if (deltaSteps > 0) {
-                repeat(min(abs(deltaSteps), 6)) {
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT)
-                }
+            val keyCode = if (deltaSteps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            repeat(min(abs(deltaSteps), 6)) {
+                onCursorDpad(keyCode)
             }
         }
 
@@ -327,7 +410,7 @@ class NeximeInputMethodService :
             if (rawInput.isNotEmpty()) {
                 commitRawBuffer()
             } else {
-                clearComposeState(finishComposingInEditor = true)
+                clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
             }
             lastEnglishWord = ""
             lastCommittedChineseWord = ""
@@ -408,7 +491,7 @@ class NeximeInputMethodService :
             dismissNextWordPredictions()
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
-            clearComposeState(finishComposingInEditor = true)
+            clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
             val intent = Intent(this@NeximeInputMethodService, SettingsActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -418,13 +501,17 @@ class NeximeInputMethodService :
         override fun onToggleNumberRow() {
             val next = !showNumberRow
             showNumberRow = next
-            prefs.edit().putBoolean(PREF_SHOW_NUMBER_ROW, next).apply()
+            if (::prefs.isInitialized) {
+                prefs.edit().putBoolean(PREF_SHOW_NUMBER_ROW, next).apply()
+            }
         }
 
         override fun onToggleShuangpinHints() {
             val next = !showShuangpinHints
             showShuangpinHints = next
-            prefs.edit().putBoolean(PREF_SHOW_SHUANGPIN_HINTS, next).apply()
+            if (::prefs.isInitialized) {
+                prefs.edit().putBoolean(PREF_SHOW_SHUANGPIN_HINTS, next).apply()
+            }
         }
 
         override fun onCycleThemeMode() {
@@ -434,7 +521,9 @@ class NeximeInputMethodService :
                 else -> "system"
             }
             themeMode = next
-            prefs.edit().putString(PREF_THEME_MODE, next).apply()
+            if (::prefs.isInitialized) {
+                prefs.edit().putString(PREF_THEME_MODE, next).apply()
+            }
         }
 
         override fun onTriggerAuxOrSlash() {
@@ -442,9 +531,9 @@ class NeximeInputMethodService :
                 if (rawInput.isNotEmpty()) {
                     flushComposeAndCommitPunctuation("/")
                 } else {
+                    dismissNextWordPredictions()
                     lastEnglishWord = ""
-                    candidates = emptyList()
-                    currentInputConnection?.commitText("/", 1)
+                    safeCommitText("/")
                     appendCommittedContext("/")
                 }
                 return
@@ -470,118 +559,291 @@ class NeximeInputMethodService :
 
         override fun onSetOverlayPanel(panel: GboardOverlayPanel) {
             if (panel == GboardOverlayPanel.NONE) {
+                selectionLockActive = false
                 overlayPanel = GboardOverlayPanel.NONE
                 return
             }
             val next = if (overlayPanel == panel) GboardOverlayPanel.NONE else panel
+            if (overlayPanel == GboardOverlayPanel.TEXT_EDIT && next != GboardOverlayPanel.TEXT_EDIT) {
+                selectionLockActive = false
+            }
             if (next != GboardOverlayPanel.NONE) {
                 if (rawInput.isEmpty()) {
                     dismissNextWordPredictions()
                 }
                 moreCandidatesExpanded = false
                 singleCharFilter = false
-                if (next == GboardOverlayPanel.CLIPBOARD) {
-                    refreshClipboardState()
+                if (next == GboardOverlayPanel.CLIPBOARD && ::clipboardStore.isInitialized) {
+                    clipboardItems = clipboardStore.syncSystemClipboardNow()
+                    clipboardSuggestion = if (inputMode == GboardInputMode.PASSWORD) {
+                        null
+                    } else {
+                        clipboardStore.getRecentSuggestion()
+                    }
                 }
             }
             overlayPanel = next
         }
 
         override fun onUpdateBottomPaddingDp(dp: Int) {
-            val clamped = dp.coerceIn(0, 64)
-            bottomPaddingDp = clamped
-            prefs.edit().putInt(PREF_BOTTOM_PADDING_DP, clamped).apply()
+            val clamped = dp.coerceIn(0, 96)
+            if (clamped != bottomPaddingDp) {
+                bottomPaddingDp = clamped
+                if (::prefs.isInitialized) {
+                    prefs.edit().putInt(PREF_BOTTOM_PADDING_DP, clamped).apply()
+                }
+            }
         }
 
         override fun onToggleRespectNavBarInset() {
             val next = !respectNavBarInset
             respectNavBarInset = next
-            prefs.edit().putBoolean(PREF_RESPECT_NAV_BAR_INSET, next).apply()
+            if (::prefs.isInitialized) {
+                prefs.edit().putBoolean(PREF_RESPECT_NAV_BAR_INSET, next).apply()
+            }
         }
 
         override fun onUpdateKeyboardHeightPercent(percent: Int) {
             val clamped = percent.coerceIn(75, 130)
-            keyboardHeightPercent = clamped
-            prefs.edit().putInt(PREF_KEYBOARD_HEIGHT_PERCENT, clamped).apply()
+            if (clamped != keyboardHeightPercent) {
+                keyboardHeightPercent = clamped
+                if (::prefs.isInitialized) {
+                    prefs.edit().putInt(PREF_KEYBOARD_HEIGHT_PERCENT, clamped).apply()
+                }
+            }
+        }
+
+        override fun onUpdateKeyboardWidthPercent(percent: Int) {
+            val clamped = percent.coerceIn(72, 100)
+            if (clamped != keyboardWidthPercent) {
+                keyboardWidthPercent = clamped
+                if (::prefs.isInitialized) {
+                    prefs.edit().putInt(PREF_KEYBOARD_WIDTH_PERCENT, clamped).apply()
+                }
+            }
+        }
+
+        override fun onUpdateKeyboardOffsetXDp(offsetDp: Int) {
+            val clamped = offsetDp.coerceIn(-80, 80)
+            if (clamped != keyboardOffsetXDp) {
+                keyboardOffsetXDp = clamped
+                if (::prefs.isInitialized) {
+                    prefs.edit().putInt(PREF_KEYBOARD_OFFSET_X_DP, clamped).apply()
+                }
+            }
         }
 
         override fun onResetKeyboardDimensions() {
             bottomPaddingDp = 8
             respectNavBarInset = true
             keyboardHeightPercent = 100
-            prefs.edit()
-                .putInt(PREF_BOTTOM_PADDING_DP, 8)
-                .putBoolean(PREF_RESPECT_NAV_BAR_INSET, true)
-                .putInt(PREF_KEYBOARD_HEIGHT_PERCENT, 100)
-                .apply()
+            keyboardWidthPercent = 100
+            keyboardOffsetXDp = 0
+            if (::prefs.isInitialized) {
+                prefs.edit()
+                    .putInt(PREF_BOTTOM_PADDING_DP, 8)
+                    .putBoolean(PREF_RESPECT_NAV_BAR_INSET, true)
+                    .putInt(PREF_KEYBOARD_HEIGHT_PERCENT, 100)
+                    .putInt(PREF_KEYBOARD_WIDTH_PERCENT, 100)
+                    .putInt(PREF_KEYBOARD_OFFSET_X_DP, 0)
+                    .apply()
+            }
         }
 
         override fun onSetOneHandedMode(mode: String) {
             val normalized = if (mode == "left" || mode == "right") mode else "off"
-            oneHandedMode = normalized
-            prefs.edit().putString(PREF_ONE_HANDED_MODE, normalized).apply()
+            if (normalized != oneHandedMode) {
+                oneHandedMode = normalized
+                if (::prefs.isInitialized) {
+                    prefs.edit().putString(PREF_ONE_HANDED_MODE, normalized).apply()
+                }
+            }
+        }
+
+        override fun onUpdateToolbarOrder(order: List<String>) {
+            val normalized = parseToolbarOrder(order.joinToString(","))
+            if (normalized != toolbarOrder) {
+                toolbarOrder = normalized
+                if (::prefs.isInitialized) {
+                    prefs.edit().putString(PREF_TOOLBAR_ORDER, normalized.joinToString(",")).apply()
+                }
+            }
+        }
+
+        override fun onToggleSelectionLock() {
+            selectionLockActive = !selectionLockActive
+        }
+
+        override fun onCursorDpad(keyCode: Int) {
+            dismissNextWordPredictions()
+            if (rawInput.isNotEmpty()) {
+                clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+            }
+            lastCommittedChineseWord = ""
+            lastEnglishWord = ""
+            if (selectionLockActive) {
+                val ic = currentInputConnection ?: return
+                val now = SystemClock.uptimeMillis()
+                runCatching {
+                    ic.sendKeyEvent(
+                        KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, KeyEvent.META_SHIFT_ON)
+                    )
+                    ic.sendKeyEvent(
+                        KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, KeyEvent.META_SHIFT_ON)
+                    )
+                }
+            } else {
+                runCatching { sendDownUpKeyEvents(keyCode) }
+            }
+        }
+
+        override fun onTextContextAction(action: String) {
+            dismissNextWordPredictions()
+            if (rawInput.isNotEmpty()) {
+                clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+            }
+            when (action) {
+                "select_all" -> {
+                    runCatching {
+                        currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+                    }
+                }
+                "copy" -> {
+                    runCatching {
+                        currentInputConnection?.performContextMenuAction(android.R.id.copy)
+                    }
+                    selectionLockActive = false
+                    clipboardSyncJob?.cancel()
+                    clipboardSyncJob = mainScope.launch {
+                        delay(120L)
+                        if (isInputViewShown) {
+                            refreshClipboardState(syncSystem = inputMode != GboardInputMode.PASSWORD)
+                        }
+                    }
+                }
+                "cut" -> {
+                    runCatching {
+                        currentInputConnection?.performContextMenuAction(android.R.id.cut)
+                    }
+                    selectionLockActive = false
+                    lastCommittedChineseWord = ""
+                    lastEnglishWord = ""
+                    rollingCtx = ""
+                    clipboardSyncJob?.cancel()
+                    clipboardSyncJob = mainScope.launch {
+                        delay(120L)
+                        if (isInputViewShown) {
+                            refreshClipboardState(syncSystem = inputMode != GboardInputMode.PASSWORD)
+                        }
+                    }
+                }
+                "paste" -> {
+                    val ic = currentInputConnection ?: return
+                    val handled = runCatching {
+                        ic.performContextMenuAction(android.R.id.paste)
+                    }.getOrDefault(false)
+                    selectionLockActive = false
+                    lastCommittedChineseWord = ""
+                    lastEnglishWord = ""
+                    if (!handled && ::clipboardStore.isInitialized) {
+                        clipboardItems = clipboardStore.syncSystemClipboardNow()
+                        val fallbackText = clipboardItems.firstOrNull()?.text
+                        if (!fallbackText.isNullOrEmpty()) {
+                            runCatching { ic.commitText(fallbackText, 1) }
+                            appendCommittedContext(fallbackText)
+                        }
+                    }
+                }
+            }
         }
 
         override fun onSelectSchemaId(schemaId: String) {
-            val nextSchema = if (ShuangpinDecoder.SCHEMAS.containsKey(schemaId)) schemaId else "microsoft"
-            prefs.edit().putString(PREF_SCHEMA_ID, nextSchema).apply()
-            this@NeximeInputMethodService.schemaId = nextSchema
-            if (englishMode && inputMode == GboardInputMode.NORMAL) {
-                englishMode = false
-                userPreferredEnglishMode = false
-            }
-            dismissNextWordPredictions()
-            lastCommittedChineseWord = ""
-            lastEnglishWord = ""
-            overlayPanel = GboardOverlayPanel.NONE
-            clearComposeState(finishComposingInEditor = true)
+            applySelectedSchemaId(schemaId)
         }
 
         override fun onCommitClipboardClip(clip: ClipboardClipItem) {
             dismissNextWordPredictions()
             if (rawInput.isNotEmpty()) {
-                clearComposeState(finishComposingInEditor = true)
+                clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
             }
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
             if (clip.text.isNotEmpty()) {
-                currentInputConnection?.commitText(clip.text, 1)
+                safeCommitText(clip.text)
                 appendCommittedContext(clip.text)
             }
             if (::clipboardStore.isInitialized) {
                 clipboardStore.dismissSuggestion(clip.id)
-                refreshClipboardState()
+                refreshClipboardState(syncSystem = false)
             }
             overlayPanel = GboardOverlayPanel.NONE
+        }
+
+        override fun onAddPinnedClip(text: String) {
+            if (!::clipboardStore.isInitialized) return
+            val candidateText = if (text.isNotBlank()) {
+                text
+            } else {
+                if (inputMode == GboardInputMode.PASSWORD) {
+                    ""
+                } else {
+                    runCatching {
+                        currentInputConnection?.getSelectedText(0)?.toString().orEmpty()
+                    }.getOrDefault("")
+                }
+            }
+            if (candidateText.isNotBlank()) {
+                val added = clipboardStore.addPinnedClip(candidateText)
+                refreshClipboardState(syncSystem = false)
+                if (added) {
+                    Toast.makeText(
+                        this@NeximeInputMethodService,
+                        "已固定到剪贴板",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                Toast.makeText(
+                    this@NeximeInputMethodService,
+                    "请先在输入框中选中文字以固定",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
 
         override fun onDismissClipboardSuggestion(clipId: String) {
             if (!::clipboardStore.isInitialized) return
             clipboardStore.dismissSuggestion(clipId)
-            refreshClipboardState()
+            refreshClipboardState(syncSystem = false)
         }
 
         override fun onTogglePinClipboardClip(clipId: String) {
             if (!::clipboardStore.isInitialized) return
             clipboardStore.togglePin(clipId)
-            refreshClipboardState()
+            refreshClipboardState(syncSystem = false)
         }
 
         override fun onDeleteClipboardClip(clipId: String) {
             if (!::clipboardStore.isInitialized) return
             clipboardStore.deleteClip(clipId)
-            refreshClipboardState()
+            refreshClipboardState(syncSystem = false)
         }
 
         override fun onClearUnpinnedClips() {
             if (!::clipboardStore.isInitialized) return
             clipboardStore.clearUnpinned()
-            refreshClipboardState()
+            refreshClipboardState(syncSystem = false)
         }
     }
 
-    private fun initNativeEngine() {
-        val modelsDir = File(filesDir, "models")
+    private fun safeCommitText(text: String) {
+        val ic = currentInputConnection ?: return
+        runCatching { ic.commitText(text, 1) }
+    }
+
+    private fun initNativeEngine(storageCtx: Context = activeStorageContext()) {
+        if (!::engineBridge.isInitialized || !isUserUnlocked()) return
+        val modelsDir = File(storageCtx.filesDir, "models")
         val ggufFile = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
         val sqliteFile = File(modelsDir, "rime_base_words.sqlite")
         val typoGraphFile = File(modelsDir, "typo_graph.json")
@@ -602,20 +864,18 @@ class NeximeInputMethodService :
         )
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        savedStateController.performRestore(null)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-
-        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.registerOnSharedPreferenceChangeListener(prefListener)
-        reloadPreferences(prefs)
-
-        val modelsDir = NeximeAssetInstaller.ensureBundledAssetsExtracted(this)
+    private fun initializeStorageBackedComponents(storageCtx: Context) {
+        val modelsDir = File(storageCtx.filesDir, "models")
         val sqliteFile = File(modelsDir, "rime_base_words.sqlite")
         val singleCharsFile = File(modelsDir, "single_chars.json")
         val customPhrasesFile = File(modelsDir, "custom_phrases.json")
         val userDictFile = File(modelsDir, "user_dict.sqlite")
+
+        if (::clipboardStore.isInitialized) runCatching { clipboardStore.close() }
+        if (::autocorrectAndNextWord.isInitialized) runCatching { autocorrectAndNextWord.close() }
+        if (::wubiAndEnglish.isInitialized) runCatching { wubiAndEnglish.close() }
+        if (::userDict.isInitialized) runCatching { userDict.close() }
+        if (::phaseZeroLexicon.isInitialized) runCatching { phaseZeroLexicon.close() }
 
         phaseZeroLexicon = AndroidPhaseZeroLexicon(
             sqliteFile = sqliteFile,
@@ -631,34 +891,111 @@ class NeximeInputMethodService :
         ) { clips, suggestion ->
             mainScope.launch {
                 clipboardItems = clips
-                clipboardSuggestion = suggestion
+                clipboardSuggestion = if (inputMode == GboardInputMode.PASSWORD) null else suggestion
             }
         }
-        refreshClipboardState()
+        refreshClipboardState(syncSystem = false)
+
+        if (!isUserUnlocked()) return
+
+        // Extract bundled assets asynchronously on Dispatchers.IO so Main/UI thread never blocks
+        assetInitJob?.cancel()
+        assetInitJob = mainScope.launch {
+            val hadAssetsBefore = withContext(Dispatchers.IO) {
+                val stamp = File(modelsDir, ".dict_bundle_v4")
+                val preExisting = stamp.exists() &&
+                    sqliteFile.exists() &&
+                    sqliteFile.length() >= 1_000_000L &&
+                    singleCharsFile.exists() &&
+                    customPhrasesFile.exists()
+                NeximeAssetInstaller.ensureBundledAssetsExtracted(storageCtx)
+                preExisting
+            }
+            if (!hadAssetsBefore) {
+                val prevLex = if (::phaseZeroLexicon.isInitialized) phaseZeroLexicon else null
+                phaseZeroLexicon = AndroidPhaseZeroLexicon(
+                    sqliteFile = sqliteFile,
+                    singleCharsFile = singleCharsFile,
+                    customPhrasesFile = customPhrasesFile
+                )
+                prevLex?.let { runCatching { it.close() } }
+                reopenUserAndLexiconHelpers(storageCtx)
+            }
+            initNativeEngine(storageCtx)
+            if (rawInput.isNotEmpty() && !englishMode) {
+                runTranslationPipeline()
+            }
+            // If this APK bundles Qwen3-0.6B GGUF inside assets/models/, extract asynchronously on IO thread
+            NeximeAssetInstaller.ensureBundledGgufExtractedAsync(applicationContext) { extracted ->
+                if (extracted) {
+                    mainScope.launch {
+                        if (::engineBridge.isInitialized && !engineBridge.isInitialized) {
+                            initNativeEngine(activeStorageContext())
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performRestore(null)
+        moveLifecycleTo(Lifecycle.State.CREATED)
+
+        val unlocked = isUserUnlocked()
+        val initialCtx = if (unlocked) this else createDeviceProtectedStorageContext()
+        prefs = initialCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+        reloadPreferences(prefs)
 
         engineBridge = NativeEngineBridge()
-        initNativeEngine()
-
-        // If this APK bundles Qwen3-0.6B GGUF inside assets/models/, extract asynchronously on IO thread
-        NeximeAssetInstaller.ensureBundledGgufExtractedAsync(applicationContext) { extracted ->
-            if (extracted && !engineBridge.isInitialized) {
-                mainScope.launch { initNativeEngine() }
-            }
-        }
-
         pluginBridge = QuickJsPluginBridge(
             context = this,
-            onCommitText = { text -> commitFinalText(text) },
-            onReplaceInput = { next -> replaceRawInput(next) },
+            onCommitText = { text ->
+                mainScope.launch { commitFinalText(text) }
+            },
+            onReplaceInput = { next ->
+                mainScope.launch { replaceRawInput(next) }
+            },
             onSelectSchema = { nextSchema ->
-                val validSchema = if (ShuangpinDecoder.SCHEMAS.containsKey(nextSchema)) nextSchema else "microsoft"
-                prefs.edit().putString(PREF_SCHEMA_ID, validSchema).apply()
-                schemaId = validSchema
-                dismissNextWordPredictions()
-                overlayPanel = GboardOverlayPanel.NONE
-                clearComposeState(finishComposingInEditor = true)
+                mainScope.launch { applySelectedSchemaId(nextSchema) }
             }
         )
+
+        initializeStorageBackedComponents(initialCtx)
+
+        if (!unlocked) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_USER_UNLOCKED && isUserUnlocked()) {
+                        unregisterUserUnlockedReceiver()
+                        if (::prefs.isInitialized) {
+                            runCatching { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) }
+                        }
+                        prefs = this@NeximeInputMethodService.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+                        reloadPreferences(prefs)
+                        initializeStorageBackedComponents(this@NeximeInputMethodService)
+                    }
+                }
+            }
+            userUnlockedReceiver = receiver
+            val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    registerReceiver(receiver, filter)
+                }
+            }
+        }
+    }
+
+    private fun unregisterUserUnlockedReceiver() {
+        val receiver = userUnlockedReceiver ?: return
+        userUnlockedReceiver = null
+        runCatching { unregisterReceiver(receiver) }
     }
 
     private fun reloadPreferences(sp: SharedPreferences) {
@@ -670,21 +1007,26 @@ class NeximeInputMethodService :
         hapticEnabled = sp.getBoolean(PREF_HAPTIC_ENABLED, true)
         showNumberRow = sp.getBoolean(PREF_SHOW_NUMBER_ROW, false)
         showShuangpinHints = sp.getBoolean(PREF_SHOW_SHUANGPIN_HINTS, false)
-        bottomPaddingDp = sp.getInt(PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 64)
+        bottomPaddingDp = sp.getInt(PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
         respectNavBarInset = sp.getBoolean(PREF_RESPECT_NAV_BAR_INSET, true)
         keyboardHeightPercent = sp.getInt(PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
+        keyboardWidthPercent = sp.getInt(PREF_KEYBOARD_WIDTH_PERCENT, 100).coerceIn(72, 100)
+        keyboardOffsetXDp = sp.getInt(PREF_KEYBOARD_OFFSET_X_DP, 0).coerceIn(-80, 80)
         val rawOneHanded = sp.getString(PREF_ONE_HANDED_MODE, "off") ?: "off"
         oneHandedMode = if (rawOneHanded == "left" || rawOneHanded == "right") rawOneHanded else "off"
+        toolbarOrder = parseToolbarOrder(sp.getString(PREF_TOOLBAR_ORDER, null))
 
         val nextInline = sp.getBoolean(PREF_INLINE_COMPOSING, false)
         if (!englishMode) {
             if (inlineComposing && !nextInline && hadInlineComposingInEditor) {
-                currentInputConnection?.setComposingText("", 1)
-                currentInputConnection?.finishComposingText()
+                runCatching {
+                    currentInputConnection?.setComposingText("", 1)
+                    currentInputConnection?.finishComposingText()
+                }
                 hadInlineComposingInEditor = false
             } else if (!inlineComposing && nextInline && rawInput.isNotEmpty()) {
                 val preedit = currentExpanded.inlinePreedit.ifEmpty { rawInput }
-                currentInputConnection?.setComposingText(preedit, 1)
+                runCatching { currentInputConnection?.setComposingText(preedit, 1) }
                 hadInlineComposingInEditor = true
             }
         }
@@ -704,6 +1046,9 @@ class NeximeInputMethodService :
     }
 
     override fun onCreateInputView(): View {
+        activeComposeView?.disposeComposition()
+        activeComposeView = null
+
         window?.window?.decorView?.let { decor ->
             decor.setViewTreeLifecycleOwner(this)
             decor.setViewTreeViewModelStoreOwner(this)
@@ -711,10 +1056,11 @@ class NeximeInputMethodService :
         }
 
         return ComposeView(this).apply {
+            activeComposeView = this
             setViewTreeLifecycleOwner(this@NeximeInputMethodService)
             setViewTreeViewModelStoreOwner(this@NeximeInputMethodService)
             setViewTreeSavedStateRegistryOwner(this@NeximeInputMethodService)
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val schema = ShuangpinDecoder.getSchema(schemaId)
                 val composingPreedit = if (rawInput.isNotEmpty() && !englishMode) {
@@ -734,7 +1080,11 @@ class NeximeInputMethodService :
                     bottomPaddingDp = bottomPaddingDp,
                     respectNavBarInset = respectNavBarInset,
                     keyboardHeightPercent = keyboardHeightPercent,
+                    keyboardWidthPercent = keyboardWidthPercent,
+                    keyboardOffsetXDp = keyboardOffsetXDp,
                     oneHandedMode = oneHandedMode,
+                    selectionLockActive = selectionLockActive,
+                    toolbarOrder = toolbarOrder,
                     showNumberRow = showNumberRow,
                     showShuangpinHints = showShuangpinHints,
                     inlineComposing = inlineComposing,
@@ -756,14 +1106,45 @@ class NeximeInputMethodService :
         }
     }
 
-    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
-        super.onStartInputView(info, restarting)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    override fun onWindowShown() {
+        super.onWindowShown()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            moveLifecycleTo(Lifecycle.State.RESUMED)
+        }
+        // Android 10–16 grants IME window focus to read ClipboardManager.primaryClip here
+        if (inputMode != GboardInputMode.PASSWORD) {
+            refreshClipboardState(syncSystem = true)
+            clipboardSyncJob?.cancel()
+            clipboardSyncJob = mainScope.launch {
+                delay(80L)
+                if (isInputViewShown && inputMode != GboardInputMode.PASSWORD) {
+                    refreshClipboardState(syncSystem = true)
+                }
+            }
+        } else {
+            clipboardSuggestion = null
+        }
+    }
 
+    override fun onWindowHidden() {
+        clipboardSyncJob?.cancel()
+        clipboardSyncJob = null
+        overlayPanel = GboardOverlayPanel.NONE
+        selectionLockActive = false
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            moveLifecycleTo(Lifecycle.State.CREATED)
+        }
+        if (::engineBridge.isInitialized) {
+            engineBridge.hibernate(reason = "onWindowHidden")
+        }
+        super.onWindowHidden()
+    }
+
+    private fun applyEditorInfoState(info: EditorInfo?, restarting: Boolean) {
         val inputType = info?.inputType ?: InputType.TYPE_CLASS_TEXT
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
         val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val imeOptions = info?.imeOptions ?: 0
 
         val isDigitField = inputClass == InputType.TYPE_CLASS_NUMBER ||
             inputClass == InputType.TYPE_CLASS_PHONE ||
@@ -771,6 +1152,7 @@ class NeximeInputMethodService :
 
         currentLayer = if (isDigitField) GboardLayer.DIGIT else GboardLayer.PRIME
         overlayPanel = GboardOverlayPanel.NONE
+        selectionLockActive = false
 
         val detectedMode = when (inputClass) {
             InputType.TYPE_CLASS_TEXT -> when (variation) {
@@ -792,6 +1174,15 @@ class NeximeInputMethodService :
             else -> GboardInputMode.NORMAL
         }
         inputMode = detectedMode
+        incognitoNoPersonalizedLearning =
+            (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
+        if (!restarting || detectedMode == GboardInputMode.PASSWORD) {
+            rollingCtx = ""
+        }
+        if (detectedMode == GboardInputMode.PASSWORD) {
+            clipboardSuggestion = null
+        }
 
         englishMode = when (detectedMode) {
             GboardInputMode.PASSWORD,
@@ -803,6 +1194,7 @@ class NeximeInputMethodService :
         editorAction = resolveEditorAction(info)
         shiftState = GboardShiftState.OFF
         lastShiftTapElapsedMs = 0L
+        quoteDoubleOpen = true
         moreCandidatesExpanded = false
         singleCharFilter = false
         hadInlineComposingInEditor = false
@@ -810,8 +1202,21 @@ class NeximeInputMethodService :
         lastEnglishWord = ""
         lastCommittedChineseWord = ""
         showingNextWordPredictions = false
-        refreshClipboardState()
         clearComposeState(finishComposingInEditor = false)
+    }
+
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        applyEditorInfoState(info, restarting)
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
+            moveLifecycleTo(Lifecycle.State.RESUMED)
+        }
+        applyEditorInfoState(info, restarting)
+        refreshClipboardState(syncSystem = isInputViewShown && inputMode != GboardInputMode.PASSWORD)
     }
 
     private fun resolveEditorAction(info: EditorInfo?): GboardEditorAction {
@@ -830,34 +1235,71 @@ class NeximeInputMethodService :
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        clipboardSyncJob?.cancel()
+        clipboardSyncJob = null
         overlayPanel = GboardOverlayPanel.NONE
+        selectionLockActive = false
         lastEnglishWord = ""
         lastCommittedChineseWord = ""
         showingNextWordPredictions = false
-        clearComposeState(finishComposingInEditor = true)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+        rollingCtx = ""
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            moveLifecycleTo(Lifecycle.State.CREATED)
+        }
         // Mobile battery & RAM guardrail: immediately hibernate Qwen3 GGUF when keyboard hides
-        engineBridge.hibernate(reason = "onFinishInputView")
+        if (::engineBridge.isInitialized) {
+            engineBridge.hibernate(reason = "onFinishInputView")
+        }
         super.onFinishInputView(finishingInput)
+    }
+
+    override fun onFinishInput() {
+        rollingCtx = ""
+        lastEnglishWord = ""
+        lastCommittedChineseWord = ""
+        showingNextWordPredictions = false
+        clearComposeState(finishComposingInEditor = false)
+        super.onFinishInput()
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        engineBridge.onTrimMemory(level)
+        if (::engineBridge.isInitialized) {
+            engineBridge.onTrimMemory(level)
+        }
     }
 
     override fun onDestroy() {
-        prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        unregisterUserUnlockedReceiver()
+        if (::prefs.isInitialized) {
+            runCatching { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) }
+        }
+        clipboardSyncJob?.cancel()
+        clipboardSyncJob = null
+        pluginQueryJob?.cancel()
+        pluginQueryJob = null
+        assetInitJob?.cancel()
+        assetInitJob = null
+
+        activeComposeView?.disposeComposition()
+        activeComposeView = null
+
+        if (
+            lifecycleRegistry.currentState != Lifecycle.State.INITIALIZED &&
+            lifecycleRegistry.currentState != Lifecycle.State.DESTROYED
+        ) {
+            lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
+        }
         store.clear()
         mainScope.cancel()
-        if (::clipboardStore.isInitialized) clipboardStore.close()
-        if (::autocorrectAndNextWord.isInitialized) autocorrectAndNextWord.close()
-        if (::wubiAndEnglish.isInitialized) wubiAndEnglish.close()
-        if (::userDict.isInitialized) userDict.close()
-        if (::pluginBridge.isInitialized) pluginBridge.close()
-        if (::phaseZeroLexicon.isInitialized) phaseZeroLexicon.close()
-        if (::engineBridge.isInitialized) engineBridge.close()
+        if (::clipboardStore.isInitialized) runCatching { clipboardStore.close() }
+        if (::autocorrectAndNextWord.isInitialized) runCatching { autocorrectAndNextWord.close() }
+        if (::wubiAndEnglish.isInitialized) runCatching { wubiAndEnglish.close() }
+        if (::userDict.isInitialized) runCatching { userDict.close() }
+        if (::pluginBridge.isInitialized) runCatching { pluginBridge.close() }
+        if (::phaseZeroLexicon.isInitialized) runCatching { phaseZeroLexicon.close() }
+        if (::engineBridge.isInitialized) runCatching { engineBridge.close() }
         super.onDestroy()
     }
 
@@ -895,17 +1337,71 @@ class NeximeInputMethodService :
     }
 
     /**
+     * Strips unpaired UTF-16 surrogates (e.g. when `getTextBeforeCursor(96, 0)` splits a
+     * leading supplementary emoji or CJK Extension B–I character in half).
+     */
+    private fun sanitizeUtf16Surrogates(s: String): String {
+        if (s.isEmpty()) return s
+        var hasBrokenSurrogate = false
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch.isHighSurrogate()) {
+                if (i + 1 < s.length && s[i + 1].isLowSurrogate()) {
+                    i += 2
+                    continue
+                } else {
+                    hasBrokenSurrogate = true
+                    break
+                }
+            } else if (ch.isLowSurrogate()) {
+                hasBrokenSurrogate = true
+                break
+            }
+            i++
+        }
+        if (!hasBrokenSurrogate) return s
+
+        val sb = StringBuilder(s.length)
+        var idx = 0
+        while (idx < s.length) {
+            val ch = s[idx]
+            if (ch.isHighSurrogate()) {
+                if (idx + 1 < s.length && s[idx + 1].isLowSurrogate()) {
+                    sb.append(ch)
+                    sb.append(s[idx + 1])
+                    idx += 2
+                } else {
+                    idx++
+                }
+            } else if (ch.isLowSurrogate()) {
+                idx++
+            } else {
+                sb.append(ch)
+                idx++
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
      * Reads up to 96 characters before the cursor from the target Android editor,
-     * falling back to `rollingCtx` and appending uncommitted `partialPrefixText`.
+     * falling back to `rollingCtx` only when `getTextBeforeCursor` returns `null`,
+     * and appending uncommitted `partialPrefixText`. Strictly returns `""` in PASSWORD mode.
      */
     private fun resolveEffectiveContext(): String {
-        val editorBefore = currentInputConnection
-            ?.getTextBeforeCursor(MAX_CTX_CHARS, 0)
-            ?.toString()
-            .orEmpty()
+        if (inputMode == GboardInputMode.PASSWORD) {
+            rollingCtx = ""
+            return ""
+        }
 
-        var base = if (editorBefore.isNotEmpty()) {
-            utf8Tail(editorBefore, MAX_CTX_CHARS).also { rollingCtx = it }
+        val rawBefore = runCatching {
+            currentInputConnection?.getTextBeforeCursor(MAX_CTX_CHARS, 0)
+        }.getOrNull()
+
+        var base = if (rawBefore != null) {
+            val cleanBefore = sanitizeUtf16Surrogates(rawBefore.toString())
+            utf8Tail(cleanBefore, MAX_CTX_CHARS).also { rollingCtx = it }
         } else {
             rollingCtx
         }
@@ -913,6 +1409,7 @@ class NeximeInputMethodService :
         if (partialPrefixText.isNotEmpty()) {
             var toAppend = partialPrefixText
             for (len in partialPrefixText.length downTo 1) {
+                if (len < partialPrefixText.length && partialPrefixText[len].isLowSurrogate()) continue
                 val prefix = partialPrefixText.substring(0, len)
                 if (base.endsWith(prefix)) {
                     toAppend = partialPrefixText.substring(len)
@@ -921,10 +1418,11 @@ class NeximeInputMethodService :
             }
             base += toAppend
         }
-        return utf8Tail(base, MAX_CTX_CHARS)
+        return utf8Tail(sanitizeUtf16Surrogates(base), MAX_CTX_CHARS)
     }
 
     private fun utf8Tail(text: String, maxChars: Int): String {
+        if (text.isEmpty() || maxChars <= 0) return ""
         val cpCount = text.codePointCount(0, text.length)
         if (cpCount <= maxChars) return text
         val startOffset = text.offsetByCodePoints(text.length, -maxChars)
@@ -932,40 +1430,65 @@ class NeximeInputMethodService :
     }
 
     private fun appendCommittedContext(text: String) {
-        if (text.isEmpty()) return
-        rollingCtx = utf8Tail(rollingCtx + text, MAX_CTX_CHARS)
+        if (text.isEmpty() || inputMode == GboardInputMode.PASSWORD) return
+        rollingCtx = utf8Tail(sanitizeUtf16Surrogates(rollingCtx + text), MAX_CTX_CHARS)
     }
 
     private fun popCommittedContext() {
-        if (rollingCtx.isEmpty()) return
+        if (rollingCtx.isEmpty() || inputMode == GboardInputMode.PASSWORD) return
         val cpCount = rollingCtx.codePointCount(0, rollingCtx.length)
         val endOffset = rollingCtx.offsetByCodePoints(0, (cpCount - 1).coerceAtLeast(0))
         rollingCtx = rollingCtx.substring(0, endOffset)
+    }
+
+    private fun isCjkCodePoint(cp: Int): Boolean {
+        return cp == 0x3007 ||
+            cp in 0x3400..0x4DBF ||
+            cp in 0x4E00..0x9FFF ||
+            cp in 0xF900..0xFAFF ||
+            cp in 0x20000..0x2EE5F ||
+            cp in 0x2F800..0x2FA1F ||
+            cp in 0x30000..0x323AF ||
+            Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
+    }
+
+    private fun containsCjkIdeograph(text: String): Boolean {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            if (isCjkCodePoint(cp)) return true
+            i += Character.charCount(cp)
+        }
+        return false
     }
 
     private fun updateEnglishComposing() {
         if (overlayPanel != GboardOverlayPanel.NONE) {
             overlayPanel = GboardOverlayPanel.NONE
         }
-        showingNextWordPredictions = false
         if (rawInput.isEmpty()) {
             if (hadEnglishComposingInEditor) {
-                currentInputConnection?.setComposingText("", 1)
-                currentInputConnection?.finishComposingText()
+                runCatching {
+                    currentInputConnection?.setComposingText("", 1)
+                    currentInputConnection?.finishComposingText()
+                }
                 hadEnglishComposingInEditor = false
             }
             currentExpanded = ShuangpinDecoder.expandInputBySchema("", schemaId)
-            candidates = if (lastEnglishWord.isNotEmpty() && ::wubiAndEnglish.isInitialized) {
+            val nextEn = if (lastEnglishWord.isNotEmpty() && ::wubiAndEnglish.isInitialized) {
                 wubiAndEnglish.queryEnglish("", lastEnglishWord)
             } else {
                 emptyList()
             }
+            candidates = nextEn
+            showingNextWordPredictions = nextEn.isNotEmpty()
             highlightedIndex = 0
             lastNeuralLatencyMs = null
             return
         }
 
-        currentInputConnection?.setComposingText(rawInput, 1)
+        showingNextWordPredictions = false
+        runCatching { currentInputConnection?.setComposingText(rawInput, 1) }
         hadEnglishComposingInEditor = true
         currentExpanded = ExpandedInput(
             syllables = listOf(rawInput),
@@ -1000,7 +1523,7 @@ class NeximeInputMethodService :
                 } else {
                     ch.toString()
                 }
-                currentInputConnection?.commitText(out, 1)
+                safeCommitText(out)
                 appendCommittedContext(out)
                 return
             }
@@ -1023,11 +1546,9 @@ class NeximeInputMethodService :
             if (rawInput.isNotEmpty()) {
                 flushComposeAndCommitPunctuation(ch.toString())
             } else {
+                dismissNextWordPredictions()
                 lastEnglishWord = ""
-                if (candidates.isNotEmpty()) {
-                    candidates = emptyList()
-                }
-                currentInputConnection?.commitText(ch.toString(), 1)
+                safeCommitText(ch.toString())
                 appendCommittedContext(ch.toString())
             }
             return
@@ -1052,7 +1573,7 @@ class NeximeInputMethodService :
             dismissNextWordPredictions()
             lastCommittedChineseWord = ""
             val mapped = mapChinesePunctuation(ch)
-            currentInputConnection?.commitText(mapped, 1)
+            safeCommitText(mapped)
             appendCommittedContext(mapped)
             return
         }
@@ -1060,20 +1581,27 @@ class NeximeInputMethodService :
         // Classic Wubi 5th-key push-commit (`顶字上屏`)
         val lowerCh = ch.lowercaseChar()
         if (
-            !isUpperActive &&
+            shiftState != GboardShiftState.CAPS_LOCK &&
             schema.type == SchemaType.WUBI &&
             !rawInput.startsWith("z") &&
             !rawInput.startsWith("/") &&
             !rawInput.startsWith("=") &&
-            rawInput.length == 4 &&
+            rawInput.length >= 4 &&
             lowerCh in 'a'..'z'
         ) {
-            if (candidates.isNotEmpty()) {
-                val topWord = candidates[0].text
-                currentInputConnection?.commitText(topWord, 1)
+            consumeOneShotShiftIfNeeded()
+            val chosen = candidates.getOrNull(highlightedIndex) ?: candidates.firstOrNull()
+            if (chosen != null && chosen.source != "raw_fallback") {
+                val topWord = chosen.text
+                safeCommitText(topWord)
                 hadInlineComposingInEditor = false
                 appendCommittedContext(topWord)
-                if (topWord.any { it.code >= 0x4E00 } && ::autocorrectAndNextWord.isInitialized) {
+                if (
+                    !incognitoNoPersonalizedLearning &&
+                    inputMode != GboardInputMode.PASSWORD &&
+                    containsCjkIdeograph(topWord) &&
+                    ::autocorrectAndNextWord.isInitialized
+                ) {
                     if (lastCommittedChineseWord.isNotEmpty()) {
                         autocorrectAndNextWord.recordUserBigram(lastCommittedChineseWord, topWord)
                     }
@@ -1092,21 +1620,21 @@ class NeximeInputMethodService :
             (rawInput.isEmpty() && (ch == '/' || ch == '=')) ||
             rawInput.startsWith("/") || rawInput.startsWith("=")
         ) {
-            val normalized = if (isUpperActive && ch.isLetter() && !rawInput.startsWith("/")) {
+            val normalized = if (isUpperActive && ch.isLetter() && !rawInput.startsWith("/") && !rawInput.startsWith("=")) {
                 // Uppercase tap inside Chinese mode commits raw English letter if buffer is empty
                 if (rawInput.isEmpty()) {
                     dismissNextWordPredictions()
                     lastCommittedChineseWord = ""
                     consumeOneShotShiftIfNeeded()
                     val upper = ch.uppercaseChar().toString()
-                    currentInputConnection?.commitText(upper, 1)
+                    safeCommitText(upper)
                     appendCommittedContext(upper)
                     return
                 }
                 consumeOneShotShiftIfNeeded()
                 ch.lowercaseChar()
             } else {
-                val c = if (rawInput.startsWith("/")) {
+                val c = if (rawInput.startsWith("/") || rawInput.startsWith("=")) {
                     if (ch.isLetter()) {
                         if (isUpperActive) ch.uppercaseChar() else ch.lowercaseChar()
                     } else {
@@ -1131,7 +1659,7 @@ class NeximeInputMethodService :
         showingNextWordPredictions = false
         rawInput = nextInput
         if (rawInput.isEmpty()) {
-            clearComposeState(finishComposingInEditor = true)
+            clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
         } else if (isEnglishAutocompleteActive) {
             updateEnglishComposing()
         } else {
@@ -1142,20 +1670,24 @@ class NeximeInputMethodService :
     private fun syncEditorComposing(preeditText: String) {
         val ic = currentInputConnection ?: return
         if (inlineComposing) {
-            ic.setComposingText(preeditText, 1)
+            runCatching { ic.setComposingText(preeditText, 1) }
             hadInlineComposingInEditor = true
         } else if (hadInlineComposingInEditor) {
-            ic.setComposingText("", 1)
-            ic.finishComposingText()
+            runCatching {
+                ic.setComposingText("", 1)
+                ic.finishComposingText()
+            }
             hadInlineComposingInEditor = false
         }
     }
 
     private fun runTranslationPipeline() {
         val gen = composeGenCounter.incrementAndGet()
+        pluginQueryJob?.cancel()
+        pluginQueryJob = null
 
         if (rawInput.isEmpty()) {
-            clearComposeState(finishComposingInEditor = true)
+            clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
             return
         }
 
@@ -1166,28 +1698,44 @@ class NeximeInputMethodService :
 
         val schema = ShuangpinDecoder.getSchema(schemaId)
 
-        // Command mode (`/schema`, `/time`, `/color`, etc.)
+        // Command mode (`/schema`, `/time`, `/color`, `/calc`, `=`, etc.)
         if (rawInput.startsWith("/") || rawInput.startsWith("=")) {
+            if (::engineBridge.isInitialized) {
+                engineBridge.cancelPendingPrediction()
+            }
+            val rawSnapshot = rawInput
+            val schemaSnapshot = schemaId
             val cmdExpanded = ExpandedInput(
                 syllables = emptyList(),
                 spans = emptyList(),
                 expandedPinyin = "",
                 cleanPinyin = "",
-                displayPreedit = rawInput,
-                inlinePreedit = rawInput
+                displayPreedit = rawSnapshot,
+                inlinePreedit = rawSnapshot
             )
             currentExpanded = cmdExpanded
-            syncEditorComposing(rawInput)
-            val syncCmds = pluginBridge.evaluateBuiltinCommandsSync(rawInput, schemaId)
+            syncEditorComposing(rawSnapshot)
+            val syncCmds = if (::pluginBridge.isInitialized) {
+                pluginBridge.evaluateBuiltinCommandsSync(rawSnapshot, schemaSnapshot)
+            } else {
+                emptyList()
+            }
             candidates = syncCmds
             highlightedIndex = 0
             lastNeuralLatencyMs = null
 
-            val ctxSnapshot = resolveEffectiveContext()
-            mainScope.launch {
-                val jsCands = pluginBridge.queryJsTranslators(rawInput, ctxSnapshot, cmdExpanded, schemaId)
-                if (composeGenCounter.get() == gen && jsCands.isNotEmpty()) {
-                    candidates = mergeAndRankCandidates(candidates, jsCands)
+            if (::pluginBridge.isInitialized) {
+                val ctxSnapshot = resolveEffectiveContext()
+                pluginQueryJob = mainScope.launch {
+                    val jsCands = pluginBridge.queryJsTranslators(
+                        rawInput = rawSnapshot,
+                        surroundingCtx = ctxSnapshot,
+                        expanded = cmdExpanded,
+                        schemaId = schemaSnapshot
+                    )
+                    if (composeGenCounter.get() == gen && jsCands.isNotEmpty()) {
+                        candidates = mergeAndRankCandidates(syncCmds, jsCands)
+                    }
                 }
             }
             return
@@ -1241,13 +1789,17 @@ class NeximeInputMethodService :
 
         // Phase 0 (< 2ms synchronous SQLite + AndroidUserDict + DAG + Wubi aux + Typo Autocorrect)
         val userCands = if (::userDict.isInitialized) userDict.querySync(expanded) else emptyList()
-        val baseCands = phaseZeroLexicon.querySync(
-            expanded = expanded,
-            rawInput = rawInput,
-            schemaId = schemaId,
-            limit = 18,
-            typoTolerant = typoTolerant
-        )
+        val baseCands = if (::phaseZeroLexicon.isInitialized) {
+            phaseZeroLexicon.querySync(
+                expanded = expanded,
+                rawInput = rawInput,
+                schemaId = schemaId,
+                limit = 18,
+                typoTolerant = typoTolerant
+            )
+        } else {
+            emptyList()
+        }
         val autoCands = if (
             typoTolerant &&
             expanded.auxFilter == null &&
@@ -1289,23 +1841,25 @@ class NeximeInputMethodService :
                     text = expanded.cleanPinyin.ifEmpty { rawInput },
                     score = 10.0,
                     source = "raw_fallback",
-                    consumedSyllables = expanded.syllables.size
+                    consumedSyllables = expanded.spans.size.coerceAtLeast(expanded.syllables.size)
                 )
             )
         }
 
         // Phase 1 (220ms pause-debounced Qwen3-0.6B neural beam + hybrid rerank via JNI)
-        val surroundingCtx = resolveEffectiveContext()
-        engineBridge.schedulePrediction(
-            composeGeneration = gen,
-            surroundingCtx = surroundingCtx,
-            expanded = expanded,
-            schema = schema,
-            typoTolerant = typoTolerant
-        ) { resultGen, neuralCandidates, latencyMs ->
-            if (composeGenCounter.get() != resultGen) return@schedulePrediction
-            lastNeuralLatencyMs = latencyMs
-            candidates = mergeAndRankCandidates(syncCands, neuralCandidates)
+        if (::engineBridge.isInitialized) {
+            val surroundingCtx = resolveEffectiveContext()
+            engineBridge.schedulePrediction(
+                composeGeneration = gen,
+                surroundingCtx = surroundingCtx,
+                expanded = expanded,
+                schema = schema,
+                typoTolerant = typoTolerant
+            ) { resultGen, neuralCandidates, latencyMs ->
+                if (composeGenCounter.get() != resultGen) return@schedulePrediction
+                lastNeuralLatencyMs = latencyMs
+                candidates = mergeAndRankCandidates(syncCands, neuralCandidates)
+            }
         }
     }
 
@@ -1313,11 +1867,15 @@ class NeximeInputMethodService :
         primary: List<RichCandidate>,
         secondary: List<RichCandidate>
     ): List<RichCandidate> {
-        val byText = LinkedHashMap<String, RichCandidate>()
+        val totalSpans = currentExpanded.spans.size
+        val byKey = LinkedHashMap<Pair<String, Boolean>, RichCandidate>()
         for (cand in (secondary + primary)) {
-            val prev = byText[cand.text]
+            val consumed = cand.consumedSyllables
+            val isPartial = totalSpans > 1 && consumed != null && consumed in 1 until totalSpans
+            val key = cand.text to isPartial
+            val prev = byKey[key]
             if (prev == null) {
-                byText[cand.text] = cand
+                byKey[key] = cand
             } else {
                 val winner = if (cand.score >= prev.score) cand else prev
                 val runnerUp = if (winner === cand) prev else cand
@@ -1327,15 +1885,19 @@ class NeximeInputMethodService :
                     winner.source == "lexicon_acg" || runnerUp.source == "lexicon_acg" -> "lexicon_acg"
                     else -> winner.source
                 }
-                byText[cand.text] = winner.copy(
+                byKey[key] = winner.copy(
                     score = maxOf(cand.score, prev.score),
                     source = mergedSource,
                     comment = winner.comment.ifEmpty { runnerUp.comment },
-                    consumedSyllables = winner.consumedSyllables ?: runnerUp.consumedSyllables
+                    consumedSyllables = if (isPartial) {
+                        winner.consumedSyllables ?: runnerUp.consumedSyllables
+                    } else {
+                        winner.consumedSyllables
+                    }
                 )
             }
         }
-        return byText.values.sortedByDescending { it.score }
+        return byKey.values.sortedByDescending { it.score }
     }
 
     private fun selectCandidateAt(index: Int) {
@@ -1348,24 +1910,112 @@ class NeximeInputMethodService :
     }
 
     private fun recordPhoneticCommitIfEligible(cand: RichCandidate, commitText: String) {
-        if (!::userDict.isInitialized || englishMode) return
-        if (ShuangpinDecoder.getSchema(schemaId).type == SchemaType.WUBI) return
+        if (!::userDict.isInitialized || englishMode || showingNextWordPredictions) return
+        if (inputMode == GboardInputMode.PASSWORD || incognitoNoPersonalizedLearning) return
+        if (partialIneligibleForUserDict) return
+        val schema = ShuangpinDecoder.getSchema(schemaId)
+        if (schema.type == SchemaType.WUBI) return
         if (
             rawInput.isEmpty() ||
             rawInput.startsWith("/") ||
             rawInput.startsWith("=") ||
-            cand.source == "plugin" ||
+            ((rawInput.startsWith("U") || rawInput.startsWith("R")) && rawInput.length >= 2) ||
+            cand.source.startsWith("plugin") ||
             cand.source == "raw_fallback" ||
+            cand.source == "rime_tool" ||
             cand.source.contains("autocorrect") ||
-            cand.source.contains("typo")
+            cand.source.contains("typo") ||
+            cand.source.contains("fuzzy")
         ) {
             return
         }
-        val fullLearnedPy = (partialSyllables + currentExpanded.syllables).joinToString("")
+
+        val currentSpans = currentExpanded.spans
+        if (schema.type == SchemaType.SHUANGPIN) {
+            // Reject incomplete 1-key Shuangpin trailing initials or shorthand segments
+            if (currentSpans.isEmpty() || currentSpans.any { (it.rawEnd - it.rawStart) < 2 }) {
+                return
+            }
+        }
+
+        val allSyls = partialSyllables + currentExpanded.syllables
+        if (allSyls.isEmpty()) return
+
+        val completeSyllables = (ShuangpinDecoder.validSyllables - setOf("m", "n")) + setOf("lue", "nue")
+        val allComplete = if (allSyls.size == 1 && (allSyls[0] == "m" || allSyls[0] == "n")) {
+            schema.type == SchemaType.QUANPIN || currentSpans.firstOrNull()?.let { it.rawEnd - it.rawStart >= 2 } == true
+        } else {
+            allSyls.all { it in completeSyllables }
+        }
+        if (!allComplete) return
+
         val fullLearnedWord = partialPrefixText + commitText
-        if (fullLearnedPy.isNotEmpty() && fullLearnedWord.isNotEmpty()) {
+        if (fullLearnedWord.isEmpty() || !containsCjkIdeograph(fullLearnedWord)) return
+        if (fullLearnedWord.codePointCount(0, fullLearnedWord.length) != allSyls.size) return
+
+        val fullLearnedPy = allSyls.joinToString("")
+        if (fullLearnedPy.isNotEmpty()) {
             userDict.recordCommit(fullLearnedPy, fullLearnedWord)
         }
+    }
+
+    /**
+     * Resolves progressive partial selection slice (`remainingRaw` and consumed complete syllables)
+     * with strict bounds checks and Shuangpin Jianpin character-count disambiguation.
+     */
+    private fun resolvePartialSelectionSlice(
+        cand: RichCandidate,
+        commitText: String
+    ): Triple<String, List<String>, Boolean>? {
+        val schema = ShuangpinDecoder.getSchema(schemaId)
+        if (schema.type == SchemaType.WUBI || rawInput.isEmpty()) return null
+        val spans = currentExpanded.spans
+        val totalSpans = spans.size
+        if (totalSpans <= 0) return null
+
+        val validSyls = ShuangpinDecoder.validSyllables + setOf("lue", "nue")
+        val isShuangpinJianpin = schema.type == SchemaType.SHUANGPIN &&
+            cand.source == "qwen_daemon" &&
+            spans.any { (it.rawEnd - it.rawStart) >= 2 && it.syllable !in validSyls }
+
+        if (isShuangpinJianpin) {
+            val cpCount = commitText.codePointCount(0, commitText.length)
+            val rawAlphaCount = rawInput.count { it in 'a'..'z' || it in 'A'..'Z' }
+            if (cpCount !in 1 until rawAlphaCount) return null
+            var seenLetters = 0
+            var sliceIdx = -1
+            for (idx in rawInput.indices) {
+                val c = rawInput[idx]
+                if (c in 'a'..'z' || c in 'A'..'Z') {
+                    seenLetters++
+                    if (seenLetters == cpCount) {
+                        sliceIdx = idx + 1
+                        break
+                    }
+                }
+            }
+            if (sliceIdx !in 1 until rawInput.length) return null
+            if (rawInput[sliceIdx].isLowSurrogate()) return null
+            val remainingRaw = rawInput.substring(sliceIdx).trimStart('\'')
+            if (remainingRaw.isEmpty()) return null
+            return Triple(remainingRaw, emptyList(), true)
+        }
+
+        val consumed = cand.consumedSyllables
+        if (consumed == null || consumed !in 1 until totalSpans) return null
+        val nextSpanStart = spans[consumed].rawStart
+        if (nextSpanStart !in 1 until rawInput.length) return null
+        if (rawInput[nextSpanStart].isLowSurrogate()) return null
+        val remainingRaw = rawInput.substring(nextSpanStart).trimStart('\'')
+        if (remainingRaw.isEmpty()) return null
+
+        val safeSylTake = consumed.coerceIn(0, currentExpanded.syllables.size)
+        val takenSyls = if (safeSylTake > 0) currentExpanded.syllables.take(safeSylTake) else emptyList()
+        val ineligible = cand.source.contains("fuzzy") ||
+            cand.source.contains("autocorrect") ||
+            cand.source.contains("typo") ||
+            takenSyls.size != commitText.codePointCount(0, commitText.length)
+        return Triple(remainingRaw, takenSyls, ineligible)
     }
 
     /**
@@ -1382,13 +2032,21 @@ class NeximeInputMethodService :
                 return
             }
             CandidateActionType.COPY_IMAGE -> {
-                action.imagePath?.let { pluginBridge.copyImageToAndroidClipboard(it) }
+                if (::pluginBridge.isInitialized) {
+                    action.imagePath?.let { pluginBridge.copyImageToAndroidClipboard(it) }
+                }
                 val fallback = action.commitText.orEmpty()
-                if (fallback.isNotEmpty()) commitFinalText(fallback) else clearComposeState(true)
+                if (fallback.isNotEmpty()) {
+                    commitFinalText(fallback)
+                } else {
+                    clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
+                }
                 return
             }
             CandidateActionType.PLUGIN_ACTION -> {
-                pluginBridge.handlePluginAction(action)
+                if (::pluginBridge.isInitialized) {
+                    pluginBridge.handlePluginAction(action)
+                }
                 return
             }
             CandidateActionType.NOOP -> return
@@ -1400,7 +2058,7 @@ class NeximeInputMethodService :
         // English Autocomplete & Next-Word Association commit (`cand.text + " "` -> next-word suggestions)
         if (isEnglishAutocompleteActive) {
             val outText = "$commitText "
-            currentInputConnection?.commitText(outText, 1)
+            safeCommitText(outText)
             hadEnglishComposingInEditor = false
             hadInlineComposingInEditor = false
             appendCommittedContext(outText)
@@ -1408,38 +2066,37 @@ class NeximeInputMethodService :
             rawInput = ""
             partialPrefixText = ""
             partialSyllables.clear()
+            partialIneligibleForUserDict = false
             currentExpanded = ShuangpinDecoder.expandInputBySchema("", schemaId)
             highlightedIndex = 0
             lastNeuralLatencyMs = null
             moreCandidatesExpanded = false
             singleCharFilter = false
-            candidates = if (::wubiAndEnglish.isInitialized) {
+            val nextEn = if (::wubiAndEnglish.isInitialized) {
                 wubiAndEnglish.queryEnglish("", lastEnglishWord)
             } else {
                 emptyList()
             }
+            candidates = nextEn
+            showingNextWordPredictions = nextEn.isNotEmpty()
             return
         }
 
-        val schema = ShuangpinDecoder.getSchema(schemaId)
-        val spans = currentExpanded.spans
-        val totalSyls = spans.size
-        val consumed = cand.consumedSyllables
-
         // Progressive partial selection (`consumedSyllables < spans.size`) for phonetic schemas
-        if (schema.type != SchemaType.WUBI && consumed != null && consumed in 1 until totalSyls) {
-            val nextSpanStart = spans[consumed].rawStart
-            val remainingRaw = rawInput.substring(nextSpanStart).trimStart('\'')
-            if (remainingRaw.isNotEmpty()) {
-                currentInputConnection?.commitText(commitText, 1)
-                hadInlineComposingInEditor = false
-                partialPrefixText += commitText
-                partialSyllables.addAll(currentExpanded.syllables.take(consumed))
-                appendCommittedContext(commitText)
-                rawInput = remainingRaw
-                runTranslationPipeline()
-                return
+        val partialSlice = resolvePartialSelectionSlice(cand, commitText)
+        if (partialSlice != null) {
+            val (remainingRaw, takenSyls, ineligible) = partialSlice
+            safeCommitText(commitText)
+            hadInlineComposingInEditor = false
+            partialPrefixText += commitText
+            partialSyllables.addAll(takenSyls)
+            if (ineligible) {
+                partialIneligibleForUserDict = true
             }
+            appendCommittedContext(commitText)
+            rawInput = remainingRaw
+            runTranslationPipeline()
+            return
         }
 
         recordPhoneticCommitIfEligible(cand, commitText)
@@ -1453,17 +2110,29 @@ class NeximeInputMethodService :
             text
         }
         val ic = currentInputConnection
-        ic?.beginBatchEdit()
-        ic?.commitText(text, 1)
-        ic?.endBatchEdit()
+        if (ic != null) {
+            runCatching {
+                ic.beginBatchEdit()
+                try {
+                    ic.commitText(text, 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
+            }
+        }
         hadInlineComposingInEditor = false
         hadEnglishComposingInEditor = false
         appendCommittedContext(text)
         showingNextWordPredictions = false
         clearComposeState(finishComposingInEditor = false)
 
-        if (!englishMode && fullWordForBigram.any { it.code >= 0x4E00 } && ::autocorrectAndNextWord.isInitialized) {
-            if (lastCommittedChineseWord.isNotEmpty()) {
+        if (
+            !englishMode &&
+            inputMode != GboardInputMode.PASSWORD &&
+            containsCjkIdeograph(fullWordForBigram) &&
+            ::autocorrectAndNextWord.isInitialized
+        ) {
+            if (!incognitoNoPersonalizedLearning && lastCommittedChineseWord.isNotEmpty()) {
                 autocorrectAndNextWord.recordUserBigram(lastCommittedChineseWord, fullWordForBigram)
             }
             lastCommittedChineseWord = fullWordForBigram
@@ -1484,7 +2153,7 @@ class NeximeInputMethodService :
         val raw = rawInput
         showingNextWordPredictions = false
         if (raw.isNotEmpty()) {
-            currentInputConnection?.commitText(raw, 1)
+            safeCommitText(raw)
             hadInlineComposingInEditor = false
             hadEnglishComposingInEditor = false
             appendCommittedContext(raw)
@@ -1502,7 +2171,7 @@ class NeximeInputMethodService :
         if (rawInput.isNotEmpty()) {
             if (englishMode) {
                 val out = rawInput + punct
-                currentInputConnection?.commitText(out, 1)
+                safeCommitText(out)
                 hadEnglishComposingInEditor = false
                 hadInlineComposingInEditor = false
                 appendCommittedContext(out)
@@ -1511,21 +2180,34 @@ class NeximeInputMethodService :
                 return
             }
             val topCand = candidates.getOrNull(highlightedIndex)
-            val topText = topCand?.text ?: rawInput
-            if (topCand != null) {
-                val consumed = topCand.consumedSyllables
+            val usableCand = if (
+                topCand != null &&
+                (topCand.action == null || topCand.action.type == CandidateActionType.COMMIT)
+            ) {
+                topCand
+            } else {
+                null
+            }
+            val topText = usableCand?.action?.commitText ?: usableCand?.text ?: rawInput
+            if (usableCand != null) {
+                val consumed = usableCand.consumedSyllables
                 if (consumed == null || consumed >= currentExpanded.spans.size) {
-                    recordPhoneticCommitIfEligible(topCand, topText)
+                    recordPhoneticCommitIfEligible(usableCand, topText)
                 }
             }
             val fullCommitted = if (partialPrefixText.isNotEmpty()) partialPrefixText + topText else topText
-            if (fullCommitted.any { it.code >= 0x4E00 } && ::autocorrectAndNextWord.isInitialized) {
+            if (
+                !incognitoNoPersonalizedLearning &&
+                inputMode != GboardInputMode.PASSWORD &&
+                containsCjkIdeograph(fullCommitted) &&
+                ::autocorrectAndNextWord.isInitialized
+            ) {
                 if (lastCommittedChineseWord.isNotEmpty()) {
                     autocorrectAndNextWord.recordUserBigram(lastCommittedChineseWord, fullCommitted)
                 }
             }
             lastCommittedChineseWord = ""
-            currentInputConnection?.commitText(topText + punct, 1)
+            safeCommitText(topText + punct)
             hadInlineComposingInEditor = false
             appendCommittedContext(topText + punct)
             clearComposeState(finishComposingInEditor = false)
@@ -1533,20 +2215,19 @@ class NeximeInputMethodService :
             dismissNextWordPredictions()
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
-            if (englishMode && candidates.isNotEmpty()) {
-                candidates = emptyList()
-            }
-            currentInputConnection?.commitText(punct, 1)
+            safeCommitText(punct)
             appendCommittedContext(punct)
         }
     }
 
     private fun handleBackspace() {
         if (rawInput.isNotEmpty()) {
-            rawInput = rawInput.dropLast(1)
+            val cpCount = rawInput.codePointCount(0, rawInput.length)
+            val prevEnd = rawInput.offsetByCodePoints(0, (cpCount - 1).coerceAtLeast(0))
+            rawInput = rawInput.substring(0, prevEnd)
             if (rawInput.isEmpty()) {
                 lastEnglishWord = ""
-                clearComposeState(finishComposingInEditor = true)
+                clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
             } else if (isEnglishAutocompleteActive) {
                 updateEnglishComposing()
             } else {
@@ -1557,10 +2238,17 @@ class NeximeInputMethodService :
         dismissNextWordPredictions()
         lastCommittedChineseWord = ""
         lastEnglishWord = ""
-        if (englishMode && candidates.isNotEmpty()) {
+        if (candidates.isNotEmpty()) {
             candidates = emptyList()
         }
-        currentInputConnection?.deleteSurroundingText(1, 0)
+        val ic = currentInputConnection ?: return
+        val selected = runCatching { ic.getSelectedText(0) }.getOrNull()
+        if (!selected.isNullOrEmpty()) {
+            runCatching { ic.commitText("", 1) }
+            selectionLockActive = false
+        } else {
+            runCatching { ic.deleteSurroundingTextInCodePoints(1, 0) }
+        }
         popCommittedContext()
     }
 
@@ -1568,7 +2256,7 @@ class NeximeInputMethodService :
         if (isEnglishAutocompleteActive && rawInput.isNotEmpty()) {
             val committedWord = candidates.getOrNull(highlightedIndex)?.text ?: rawInput
             val outText = "$committedWord "
-            currentInputConnection?.commitText(outText, 1)
+            safeCommitText(outText)
             hadEnglishComposingInEditor = false
             hadInlineComposingInEditor = false
             appendCommittedContext(outText)
@@ -1576,16 +2264,19 @@ class NeximeInputMethodService :
             rawInput = ""
             partialPrefixText = ""
             partialSyllables.clear()
+            partialIneligibleForUserDict = false
             currentExpanded = ShuangpinDecoder.expandInputBySchema("", schemaId)
             highlightedIndex = 0
             lastNeuralLatencyMs = null
             moreCandidatesExpanded = false
             singleCharFilter = false
-            candidates = if (::wubiAndEnglish.isInitialized) {
+            val nextEn = if (::wubiAndEnglish.isInitialized) {
                 wubiAndEnglish.queryEnglish("", lastEnglishWord)
             } else {
                 emptyList()
             }
+            candidates = nextEn
+            showingNextWordPredictions = nextEn.isNotEmpty()
             return
         }
 
@@ -1595,10 +2286,7 @@ class NeximeInputMethodService :
             dismissNextWordPredictions()
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
-            if (englishMode && candidates.isNotEmpty()) {
-                candidates = emptyList()
-            }
-            currentInputConnection?.commitText(" ", 1)
+            safeCommitText(" ")
             appendCommittedContext(" ")
         }
     }
@@ -1613,28 +2301,40 @@ class NeximeInputMethodService :
         dismissNextWordPredictions()
         lastCommittedChineseWord = ""
         lastEnglishWord = ""
-        if (englishMode && candidates.isNotEmpty()) {
-            candidates = emptyList()
-        }
         val ic = currentInputConnection ?: return
         val editorInfo = currentInputEditorInfo
         val actionId = (editorInfo?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         val noEnterAction = ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
         if (!noEnterAction && actionId != EditorInfo.IME_ACTION_NONE && actionId != EditorInfo.IME_ACTION_UNSPECIFIED) {
-            ic.performEditorAction(actionId)
+            runCatching { ic.performEditorAction(actionId) }
         } else {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
         }
     }
 
-    private fun clearComposeState(finishComposingInEditor: Boolean) {
+    private fun clearComposeState(
+        finishComposingInEditor: Boolean,
+        preserveEnglishComposingText: Boolean = false
+    ) {
         composeGenCounter.incrementAndGet()
+        pluginQueryJob?.cancel()
+        pluginQueryJob = null
         if (::engineBridge.isInitialized) {
             engineBridge.cancelPendingPrediction()
         }
-        if (finishComposingInEditor && (hadInlineComposingInEditor || hadEnglishComposingInEditor)) {
-            currentInputConnection?.setComposingText("", 1)
-            currentInputConnection?.finishComposingText()
+        if (finishComposingInEditor) {
+            if (hadEnglishComposingInEditor && preserveEnglishComposingText) {
+                val preserved = rawInput
+                runCatching { currentInputConnection?.finishComposingText() }
+                if (preserved.isNotEmpty()) {
+                    appendCommittedContext(preserved)
+                }
+            } else if (hadInlineComposingInEditor || hadEnglishComposingInEditor) {
+                runCatching {
+                    currentInputConnection?.setComposingText("", 1)
+                    currentInputConnection?.finishComposingText()
+                }
+            }
         }
         hadInlineComposingInEditor = false
         hadEnglishComposingInEditor = false
@@ -1642,6 +2342,7 @@ class NeximeInputMethodService :
         rawInput = ""
         partialPrefixText = ""
         partialSyllables.clear()
+        partialIneligibleForUserDict = false
         currentExpanded = ShuangpinDecoder.expandInputBySchema("", schemaId)
         candidates = emptyList()
         highlightedIndex = 0
@@ -1698,7 +2399,8 @@ class NeximeInputMethodService :
             when (keyCode) {
                 in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
                     val ch = ('a'.code + (keyCode - KeyEvent.KEYCODE_A)).toChar()
-                    if (event.isShiftPressed && shiftState == GboardShiftState.OFF) {
+                    val upper = event.isShiftPressed xor event.isCapsLockOn
+                    if (upper && shiftState == GboardShiftState.OFF) {
                         shiftState = GboardShiftState.ONCE
                     }
                     handleSoftKeyChar(ch)
@@ -1714,24 +2416,35 @@ class NeximeInputMethodService :
                     if (rawInput.isNotEmpty()) {
                         handleBackspace()
                         return true
+                    } else if (showingNextWordPredictions || candidates.isNotEmpty()) {
+                        dismissNextWordPredictions()
+                        lastEnglishWord = ""
+                        popCommittedContext()
                     }
                 }
                 KeyEvent.KEYCODE_SPACE -> {
                     if (rawInput.isNotEmpty()) {
                         handleSpaceKey()
                         return true
+                    } else if (showingNextWordPredictions || candidates.isNotEmpty()) {
+                        dismissNextWordPredictions()
+                        lastEnglishWord = ""
                     }
                 }
                 KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (rawInput.isNotEmpty()) {
                         handleEnterKey()
                         return true
+                    } else if (showingNextWordPredictions || candidates.isNotEmpty()) {
+                        dismissNextWordPredictions()
+                        lastEnglishWord = ""
                     }
                 }
                 KeyEvent.KEYCODE_ESCAPE -> {
-                    if (rawInput.isNotEmpty()) {
+                    if (rawInput.isNotEmpty() || showingNextWordPredictions || candidates.isNotEmpty()) {
+                        dismissNextWordPredictions()
                         lastEnglishWord = ""
-                        clearComposeState(finishComposingInEditor = true)
+                        clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
                         return true
                     }
                 }
@@ -1742,7 +2455,7 @@ class NeximeInputMethodService :
             when (keyCode) {
                 in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> {
                     val ch = ('a'.code + (keyCode - KeyEvent.KEYCODE_A)).toChar()
-                    if (event.isShiftPressed && shiftState == GboardShiftState.OFF) {
+                    if ((event.isShiftPressed || event.isCapsLockOn) && shiftState == GboardShiftState.OFF) {
                         shiftState = GboardShiftState.ONCE
                     }
                     handleSoftKeyChar(ch)
@@ -1776,7 +2489,7 @@ class NeximeInputMethodService :
                     if (rawInput.isNotEmpty()) {
                         handleBackspace()
                         return true
-                    } else if (showingNextWordPredictions) {
+                    } else if (showingNextWordPredictions || candidates.isNotEmpty()) {
                         dismissNextWordPredictions()
                         lastCommittedChineseWord = ""
                         popCommittedContext()
@@ -1786,7 +2499,7 @@ class NeximeInputMethodService :
                     if (rawInput.isNotEmpty()) {
                         handleSpaceKey()
                         return true
-                    } else if (showingNextWordPredictions) {
+                    } else if (showingNextWordPredictions || candidates.isNotEmpty()) {
                         dismissNextWordPredictions()
                         lastCommittedChineseWord = ""
                     }
@@ -1795,16 +2508,16 @@ class NeximeInputMethodService :
                     if (rawInput.isNotEmpty()) {
                         commitRawBuffer()
                         return true
-                    } else if (showingNextWordPredictions) {
+                    } else if (showingNextWordPredictions || candidates.isNotEmpty()) {
                         dismissNextWordPredictions()
                         lastCommittedChineseWord = ""
                     }
                 }
                 KeyEvent.KEYCODE_ESCAPE -> {
-                    if (rawInput.isNotEmpty() || showingNextWordPredictions) {
+                    if (rawInput.isNotEmpty() || showingNextWordPredictions || candidates.isNotEmpty()) {
                         dismissNextWordPredictions()
                         lastCommittedChineseWord = ""
-                        clearComposeState(finishComposingInEditor = true)
+                        clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
                         return true
                     }
                 }

@@ -151,16 +151,24 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
     baseWordsPath = getDefaultBaseWordsPath()
   ) {
     if (existsSync(baseWordsPath)) {
+      let openedBase: Database | null = null;
       try {
-        this.baseDb = new Database(baseWordsPath, { readonly: true });
-        this.baseDb.exec("PRAGMA mmap_size = 67108864;");
-        this.baseDb.exec("PRAGMA cache_size = -4096;");
-        this.stmtBaseWords = this.baseDb.query<BaseWordRow, [string]>(
+        openedBase = new Database(baseWordsPath, { readonly: true });
+        openedBase.exec("PRAGMA mmap_size = 67108864;");
+        openedBase.exec("PRAGMA cache_size = -4096;");
+        this.stmtBaseWords = openedBase.query<BaseWordRow, [string]>(
           "SELECT word, weight, syls FROM base_words WHERE py = ? LIMIT 24"
         );
         this.stmtBaseWords.get("yijing");
+        this.baseDb = openedBase;
       } catch (err) {
         console.error("[SqliteLexiconTranslator] Failed to open rime_base_words:", err);
+        this.stmtBaseWords = null;
+        try {
+          openedBase?.close();
+        } catch {
+          // ignore
+        }
         this.baseDb = null;
       }
     }
@@ -190,22 +198,23 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
     if (!existsSync(lexiconPath)) {
       return;
     }
+    let openedLex: Database | null = null;
     try {
-      this.db = new Database(lexiconPath, { readonly: true });
-      this.db.exec("PRAGMA mmap_size = 536870912;");
-      this.db.exec("PRAGMA cache_size = -16384;");
-      this.db.exec("PRAGMA temp_store = MEMORY;");
+      openedLex = new Database(lexiconPath, { readonly: true });
+      openedLex.exec("PRAGMA mmap_size = 536870912;");
+      openedLex.exec("PRAGMA cache_size = -16384;");
+      openedLex.exec("PRAGMA temp_store = MEMORY;");
 
-      this.stmtExact = this.db.query<LexRow, [string]>(
+      this.stmtExact = openedLex.query<LexRow, [string]>(
         "SELECT word, boost, syls, src FROM exact_entries WHERE py = ? LIMIT 128"
       );
-      this.stmtJianpin = this.db.query<LexRow, [string]>(
+      this.stmtJianpin = openedLex.query<LexRow, [string]>(
         "SELECT word, boost, syls, src FROM jianpin_entries WHERE jp = ? ORDER BY boost DESC LIMIT 20"
       );
-      this.stmtFuzzy = this.db.query<LexRow, [string]>(
+      this.stmtFuzzy = openedLex.query<LexRow, [string]>(
         "SELECT word, boost, syls, src FROM fuzzy_entries WHERE fkey = ? ORDER BY boost DESC LIMIT 20"
       );
-      this.stmtPrefixExact = this.db.query<LexRow, [string, string]>(
+      this.stmtPrefixExact = openedLex.query<LexRow, [string, string]>(
         "SELECT word, boost, syls, src FROM (SELECT word, boost, syls, src FROM exact_entries WHERE py >= ? AND py < ? LIMIT 96) ORDER BY boost DESC LIMIT 18"
       );
 
@@ -213,8 +222,18 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
       this.stmtExact.get("nihao");
       this.stmtJianpin.get("nh");
       this.stmtFuzzy.get("nihao");
+      this.db = openedLex;
     } catch (err) {
       console.error("[SqliteLexiconTranslator] Failed to open lexicon:", err);
+      this.stmtExact = null;
+      this.stmtJianpin = null;
+      this.stmtFuzzy = null;
+      this.stmtPrefixExact = null;
+      try {
+        openedLex?.close();
+      } catch {
+        // ignore
+      }
       this.db = null;
     }
   }
@@ -317,9 +336,17 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
       case "microsoft":
         return bucket.wb.length > 0 ? bucket.wb : bucket.moqi;
       case "xiaohe":
-        return bucket.flypy.length > 0 ? bucket.flypy : bucket.moqi;
+        return bucket.flypy.length > 0
+          ? bucket.flypy
+          : bucket.moqi.length > 0
+            ? bucket.moqi
+            : bucket.wb;
       case "ziranma":
-        return bucket.zrm.length > 0 ? bucket.zrm : bucket.moqi;
+        return bucket.zrm.length > 0
+          ? bucket.zrm
+          : bucket.moqi.length > 0
+            ? bucket.moqi
+            : bucket.wb;
       case "moqi":
       case "sogou":
       case "quanpin":
@@ -445,9 +472,18 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
     return srcQuality + charBonus + lenEntityBonus;
   }
 
-  private getSpanWords(sylSlice: string[], isShuangpin: boolean): SpanWord[] {
+  private getSpanWords(
+    sylSlice: string[],
+    isShuangpin: boolean,
+    explicitAposInput?: string
+  ): SpanWord[] {
     if ((!this.db && !this.baseDb) || sylSlice.length < 2) return [];
-    const cacheKey = `${isShuangpin ? "sp" : "qp"}:${sylSlice.join("'")}`;
+    const hasExplicitApos = Boolean(!isShuangpin && explicitAposInput?.includes("'"));
+    const cacheKey = isShuangpin
+      ? `sp:${sylSlice.join("'")}`
+      : hasExplicitApos
+        ? `qp_apos:${explicitAposInput}`
+        : `qp:${sylSlice.join("")}`;
     const cached = this.spanCache.get(cacheKey);
     if (cached !== undefined) {
       // Refresh LRU position
@@ -460,9 +496,7 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
     if (!pySpan || !/^[a-z]+$/.test(pySpan)) return [];
 
     const expectedSylStr = sylSlice.join(" ");
-    const expectedApos = sylSlice.join("'");
     const byWord = new Map<string, SpanWord>();
-    const nChars = sylSlice.length;
 
     // 1. Primary normative Rime-ice base_words corpus frequencies (`已经` 206450 >> `易经` 724)
     if (this.stmtBaseWords) {
@@ -471,11 +505,16 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
         const b = baseRows[i];
         if (isShuangpin) {
           if (b.syls !== expectedSylStr) continue;
-        } else if (!checkApostropheBoundaries(b.syls, expectedApos)) {
-          continue;
+        } else {
+          const bSylCount = b.syls ? b.syls.split(" ").filter(Boolean).length : 0;
+          if (bSylCount < 2) continue;
+          if (hasExplicitApos && !checkApostropheBoundaries(b.syls, explicitAposInput!)) {
+            continue;
+          }
         }
+        const wordChars = Array.from(b.word).length;
         const logW = Math.log10(Math.max(1, b.weight));
-        const quality = 2.75 + logW * 0.62 + (nChars >= 3 ? (nChars - 2) * 0.60 : 0);
+        const quality = 2.75 + logW * 0.62 + (wordChars >= 3 ? (wordChars - 2) * 0.60 : 0);
         byWord.set(b.word, {
           word: b.word,
           quality,
@@ -493,8 +532,12 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
         if (byWord.has(r.word)) continue;
         if (isShuangpin) {
           if (r.syls !== expectedSylStr) continue;
-        } else if (!checkApostropheBoundaries(r.syls, expectedApos)) {
-          continue;
+        } else {
+          const rSylCount = r.syls ? r.syls.split(" ").filter(Boolean).length : 0;
+          if (rSylCount < 2) continue;
+          if (hasExplicitApos && !checkApostropheBoundaries(r.syls, explicitAposInput!)) {
+            continue;
+          }
         }
         byWord.set(r.word, {
           word: r.word,
@@ -717,25 +760,26 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
   }
 
   isReady(): boolean {
-    return this.db !== null;
+    return this.db !== null || this.baseDb !== null;
   }
 
   warmup(): void {
-    if (!this.db) return;
+    if (!this.db && !this.baseDb) return;
     try {
       this.translate({
+        ic: "warmup",
+        program: "",
+        surroundingCtx: "",
         rawInput: "nihao",
         schemaId: "quanpin",
-        surroundingContext: "",
-        appProgram: "",
+        typoTolerant: true,
         signal: new AbortController().signal,
         segments: [
           {
-            start: 0,
-            end: 5,
             raw: "nihao",
             tag: "pinyin",
             expandedPinyin: "ni'hao",
+            displayPreedit: "ni'hao",
             syllables: ["ni", "hao"],
           },
         ],
@@ -876,164 +920,169 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
     }
 
     // 2. Multi-syllable & Lexicon Queries + K-Best Viterbi / Syllable-DAG Sentence Composer
-    if (this.db && this.stmtExact && this.stmtJianpin && this.stmtFuzzy) {
-      // 2a. Exact full-span phrase entries (calibrated by charWeight + source normalization)
-      let exactHitCount = 0;
-      if (sylCount >= 2 && (isShuangpin || !seg.raw.includes("'"))) {
-        const fullSpanWords = this.getSpanWords(sylList, isShuangpin);
-        exactHitCount = fullSpanWords.length;
-        for (let i = 0; i < fullSpanWords.length; i++) {
-          const sw = fullSpanWords[i];
-          const isAcgEntity =
-            sw.src === "moegirl" && Array.from(sw.word).length >= 3 && fullSpanWords.length <= 2;
-          upsert({
-            id: `lex_ex_${i}_${sw.word}`,
-            text: sw.word,
-            comment: "",
-            score: 132 + sw.quality * 9.0 - i * 0.2,
-            source: isAcgEntity ? "lexicon_acg" : "sqlite_lexicon",
-            consumedSyllables: sylCount,
-          });
-        }
-      } else {
-        const exactRows = this.stmtExact.all(pyClean) as LexRow[];
-        const validExact: Array<{ row: LexRow; quality: number }> = [];
-        for (let i = 0; i < exactRows.length; i++) {
-          const r = exactRows[i];
-          if (seg.tag === "pinyin" && !checkApostropheBoundaries(r.syls, seg.raw)) {
-            continue;
-          }
-          if (isShuangpin) {
-            const rSylCount = r.syls.split(" ").filter(Boolean).length;
-            if (rSylCount !== sylCount || !checkApostropheBoundaries(r.syls, seg.expandedPinyin)) {
-              continue;
-            }
-          }
-          validExact.push({
-            row: r,
-            quality: this.calibratedWordQuality(r.word, r.boost, r.syls, r.src),
-          });
-        }
-        validExact.sort((a, b) => b.quality - a.quality);
-        exactHitCount = validExact.length;
-
-        for (let i = 0; i < validExact.length; i++) {
-          const { row: r, quality } = validExact[i];
-          const isAcgEntity =
-            r.src === "moegirl" && Array.from(r.word).length >= 3 && validExact.length <= 2;
-          upsert({
-            id: `lex_ex_${i}_${r.word}`,
-            text: r.word,
-            comment: "",
-            score: 132 + quality * 9.0 - i * 0.2,
-            source: isAcgEntity ? "lexicon_acg" : "sqlite_lexicon",
-            consumedSyllables: sylCount,
-          });
-        }
-      }
-
-      // 2b. K-Best (`K=4`) Viterbi / Syllable-DAG Sentence Composer (`sylCount >= 2`)
-      if (sylCount >= 2) {
-        const composed = this.composeSentencesDag(sylList, isShuangpin, aux, ctx.schemaId);
-        let dagRank = 0;
-        for (const item of composed) {
-          if (!byWord.has(item.text)) {
+    if (this.db || this.baseDb) {
+      try {
+        // 2a. Exact full-span phrase entries (calibrated by charWeight + source normalization)
+        let exactHitCount = 0;
+        if (sylCount >= 2) {
+          const fullSpanWords = this.getSpanWords(sylList, isShuangpin, seg.expandedPinyin);
+          exactHitCount = fullSpanWords.length;
+          for (let i = 0; i < fullSpanWords.length; i++) {
+            const sw = fullSpanWords[i];
+            const isAcgEntity =
+              sw.src === "moegirl" && Array.from(sw.word).length >= 3 && fullSpanWords.length <= 2;
             upsert({
-              id: `dag_${dagRank}_${item.text}`,
-              text: item.text,
+              id: `lex_ex_${i}_${sw.word}`,
+              text: sw.word,
               comment: "",
-              score: 146 - dagRank * 3,
-              source: "sentence_dag",
+              score: 132 + sw.quality * 9.0 - i * 0.2,
+              source: isAcgEntity ? "lexicon_acg" : "sqlite_lexicon",
               consumedSyllables: sylCount,
             });
           }
-          dagRank++;
+        } else if (this.stmtExact) {
+          const exactRows = this.stmtExact.all(pyClean) as LexRow[];
+          const validExact: Array<{ row: LexRow; quality: number }> = [];
+          for (let i = 0; i < exactRows.length; i++) {
+            const r = exactRows[i];
+            if (seg.tag === "pinyin" && !checkApostropheBoundaries(r.syls, seg.expandedPinyin)) {
+              continue;
+            }
+            if (isShuangpin) {
+              const rSylCount = r.syls.split(" ").filter(Boolean).length;
+              if (rSylCount !== sylCount || !checkApostropheBoundaries(r.syls, seg.expandedPinyin)) {
+                continue;
+              }
+            }
+            validExact.push({
+              row: r,
+              quality: this.calibratedWordQuality(r.word, r.boost, r.syls, r.src),
+            });
+          }
+          validExact.sort((a, b) => b.quality - a.quality);
+          exactHitCount = validExact.length;
+
+          for (let i = 0; i < validExact.length; i++) {
+            const { row: r, quality } = validExact[i];
+            const isAcgEntity =
+              r.src === "moegirl" && Array.from(r.word).length >= 3 && validExact.length <= 2;
+            upsert({
+              id: `lex_ex_${i}_${r.word}`,
+              text: r.word,
+              comment: "",
+              score: 132 + quality * 9.0 - i * 0.2,
+              source: isAcgEntity ? "lexicon_acg" : "sqlite_lexicon",
+              consumedSyllables: sylCount,
+            });
+          }
         }
 
-        // 2c. Longest prefix sub-span phrases (`k = min(3, sylCount - 1)` down to `2`)
-        let prefixRank = 0;
-        for (let k = Math.min(3, sylCount - 1); k >= 2; k--) {
-          const subWords = this.getSpanWords(sylList.slice(0, k), isShuangpin);
-          const subLimit = Math.min(aux ? 8 : 4, subWords.length);
-          for (let sIdx = 0; sIdx < subLimit; sIdx++) {
-            const sw = subWords[sIdx];
-            if (!byWord.has(sw.word)) {
+        // 2b. K-Best (`K=4`) Viterbi / Syllable-DAG Sentence Composer (`sylCount >= 2`)
+        if (sylCount >= 2) {
+          const composed = this.composeSentencesDag(sylList, isShuangpin, aux, ctx.schemaId);
+          let dagRank = 0;
+          for (const item of composed) {
+            if (!byWord.has(item.text)) {
               upsert({
-                id: `sub_${k}_${sIdx}_${sw.word}`,
-                text: sw.word,
+                id: `dag_${dagRank}_${item.text}`,
+                text: item.text,
                 comment: "",
-                score: 92 - prefixRank * 2,
-                source: "sqlite_lexicon",
-                consumedSyllables: k,
+                score: 146 - dagRank * 3,
+                source: "sentence_dag",
+                consumedSyllables: sylCount,
               });
-              prefixRank++;
+            }
+            dagRank++;
+          }
+
+          // 2c. Longest prefix sub-span phrases (`k = min(3, sylCount - 1)` down to `2`)
+          let prefixRank = 0;
+          for (let k = Math.min(3, sylCount - 1); k >= 2; k--) {
+            const subWords = this.getSpanWords(sylList.slice(0, k), isShuangpin);
+            const subLimit = Math.min(aux ? 8 : 4, subWords.length);
+            for (let sIdx = 0; sIdx < subLimit; sIdx++) {
+              const sw = subWords[sIdx];
+              if (!byWord.has(sw.word)) {
+                upsert({
+                  id: `sub_${k}_${sIdx}_${sw.word}`,
+                  text: sw.word,
+                  comment: "",
+                  score: 92 - prefixRank * 2,
+                  source: "sqlite_lexicon",
+                  consumedSyllables: k,
+                });
+                prefixRank++;
+              }
             }
           }
         }
-      }
 
-      // 2d. Jianpin entries (skip for single-syllable Shuangpin, `[iuv]` non-initials, & when auxFilter is active)
-      const allowJianpin =
-        !aux &&
-        pyClean.length >= 2 &&
-        pyClean.length <= 10 &&
-        !/[iuv]/.test(pyClean) &&
-        !(isShuangpin && sylCount === 1);
-      if (allowJianpin) {
-        const jpRows = this.stmtJianpin.all(pyClean) as LexRow[];
-        for (let i = 0; i < jpRows.length; i++) {
-          const r = jpRows[i];
-          const isAcgEntity = r.src === "moegirl" && Array.from(r.word).length >= 3;
-          const baseJp = exactHitCount === 0 && sylCount >= 2 && !isShuangpin ? 96 : 74;
-          upsert({
-            id: `lex_jp_${i}_${r.word}`,
-            text: r.word,
-            comment: "",
-            score: baseJp + r.boost * 3.5 - i * 0.1,
-            source: isAcgEntity ? "lexicon_acg" : "sqlite_lexicon",
-            consumedSyllables: sylCount,
-          });
-        }
-      }
-
-      // 2e. Fuzzy entries (zh/z, ch/c, sh/s, ang/an, eng/en, ing/in)
-      if (!aux && ctx.typoTolerant && pyClean.length >= 2 && byWord.size < 8) {
-        const fKey = fuzzyCanonicalKey(pyClean);
-        const fuzzyRows = this.stmtFuzzy.all(fKey) as LexRow[];
-        for (let i = 0; i < fuzzyRows.length; i++) {
-          const r = fuzzyRows[i];
-          if (byWord.has(r.word)) continue;
-          if (isShuangpin) {
-            const rSylCount = r.syls.split(" ").filter(Boolean).length;
-            if (rSylCount !== sylCount) continue;
+        // 2d. Jianpin entries (skip for single-syllable Shuangpin, `[iuv]` non-initials, & when auxFilter is active)
+        const allowJianpin =
+          Boolean(this.stmtJianpin) &&
+          !aux &&
+          pyClean.length >= 2 &&
+          pyClean.length <= 10 &&
+          !/[iuv]/.test(pyClean) &&
+          !(isShuangpin && sylCount === 1);
+        if (allowJianpin && this.stmtJianpin) {
+          const jpRows = this.stmtJianpin.all(pyClean) as LexRow[];
+          for (let i = 0; i < jpRows.length; i++) {
+            const r = jpRows[i];
+            const isAcgEntity = r.src === "moegirl" && Array.from(r.word).length >= 3;
+            const baseJp = exactHitCount === 0 && sylCount >= 2 && !isShuangpin ? 96 : 74;
+            upsert({
+              id: `lex_jp_${i}_${r.word}`,
+              text: r.word,
+              comment: "",
+              score: baseJp + r.boost * 3.5 - i * 0.1,
+              source: isAcgEntity ? "lexicon_acg" : "sqlite_lexicon",
+              consumedSyllables: sylCount,
+            });
           }
-          upsert({
-            id: `lex_fz_${i}_${r.word}`,
-            text: r.word,
-            comment: "",
-            score: 65 + r.boost * 3 - i * 0.1,
-            source: "lexicon_fuzzy",
-            consumedSyllables: sylCount,
-          });
         }
-      }
 
-      // 2f. Trailing prefix fallback if still empty
-      if (!aux && byWord.size === 0 && this.stmtPrefixExact && pyClean.length >= 1) {
-        const upper =
-          pyClean.slice(0, -1) + String.fromCharCode(pyClean.charCodeAt(pyClean.length - 1) + 1);
-        const prefRows = this.stmtPrefixExact.all(pyClean, upper) as LexRow[];
-        for (let i = 0; i < prefRows.length; i++) {
-          const r = prefRows[i];
-          upsert({
-            id: `lex_pf_${i}_${r.word}`,
-            text: r.word,
-            comment: "",
-            score: 55 + r.boost * 2 - i * 0.1,
-            source: "sqlite_lexicon",
-            consumedSyllables: sylCount,
-          });
+        // 2e. Fuzzy entries (zh/z, ch/c, sh/s, ang/an, eng/en, ing/in)
+        if (!aux && ctx.typoTolerant && pyClean.length >= 2 && byWord.size < 8 && this.stmtFuzzy) {
+          const fKey = fuzzyCanonicalKey(pyClean);
+          const fuzzyRows = this.stmtFuzzy.all(fKey) as LexRow[];
+          for (let i = 0; i < fuzzyRows.length; i++) {
+            const r = fuzzyRows[i];
+            if (byWord.has(r.word)) continue;
+            if (isShuangpin) {
+              const rSylCount = r.syls.split(" ").filter(Boolean).length;
+              if (rSylCount !== sylCount) continue;
+            }
+            upsert({
+              id: `lex_fz_${i}_${r.word}`,
+              text: r.word,
+              comment: "",
+              score: 65 + r.boost * 3 - i * 0.1,
+              source: "lexicon_fuzzy",
+              consumedSyllables: sylCount,
+            });
+          }
         }
+
+        // 2f. Trailing prefix fallback if still empty
+        if (!aux && byWord.size === 0 && this.stmtPrefixExact && pyClean.length >= 1) {
+          const upper =
+            pyClean.slice(0, -1) + String.fromCharCode(pyClean.charCodeAt(pyClean.length - 1) + 1);
+          const prefRows = this.stmtPrefixExact.all(pyClean, upper) as LexRow[];
+          for (let i = 0; i < prefRows.length; i++) {
+            const r = prefRows[i];
+            upsert({
+              id: `lex_pf_${i}_${r.word}`,
+              text: r.word,
+              comment: "",
+              score: 55 + r.boost * 2 - i * 0.1,
+              source: "sqlite_lexicon",
+              consumedSyllables: sylCount,
+            });
+          }
+        }
+      } catch {
+        // Gracefully degrade to in-memory singleChars if SQLite was closed or errored
       }
     }
 
@@ -1107,13 +1156,35 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
   }
 
   close(): void {
+    for (const stmt of [
+      this.stmtBaseWords,
+      this.stmtExact,
+      this.stmtPrefixExact,
+      this.stmtJianpin,
+      this.stmtFuzzy,
+    ]) {
+      try {
+        stmt?.finalize();
+      } catch {
+        // ignore
+      }
+    }
+    this.stmtBaseWords = null;
+    this.stmtExact = null;
+    this.stmtPrefixExact = null;
+    this.stmtJianpin = null;
+    this.stmtFuzzy = null;
+    const lexDb = this.db;
+    const bDb = this.baseDb;
+    this.db = null;
+    this.baseDb = null;
     try {
-      this.db?.close();
+      lexDb?.close();
     } catch {
       // ignore
     }
     try {
-      this.baseDb?.close();
+      bDb?.close();
     } catch {
       // ignore
     }

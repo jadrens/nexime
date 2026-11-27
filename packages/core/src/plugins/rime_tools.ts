@@ -100,6 +100,7 @@ function convertChineseInteger(intRaw: string, upper: boolean): string | null {
   const zeroChar = upper ? UPPER_DIGITS[0] : LOWER_DIGITS[0];
   let result = "";
   let hadZeroGroup = false;
+  let prevGroupEndedWithZero = false;
 
   for (let g = 0; g < groups.length; g++) {
     const chunk = groups[g];
@@ -111,11 +112,12 @@ function convertChineseInteger(intRaw: string, upper: boolean): string | null {
     }
 
     const needLeadingZero =
-      result.length > 0 && (hadZeroGroup || chunk[0] === "0");
+      result.length > 0 && (hadZeroGroup || prevGroupEndedWithZero || chunk[0] === "0");
     if (needLeadingZero) {
       result += zeroChar;
     }
     hadZeroGroup = false;
+    prevGroupEndedWithZero = chunk[chunk.length - 1] === "0";
 
     const sectionStr = convertFourDigitSection(chunk, upper, result.length === 0);
     result += sectionStr + BIG_UNITS_SIMPLE[bigUnitIdx];
@@ -151,11 +153,7 @@ function convertChineseRmb(intRaw: string, decRaw: string, upper: boolean): stri
     if (d === 0) {
       zeroPending = true;
     } else {
-      if ((i > 0 && zeroPending) || (i > 0 && !out.endsWith("零") && decTrimmed[0] === "0" && hasInt)) {
-        if (!out.endsWith(digits[0])) {
-          out += digits[0];
-        }
-      } else if (i === 1 && decTrimmed[0] === "0" && hasInt && !out.endsWith(digits[0])) {
+      if (zeroPending && out.length > 0 && !out.endsWith(digits[0])) {
         out += digits[0];
       }
       zeroPending = false;
@@ -260,11 +258,12 @@ export function buildUnicodeCandidates(hexRaw: string): RichCandidate[] {
   const cleaned = hexRaw
     .trim()
     .replace(/^(?:u\+|0x)/i, "");
-  if (!/^[0-9a-fA-F]{1,6}$/.test(cleaned)) {
+  if (!/^[0-9a-fA-F]+$/.test(cleaned)) {
     return [];
   }
 
-  const cp = Number.parseInt(cleaned, 16);
+  const normalizedHex = cleaned.replace(/^0+/, "") || "0";
+  const cp = normalizedHex.length <= 6 ? Number.parseInt(normalizedHex, 16) : 0x110000;
   if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) {
     return [
       {
@@ -272,6 +271,20 @@ export function buildUnicodeCandidates(hexRaw: string): RichCandidate[] {
         text: hexRaw,
         displayText: "Unicode 码位超出范围 (最大 U+10FFFF)",
         comment: "超限",
+        score: 200,
+        source: "rime_tools",
+        action: { type: "noop" },
+      },
+    ];
+  }
+
+  if (cp === 0) {
+    return [
+      {
+        id: "unicode_nul",
+        text: "U+0000",
+        displayText: "U+0000 (NUL 空字符不可直接上屏)",
+        comment: "控制码位",
         score: 200,
         source: "rime_tools",
         action: { type: "noop" },
@@ -352,7 +365,7 @@ function buildDateShortcutCandidates(raw: string, now = new Date()): RichCandida
 }
 
 function processRimePrefixKeys(event: KeyInputEvent, session: SessionView): ProcessResult {
-  if (event.isRelease) return { status: "rejected" };
+  if (event.isRelease || session.englishMode) return { status: "rejected" };
   const states = event.states || 0;
   // Never intercept Ctrl / Alt / Super chords
   if ((states & (MOD_CTRL | MOD_ALT | MOD_SUPER)) !== 0) {

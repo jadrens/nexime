@@ -141,7 +141,8 @@ object ShuangpinDecoder {
 
     fun registerExtraSyllables(extra: Iterable<String>) {
         val merged = BASE_SYLLABLES.toMutableSet()
-        for (s in extra) {
+        for (raw in extra) {
+            val s = normalizeQuanpinText(raw.trim())
             if (s.isNotEmpty() && s != "lue" && s != "nue") {
                 merged.add(s)
             }
@@ -326,6 +327,49 @@ object ShuangpinDecoder {
     private val VALID_PART_WITH_SEMICOLON = Regex("^[a-zA-Z;]+$")
     private val VALID_PART_ALPHA_ONLY = Regex("^[a-zA-Z]+$")
     private val NON_LOWER_ALPHA = Regex("[^a-z]")
+    private val JQXY_UMLAUT_REGEX = Regex("([jqxy])v")
+    private val RIME_UNICODE_TOOL_REGEX = Regex("^U[0-9a-fA-F]+$")
+    private val RIME_RMB_TOOL_REGEX = Regex("^R[0-9.]")
+
+    /**
+     * Strictly 1:1 UTF-16 length-preserving lowercase + umlaut replacement so `SyllableSpan`
+     * `rawStart`/`rawEnd` indices never drift from `rawInput` (even on characters like `'İ'`).
+     */
+    private fun lowercasePreservingLength(text: String, umlautReplacement: Char = 'v'): String {
+        if (text.isEmpty()) return text
+        val out = CharArray(text.length)
+        for (i in text.indices) {
+            val ch = text[i]
+            out[i] = when {
+                ch in 'A'..'Z' -> (ch.code + 32).toChar()
+                ch == 'ü' || ch == 'Ü' -> umlautReplacement
+                else -> ch.lowercaseChar()
+            }
+        }
+        return String(out)
+    }
+
+    private fun replaceUmlautPreservingLength(text: String, umlautReplacement: Char): String {
+        if (text.isEmpty() || (text.indexOf('ü') < 0 && text.indexOf('Ü') < 0)) return text
+        val out = CharArray(text.length)
+        for (i in text.indices) {
+            val ch = text[i]
+            out[i] = if (ch == 'ü' || ch == 'Ü') umlautReplacement else ch
+        }
+        return String(out)
+    }
+
+    /**
+     * Length-preserving Quanpin normalization: `ü`/`Ü` -> `v`, `([jqxy])v` -> `$1u`,
+     * `lue` -> `lve`, `nue` -> `nve`. Preserves 1:1 UTF-16 `Char` offsets with input.
+     */
+    private fun normalizeQuanpinText(text: String): String {
+        if (text.isEmpty()) return text
+        return lowercasePreservingLength(text, 'v')
+            .replace(JQXY_UMLAUT_REGEX, "$1u")
+            .replace("lue", "lve")
+            .replace("nue", "nve")
+    }
 
     fun getSchema(schemaId: String): SchemaDefinition {
         return SCHEMAS[schemaId] ?: SCHEMAS.getValue("microsoft")
@@ -343,13 +387,16 @@ object ShuangpinDecoder {
             rawInput.startsWith("/") ||
             rawInput.startsWith("=") ||
             rawInput.contains("[") ||
-            rawInput.contains("`")
+            rawInput.contains("`") ||
+            RIME_UNICODE_TOOL_REGEX.matches(rawInput) ||
+            RIME_RMB_TOOL_REGEX.containsMatchIn(rawInput)
         ) {
             return false
         }
         val lastApos = rawInput.lastIndexOf('\'')
         val tailChunk = if (lastApos == -1) rawInput else rawInput.substring(lastApos + 1)
         if (tailChunk.length % 2 != 1) return false
+        if (!VALID_PART_WITH_SEMICOLON.matches(tailChunk)) return false
         val lastChar = tailChunk.last().lowercaseChar()
         return ING_VALID_INITIALS.contains(lastChar)
     }
@@ -359,9 +406,7 @@ object ShuangpinDecoder {
     }
 
     private fun segmentQuanpinChunkWithSpans(chunk: String, baseOffset: Int): List<SyllableSpan> {
-        val s = chunk.lowercase(Locale.ROOT)
-            .replace("lue", "lve")
-            .replace("nue", "nve")
+        val s = normalizeQuanpinText(chunk)
         val n = s.length
         if (n == 0) return emptyList()
 
@@ -474,7 +519,8 @@ object ShuangpinDecoder {
         schemaId: String,
         baseOffset: Int
     ): List<SyllableSpan> {
-        val s = chunk.lowercase(Locale.ROOT)
+        val umlautChar = if (schemaId == "microsoft" || schemaId == "sogou") 'y' else 'v'
+        val s = lowercasePreservingLength(chunk, umlautChar)
         if (s.isEmpty()) return emptyList()
 
         val spans = ArrayList<SyllableSpan>()
@@ -529,37 +575,60 @@ object ShuangpinDecoder {
     }
 
     fun expandInputBySchema(rawInput: String, schemaId: String): ExpandedInput {
-        val normalizedFull = rawInput.replace("ü", "v", ignoreCase = true)
         val schema = getSchema(schemaId)
+        val umlautReplacement = if (schema.id == "microsoft" || schema.id == "sogou") 'y' else 'v'
+        val normalizedFull = replaceUmlautPreservingLength(rawInput, umlautReplacement)
 
         if (schema.type == SchemaType.WUBI) {
-            val raw = rawInput.lowercase(Locale.ROOT).filter { it in 'a'..'z' }
+            val lowerWubi = lowercasePreservingLength(normalizedFull, 'v')
+            val raw = lowerWubi.filter { it in 'a'..'z' }
+            val preedit = lowerWubi.filter { it in 'a'..'z' || it == '\'' }
+            val spans = if (raw.isEmpty()) {
+                emptyList()
+            } else {
+                val firstAlpha = lowerWubi.indexOfFirst { it in 'a'..'z' }.coerceAtLeast(0)
+                val lastRelevant = lowerWubi.indexOfLast { it in 'a'..'z' || it == '\'' }
+                val endIdx = if (lastRelevant >= firstAlpha) lastRelevant + 1 else rawInput.length
+                listOf(SyllableSpan(raw, firstAlpha, endIdx))
+            }
             return ExpandedInput(
                 syllables = if (raw.isEmpty()) emptyList() else listOf(raw),
-                spans = if (raw.isEmpty()) emptyList() else listOf(SyllableSpan(raw, 0, rawInput.length)),
+                spans = spans,
                 expandedPinyin = raw,
                 cleanPinyin = raw,
-                displayPreedit = raw,
-                inlinePreedit = raw
+                displayPreedit = preedit,
+                inlinePreedit = preedit
             )
         }
 
         var mainInput = normalizedFull
         var auxFilter: String? = null
-        val bracketIdx = normalizedFull.indexOf('[')
-        val graveIdx = normalizedFull.indexOf('`')
+        val startsWithAuxDelim = normalizedFull.startsWith("[") || normalizedFull.startsWith("`")
         var auxIdx = -1
         var auxDelim = '['
 
-        if (bracketIdx > 0 && graveIdx > 0) {
-            auxIdx = minOf(bracketIdx, graveIdx)
-            auxDelim = if (bracketIdx <= graveIdx) '[' else '`'
-        } else if (bracketIdx > 0) {
-            auxIdx = bracketIdx
-            auxDelim = '['
-        } else if (graveIdx > 0) {
-            auxIdx = graveIdx
-            auxDelim = '`'
+        if (!startsWithAuxDelim) {
+            val bracketIdx = normalizedFull.indexOf('[')
+            val graveIdx = normalizedFull.indexOf('`')
+            val candidateIdx: Int
+            val candidateDelim: Char
+            if (bracketIdx > 0 && graveIdx > 0) {
+                candidateIdx = minOf(bracketIdx, graveIdx)
+                candidateDelim = if (bracketIdx <= graveIdx) '[' else '`'
+            } else if (bracketIdx > 0) {
+                candidateIdx = bracketIdx
+                candidateDelim = '['
+            } else if (graveIdx > 0) {
+                candidateIdx = graveIdx
+                candidateDelim = '`'
+            } else {
+                candidateIdx = -1
+                candidateDelim = '['
+            }
+            if (candidateIdx > 0 && normalizedFull.substring(0, candidateIdx).any { it != '\'' }) {
+                auxIdx = candidateIdx
+                auxDelim = candidateDelim
+            }
         }
 
         if (auxIdx > 0) {
@@ -610,11 +679,26 @@ object ShuangpinDecoder {
             }
             if (schema.type == SchemaType.SHUANGPIN) {
                 val spSpans = expandShuangpinChunkWithSpans(part.text, schema.id, part.start)
-                allSpans.addAll(spSpans)
-                var i = 0
-                while (i < part.text.length) {
-                    rawTokens.add(part.text.substring(i, minOf(i + 2, part.text.length)))
-                    i += 2
+                if (spSpans.isEmpty()) {
+                    // Semicolon-only chunk (`";"` or `"bz';"`): absorb into previous span if present,
+                    // otherwise emit a fallback span so spans/displayPreedit/inlinePreedit stay consistent.
+                    if (allSpans.isNotEmpty()) {
+                        val lastIdx = allSpans.lastIndex
+                        allSpans[lastIdx] = allSpans[lastIdx].copy(rawEnd = part.end)
+                    } else {
+                        allSpans.add(SyllableSpan(part.text, part.start, part.end))
+                        rawTokens.add(part.text)
+                    }
+                } else {
+                    allSpans.addAll(spSpans)
+                    var i = 0
+                    while (i < part.text.length) {
+                        val tok = part.text.substring(i, minOf(i + 2, part.text.length))
+                        if (tok != ";") {
+                            rawTokens.add(tok)
+                        }
+                        i += 2
+                    }
                 }
             } else {
                 val qSpans = segmentQuanpinChunkWithSpans(part.text, part.start)
@@ -638,9 +722,7 @@ object ShuangpinDecoder {
         val inlinePreedit = rawTokens.joinToString(" ") + trailingAposSuffix + auxSuffix
 
         val expandedPinyin = if (schema.type == SchemaType.QUANPIN) {
-            mainInput.lowercase(Locale.ROOT)
-                .replace("lue", "lve")
-                .replace("nue", "nve")
+            normalizeQuanpinText(mainInput)
         } else {
             allSyllables.joinToString("'")
         }
@@ -685,8 +767,9 @@ object ShuangpinDecoder {
             else -> ""
         }
         val finals = finalsMap[c]
+            ?.map { if (it == "v") "ü" else it }
             ?.filter { it != c.toString() }
-            ?.joinToString("/") { if (it == "v") "ü" else it }
+            ?.joinToString("/")
             .orEmpty()
         val combined = when {
             initialPrefix.isNotEmpty() && finals.isNotEmpty() -> initialPrefix + finals

@@ -325,13 +325,22 @@ export interface ExpandedInput {
   auxFilter?: string;
 }
 
+export function hasSchema(schemaId: string): schemaId is SchemaId {
+  return Object.hasOwn(SCHEMAS, schemaId);
+}
+
+function toAsciiLowerPreserveLength(s: string): string {
+  return s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+}
+
 /**
  * Returns true if `;` should be appended as the `ing` final in Microsoft / Sogou Shuangpin
  * rather than committed as Chinese punctuation `；`.
  */
 export function shouldConsumeSemicolonAsShuangpin(rawInput: string, schemaId: string): boolean {
+  if (!hasSchema(schemaId)) return false;
   const schema = SCHEMAS[schemaId];
-  if (!schema || !schema.usesSemicolon) return false;
+  if (!schema.usesSemicolon) return false;
   if (
     !rawInput ||
     rawInput.startsWith("/") ||
@@ -341,15 +350,23 @@ export function shouldConsumeSemicolonAsShuangpin(rawInput: string, schemaId: st
   ) {
     return false;
   }
+  // Do not hijack Rime Unicode (`U4e2d`, `Ufb`) or RMB (`R1024`) tool prefixes
+  if (/^U[0-9a-fA-F]+$/.test(rawInput) || /^R[0-9.]/.test(rawInput)) {
+    return false;
+  }
   const lastApos = rawInput.lastIndexOf("'");
   const tailChunk = lastApos === -1 ? rawInput : rawInput.slice(lastApos + 1);
+  if (!/^[a-zA-Z;]+$/.test(tailChunk)) return false;
   if (tailChunk.length % 2 !== 1) return false;
   const lastChar = tailChunk[tailChunk.length - 1]?.toLowerCase();
   return Boolean(lastChar && ING_VALID_INITIALS.has(lastChar));
 }
 
 function segmentQuanpinChunkWithSpans(chunk: string, baseOffset: number): SyllableSpan[] {
-  const s = chunk.toLowerCase().replace(/lue/g, "lve").replace(/nue/g, "nve");
+  const s = toAsciiLowerPreserveLength(chunk.replace(/ü/gi, "v"))
+    .replace(/([jqxy])v/g, "$1u")
+    .replace(/lue/g, "lve")
+    .replace(/nue/g, "nve");
   const n = s.length;
   if (n === 0) return [];
 
@@ -471,7 +488,7 @@ function expandShuangpinChunkWithSpans(
   schemaId: string,
   baseOffset: number
 ): SyllableSpan[] {
-  const s = chunk.toLowerCase();
+  const s = toAsciiLowerPreserveLength(chunk);
   if (!s) return [];
 
   const spans: SyllableSpan[] = [];
@@ -522,24 +539,37 @@ function expandShuangpinChunkWithSpans(
 
 export function expandInputBySchema(rawInput: string, schemaId: string): ExpandedInput {
   const normalizedFull = rawInput.replace(/ü/gi, "v");
-  const schema = SCHEMAS[schemaId] ?? SCHEMAS.microsoft;
+  const schema = getSchema(schemaId);
 
   // Support both `[` and `` ` `` auxiliary delimiters at ANY input length
+  // (only when input does not start with `[`/`` ` `` and prefix has non-apostrophe chars)
   let mainInput = normalizedFull;
   let auxFilter: string | undefined;
-  const bracketIdx = normalizedFull.indexOf("[");
-  const graveIdx = normalizedFull.indexOf("`");
   let auxIdx = -1;
   let auxDelim = "[";
-  if (bracketIdx > 0 && graveIdx > 0) {
-    auxIdx = Math.min(bracketIdx, graveIdx);
-    auxDelim = bracketIdx <= graveIdx ? "[" : "`";
-  } else if (bracketIdx > 0) {
-    auxIdx = bracketIdx;
-    auxDelim = "[";
-  } else if (graveIdx > 0) {
-    auxIdx = graveIdx;
-    auxDelim = "`";
+
+  if (!normalizedFull.startsWith("[") && !normalizedFull.startsWith("`")) {
+    const bracketIdx = normalizedFull.indexOf("[");
+    const graveIdx = normalizedFull.indexOf("`");
+    let candidateAuxIdx = -1;
+    let candidateDelim = "[";
+    if (bracketIdx > 0 && graveIdx > 0) {
+      candidateAuxIdx = Math.min(bracketIdx, graveIdx);
+      candidateDelim = bracketIdx <= graveIdx ? "[" : "`";
+    } else if (bracketIdx > 0) {
+      candidateAuxIdx = bracketIdx;
+      candidateDelim = "[";
+    } else if (graveIdx > 0) {
+      candidateAuxIdx = graveIdx;
+      candidateDelim = "`";
+    }
+    if (
+      candidateAuxIdx > 0 &&
+      normalizedFull.slice(0, candidateAuxIdx).replace(/'/g, "").length > 0
+    ) {
+      auxIdx = candidateAuxIdx;
+      auxDelim = candidateDelim;
+    }
   }
 
   if (auxIdx > 0) {
@@ -596,9 +626,22 @@ export function expandInputBySchema(rawInput: string, schemaId: string): Expande
     }
     if (schema.type === "shuangpin") {
       const spSpans = expandShuangpinChunkWithSpans(part.text, schema.id, part.start);
-      allSpans.push(...spSpans);
-      for (let i = 0; i < part.text.length; i += 2) {
-        rawTokens.push(part.text.slice(i, i + 2));
+      if (spSpans.length === 0) {
+        if (allSpans.length > 0) {
+          allSpans[allSpans.length - 1].rawEnd = part.end;
+        } else {
+          allSpans.push({
+            syllable: part.text,
+            rawStart: part.start,
+            rawEnd: part.end,
+          });
+          rawTokens.push(part.text);
+        }
+      } else {
+        allSpans.push(...spSpans);
+        for (let i = 0; i < part.text.length; i += 2) {
+          rawTokens.push(part.text.slice(i, i + 2));
+        }
       }
     } else {
       const qSpans = segmentQuanpinChunkWithSpans(part.text, part.start);
@@ -622,7 +665,10 @@ export function expandInputBySchema(rawInput: string, schemaId: string): Expande
 
   const expandedPinyin =
     schema.type === "quanpin"
-      ? mainInput.toLowerCase().replace(/lue/g, "lve").replace(/nue/g, "nve")
+      ? toAsciiLowerPreserveLength(mainInput)
+          .replace(/([jqxy])v/g, "$1u")
+          .replace(/lue/g, "lve")
+          .replace(/nue/g, "nve")
       : allSyllables.join("'");
 
   return {
@@ -637,5 +683,5 @@ export function expandInputBySchema(rawInput: string, schemaId: string): Expande
 }
 
 export function getSchema(schemaId: string): SchemaDefinition {
-  return SCHEMAS[schemaId] ?? SCHEMAS.microsoft;
+  return hasSchema(schemaId) ? SCHEMAS[schemaId] : SCHEMAS.microsoft;
 }

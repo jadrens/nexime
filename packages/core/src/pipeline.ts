@@ -11,8 +11,10 @@ import { copyImageToWaylandClipboard, PluginHost } from "./plugin_host";
 import {
   expandInputBySchema,
   getSchema,
+  hasSchema,
   segmentQuanpinChunk,
   shouldConsumeSemicolonAsShuangpin,
+  VALID_SYLLABLES,
   type ExpandedInput,
 } from "./schemas";
 import { Session, SessionManager } from "./session";
@@ -155,8 +157,9 @@ export interface KeyReplyPayload {
   subMode: "中" | "En";
   useOverlay: boolean;
   pageSize: number;
+  page: number;
   cursorInPage: number;
-  candidates: Array<{ id: string; text: string; comment: string }>;
+  candidates: Array<{ id: string; text: string; comment: string; globalIndex: number }>;
 }
 
 export interface StateUpdatePayload {
@@ -168,9 +171,20 @@ export interface StateUpdatePayload {
   subMode: "中" | "En";
   useOverlay: boolean;
   pageSize: number;
+  page: number;
   cursorInPage: number;
-  candidates: Array<{ id: string; text: string; comment: string }>;
+  candidates: Array<{ id: string; text: string; comment: string; globalIndex: number }>;
 }
+
+const PHONETIC_LEARNABLE_SOURCES = new Set<string>([
+  "user_dict",
+  "sqlite_lexicon",
+  "lexicon_acg",
+  "sentence_dag",
+  "single_chars",
+  "custom_phrase",
+  "qwen_daemon",
+]);
 
 function stripKeyModifiers(key: string): string {
   return key.includes("+") ? key.slice(key.lastIndexOf("+") + 1) : key;
@@ -311,11 +325,16 @@ function extractCtrlLetter(sym: number, key: string): string {
 }
 
 function findAuxDelimiterIndex(rawInput: string): number {
+  if (!rawInput || rawInput.startsWith("[") || rawInput.startsWith("`")) return -1;
   const bIdx = rawInput.indexOf("[");
   const gIdx = rawInput.indexOf("`");
-  if (bIdx > 0 && gIdx > 0) return Math.min(bIdx, gIdx);
-  if (bIdx > 0) return bIdx;
-  if (gIdx > 0) return gIdx;
+  let candidateIdx = -1;
+  if (bIdx > 0 && gIdx > 0) candidateIdx = Math.min(bIdx, gIdx);
+  else if (bIdx > 0) candidateIdx = bIdx;
+  else if (gIdx > 0) candidateIdx = gIdx;
+  if (candidateIdx > 0 && rawInput.slice(0, candidateIdx).replace(/'/g, "").length > 0) {
+    return candidateIdx;
+  }
   return -1;
 }
 
@@ -343,7 +362,8 @@ function deletePreviousSyllable(rawInput: string, schemaId: string): string {
 
   if (Array.isArray(spans) && spans.length > 0) {
     const lastSpan = spans[spans.length - 1];
-    return trimmed.slice(0, lastSpan.rawStart).replace(/'+$/, "");
+    const cut = Math.max(0, Math.min(trimmed.length - 1, lastSpan.rawStart));
+    return trimmed.slice(0, cut).replace(/'+$/, "");
   }
 
   const lastApos = trimmed.lastIndexOf("'");
@@ -535,11 +555,14 @@ export class NeximePipeline {
     id: string;
     text: string;
     comment: string;
+    globalIndex: number;
   }> {
-    return session.pageCandidates.map((c) => ({
+    const baseOffset = Math.max(0, session.page) * Math.max(1, session.pageSize);
+    return session.pageCandidates.map((c, idx) => ({
       id: c.id,
       text: c.displayText || c.text,
       comment: c.comment || "",
+      globalIndex: baseOffset + idx,
     }));
   }
 
@@ -560,6 +583,7 @@ export class NeximePipeline {
       subMode: session.englishMode ? "En" : "中",
       useOverlay: this.computeUseOverlay(session),
       pageSize: session.pageSize,
+      page: visible ? session.page : 0,
       cursorInPage: visible ? session.cursorInPage : 0,
       candidates: visible ? this.summarizeForBridge(session) : [],
     };
@@ -576,6 +600,7 @@ export class NeximePipeline {
       subMode: session.englishMode ? "En" : "中",
       useOverlay: this.computeUseOverlay(session),
       pageSize: session.pageSize,
+      page: visible ? session.page : 0,
       cursorInPage: visible ? session.cursorInPage : 0,
       candidates: visible ? this.summarizeForBridge(session) : [],
     };
@@ -647,26 +672,54 @@ export class NeximePipeline {
   handleKeyEvent(
     event: KeyInputEvent & { forceClassicUI?: boolean }
   ): KeyReplyPayload {
-    const session = this.sessions.getOrCreate(event.ic);
-    session.program = event.program || session.program;
-    session.seq = Math.max(session.seq, event.seq);
+    const ic = typeof event.ic === "string" && event.ic ? event.ic : "default";
+    const session = this.sessions.getOrCreate(ic);
+    if (typeof event.program === "string" && event.program) {
+      session.program = event.program;
+    }
+    if (typeof event.seq === "number" && Number.isFinite(event.seq) && event.seq >= 0) {
+      session.seq = Math.max(session.seq, Math.trunc(event.seq));
+    }
     if (typeof event.forceClassicUI === "boolean") {
       session.forceClassicUI = event.forceClassicUI;
     }
-    if (event.cursor) {
+    if (
+      event.cursor &&
+      typeof event.cursor === "object" &&
+      typeof event.cursor.x === "number" &&
+      Number.isFinite(event.cursor.x) &&
+      typeof event.cursor.y === "number" &&
+      Number.isFinite(event.cursor.y)
+    ) {
       session.lastCursor = event.cursor;
     }
-    session.effectiveContext(event.ctx);
+    session.effectiveContext(typeof event.ctx === "string" ? event.ctx : undefined);
 
-    const sym = event.sym;
-    const key = event.key || "";
+    const sym =
+      typeof event.sym === "number" && Number.isFinite(event.sym) ? Math.trunc(event.sym) : 0;
+    const key = typeof event.key === "string" ? event.key : "";
     const bareKey = stripKeyModifiers(key);
-    const states = event.states || 0;
+    const states =
+      typeof event.states === "number" && Number.isFinite(event.states)
+        ? Math.trunc(event.states)
+        : 0;
+    const isRelease = Boolean(event.isRelease);
+    const safeEvent: KeyInputEvent = {
+      ic,
+      program: session.program,
+      seq: session.seq,
+      sym,
+      key,
+      states,
+      isRelease,
+      ctx: typeof event.ctx === "string" ? event.ctx : "",
+      cursor: session.lastCursor,
+    };
     const hasCtrlAltSuper = (states & (MOD_CTRL | MOD_ALT | MOD_SUPER)) !== 0;
 
     // 1. Bare Shift_L / Shift_R tap processor (<= 300ms timeout)
     if (isShiftSym(sym, key)) {
-      if (!event.isRelease) {
+      if (!isRelease) {
         if (!hasCtrlAltSuper) {
           if (!session.shiftAlonePending) {
             session.shiftAlonePending = true;
@@ -704,7 +757,7 @@ export class NeximePipeline {
     session.shiftPressAt = 0;
 
     // Ignore non-Shift key releases
-    if (event.isRelease) {
+    if (isRelease) {
       return this.buildKeyReply(session, false);
     }
 
@@ -806,7 +859,7 @@ export class NeximePipeline {
     if (!session.englishMode) {
       for (const proc of this.pluginHost.getProcessors()) {
         try {
-          const res = proc.process(event, session);
+          const res = proc.process(safeEvent, session);
           if (res.status === "noop_passthrough") {
             return this.buildKeyReply(session, false);
           }
@@ -1140,6 +1193,13 @@ export class NeximePipeline {
 
   handleSelectCandidateClassic(ic: string, globalIndex: number): KeyReplyPayload {
     const session = this.sessions.getOrCreate(ic);
+    if (
+      !Number.isInteger(globalIndex) ||
+      globalIndex < 0 ||
+      globalIndex >= session.allCandidates.length
+    ) {
+      return this.buildKeyReply(session, false);
+    }
     session.seq += 1;
     const commit = this.executeCandidateSelectionSync(session, globalIndex);
     this.broadcastSessionRender(session);
@@ -1148,7 +1208,14 @@ export class NeximePipeline {
 
   async handleWebSelectOnPage(ic: string, indexOnPage: number): Promise<void> {
     const session = this.sessions.getOrCreate(ic);
-    const globalIndex = session.page * session.pageSize + indexOnPage;
+    if (
+      !Number.isInteger(indexOnPage) ||
+      indexOnPage < 0 ||
+      indexOnPage >= session.pageCandidates.length
+    ) {
+      return;
+    }
+    const globalIndex = session.page * Math.max(1, session.pageSize) + indexOnPage;
     session.seq += 1;
     const commit = await this.executeCandidateSelectionAsync(session, globalIndex);
     if (commit) {
@@ -1159,8 +1226,13 @@ export class NeximePipeline {
   }
 
   handleWebPage(ic: string, delta: number): void {
+    if (!Number.isFinite(delta)) return;
     const session = this.sessions.getOrCreate(ic);
+    const prevPage = session.page;
     session.movePage(delta);
+    if (session.page !== prevPage) {
+      session.seq += 1;
+    }
     const rs = this.broadcastSessionRender(session);
     this.onAsyncStateUpdate?.(this.buildStateUpdate(session), rs);
   }
@@ -1243,7 +1315,7 @@ export class NeximePipeline {
   }): RenderState {
     const ic = params.ic || "playground";
     const session = this.sessions.getOrCreate(ic);
-    if (params.schemaId) {
+    if (params.schemaId && hasSchema(params.schemaId)) {
       session.schemaId = params.schemaId;
     }
     if (typeof params.ctx === "string") {
@@ -1342,17 +1414,34 @@ export class NeximePipeline {
     const spans = seg.spans;
     if (
       typeof consumed !== "number" ||
+      !Number.isInteger(consumed) ||
       consumed <= 0 ||
       consumed >= totalSyls ||
-      !spans ||
-      !spans[consumed]
+      !Array.isArray(spans) ||
+      consumed >= spans.length
+    ) {
+      return false;
+    }
+
+    const nextSpan = spans[consumed];
+    if (
+      !nextSpan ||
+      typeof nextSpan.rawStart !== "number" ||
+      !Number.isInteger(nextSpan.rawStart) ||
+      nextSpan.rawStart <= 0 ||
+      nextSpan.rawStart >= session.rawInput.length
     ) {
       return false;
     }
 
     const consumedSyls = (seg.syllables ?? []).slice(0, consumed);
-    const remainingRaw = session.rawInput.slice(spans[consumed].rawStart).replace(/^'+/, "");
-    if (!remainingRaw) {
+    const remainingRaw = session.rawInput.slice(nextSpan.rawStart).replace(/^'+/, "");
+    if (
+      !remainingRaw ||
+      remainingRaw.startsWith("[") ||
+      remainingRaw.startsWith("`") ||
+      remainingRaw === ";"
+    ) {
       return false;
     }
 
@@ -1396,13 +1485,24 @@ export class NeximePipeline {
     if (action?.type === "plugin_action" && action.pluginId) {
       let syncCommit = "";
       let syncReplaced = false;
+      let returnedSync = false;
       void this.pluginHost.executeAction(action.pluginId, {
         ic: session.ic,
         actionId: action.actionId || "default",
         payload: action.payload,
         commit: (text: string) => {
-          syncCommit = text;
           session.appendCommittedContext(text);
+          if (!returnedSync) {
+            syncCommit = text;
+          } else {
+            session.clearCompose();
+            session.seq += 1;
+            if (text) {
+              this.onExternalCommit?.(session.ic, text);
+            }
+            const rs = this.broadcastSessionRender(session);
+            this.onAsyncStateUpdate?.(this.buildStateUpdate(session), rs);
+          }
         },
         replaceInput: (newInput: string) => {
           syncReplaced = true;
@@ -1412,9 +1512,15 @@ export class NeximePipeline {
           } else {
             session.clearCompose();
           }
+          if (returnedSync) {
+            session.seq += 1;
+            const rs = this.broadcastSessionRender(session);
+            this.onAsyncStateUpdate?.(this.buildStateUpdate(session), rs);
+          }
         },
         copyImageToClipboard: copyImageToWaylandClipboard,
       });
+      returnedSync = true;
       if (!syncReplaced) {
         session.clearCompose();
       }
@@ -1431,7 +1537,7 @@ export class NeximePipeline {
       return commitText;
     }
 
-    this.learnIfPhonetic(session, commitText);
+    this.learnIfPhonetic(session, cand, commitText);
     session.appendCommittedContext(commitText);
     session.clearCompose();
     return commitText;
@@ -1505,28 +1611,48 @@ export class NeximePipeline {
       return commitText;
     }
 
-    this.learnIfPhonetic(session, commitText);
+    this.learnIfPhonetic(session, cand, commitText);
     session.appendCommittedContext(commitText);
     session.clearCompose();
     return commitText;
   }
 
-  private learnIfPhonetic(session: Session, commitText: string): void {
+  private learnIfPhonetic(
+    session: Session,
+    cand: RichCandidate,
+    commitText: string
+  ): void {
+    if (!PHONETIC_LEARNABLE_SOURCES.has(cand.source)) return;
     const seg = session.segments[0];
     if (!seg || (seg.tag !== "pinyin" && seg.tag !== "shuangpin")) return;
+    if (seg.auxFilter && seg.auxFilter.length > 0) {
+      // Aux filter still represents valid phonetic syllables in mainInput
+    }
+    const isShuangpin = seg.tag === "shuangpin";
     const expanded = expandInputBySchema(session.rawInput, session.schemaId);
     const curSyls =
       seg.syllables && seg.syllables.length > 0 ? seg.syllables : expanded.syllables;
 
-    if (session.partialPrefixText && session.partialSyllables.length > 0) {
-      const fullWord = session.partialPrefixText + commitText;
-      const fullSyllables = [...session.partialSyllables, ...curSyls];
-      const fullCleanPinyin = fullSyllables.join("").toLowerCase();
-      this.userDict.recordCommit(fullSyllables, fullCleanPinyin, fullWord);
-      return;
-    }
+    const targetWord =
+      session.partialPrefixText && session.partialSyllables.length > 0
+        ? session.partialPrefixText + commitText
+        : commitText;
+    const targetSyls =
+      session.partialPrefixText && session.partialSyllables.length > 0
+        ? [...session.partialSyllables, ...curSyls]
+        : curSyls;
 
-    this.userDict.recordCommit(curSyls, expanded.cleanPinyin, commitText);
+    if (targetSyls.length === 0) return;
+    const allCompleteValid = targetSyls.every(
+      (s) =>
+        VALID_SYLLABLES.has(s) &&
+        !(isShuangpin && s.length === 1 && s !== "a" && s !== "e" && s !== "o")
+    );
+    if (!allCompleteValid) return;
+    if (Array.from(targetWord).length !== targetSyls.length) return;
+
+    const cleanKey = targetSyls.join("").toLowerCase();
+    this.userDict.recordCommit(targetSyls, cleanKey, targetWord);
   }
 
   private segmentInput(session: Session): Segment[] {
@@ -1687,13 +1813,16 @@ export class NeximePipeline {
         ) {
           mergedSource = "lexicon_acg";
         }
+        const primaryConsumed = isPhonetic
+          ? (primary.consumedSyllables ?? (totalSyls > 0 ? totalSyls : undefined))
+          : (primary.consumedSyllables ?? secondary.consumedSyllables);
         byKey.set(dedupKey, {
           ...primary,
           score: Math.max(adjustedScore, prev.score),
           source: mergedSource,
           comment: primary.comment || secondary.comment,
           badges: undefined,
-          consumedSyllables: primary.consumedSyllables ?? secondary.consumedSyllables,
+          consumedSyllables: primaryConsumed,
           rich: primary.rich ?? secondary.rich,
           action: primary.action ?? secondary.action,
         });
@@ -1854,7 +1983,6 @@ export class NeximePipeline {
       return;
     }
 
-    this.qwenDaemon.lastLatencyMs = undefined;
     const [qwenCands, asyncPluginCands, anchor] = await Promise.all([
       needQwen ? this.qwenDaemon.translate(ctx) : Promise.resolve([] as RichCandidate[]),
       this.pluginHost.runAsyncTranslators(ctx),
@@ -1886,6 +2014,8 @@ export class NeximePipeline {
       return;
     }
 
+    const qwenLatencyMs = needQwen ? this.qwenDaemon.getLatencyForContext(ctx) : undefined;
+
     // Preserve user's page/cursor if they haven't moved, else clamp
     const prevPage = session.page;
     const prevCursor = session.cursorInPage;
@@ -1894,7 +2024,7 @@ export class NeximePipeline {
       ctx,
       filtered,
       true,
-      this.qwenDaemon.lastLatencyMs
+      qwenLatencyMs
     );
     session.page = prevPage;
     session.cursorInPage = prevCursor;

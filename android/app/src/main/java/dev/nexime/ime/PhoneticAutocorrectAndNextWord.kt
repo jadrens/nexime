@@ -1,6 +1,8 @@
 package dev.nexime.ime
 
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseLockedException
+import android.database.sqlite.SQLiteException
 import java.io.Closeable
 import java.io.File
 import java.util.Locale
@@ -25,8 +27,14 @@ class PhoneticAutocorrectAndNextWordEngine(
     private val userLock = Any()
 
     private var baseDb: SQLiteDatabase? = null
+    private var baseOpenedLength: Long = -1L
+    private var baseOpenedMtime: Long = -1L
     private var userDb: SQLiteDatabase? = null
+
+    @Volatile
     private var hasBaseWordsTable: Boolean = false
+
+    @Volatile
     private var hasNextWordsTable: Boolean = false
 
     @Volatile
@@ -72,12 +80,11 @@ class PhoneticAutocorrectAndNextWordEngine(
             "zh", "ch", "sh"
         )
 
+        // Includes Shuangpin zero-initial lead keys ('o', 'a', 'e') on odd keystrokes (e.g. `fho` -> `fhoj` 方案).
+        private val SHUANGPIN_ODD_LEADS: Set<String> = INCOMPLETE_INITIALS + setOf("a", "e", "o")
+
         private val INTERJECTION_ONLY_SYLLABLES: Set<String> = setOf(
             "m", "n", "hm", "hng", "ng"
-        )
-
-        private val TRAILING_PUNCTUATION: Set<Char> = setOf(
-            '，', '。', '！', '？', '；', '、', ',', '.', ' ', '\t', '\n', '\r', '：', ':', '…', '—', '~', '～'
         )
 
         /**
@@ -390,60 +397,129 @@ class PhoneticAutocorrectAndNextWordEngine(
 
     private fun ensureBaseDbOpen(): SQLiteDatabase? {
         synchronized(baseLock) {
-            if (closed) return null
-            baseDb?.let { if (it.isOpen) return it }
-            if (!baseSqliteFile.exists() || !baseSqliteFile.isFile || baseSqliteFile.length() <= 0L) {
-                return null
+            return ensureBaseDbOpenLocked()
+        }
+    }
+
+    private fun ensureBaseDbOpenLocked(): SQLiteDatabase? {
+        if (closed) return null
+        val existsAndNonEmpty = baseSqliteFile.exists() && baseSqliteFile.isFile && baseSqliteFile.length() > 0L
+        val curLen = if (existsAndNonEmpty) baseSqliteFile.length() else -1L
+        val curMtime = if (existsAndNonEmpty) baseSqliteFile.lastModified() else -1L
+
+        baseDb?.let { existing ->
+            if (existsAndNonEmpty && existing.isOpen && baseOpenedLength == curLen && baseOpenedMtime == curMtime) {
+                return existing
             }
-            return runCatching {
-                SQLiteDatabase.openDatabase(
-                    baseSqliteFile.absolutePath,
-                    null,
-                    SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
-                ).also { opened ->
-                    baseDb = opened
-                    hasBaseWordsTable = tableExists(opened, "base_words")
-                    hasNextWordsTable = tableExists(opened, "next_words")
+            runCatching { existing.close() }
+            baseDb = null
+            baseOpenedLength = -1L
+            baseOpenedMtime = -1L
+            hasBaseWordsTable = false
+            hasNextWordsTable = false
+        }
+
+        if (!existsAndNonEmpty) return null
+
+        return runCatching {
+            val opened: SQLiteDatabase = SQLiteDatabase.openDatabase(
+                baseSqliteFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS
+            ) ?: return null
+            try {
+                val baseExists = tableExists(opened, "base_words")
+                val nextExists = tableExists(opened, "next_words")
+                hasBaseWordsTable = baseExists
+                hasNextWordsTable = nextExists
+                baseOpenedLength = curLen
+                baseOpenedMtime = curMtime
+                baseDb = opened
+                opened
+            } catch (t: Throwable) {
+                runCatching { opened.close() }
+                throw t
+            }
+        }.getOrNull()
+    }
+
+    private inline fun <T> withBaseDb(block: (SQLiteDatabase?) -> T): T {
+        val dbRef: SQLiteDatabase? = synchronized(baseLock) {
+            if (closed) {
+                null
+            } else {
+                val opened = ensureBaseDbOpenLocked()
+                if (opened != null) {
+                    val acquired = runCatching {
+                        opened.acquireReference()
+                        true
+                    }.getOrDefault(false)
+                    if (acquired) opened else null
+                } else {
+                    null
                 }
-            }.getOrNull()
+            }
+        }
+        return try {
+            block(dbRef)
+        } finally {
+            if (dbRef != null) {
+                runCatching { dbRef.releaseReference() }
+            }
         }
     }
 
     private fun ensureUserDbOpen(): SQLiteDatabase? {
         synchronized(userLock) {
-            if (closed) return null
-            userDb?.let { if (it.isOpen) return it }
-            return runCatching {
-                userSqliteFile.parentFile?.mkdirs()
-                SQLiteDatabase.openOrCreateDatabase(userSqliteFile, null).also { opened ->
-                    runCatching { opened.enableWriteAheadLogging() }
-                    runCatching {
-                        opened.rawQuery("PRAGMA journal_mode=WAL;", null).use { it.moveToFirst() }
-                    }
-                    runCatching {
-                        opened.rawQuery("PRAGMA synchronous=NORMAL;", null).use { it.moveToFirst() }
-                    }
-                    runCatching {
-                        opened.rawQuery("PRAGMA busy_timeout=3000;", null).use { it.moveToFirst() }
-                    }
-                    opened.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS user_bigrams (
-                            prev_word TEXT NOT NULL,
-                            next_word TEXT NOT NULL,
-                            hits INTEGER NOT NULL,
-                            updated_at INTEGER NOT NULL,
-                            PRIMARY KEY (prev_word, next_word)
-                        ) WITHOUT ROWID;
-                        """.trimIndent()
-                    )
-                    opened.execSQL(
-                        "CREATE INDEX IF NOT EXISTS idx_user_bigrams_prev ON user_bigrams (prev_word, hits DESC, updated_at DESC);"
-                    )
-                    userDb = opened
-                }
-            }.getOrNull()
+            return ensureUserDbOpenLocked()
         }
+    }
+
+    private fun ensureUserDbOpenLocked(): SQLiteDatabase? {
+        if (closed) return null
+        userDb?.let { existing ->
+            if (existing.isOpen) return existing
+            runCatching { existing.close() }
+            userDb = null
+        }
+        return runCatching {
+            userSqliteFile.parentFile?.mkdirs()
+            val opened: SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(userSqliteFile, null)
+                ?: return null
+            try {
+                // Enable WAL BEFORE connection-local PRAGMAs so pooled connections inherit WAL configuration.
+                runCatching { opened.enableWriteAheadLogging() }
+                runCatching {
+                    opened.rawQuery("PRAGMA synchronous=NORMAL;", null).use { it.moveToFirst() }
+                }
+                runCatching {
+                    opened.rawQuery("PRAGMA busy_timeout=5000;", null).use { it.moveToFirst() }
+                }
+                if (!tableExists(opened, "user_bigrams") || !indexExists(opened, "idx_user_bigrams_prev")) {
+                    execSqlWithBusyRetry {
+                        opened.execSQL(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_bigrams (
+                                prev_word TEXT NOT NULL,
+                                next_word TEXT NOT NULL,
+                                hits INTEGER NOT NULL,
+                                updated_at INTEGER NOT NULL,
+                                PRIMARY KEY (prev_word, next_word)
+                            ) WITHOUT ROWID;
+                            """.trimIndent()
+                        )
+                        opened.execSQL(
+                            "CREATE INDEX IF NOT EXISTS idx_user_bigrams_prev ON user_bigrams (prev_word, hits DESC, updated_at DESC);"
+                        )
+                    }
+                }
+                userDb = opened
+                opened
+            } catch (t: Throwable) {
+                runCatching { opened.close() }
+                throw t
+            }
+        }.getOrNull()
     }
 
     private fun tableExists(sqlite: SQLiteDatabase, tableName: String): Boolean {
@@ -453,6 +529,53 @@ class PhoneticAutocorrectAndNextWordEngine(
                 arrayOf(tableName)
             ).use { it.moveToFirst() }
         }.getOrDefault(false)
+    }
+
+    private fun indexExists(sqlite: SQLiteDatabase, indexName: String): Boolean {
+        return runCatching {
+            sqlite.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='index' AND name=? LIMIT 1",
+                arrayOf(indexName)
+            ).use { it.moveToFirst() }
+        }.getOrDefault(false)
+    }
+
+    private inline fun execSqlWithBusyRetry(maxAttempts: Int = 3, block: () -> Unit) {
+        var attempt = 0
+        while (true) {
+            try {
+                block()
+                return
+            } catch (e: SQLiteException) {
+                attempt++
+                val isBusy = e is SQLiteDatabaseLockedException ||
+                    e.message?.contains("locked", ignoreCase = true) == true ||
+                    e.message?.contains("busy", ignoreCase = true) == true
+                if (!isBusy || attempt >= maxAttempts) {
+                    throw e
+                }
+                try {
+                    Thread.sleep(15L * attempt)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
+                }
+            }
+        }
+    }
+
+    private fun lowercasePreservingLength(text: String, umlautReplacement: Char = 'v'): String {
+        if (text.isEmpty()) return text
+        val out = CharArray(text.length)
+        for (i in text.indices) {
+            val ch = text[i]
+            out[i] = when {
+                ch in 'A'..'Z' -> (ch.code + 32).toChar()
+                ch == 'ü' || ch == 'Ü' -> umlautReplacement
+                else -> ch.lowercaseChar()
+            }
+        }
+        return String(out)
     }
 
     private fun isValidMandarinSyllable(syl: String, multiSyllable: Boolean = true): Boolean {
@@ -514,32 +637,78 @@ class PhoneticAutocorrectAndNextWordEngine(
         ) {
             return emptyList()
         }
-        val raw = rawInput.lowercase(Locale.ROOT)
+        val umlautChar = if (schema.id == "microsoft" || schema.id == "sogou") 'y' else 'v'
+        val raw = lowercasePreservingLength(rawInput, umlautChar)
         if (!PURE_SHUANGPIN_REGEX.matches(raw)) return emptyList()
 
-        val totalSyls = expanded.syllables.size
-        if (totalSyls == 0) return emptyList()
+        val rawSpanCount = if (expanded.spans.isNotEmpty()) expanded.spans.size else expanded.syllables.size
+        if (rawSpanCount == 0) return emptyList()
 
+        val expectedSyls = (raw.length + 1) / 2
         val hasOddTrailing = raw.length % 2 == 1
-        val multiSyl = totalSyls > 1
+        val multiSyl = expectedSyls > 1
 
         var hasInvalidRawSyllable = false
         val invalidIndices = LinkedHashSet<Int>()
-        for (idx in expanded.syllables.indices) {
-            val syl = expanded.syllables[idx]
-            val isTrailingOddInitial = hasOddTrailing && idx == totalSyls - 1 && syl in INCOMPLETE_INITIALS
-            if (!isTrailingOddInitial && !isValidMandarinSyllable(syl, multiSyllable = multiSyl)) {
-                hasInvalidRawSyllable = true
-                val span = expanded.spans.getOrNull(idx)
-                if (span != null) {
-                    for (pos in span.rawStart.coerceAtLeast(0) until min(raw.length, span.rawEnd)) {
-                        invalidIndices.add(pos)
+
+        if (!schema.usesSemicolon && raw.contains(';')) {
+            // Accidental `;` in non-semicolon schemas (`xiaohe`, `moqi`, `ziranma`) collapses
+            // `expanded.spans` into a single raw token; pinpoint `;` and any invalid 2-key pairs.
+            hasInvalidRawSyllable = true
+            for (pos in raw.indices) {
+                if (raw[pos] == ';') {
+                    invalidIndices.add(pos)
+                }
+            }
+            val pairCount = raw.length / 2
+            for (p in 0 until pairCount) {
+                val idx0 = p * 2
+                val idx1 = idx0 + 1
+                if (raw[idx0] == ';' || raw[idx1] == ';') continue
+                val pairSyl = ShuangpinDecoder.expandInputBySchema(raw.substring(idx0, idx1 + 1), schema.id)
+                    .syllables.firstOrNull()
+                if (pairSyl == null || !isValidMandarinSyllable(pairSyl, multiSyllable = multiSyl)) {
+                    invalidIndices.add(idx0)
+                    invalidIndices.add(idx1)
+                }
+            }
+            if (hasOddTrailing && raw.last() != ';') {
+                val tailSyl = ShuangpinDecoder.expandInputBySchema(raw.last().toString(), schema.id)
+                    .syllables.firstOrNull()
+                if (tailSyl == null || tailSyl !in SHUANGPIN_ODD_LEADS) {
+                    invalidIndices.add(raw.lastIndex)
+                }
+            }
+        } else {
+            val rawMultiSyl = expanded.syllables.size > 1
+            for (idx in expanded.syllables.indices) {
+                val syl = expanded.syllables[idx]
+                val isTrailingOddLead = hasOddTrailing &&
+                    idx == expanded.syllables.lastIndex &&
+                    syl in SHUANGPIN_ODD_LEADS
+                if (!isTrailingOddLead && !isValidMandarinSyllable(syl, multiSyllable = rawMultiSyl)) {
+                    hasInvalidRawSyllable = true
+                    val span = expanded.spans.getOrNull(idx)
+                    if (span != null) {
+                        for (pos in span.rawStart.coerceAtLeast(0) until min(raw.length, span.rawEnd)) {
+                            invalidIndices.add(pos)
+                        }
                     }
                 }
             }
+            // In semicolon schemas (`microsoft`, `sogou`), an odd trailing `;` (e.g. `nihk;`) is
+            // absorbed into the preceding span's `rawEnd` by `ShuangpinDecoder`; flag it as invalid.
+            if (schema.usesSemicolon && hasOddTrailing && raw.endsWith(';')) {
+                hasInvalidRawSyllable = true
+                invalidIndices.add(raw.lastIndex)
+            }
         }
 
-        // Fast-exit when raw syllables are already valid and raw input already has a strong exact hit.
+        // Never hijack unfinished odd-keystroke inputs (e.g. `nit`, `fho`, `fha`), valid 1-syllable
+        // 2-key Shuangpin inputs, or valid Xiaohe shorthand phrases (`xhfzvn`, `jttqvhhc`).
+        if (!hasInvalidRawSyllable && (hasOddTrailing || expectedSyls < 2 || expanded.syllables.size != expectedSyls)) {
+            return emptyList()
+        }
         if (!hasInvalidRawSyllable && existingTopRawWeight >= 1500L) {
             return emptyList()
         }
@@ -624,78 +793,97 @@ class PhoneticAutocorrectAndNextWordEngine(
             .sortedBy { it.value }
             .map { VariantProbe(it.key, it.value) }
 
-        val sqlite = ensureBaseDbOpen()
-        val rawCompoundWeight = if (!hasInvalidRawSyllable && totalSyls == 4 && !hasOddTrailing) {
-            queryTwoByTwoCompound(sqlite, expanded.syllables)?.weight ?: 0L
-        } else {
-            0L
-        }
-
-        val resultsByText = LinkedHashMap<String, RichCandidate>()
-        var sqliteProbes = 0
-
-        for ((altRaw, editPenalty) in orderedVariants) {
-            if (sqliteProbes >= MAX_SHUANGPIN_SQLITE_PROBES) break
-
-            val altExp = ShuangpinDecoder.expandInputBySchema(altRaw, schema.id)
-            if (altExp.syllables.size != totalSyls) continue
-            if (!hasInvalidRawSyllable && altExp.syllables == expanded.syllables) continue
-
-            var allValid = true
-            for (idx in altExp.syllables.indices) {
-                val syl = altExp.syllables[idx]
-                val allowOddInit = hasOddTrailing && idx == totalSyls - 1 && syl in INCOMPLETE_INITIALS
-                if (!allowOddInit && !isValidMandarinSyllable(syl, multiSyllable = multiSyl)) {
-                    allValid = false
-                    break
-                }
+        return withBaseDb { sqlite ->
+            val rawExactWeight = if (!hasInvalidRawSyllable) {
+                queryExactBaseWords(
+                    sqlite = sqlite,
+                    pyClean = expanded.syllables.joinToString(""),
+                    expectedSylStr = expanded.syllables.joinToString(" "),
+                    limit = 1
+                ).firstOrNull()?.weight ?: 0L
+            } else {
+                0L
             }
-            if (!allValid) continue
-
-            sqliteProbes++
-            val hits = queryCandidateWordsForSyllables(
-                sqlite = sqlite,
-                syllables = altExp.syllables,
-                hasOddTrailingInitial = hasOddTrailing && totalSyls >= 2 && altExp.syllables.last() in INCOMPLETE_INITIALS,
-                schemaId = schema.id,
-                rawCompoundWeight = rawCompoundWeight,
-                allowSingleSyllableFallback = false,
-                limit = 2
+            val rawCompoundWeight = if (!hasInvalidRawSyllable && expanded.syllables.size == 4 && !hasOddTrailing) {
+                queryTwoByTwoCompound(sqlite, expanded.syllables)?.weight ?: 0L
+            } else {
+                0L
+            }
+            val effectiveRawWeight = maxOf(
+                existingTopRawWeight.coerceAtLeast(0L),
+                rawExactWeight,
+                rawCompoundWeight
             )
-            if (hits.isEmpty()) continue
+            if (!hasInvalidRawSyllable && effectiveRawWeight >= 1500L) {
+                return@withBaseDb emptyList()
+            }
 
-            val commentText = "纠 ${altExp.inlinePreedit}"
-            for ((rankIdx, hit) in hits.withIndex()) {
-                val w = hit.weight
-                val score = if (hasInvalidRawSyllable) {
-                    if (w < 50L) continue
-                    192.0 + log10(w.toDouble()) * 2.5 - editPenalty * 3.0 - rankIdx * 0.2
-                } else {
-                    if (existingTopRawWeight >= 1500L || w < 1200L) continue
-                    val margin = log10(w.toDouble()) - log10((existingTopRawWeight + 1L).toDouble())
-                    if (margin < 1.6) continue
-                    val base = if (existingTopRawWeight == 0L) 189.0 else 174.0
-                    base + log10(w.toDouble()) * 2.2 - editPenalty * 2.5 - rankIdx * 0.2
+            val resultsByText = LinkedHashMap<String, RichCandidate>()
+            var sqliteProbes = 0
+
+            for ((altRaw, editPenalty) in orderedVariants) {
+                if (sqliteProbes >= MAX_SHUANGPIN_SQLITE_PROBES) break
+
+                val altExp = ShuangpinDecoder.expandInputBySchema(altRaw, schema.id)
+                if (altExp.syllables.size != expectedSyls) continue
+                if (!hasInvalidRawSyllable && altExp.syllables == expanded.syllables) continue
+
+                var allValid = true
+                for (idx in altExp.syllables.indices) {
+                    val syl = altExp.syllables[idx]
+                    val allowOddInit = hasOddTrailing && idx == expectedSyls - 1 && syl in SHUANGPIN_ODD_LEADS
+                    if (!allowOddInit && !isValidMandarinSyllable(syl, multiSyllable = multiSyl)) {
+                        allValid = false
+                        break
+                    }
                 }
+                if (!allValid) continue
 
-                val cand = RichCandidate(
-                    id = "ac_sp_${altRaw}_${rankIdx}_${hit.word}",
-                    text = hit.word,
-                    comment = commentText,
-                    score = score,
-                    source = "lexicon_fuzzy",
-                    consumedSyllables = totalSyls
+                sqliteProbes++
+                val hits = queryCandidateWordsForSyllables(
+                    sqlite = sqlite,
+                    syllables = altExp.syllables,
+                    hasOddTrailingInitial = hasOddTrailing && expectedSyls >= 2 && altExp.syllables.last() in SHUANGPIN_ODD_LEADS,
+                    schemaId = schema.id,
+                    rawCompoundWeight = rawCompoundWeight,
+                    allowSingleSyllableFallback = false,
+                    limit = 2
                 )
-                val prev = resultsByText[cand.text]
-                if (prev == null || cand.score > prev.score) {
-                    resultsByText[cand.text] = cand
+                if (hits.isEmpty()) continue
+
+                val commentText = "纠 ${altExp.inlinePreedit}"
+                for ((rankIdx, hit) in hits.withIndex()) {
+                    val w = hit.weight
+                    val score = if (hasInvalidRawSyllable) {
+                        if (w < 50L) continue
+                        192.0 + log10(w.toDouble()) * 2.5 - editPenalty * 3.0 - rankIdx * 0.2
+                    } else {
+                        if (effectiveRawWeight >= 1500L || w < 1200L) continue
+                        val margin = log10(w.toDouble()) - log10((effectiveRawWeight + 1L).toDouble())
+                        if (margin < 1.6) continue
+                        val base = if (effectiveRawWeight == 0L) 189.0 else 174.0
+                        base + log10(w.toDouble()) * 2.2 - editPenalty * 2.5 - rankIdx * 0.2
+                    }
+
+                    val cand = RichCandidate(
+                        id = "ac_sp_${altRaw}_${rankIdx}_${hit.word}",
+                        text = hit.word,
+                        comment = commentText,
+                        score = score,
+                        source = "lexicon_autocorrect",
+                        consumedSyllables = rawSpanCount
+                    )
+                    val prev = resultsByText[cand.text]
+                    if (prev == null || cand.score > prev.score) {
+                        resultsByText[cand.text] = cand
+                    }
                 }
             }
-        }
 
-        return resultsByText.values
-            .sortedByDescending { it.score }
-            .take(limit)
+            resultsByText.values
+                .sortedByDescending { it.score }
+                .take(limit)
+        }
     }
 
     private fun queryQuanpinAutocorrect(
@@ -705,8 +893,11 @@ class PhoneticAutocorrectAndNextWordEngine(
         limit: Int
     ): List<RichCandidate> {
         if (rawInput.length !in 3..16) return emptyList()
-        val raw = rawInput.lowercase(Locale.ROOT)
+        val raw = lowercasePreservingLength(rawInput, 'v')
         if (!PURE_QUANPIN_REGEX.matches(raw)) return emptyList()
+
+        val rawSpanCount = if (expanded.spans.isNotEmpty()) expanded.spans.size else expanded.syllables.size
+        if (rawSpanCount == 0) return emptyList()
 
         val rawMultiSyl = expanded.syllables.size > 1
         var hasInvalidRawSyllable = false
@@ -789,84 +980,103 @@ class PhoneticAutocorrectAndNextWordEngine(
             .sortedBy { it.value }
             .map { VariantProbe(it.key, it.value) }
 
-        val sqlite = ensureBaseDbOpen()
-        val rawCompoundWeight = if (!hasInvalidRawSyllable && expanded.syllables.size == 4) {
-            queryTwoByTwoCompound(sqlite, expanded.syllables)?.weight ?: 0L
-        } else {
-            0L
-        }
-
-        val resultsByText = LinkedHashMap<String, RichCandidate>()
-        var sqliteProbes = 0
-
-        for ((altRaw, editPenalty) in orderedVariants) {
-            if (sqliteProbes >= MAX_QUANPIN_SQLITE_PROBES) break
-
-            val altExp = ShuangpinDecoder.expandInputBySchema(altRaw, "quanpin")
-            if (altExp.syllables.isEmpty()) continue
-            if (!hasInvalidRawSyllable && altExp.syllables == expanded.syllables) continue
-
-            val altMultiSyl = altExp.syllables.size > 1
-            val allValid = altExp.syllables.all { syl ->
-                val validSingleVowel = syl.length > 1 || syl == "a" || syl == "e" || syl == "o"
-                validSingleVowel && isValidMandarinSyllable(syl, multiSyllable = altMultiSyl)
+        return withBaseDb { sqlite ->
+            val rawExactWeight = if (!hasInvalidRawSyllable) {
+                if (expanded.syllables.size >= 2) {
+                    queryExactBaseWords(
+                        sqlite = sqlite,
+                        pyClean = expanded.syllables.joinToString(""),
+                        expectedSylStr = expanded.syllables.joinToString(" "),
+                        limit = 1
+                    ).firstOrNull()?.weight ?: 0L
+                } else {
+                    SINGLE_SYLLABLE_TOP_CHARS[expanded.syllables[0]]?.firstOrNull()?.weight ?: 0L
+                }
+            } else {
+                0L
             }
-            if (!allValid) continue
-
-            sqliteProbes++
-            val hits = queryCandidateWordsForSyllables(
-                sqlite = sqlite,
-                syllables = altExp.syllables,
-                hasOddTrailingInitial = false,
-                schemaId = "quanpin",
-                rawCompoundWeight = rawCompoundWeight,
-                allowSingleSyllableFallback = altExp.syllables.size == 1 &&
-                    (hasInvalidRawSyllable || existingTopRawWeight < 1500L),
-                limit = 2
+            val rawCompoundWeight = if (!hasInvalidRawSyllable && expanded.syllables.size == 4) {
+                queryTwoByTwoCompound(sqlite, expanded.syllables)?.weight ?: 0L
+            } else {
+                0L
+            }
+            val effectiveRawWeight = maxOf(
+                existingTopRawWeight.coerceAtLeast(0L),
+                rawExactWeight,
+                rawCompoundWeight
             )
-            if (hits.isEmpty()) continue
 
-            val commentText = "纠 ${altExp.displayPreedit}"
-            val consumedCount = max(expanded.syllables.size, altExp.syllables.size)
+            val resultsByText = LinkedHashMap<String, RichCandidate>()
+            var sqliteProbes = 0
 
-            for ((rankIdx, hit) in hits.withIndex()) {
-                val w = hit.weight
-                val score = when {
-                    existingTopRawWeight == 0L || hasInvalidRawSyllable -> {
-                        if (w < 50L) continue
-                        191.0 + min(8.0, log10(w.toDouble()) * 1.8) - editPenalty * 2.0 - rankIdx * 0.3
-                    }
-                    existingTopRawWeight >= 3000L -> {
-                        // Strong exact word already exists: only keep high-frequency low-edit alternatives ranked below exact words.
-                        if (editPenalty > 1.6 || w < max(3000L, existingTopRawWeight / 2L)) continue
-                        166.0 + min(3.5, log10(w.toDouble()) * 0.7) - editPenalty * 1.5 - rankIdx * 0.3
-                    }
-                    else -> {
-                        if (w < 600L) continue
-                        val margin = log10(w.toDouble()) - log10((existingTopRawWeight + 1L).toDouble())
-                        if (margin < 1.2) continue
-                        178.0 + min(6.0, log10(w.toDouble()) * 1.6) - editPenalty * 2.0 - rankIdx * 0.3
-                    }
+            for ((altRaw, editPenalty) in orderedVariants) {
+                if (sqliteProbes >= MAX_QUANPIN_SQLITE_PROBES) break
+
+                val altExp = ShuangpinDecoder.expandInputBySchema(altRaw, "quanpin")
+                if (altExp.syllables.isEmpty()) continue
+                if (!hasInvalidRawSyllable && altExp.syllables == expanded.syllables) continue
+
+                val altMultiSyl = altExp.syllables.size > 1
+                val allValid = altExp.syllables.all { syl ->
+                    val validSingleVowel = syl.length > 1 || syl == "a" || syl == "e" || syl == "o"
+                    validSingleVowel && isValidMandarinSyllable(syl, multiSyllable = altMultiSyl)
                 }
+                if (!allValid) continue
 
-                val cand = RichCandidate(
-                    id = "ac_qp_${altRaw}_${rankIdx}_${hit.word}",
-                    text = hit.word,
-                    comment = commentText,
-                    score = score,
-                    source = "lexicon_fuzzy",
-                    consumedSyllables = consumedCount
+                sqliteProbes++
+                val hits = queryCandidateWordsForSyllables(
+                    sqlite = sqlite,
+                    syllables = altExp.syllables,
+                    hasOddTrailingInitial = false,
+                    schemaId = "quanpin",
+                    rawCompoundWeight = rawCompoundWeight,
+                    allowSingleSyllableFallback = altExp.syllables.size == 1 &&
+                        (hasInvalidRawSyllable || effectiveRawWeight < 1500L),
+                    limit = 2
                 )
-                val prev = resultsByText[cand.text]
-                if (prev == null || cand.score > prev.score) {
-                    resultsByText[cand.text] = cand
+                if (hits.isEmpty()) continue
+
+                val commentText = "纠 ${altExp.displayPreedit}"
+
+                for ((rankIdx, hit) in hits.withIndex()) {
+                    val w = hit.weight
+                    val score = when {
+                        effectiveRawWeight == 0L || hasInvalidRawSyllable -> {
+                            if (w < 50L) continue
+                            191.0 + min(8.0, log10(w.toDouble()) * 1.8) - editPenalty * 2.0 - rankIdx * 0.3
+                        }
+                        effectiveRawWeight >= 3000L -> {
+                            // Strong exact word already exists: only keep high-frequency low-edit alternatives ranked below exact words.
+                            if (editPenalty > 1.6 || w < max(3000L, effectiveRawWeight / 2L)) continue
+                            166.0 + min(3.5, log10(w.toDouble()) * 0.7) - editPenalty * 1.5 - rankIdx * 0.3
+                        }
+                        else -> {
+                            if (w < 600L) continue
+                            val margin = log10(w.toDouble()) - log10((effectiveRawWeight + 1L).toDouble())
+                            if (margin < 1.2) continue
+                            178.0 + min(6.0, log10(w.toDouble()) * 1.6) - editPenalty * 2.0 - rankIdx * 0.3
+                        }
+                    }
+
+                    val cand = RichCandidate(
+                        id = "ac_qp_${altRaw}_${rankIdx}_${hit.word}",
+                        text = hit.word,
+                        comment = commentText,
+                        score = score,
+                        source = "lexicon_autocorrect",
+                        consumedSyllables = rawSpanCount
+                    )
+                    val prev = resultsByText[cand.text]
+                    if (prev == null || cand.score > prev.score) {
+                        resultsByText[cand.text] = cand
+                    }
                 }
             }
-        }
 
-        return resultsByText.values
-            .sortedByDescending { it.score }
-            .take(limit)
+            resultsByText.values
+                .sortedByDescending { it.score }
+                .take(limit)
+        }
     }
 
     private fun queryCandidateWordsForSyllables(
@@ -987,21 +1197,37 @@ class PhoneticAutocorrectAndNextWordEngine(
     ): List<WordHit> {
         val prefixKey = prefixSyllables.joinToString("") + tailInitial
         val expectedSylCount = prefixSyllables.size + 1
+        val skipRetroflex = schemaId != "quanpin" &&
+            (tailInitial == "z" || tailInitial == "c" || tailInitial == "s")
+
         if (sqlite != null && hasBaseWordsTable) {
             val upperBound = prefixKey + "\uffff"
             val maxPyLen = prefixKey.length + 5
             val out = ArrayList<WordHit>(limit)
             runCatching {
-                sqlite.rawQuery(
+                val sql = if (skipRetroflex) {
                     """
                     SELECT word, weight, syls
                     FROM base_words
-                    WHERE py >= ? AND py < ? AND length(py) <= ? AND rank < 4
+                    WHERE py >= ? AND py < ? AND (py < ? OR py >= ?) AND length(py) <= CAST(? AS INTEGER) AND rank < 4
                     ORDER BY weight DESC
-                    LIMIT 16
-                    """.trimIndent(),
+                    LIMIT 24
+                    """.trimIndent()
+                } else {
+                    """
+                    SELECT word, weight, syls
+                    FROM base_words
+                    WHERE py >= ? AND py < ? AND length(py) <= CAST(? AS INTEGER) AND rank < 4
+                    ORDER BY weight DESC
+                    LIMIT 24
+                    """.trimIndent()
+                }
+                val args = if (skipRetroflex) {
+                    arrayOf(prefixKey, upperBound, "${prefixKey}h", "${prefixKey}i", maxPyLen.toString())
+                } else {
                     arrayOf(prefixKey, upperBound, maxPyLen.toString())
-                ).use { cursor ->
+                }
+                sqlite.rawQuery(sql, args).use { cursor ->
                     while (cursor.moveToNext()) {
                         val word = cursor.getString(0) ?: continue
                         val weight = cursor.getLong(1)
@@ -1019,10 +1245,7 @@ class PhoneticAutocorrectAndNextWordEngine(
                         if (!ok) continue
                         val lastPart = parts.last()
                         if (!lastPart.startsWith(tailInitial)) continue
-                        if (schemaId != "quanpin" &&
-                            (tailInitial == "z" || tailInitial == "c" || tailInitial == "s") &&
-                            lastPart.startsWith("${tailInitial}h")
-                        ) {
+                        if (skipRetroflex && lastPart.startsWith("${tailInitial}h")) {
                             continue
                         }
                         out.add(WordHit(word, weight, syls))
@@ -1040,7 +1263,8 @@ class PhoneticAutocorrectAndNextWordEngine(
                     val parts = hit.syls.split(' ')
                     if (parts.size == expectedSylCount &&
                         parts.dropLast(1) == prefixSyllables &&
-                        parts.last().startsWith(tailInitial)
+                        parts.last().startsWith(tailInitial) &&
+                        !(skipRetroflex && parts.last().startsWith("${tailInitial}h"))
                     ) {
                         out.add(hit)
                         if (out.size >= limit) return out
@@ -1074,20 +1298,23 @@ class PhoneticAutocorrectAndNextWordEngine(
             }
 
         synchronized(userLock) {
-            val sqlite = ensureUserDbOpen() ?: return
+            if (closed) return
+            val sqlite = ensureUserDbOpenLocked() ?: return
             runCatching {
-                sqlite.execSQL(
-                    """
-                    INSERT OR REPLACE INTO user_bigrams (prev_word, next_word, hits, updated_at)
-                    VALUES (
-                        ?,
-                        ?,
-                        COALESCE((SELECT hits FROM user_bigrams WHERE prev_word = ? AND next_word = ?), 0) + 1,
-                        ?
+                execSqlWithBusyRetry {
+                    sqlite.execSQL(
+                        """
+                        INSERT OR REPLACE INTO user_bigrams (prev_word, next_word, hits, updated_at)
+                        VALUES (
+                            ?,
+                            ?,
+                            COALESCE((SELECT hits FROM user_bigrams WHERE prev_word = ? AND next_word = ?), 0) + 1,
+                            ?
+                        )
+                        """.trimIndent(),
+                        arrayOf<Any>(cleanPrev, cleanCurr, cleanPrev, cleanCurr, now)
                     )
-                    """.trimIndent(),
-                    arrayOf<Any>(cleanPrev, cleanCurr, cleanPrev, cleanCurr, now)
-                )
+                }
             }
         }
     }
@@ -1105,7 +1332,7 @@ class PhoneticAutocorrectAndNextWordEngine(
 
         val tailFromContext = extractCleanHanziTail(recentContext)
         val cleanLastCommitted = sanitizeChineseWord(lastCommittedWord)
-        val cleanTail = tailFromContext.ifEmpty { cleanLastCommitted }
+        val cleanTail = tailFromContext.ifEmpty { extractCleanHanziTail(lastCommittedWord) }
         if (cleanTail.isEmpty() && cleanLastCommitted.isEmpty()) {
             return emptyList()
         }
@@ -1124,10 +1351,11 @@ class PhoneticAutocorrectAndNextWordEngine(
         val tailLen = tailCodePoints.size
 
         // 1. User bigrams (`user_bigrams WHERE prev_word = ? ORDER BY hits DESC, updated_at DESC LIMIT 4`)
-        val userLookupKeys = LinkedHashSet<String>(3)
+        val userLookupKeys = LinkedHashSet<String>(6)
         if (cleanLastCommitted.isNotEmpty()) {
             userLookupKeys.add(cleanLastCommitted)
-        } else if (tailLen > 0) {
+        }
+        if (tailLen > 0) {
             for (len in min(4, tailLen) downTo 1) {
                 userLookupKeys.add(tailCodePoints.subList(tailLen - len, tailLen).joinToString(""))
             }
@@ -1145,96 +1373,97 @@ class PhoneticAutocorrectAndNextWordEngine(
                     )
                 )
             }
-            if (userWords.isNotEmpty() && cleanLastCommitted.isNotEmpty()) break
+            if (keyOrder == 0 && userWords.isNotEmpty() && cleanLastCommitted.isNotEmpty()) break
         }
 
         // 2 & 3. SQLite `next_words` + built-in Classical Poetry Couplets & Conversational Bigrams fallback
         // Try longest suffixes of `cleanTail` first: Classical Poetry lines (10/9 downTo 5), then 4, 3, 2, 1.
         if (tailLen > 0) {
-            val sqlite = ensureBaseDbOpen()
-            var firstShortSuffixLen = -1
-            val maxSuffixLen = min(10, tailLen)
+            withBaseDb { sqlite ->
+                var firstShortSuffixLen = -1
+                val maxSuffixLen = min(10, tailLen)
 
-            for (len in maxSuffixLen downTo 1) {
-                val suffix = tailCodePoints.subList(tailLen - len, tailLen).joinToString("")
-                val dbHits = queryNextWordsFromDb(sqlite, suffix, limit = 8)
+                for (len in maxSuffixLen downTo 1) {
+                    val suffix = tailCodePoints.subList(tailLen - len, tailLen).joinToString("")
+                    val dbHits = queryNextWordsFromDb(sqlite, suffix, limit = 8)
 
-                if (len >= 5) {
-                    if (dbHits.isNotEmpty()) {
-                        for (hit in dbHits) {
-                            upsert(
-                                RichCandidate(
-                                    id = "nw_poem_${len}_${hit.rank}_${hit.word}",
-                                    text = hit.word,
-                                    comment = "诗句",
-                                    score = 245.0 - hit.rank * 2.0,
-                                    source = "lexicon_exact"
-                                )
-                            )
-                        }
-                    }
-                    CURATED_POETRY_COUPLETS[suffix]?.forEachIndexed { idx, clause ->
-                        upsert(
-                            RichCandidate(
-                                id = "fb_poem_${len}_${idx}_$clause",
-                                text = clause,
-                                comment = "诗句",
-                                score = 245.0 - idx * 2.0,
-                                source = "lexicon_exact"
-                            )
-                        )
-                    }
-                } else {
-                    val fallbackWords = if (dbHits.isEmpty()) {
-                        CURATED_POETRY_COUPLETS[suffix]?.let { poemList ->
-                            poemList.forEachIndexed { idx, clause ->
+                    if (len >= 5) {
+                        if (dbHits.isNotEmpty()) {
+                            for (hit in dbHits) {
                                 upsert(
                                     RichCandidate(
-                                        id = "fb_poem4_${idx}_$clause",
-                                        text = clause,
+                                        id = "nw_poem_${len}_${hit.rank}_${hit.word}",
+                                        text = hit.word,
                                         comment = "诗句",
-                                        score = 242.0 - idx * 2.0,
+                                        score = 245.0 - hit.rank * 2.0,
                                         source = "lexicon_exact"
                                     )
                                 )
                             }
                         }
-                        CURATED_CONVERSATIONAL_BIGRAMS[suffix].orEmpty()
+                        CURATED_POETRY_COUPLETS[suffix]?.forEachIndexed { idx, clause ->
+                            upsert(
+                                RichCandidate(
+                                    id = "fb_poem_${len}_${idx}_$clause",
+                                    text = clause,
+                                    comment = "诗句",
+                                    score = 245.0 - idx * 2.0,
+                                    source = "lexicon_exact"
+                                )
+                            )
+                        }
                     } else {
-                        emptyList()
+                        val fallbackWords = if (dbHits.isEmpty()) {
+                            CURATED_POETRY_COUPLETS[suffix]?.let { poemList ->
+                                poemList.forEachIndexed { idx, clause ->
+                                    upsert(
+                                        RichCandidate(
+                                            id = "fb_poem4_${idx}_$clause",
+                                            text = clause,
+                                            comment = "诗句",
+                                            score = 242.0 - idx * 2.0,
+                                            source = "lexicon_exact"
+                                        )
+                                    )
+                                }
+                            }
+                            CURATED_CONVERSATIONAL_BIGRAMS[suffix].orEmpty()
+                        } else {
+                            emptyList()
+                        }
+
+                        if (dbHits.isNotEmpty() || fallbackWords.isNotEmpty()) {
+                            if (firstShortSuffixLen == -1) {
+                                firstShortSuffixLen = len
+                            }
+                            val suffixBackoff = (firstShortSuffixLen - len).coerceAtLeast(0) * 12.0
+
+                            for (hit in dbHits) {
+                                upsert(
+                                    RichCandidate(
+                                        id = "nw_${len}_${hit.rank}_${hit.word}",
+                                        text = hit.word,
+                                        score = 210.0 - hit.rank * 3.0 - suffixBackoff,
+                                        source = "lexicon_exact"
+                                    )
+                                )
+                            }
+                            for ((idx, word) in fallbackWords.withIndex()) {
+                                upsert(
+                                    RichCandidate(
+                                        id = "fb_nw_${len}_${idx}_$word",
+                                        text = word,
+                                        score = 210.0 - idx * 3.0 - suffixBackoff,
+                                        source = "lexicon_exact"
+                                    )
+                                )
+                            }
+                        }
                     }
 
-                    if (dbHits.isNotEmpty() || fallbackWords.isNotEmpty()) {
-                        if (firstShortSuffixLen == -1) {
-                            firstShortSuffixLen = len
-                        }
-                        val suffixBackoff = (firstShortSuffixLen - len).coerceAtLeast(0) * 12.0
-
-                        for (hit in dbHits) {
-                            upsert(
-                                RichCandidate(
-                                    id = "nw_${len}_${hit.rank}_${hit.word}",
-                                    text = hit.word,
-                                    score = 210.0 - hit.rank * 3.0 - suffixBackoff,
-                                    source = "lexicon_exact"
-                                )
-                            )
-                        }
-                        for ((idx, word) in fallbackWords.withIndex()) {
-                            upsert(
-                                RichCandidate(
-                                    id = "fb_nw_${len}_${idx}_$word",
-                                    text = word,
-                                    score = 210.0 - idx * 3.0 - suffixBackoff,
-                                    source = "lexicon_exact"
-                                )
-                            )
-                        }
+                    if (out.size >= limit + 4 && firstShortSuffixLen != -1) {
+                        break
                     }
-                }
-
-                if (out.size >= limit + 4 && firstShortSuffixLen != -1) {
-                    break
                 }
             }
         }
@@ -1245,32 +1474,35 @@ class PhoneticAutocorrectAndNextWordEngine(
     }
 
     private fun queryUserBigrams(prevWord: String, limit: Int): List<String> {
-        if (prevWord.isEmpty() || limit <= 0) return emptyList()
-        val sqlite = synchronized(userLock) { ensureUserDbOpen() }
-        if (sqlite != null) {
-            val dbResults = ArrayList<String>(limit)
-            val queriedOk = runCatching {
-                sqlite.rawQuery(
-                    """
-                    SELECT next_word
-                    FROM user_bigrams
-                    WHERE prev_word = ?
-                    ORDER BY hits DESC, updated_at DESC
-                    LIMIT ?
-                    """.trimIndent(),
-                    arrayOf(prevWord, limit.toString())
-                ).use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val w = cursor.getString(0)
-                        if (!w.isNullOrEmpty()) {
-                            dbResults.add(w)
+        if (closed || prevWord.isEmpty() || limit <= 0) return emptyList()
+        synchronized(userLock) {
+            if (closed) return emptyList()
+            val sqlite = ensureUserDbOpenLocked()
+            if (sqlite != null) {
+                val dbResults = ArrayList<String>(limit)
+                val queriedOk = runCatching {
+                    sqlite.rawQuery(
+                        """
+                        SELECT next_word
+                        FROM user_bigrams
+                        WHERE prev_word = ?
+                        ORDER BY hits DESC, updated_at DESC
+                        LIMIT ?
+                        """.trimIndent(),
+                        arrayOf(prevWord, limit.toString())
+                    ).use { cursor ->
+                        while (cursor.moveToNext()) {
+                            val w = cursor.getString(0)
+                            if (!w.isNullOrEmpty()) {
+                                dbResults.add(w)
+                            }
                         }
                     }
+                    true
+                }.getOrDefault(false)
+                if (queriedOk) {
+                    return dbResults
                 }
-                true
-            }.getOrDefault(false)
-            if (queriedOk) {
-                return dbResults
             }
         }
 
@@ -1311,47 +1543,143 @@ class PhoneticAutocorrectAndNextWordEngine(
         return out
     }
 
+    private fun isVariationSelector(cp: Int): Boolean {
+        return (cp in 0xFE00..0xFE0F) || (cp in 0xE0100..0xE01EF)
+    }
+
+    private fun isIgnorableBoundaryCodePoint(cp: Int, charCount: Int, firstChar: Char): Boolean {
+        if (charCount == 1 && Character.isSurrogate(firstChar)) return true
+        if (isVariationSelector(cp)) return true
+        if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) return true
+        return when (Character.getType(cp).toByte()) {
+            Character.CONTROL,
+            Character.FORMAT,
+            Character.SURROGATE,
+            Character.SPACE_SEPARATOR,
+            Character.LINE_SEPARATOR,
+            Character.PARAGRAPH_SEPARATOR,
+            Character.DASH_PUNCTUATION,
+            Character.START_PUNCTUATION,
+            Character.END_PUNCTUATION,
+            Character.CONNECTOR_PUNCTUATION,
+            Character.OTHER_PUNCTUATION,
+            Character.INITIAL_QUOTE_PUNCTUATION,
+            Character.FINAL_QUOTE_PUNCTUATION -> true
+            else -> cp == '~'.code || cp == '～'.code
+        }
+    }
+
     private fun extractCleanHanziTail(context: String): String {
         if (context.isEmpty()) return ""
         var end = context.length
-        while (end > 0 && context[end - 1] in TRAILING_PUNCTUATION) {
-            end--
-        }
-        if (end <= 0) return ""
-
-        var cursor = end
-        while (cursor > 0) {
-            val cp = Character.codePointBefore(context, cursor)
-            if (isHanziCodePoint(cp)) {
-                cursor -= Character.charCount(cp)
+        while (end > 0) {
+            val cp = Character.codePointBefore(context, end)
+            val charCount = Character.charCount(cp)
+            val firstChar = context[end - charCount]
+            if (isIgnorableBoundaryCodePoint(cp, charCount, firstChar)) {
+                end -= charCount
             } else {
                 break
             }
         }
-        return if (cursor < end) context.substring(cursor, end) else ""
+        if (end <= 0) return ""
+
+        val reversedCodePoints = ArrayList<Int>(16)
+        var cursor = end
+        while (cursor > 0) {
+            val cp = Character.codePointBefore(context, cursor)
+            val charCount = Character.charCount(cp)
+            val firstChar = context[cursor - charCount]
+            if (charCount == 1 && Character.isSurrogate(firstChar)) {
+                break
+            }
+            if (isVariationSelector(cp)) {
+                cursor -= charCount
+                continue
+            }
+            if (isHanziCodePoint(cp)) {
+                reversedCodePoints.add(cp)
+                cursor -= charCount
+            } else {
+                break
+            }
+        }
+        if (reversedCodePoints.isEmpty()) return ""
+
+        val sb = StringBuilder(reversedCodePoints.size * 2)
+        for (i in reversedCodePoints.lastIndex downTo 0) {
+            sb.appendCodePoint(reversedCodePoints[i])
+        }
+        return sb.toString()
+    }
+
+    private fun isTrimBoundaryOrEmojiCodePoint(cp: Int, charCount: Int, firstChar: Char): Boolean {
+        if (isIgnorableBoundaryCodePoint(cp, charCount, firstChar)) return true
+        return when (Character.getType(cp).toByte()) {
+            Character.OTHER_SYMBOL,
+            Character.MODIFIER_SYMBOL,
+            Character.MATH_SYMBOL,
+            Character.CURRENCY_SYMBOL -> true
+            else -> false
+        }
     }
 
     private fun sanitizeChineseWord(word: String): String {
-        val trimmed = word.trim { it <= ' ' || it in TRAILING_PUNCTUATION }
-        if (trimmed.isEmpty()) return ""
-        var i = 0
-        var hasHanzi = false
-        while (i < trimmed.length) {
-            val cp = trimmed.codePointAt(i)
-            if (isHanziCodePoint(cp)) {
-                hasHanzi = true
+        if (word.isEmpty()) return ""
+        var start = 0
+        while (start < word.length) {
+            val cp = word.codePointAt(start)
+            val charCount = Character.charCount(cp)
+            if (isTrimBoundaryOrEmojiCodePoint(cp, charCount, word[start])) {
+                start += charCount
+            } else {
                 break
             }
-            i += Character.charCount(cp)
         }
-        return if (hasHanzi) trimmed else ""
+        var end = word.length
+        while (end > start) {
+            val cp = Character.codePointBefore(word, end)
+            val charCount = Character.charCount(cp)
+            if (isTrimBoundaryOrEmojiCodePoint(cp, charCount, word[end - charCount])) {
+                end -= charCount
+            } else {
+                break
+            }
+        }
+        if (start >= end) return ""
+
+        val sb = StringBuilder(end - start)
+        var hasHanzi = false
+        var i = start
+        while (i < end) {
+            val cp = word.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val firstChar = word[i]
+            i += charCount
+            if (charCount == 1 && Character.isSurrogate(firstChar)) continue
+            if (isVariationSelector(cp) || Character.isISOControl(cp)) continue
+            if (isHanziCodePoint(cp)) {
+                hasHanzi = true
+                sb.appendCodePoint(cp)
+            } else if (Character.isLetterOrDigit(cp)) {
+                sb.appendCodePoint(cp)
+            } else {
+                return ""
+            }
+        }
+        return if (hasHanzi) sb.toString() else ""
     }
 
     private fun isHanziCodePoint(cp: Int): Boolean {
-        return (cp in 0x4E00..0x9FFF) ||
+        if (cp in 0xD800..0xDFFF) return false
+        return cp == 0x3007 ||
             (cp in 0x3400..0x4DBF) ||
-            (cp in 0x20000..0x2CEAF) ||
-            (cp in 0xF900..0xFAFF)
+            (cp in 0x4E00..0x9FFF) ||
+            (cp in 0xF900..0xFAFF) ||
+            (cp in 0x20000..0x2EE5F) ||
+            (cp in 0x2F800..0x2FA1F) ||
+            (cp in 0x30000..0x323AF) ||
+            Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN
     }
 
     private fun toCodePointStrings(text: String): List<String> {
@@ -1360,8 +1688,11 @@ class PhoneticAutocorrectAndNextWordEngine(
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)
-            list.add(String(Character.toChars(cp)))
-            i += Character.charCount(cp)
+            val charCount = Character.charCount(cp)
+            if (!(charCount == 1 && Character.isSurrogate(text[i]))) {
+                list.add(String(Character.toChars(cp)))
+            }
+            i += charCount
         }
         return list
     }
@@ -1382,13 +1713,21 @@ class PhoneticAutocorrectAndNextWordEngine(
 
     override fun close() {
         closed = true
-        synchronized(baseLock) {
-            runCatching { baseDb?.close() }
+        val oldBase = synchronized(baseLock) {
+            val b = baseDb
             baseDb = null
+            baseOpenedLength = -1L
+            baseOpenedMtime = -1L
+            hasBaseWordsTable = false
+            hasNextWordsTable = false
+            b
         }
-        synchronized(userLock) {
-            runCatching { userDb?.close() }
+        runCatching { oldBase?.close() }
+        val oldUser = synchronized(userLock) {
+            val u = userDb
             userDb = null
+            u
         }
+        runCatching { oldUser?.close() }
     }
 }

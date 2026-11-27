@@ -1,11 +1,6 @@
 package dev.nexime.ime
 
 import android.view.View
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -19,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,9 +31,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -54,7 +53,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -63,8 +64,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -110,7 +113,7 @@ private val ACG_KAOMOJI_LIST = listOf(
     "━━(￣ー￣*|||━━"
 )
 
-private val BOTTOM_SPACING_PRESETS = listOf(0, 12, 24, 36)
+private val BOTTOM_SPACING_PRESETS = listOf(0, 16, 32, 48)
 
 private data class IndexedGridCandidate(
     val originalIndex: Int,
@@ -143,6 +146,13 @@ private fun candidateSourceBadgeColor(cand: RichCandidate, colors: GboardColorPa
     }
 }
 
+private fun fingerScreenX(localX: Float, view: View, coords: LayoutCoordinates?): Float {
+    val loc = IntArray(2)
+    view.getLocationOnScreen(loc)
+    val inRootX = coords?.takeIf { it.isAttached }?.positionInRoot()?.x ?: 0f
+    return loc[0] + inRootX + localX
+}
+
 private fun fingerScreenY(localY: Float, view: View, coords: LayoutCoordinates?): Float {
     val loc = IntArray(2)
     view.getLocationOnScreen(loc)
@@ -156,37 +166,48 @@ private fun packCandidatePages(
     colsPerRow: Int = 5,
     rowsPerPage: Int = 4
 ): List<List<List<IndexedGridCandidate>>> {
+    val safeCols = colsPerRow.coerceAtLeast(1)
+    val safeRows = rowsPerPage.coerceAtLeast(1)
     val filtered = ArrayList<IndexedGridCandidate>(candidates.size)
     candidates.forEachIndexed { idx, cand ->
         val label = cand.displayText ?: cand.text
         val cpCount = label.codePointCount(0, label.length)
         if (singleCharOnly && cpCount != 1) return@forEachIndexed
-        val span = when {
-            cpCount <= 1 && cand.comment.length <= 3 -> 1
+        val commentLen = cand.comment.codePointCount(0, cand.comment.length)
+        val hasSwatch = !cand.rich?.colorHex.isNullOrBlank()
+        val extraSpan = when {
+            commentLen > 8 -> 2
+            commentLen > 3 || (cpCount <= 1 && hasSwatch && commentLen > 0) -> 1
+            else -> 0
+        }
+        val baseSpan = when {
+            cpCount <= 1 -> 1
             cpCount in 2..3 -> 2
             cpCount in 4..5 -> 3
-            else -> colsPerRow
+            cpCount in 6..7 -> 4
+            else -> safeCols
         }
+        val span = (baseSpan + extraSpan).coerceIn(1, safeCols)
         filtered.add(IndexedGridCandidate(idx, cand, span))
     }
 
     if (filtered.isEmpty()) return listOf(emptyList())
 
     val rows = ArrayList<List<IndexedGridCandidate>>()
-    var currentRow = ArrayList<IndexedGridCandidate>(colsPerRow)
+    var currentRow = ArrayList<IndexedGridCandidate>(safeCols)
     var usedCols = 0
 
     for (item in filtered) {
-        if (usedCols + item.colSpan > colsPerRow && currentRow.isNotEmpty()) {
+        if (usedCols + item.colSpan > safeCols && currentRow.isNotEmpty()) {
             rows.add(currentRow)
-            currentRow = ArrayList(colsPerRow)
+            currentRow = ArrayList(safeCols)
             usedCols = 0
         }
         currentRow.add(item)
         usedCols += item.colSpan
-        if (usedCols >= colsPerRow) {
+        if (usedCols >= safeCols) {
             rows.add(currentRow)
-            currentRow = ArrayList(colsPerRow)
+            currentRow = ArrayList(safeCols)
             usedCols = 0
         }
     }
@@ -194,12 +215,12 @@ private fun packCandidatePages(
         rows.add(currentRow)
     }
 
-    return rows.chunked(rowsPerPage)
+    return rows.chunked(safeRows)
 }
 
 /**
  * Gboard `res/oTq.xml` (`id/composing_text`) compact top-left composing preedit strip
- * with smooth blinking/dimming cursor (`0.88f <-> 0.15f`, `750ms` `Reverse`).
+ * (calm static text without blinking cursor distraction).
  */
 @Composable
 fun GboardComposingPreeditStrip(
@@ -207,16 +228,6 @@ fun GboardComposingPreeditStrip(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalGboardColors.current
-    val cursorTransition = rememberInfiniteTransition(label = "preeditCursorBlink")
-    val cursorAlpha by cursorTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 0.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 750, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "preeditCursorAlpha"
-    )
 
     Row(
         modifier = modifier
@@ -239,15 +250,8 @@ fun GboardComposingPreeditStrip(
                 fontSize = 13.5.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.width(2.5.dp))
-            Box(
-                modifier = Modifier
-                    .width(1.6.dp)
-                    .height(13.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(colors.candidateHighlightText.copy(alpha = cursorAlpha))
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             if (state.neuralLatencyMs != null) {
                 Spacer(modifier = Modifier.width(6.dp))
@@ -264,19 +268,37 @@ fun GboardComposingPreeditStrip(
 
 /**
  * Gboard `44.dp` header bar (`res/_5v.xml`):
- * - Displays `GboardCandidateStrip` whenever `state.candidates.isNotEmpty()` (including English autocomplete!)
- *   or when Chinese composing `state.rawInput.isNotEmpty()`.
- * - Otherwise displays `GboardIdleToolbar` (Quick-Schemas pill + Proactive Clipboard Pill OR 6-icon `AccessPointsBar` + Hide Chevron).
+ * - ALWAYS renders the far-left `⊞` Gboard Toolbox circle button (`GboardIcons.AppsGrid`, `36.dp`)
+ *   whenever `state.rawInput.isEmpty()` — even during post-commit next-word predictions,
+ *   clipboard suggestion pills, or `?123` / `= \ <` symbol layers.
+ * - On `SYMBOL_1` / `SYMBOL_2` / `FULL_SYMBOLS` (when idle): shows direct category tabs
+ *   (`常用` | `中文` | `英文` | `数学` | `序号` | `箭头` | `单位` | `希腊` | `注音` | `颜文字` + `更多符号 ⊞`).
+ * - When idle: shows `⊞` Toolbox + schema pill + 5 customizable `state.toolbarOrder` slots + Hide Chevron.
  */
 @Composable
 fun GboardHeaderBar(
     state: GboardUiState,
     callbacks: GboardKeyboardCallbacks,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedSymbolCategory: Int = 0,
+    onOpenSymbolCategory: ((Int) -> Unit)? = null
 ) {
     val colors = LocalGboardColors.current
-    val showCandidateStrip = state.candidates.isNotEmpty() ||
-        (!state.englishMode && state.rawInput.isNotEmpty())
+    var predictionsDismissed by remember(state.candidates, state.rawInput) { mutableStateOf(false) }
+
+    val isComposingStrip = state.rawInput.isNotEmpty()
+    val isNextWordPredictionStrip = state.rawInput.isEmpty() &&
+        state.candidates.isNotEmpty() &&
+        !predictionsDismissed &&
+        state.overlayPanel == GboardOverlayPanel.NONE
+    val isSymbolCategoryStrip = state.rawInput.isEmpty() &&
+        (
+            state.overlayPanel == GboardOverlayPanel.FULL_SYMBOLS ||
+                (
+                    state.overlayPanel == GboardOverlayPanel.NONE &&
+                        (state.layer == GboardLayer.SYMBOL_1 || state.layer == GboardLayer.SYMBOL_2)
+                    )
+            )
 
     Row(
         modifier = modifier
@@ -285,10 +307,208 @@ fun GboardHeaderBar(
             .background(colors.headerBg),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (showCandidateStrip) {
-            GboardCandidateStrip(state = state, callbacks = callbacks)
-        } else {
-            GboardIdleToolbar(state = state, callbacks = callbacks)
+        when {
+            isComposingStrip -> {
+                GboardCandidateStrip(
+                    state = state,
+                    callbacks = callbacks,
+                    showLeadingToolbox = false,
+                    onDismissPredictions = null
+                )
+            }
+            isSymbolCategoryStrip -> {
+                GboardSymbolHeaderCategoryBar(
+                    state = state,
+                    selectedCategory = selectedSymbolCategory,
+                    callbacks = callbacks,
+                    onOpenSymbolCategory = onOpenSymbolCategory
+                )
+            }
+            isNextWordPredictionStrip -> {
+                GboardCandidateStrip(
+                    state = state,
+                    callbacks = callbacks,
+                    showLeadingToolbox = true,
+                    onDismissPredictions = {
+                        predictionsDismissed = true
+                        callbacks.onClearComposing()
+                    }
+                )
+            }
+            else -> {
+                GboardIdleToolbar(state = state, callbacks = callbacks)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GboardToolboxCircleButton(
+    active: Boolean,
+    callbacks: GboardKeyboardCallbacks
+) {
+    val colors = LocalGboardColors.current
+    Box(
+        modifier = Modifier
+            .padding(start = 5.dp, end = 2.dp)
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(
+                if (active) {
+                    colors.modifierActiveBg
+                } else {
+                    colors.modifierKeyBg.copy(alpha = 0.85f)
+                }
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                callbacks.onKeyPressHaptic()
+                callbacks.onSetOverlayPanel(
+                    if (active) GboardOverlayPanel.NONE else GboardOverlayPanel.TOOLBOX
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = GboardIcons.AppsGrid,
+            contentDescription = "Toolbox",
+            tint = if (active) colors.modifierActiveContent else colors.headerIcon,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+@Composable
+private fun GboardSymbolHeaderCategoryBar(
+    state: GboardUiState,
+    selectedCategory: Int,
+    callbacks: GboardKeyboardCallbacks,
+    onOpenSymbolCategory: ((Int) -> Unit)?
+) {
+    val colors = LocalGboardColors.current
+    val inFullSymbols = state.overlayPanel == GboardOverlayPanel.FULL_SYMBOLS
+    val scrollState = rememberScrollState()
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val tabBounds = remember { HashMap<Int, Pair<Int, Int>>() }
+
+    LaunchedEffect(selectedCategory, inFullSymbols, viewportWidthPx) {
+        if (!inFullSymbols || viewportWidthPx <= 0) return@LaunchedEffect
+        val safeIdx = selectedCategory.coerceIn(0, GBOARD_SYMBOL_CATEGORIES.lastIndex)
+        var bounds = tabBounds[safeIdx]
+        if (bounds == null) {
+            withFrameNanos { }
+            bounds = tabBounds[safeIdx]
+        }
+        if (bounds != null) {
+            val (itemLeft, itemWidth) = bounds
+            val itemRight = itemLeft + itemWidth
+            val curStart = scrollState.value
+            val curEnd = curStart + viewportWidthPx
+            val pad = (viewportWidthPx * 0.14f).toInt()
+            when {
+                safeIdx <= 0 -> scrollState.animateScrollTo(0, tween(durationMillis = 120))
+                itemLeft < curStart + pad -> {
+                    scrollState.animateScrollTo((itemLeft - pad).coerceAtLeast(0), tween(durationMillis = 120))
+                }
+                itemRight > curEnd - pad -> {
+                    scrollState.animateScrollTo(
+                        (itemRight - viewportWidthPx + pad).coerceAtLeast(0),
+                        tween(durationMillis = 120)
+                    )
+                }
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Far-left always-visible ⊞ Toolbox button
+        GboardToolboxCircleButton(
+            active = state.overlayPanel == GboardOverlayPanel.TOOLBOX,
+            callbacks = callbacks
+        )
+
+        // Scrollable 10-category quick tabs right in the ?123 / = \ < header bar
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .onGloballyPositioned { viewportWidthPx = it.size.width }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .horizontalScroll(scrollState)
+                    .padding(horizontal = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                GBOARD_SYMBOL_CATEGORIES.forEachIndexed { idx, cat ->
+                    val isSelected = inFullSymbols && idx == selectedCategory
+                    Box(
+                        modifier = Modifier
+                            .height(29.dp)
+                            .onGloballyPositioned { coords ->
+                                tabBounds[idx] = Pair(
+                                    coords.positionInParent().x.roundToInt(),
+                                    coords.size.width
+                                )
+                            }
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (isSelected) colors.modifierActiveBg else colors.modifierKeyBg
+                            )
+                            .clickable {
+                                callbacks.onKeyPressHaptic()
+                                onOpenSymbolCategory?.invoke(idx)
+                                if (!inFullSymbols) {
+                                    callbacks.onSetOverlayPanel(GboardOverlayPanel.FULL_SYMBOLS)
+                                }
+                            }
+                            .padding(horizontal = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = cat.shortTabTitle,
+                            color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+
+        // Right-side prominent 更多符号 ⊞ / 返回 button
+        Box(
+            modifier = Modifier
+                .padding(start = 3.dp, end = 6.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (inFullSymbols) colors.pillKeyBg else colors.actionKeyBg)
+                .clickable {
+                    callbacks.onKeyPressHaptic()
+                    if (inFullSymbols) {
+                        callbacks.onSetOverlayPanel(GboardOverlayPanel.NONE)
+                    } else {
+                        callbacks.onSetOverlayPanel(GboardOverlayPanel.FULL_SYMBOLS)
+                    }
+                }
+                .padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (inFullSymbols) "返回" else "更多符号 ⊞",
+                color = if (inFullSymbols) colors.pillKeyContent else colors.actionKeyContent,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
 }
@@ -302,18 +522,28 @@ private fun GboardIdleToolbar(
     val colors = LocalGboardColors.current
     val chipLabel = if (state.englishMode) "En" else state.schema.shortName
     val isSchemaPanelOpen = state.overlayPanel == GboardOverlayPanel.QUICK_SCHEMAS
+    val isToolboxOpen = state.overlayPanel == GboardOverlayPanel.TOOLBOX
     val suggestion = state.clipboardSuggestion
+    val visibleSlots = remember(state.toolbarOrder) {
+        resolveVisibleToolbarSlots(state.toolbarOrder, maxCount = 5)
+    }
 
     Row(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left schema pill: 1-tap toggles QUICK_SCHEMAS panel, long-press toggles Zh/En
+        // 1. Far-left 36.dp ⊞ Gboard Toolbox circle button (always visible when idle!)
+        GboardToolboxCircleButton(
+            active = isToolboxOpen,
+            callbacks = callbacks
+        )
+
+        // 2. Compact schema pill: 1-tap toggles QUICK_SCHEMAS panel, long-press toggles Zh/En
         Box(
             modifier = Modifier
-                .padding(start = 6.dp, end = 3.dp)
-                .height(32.dp)
-                .widthIn(min = 34.dp)
+                .padding(start = 2.dp, end = 3.dp)
+                .height(30.dp)
+                .widthIn(min = 32.dp)
                 .clip(RoundedCornerShape(50))
                 .background(if (isSchemaPanelOpen) colors.modifierActiveBg else colors.pillKeyBg)
                 .combinedClickable(
@@ -330,66 +560,72 @@ private fun GboardIdleToolbar(
                         callbacks.onToggleLanguage()
                     }
                 )
-                .padding(horizontal = 9.dp),
+                .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = chipLabel,
                 color = if (isSchemaPanelOpen) colors.modifierActiveContent else colors.pillKeyContent,
-                fontSize = 12.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
             )
         }
 
-        // Center area: Proactive Clipboard Paste Pill OR Gboard 6-icon AccessPointsBar
+        // 3. Center area: 5 user-customizable toolbar slots (+ compact 📋 paste chip if suggestion != null)
         if (suggestion != null && state.overlayPanel == GboardOverlayPanel.NONE) {
-            Box(
+            val normalized = remember(suggestion.text) {
+                val singleLine = suggestion.text.replace(Regex("\\s+"), " ").trim()
+                val cpCount = singleLine.codePointCount(0, singleLine.length)
+                if (cpCount > 10) {
+                    val endOffset = singleLine.offsetByCodePoints(0, 10)
+                    "${singleLine.substring(0, endOffset)}…"
+                } else {
+                    singleLine
+                }
+            }
+            Row(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center
+                    .horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val normalized = remember(suggestion.text) {
-                    val singleLine = suggestion.text.replace(Regex("\\s+"), " ").trim()
-                    if (singleLine.length > 18) "${singleLine.take(18)}..." else singleLine
-                }
+                // Compact proactive paste chip (does NOT hide ⊞ Toolbox or Clipboard icon!)
                 Row(
                     modifier = Modifier
-                        .height(32.dp)
+                        .height(29.dp)
                         .clip(RoundedCornerShape(50))
                         .background(colors.pillKeyBg)
                         .border(
                             width = 0.8.dp,
-                            color = colors.candidateHighlightText.copy(alpha = 0.45f),
+                            color = colors.candidateHighlightText.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(50)
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .weight(1f, fill = false)
                             .fillMaxHeight()
                             .clickable {
                                 callbacks.onKeyPressHaptic()
                                 callbacks.onCommitClipboardClip(suggestion)
                             }
-                            .padding(start = 10.dp, end = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(start = 8.dp, end = 4.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "📋 $normalized",
                             color = colors.pillKeyContent,
-                            fontSize = 12.5.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(24.dp)
                             .clip(CircleShape)
                             .clickable {
                                 callbacks.onKeyPressHaptic()
@@ -400,11 +636,22 @@ private fun GboardIdleToolbar(
                         Text(
                             text = "×",
                             color = colors.headerIcon,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }
+                }
+
+                visibleSlots.forEach { slotId ->
+                    val spec = resolveToolbarToolVisual(slotId, state) ?: return@forEach
+                    HeaderAccessPointIconButton(
+                        icon = spec.icon,
+                        contentDescription = spec.title,
+                        active = spec.isActive,
+                        showDotBadge = spec.showDotBadge,
+                        onClick = { executeToolbarToolClick(slotId, state, callbacks) }
+                    )
                 }
             }
         } else {
@@ -415,90 +662,23 @@ private fun GboardIdleToolbar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HeaderAccessPointIconButton(
-                    icon = GboardIcons.Clipboard,
-                    contentDescription = "Clipboard",
-                    active = state.overlayPanel == GboardOverlayPanel.CLIPBOARD,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onSetOverlayPanel(
-                            if (state.overlayPanel == GboardOverlayPanel.CLIPBOARD) {
-                                GboardOverlayPanel.NONE
-                            } else {
-                                GboardOverlayPanel.CLIPBOARD
-                            }
-                        )
-                    }
-                )
-                HeaderAccessPointIconButton(
-                    icon = GboardIcons.EmojiSmile,
-                    contentDescription = "Emoji & Kaomoji",
-                    active = state.overlayPanel == GboardOverlayPanel.EMOJI_KAOMOJI,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onSetOverlayPanel(
-                            if (state.overlayPanel == GboardOverlayPanel.EMOJI_KAOMOJI) {
-                                GboardOverlayPanel.NONE
-                            } else {
-                                GboardOverlayPanel.EMOJI_KAOMOJI
-                            }
-                        )
-                    }
-                )
-                HeaderAccessPointIconButton(
-                    icon = GboardIcons.ResizeHeight,
-                    contentDescription = "Resize keyboard & bottom spacing",
-                    active = state.overlayPanel == GboardOverlayPanel.RESIZE,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onSetOverlayPanel(
-                            if (state.overlayPanel == GboardOverlayPanel.RESIZE) {
-                                GboardOverlayPanel.NONE
-                            } else {
-                                GboardOverlayPanel.RESIZE
-                            }
-                        )
-                    }
-                )
-                HeaderAccessPointIconButton(
-                    icon = GboardIcons.OneHanded,
-                    contentDescription = "One-handed mode",
-                    active = state.oneHandedMode != "off",
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        val nextMode = when (state.oneHandedMode) {
-                            "off" -> "right"
-                            "right" -> "left"
-                            else -> "off"
-                        }
-                        callbacks.onSetOneHandedMode(nextMode)
-                    }
-                )
-                HeaderAccessPointIconButton(
-                    icon = GboardIcons.ThemePalette,
-                    contentDescription = "Theme",
-                    active = false,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onCycleThemeMode()
-                    }
-                )
-                HeaderAccessPointIconButton(
-                    icon = GboardIcons.SettingsGear,
-                    contentDescription = "Settings",
-                    active = false,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onOpenSettings()
-                    }
-                )
+                visibleSlots.forEach { slotId ->
+                    val spec = resolveToolbarToolVisual(slotId, state) ?: return@forEach
+                    HeaderAccessPointIconButton(
+                        icon = spec.icon,
+                        contentDescription = spec.title,
+                        active = spec.isActive,
+                        showDotBadge = spec.showDotBadge,
+                        onClick = { executeToolbarToolClick(slotId, state, callbacks) }
+                    )
+                }
             }
         }
 
-        // Far-right 44.dp collapse keyboard chevron
+        // 4. Far-right collapse keyboard chevron
         Box(
             modifier = Modifier
-                .width(44.dp)
+                .width(38.dp)
                 .fillMaxHeight()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -513,7 +693,7 @@ private fun GboardIdleToolbar(
                 imageVector = GboardIcons.ChevronDown,
                 contentDescription = "Hide keyboard",
                 tint = colors.headerIcon,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
     }
@@ -524,6 +704,7 @@ private fun HeaderAccessPointIconButton(
     icon: ImageVector,
     contentDescription: String,
     active: Boolean,
+    showDotBadge: Boolean = false,
     onClick: () -> Unit
 ) {
     val colors = LocalGboardColors.current
@@ -545,8 +726,18 @@ private fun HeaderAccessPointIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(18.5.dp)
         )
+        if (showDotBadge && !active) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 5.dp, end = 5.dp)
+                    .size(5.5.dp)
+                    .clip(CircleShape)
+                    .background(colors.candidateHighlightText)
+            )
+        }
     }
 }
 
@@ -554,116 +745,238 @@ private fun HeaderAccessPointIconButton(
 @Composable
 private fun GboardCandidateStrip(
     state: GboardUiState,
-    callbacks: GboardKeyboardCallbacks
+    callbacks: GboardKeyboardCallbacks,
+    showLeadingToolbox: Boolean = false,
+    onDismissPredictions: (() -> Unit)? = null
 ) {
     val colors = LocalGboardColors.current
     val scrollState = rememberScrollState()
-    val firstCandidateText = state.candidates.firstOrNull()?.text
+    val suggestion = state.clipboardSuggestion
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    val itemBounds = remember { HashMap<Int, Pair<Int, Int>>() }
 
-    LaunchedEffect(state.rawInput, firstCandidateText) {
+    LaunchedEffect(state.rawInput) {
+        itemBounds.keys.retainAll { it < state.candidates.size }
         scrollState.scrollTo(0)
+    }
+
+    LaunchedEffect(state.candidates) {
+        itemBounds.keys.retainAll { it < state.candidates.size }
+        if (state.rawInput.isEmpty() && scrollState.value != 0) {
+            scrollState.scrollTo(0)
+        }
+    }
+
+    LaunchedEffect(state.highlightedIndex, state.candidates, viewportWidthPx) {
+        itemBounds.keys.retainAll { it < state.candidates.size }
+        if (state.rawInput.isEmpty() || state.candidates.isEmpty() || viewportWidthPx <= 0) {
+            return@LaunchedEffect
+        }
+        val targetIdx = state.highlightedIndex.coerceIn(0, state.candidates.lastIndex)
+        if (targetIdx <= 0) {
+            if (scrollState.value != 0) {
+                scrollState.animateScrollTo(0, tween(durationMillis = 110))
+            }
+            return@LaunchedEffect
+        }
+        var bounds = itemBounds[targetIdx]
+        if (bounds == null) {
+            withFrameNanos { }
+            bounds = itemBounds[targetIdx]
+        }
+        if (bounds != null) {
+            val (itemLeft, itemWidth) = bounds
+            val itemRight = itemLeft + itemWidth
+            val curStart = scrollState.value
+            val curEnd = curStart + viewportWidthPx
+            val pad = (viewportWidthPx * 0.14f).toInt()
+            when {
+                itemLeft < curStart + pad -> {
+                    scrollState.animateScrollTo(
+                        (itemLeft - pad).coerceAtLeast(0),
+                        tween(durationMillis = 110)
+                    )
+                }
+                itemRight > curEnd - pad -> {
+                    scrollState.animateScrollTo(
+                        (itemRight - viewportWidthPx + pad).coerceAtLeast(0),
+                        tween(durationMillis = 110)
+                    )
+                }
+            }
+        }
     }
 
     Row(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        if (showLeadingToolbox) {
+            GboardToolboxCircleButton(
+                active = state.overlayPanel == GboardOverlayPanel.TOOLBOX,
+                callbacks = callbacks
+            )
+        }
+
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .horizontalScroll(scrollState)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .onGloballyPositioned { viewportWidthPx = it.size.width }
         ) {
-            if (state.candidates.isEmpty() && state.rawInput.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .padding(horizontal = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = state.rawInput,
-                        color = colors.candidateText,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .horizontalScroll(scrollState)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showLeadingToolbox && suggestion != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 4.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.pillKeyBg)
+                            .border(0.7.dp, colors.candidateHighlightText.copy(alpha = 0.45f), RoundedCornerShape(50))
+                            .clickable {
+                                callbacks.onKeyPressHaptic()
+                                callbacks.onCommitClipboardClip(suggestion)
+                            }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "📋 粘贴",
+                            color = colors.pillKeyContent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
-            } else {
-                state.candidates.forEachIndexed { index, cand ->
-                    val isHighlighted = index == state.highlightedIndex
-                    val displayLabel = cand.displayText ?: cand.text
-                    val swatchColor = parseColorHexOrNull(cand.rich?.colorHex)
-                    val badgeColor = candidateSourceBadgeColor(cand, colors)
 
+                if (state.candidates.isEmpty() && state.rawInput.isNotEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .combinedClickable(
-                                onClick = {
-                                    callbacks.onKeyPressHaptic()
-                                    callbacks.onCandidateTap(index, cand)
-                                },
-                                onLongClick = {
-                                    callbacks.onKeyPressHaptic()
-                                    callbacks.onCandidateLongPress(index, cand)
-                                }
-                            )
                             .padding(horizontal = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (swatchColor != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(swatchColor)
-                                        .border(0.5.dp, colors.divider, RoundedCornerShape(3.dp))
+                        Text(
+                            text = state.rawInput,
+                            color = colors.candidateText,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    state.candidates.forEachIndexed { index, cand ->
+                        val isHighlighted = index == state.highlightedIndex && state.rawInput.isNotEmpty()
+                        val displayLabel = cand.displayText ?: cand.text
+                        val swatchColor = parseColorHexOrNull(cand.rich?.colorHex)
+                        val badgeColor = candidateSourceBadgeColor(cand, colors)
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    itemBounds[index] = Pair(
+                                        coords.positionInParent().x.roundToInt(),
+                                        coords.size.width
+                                    )
+                                }
+                                .combinedClickable(
+                                    onClick = {
+                                        callbacks.onKeyPressHaptic()
+                                        callbacks.onCandidateTap(index, cand)
+                                    },
+                                    onLongClick = {
+                                        callbacks.onKeyPressHaptic()
+                                        callbacks.onCandidateLongPress(index, cand)
+                                    }
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
-                            }
+                                .padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (swatchColor != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(11.dp)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(swatchColor)
+                                            .border(0.5.dp, colors.divider, RoundedCornerShape(3.dp))
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                }
 
-                            Text(
-                                text = displayLabel,
-                                color = if (isHighlighted) colors.candidateHighlightText else colors.candidateText,
-                                fontSize = if (state.englishMode) 17.5.sp else 20.sp,
-                                fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
-                            )
-
-                            if (cand.comment.isNotEmpty()) {
-                                Spacer(modifier = Modifier.width(3.dp))
                                 Text(
-                                    text = cand.comment,
-                                    color = colors.keyHintLabel,
-                                    fontSize = 11.sp,
+                                    text = displayLabel,
+                                    color = if (isHighlighted) colors.candidateHighlightText else colors.candidateText,
+                                    fontSize = if (state.englishMode || showLeadingToolbox) 17.sp else 20.sp,
+                                    fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1
                                 )
-                            }
-                        }
 
-                        if (badgeColor != null) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 4.dp)
-                                    .width(12.dp)
-                                    .height(2.dp)
-                                    .clip(RoundedCornerShape(1.dp))
-                                    .background(badgeColor.copy(alpha = 0.88f))
-                            )
+                                if (cand.comment.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = cand.comment,
+                                        color = colors.keyHintLabel,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 120.dp)
+                                    )
+                                }
+                            }
+
+                            if (badgeColor != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 4.dp)
+                                        .width(12.dp)
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(badgeColor.copy(alpha = 0.88f))
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 1.dp x 18.dp vertical separator + 44.dp chevron button
+        if (onDismissPredictions != null) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        callbacks.onKeyPressHaptic()
+                        onDismissPredictions()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "×",
+                    color = colors.headerIcon,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // 1.dp x 18.dp vertical separator + expand/collapse chevron button
         Box(
             modifier = Modifier
                 .width(1.dp)
@@ -674,7 +987,7 @@ private fun GboardCandidateStrip(
         val hasCandidates = state.candidates.isNotEmpty() || state.moreCandidatesExpanded
         Box(
             modifier = Modifier
-                .width(44.dp)
+                .width(if (showLeadingToolbox) 38.dp else 44.dp)
                 .fillMaxHeight()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -701,7 +1014,7 @@ private fun GboardCandidateStrip(
                     "More candidates"
                 },
                 tint = colors.headerIcon,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(21.dp)
             )
         }
     }
@@ -719,11 +1032,12 @@ fun GboardMoreCandidatesPanel(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalGboardColors.current
+    val colsPerRow = 5
     val pages = remember(state.candidates, state.singleCharFilter) {
         packCandidatePages(
             candidates = state.candidates,
             singleCharOnly = state.singleCharFilter,
-            colsPerRow = 5,
+            colsPerRow = colsPerRow,
             rowsPerPage = 4
         )
     }
@@ -736,8 +1050,18 @@ fun GboardMoreCandidatesPanel(
         currentPage = safePage
     }
 
+    LaunchedEffect(state.highlightedIndex, pages, state.rawInput) {
+        if (state.rawInput.isEmpty()) return@LaunchedEffect
+        val targetPage = pages.indexOfFirst { pageRows ->
+            pageRows.any { row -> row.any { it.originalIndex == state.highlightedIndex } }
+        }
+        if (targetPage >= 0 && targetPage != currentPage) {
+            currentPage = targetPage
+        }
+    }
+
     val activePageRows = pages.getOrElse(safePage) { emptyList() }
-    val quickSymbolItemHeight = (bodyHeight * 0.75f) / 4f
+    val quickSymbolItemHeight = ((bodyHeight * 0.75f) / 4f).coerceAtLeast(28.dp)
 
     Row(
         modifier = modifier
@@ -763,8 +1087,16 @@ fun GboardMoreCandidatesPanel(
                             .height(quickSymbolItemHeight)
                             .clickable {
                                 callbacks.onKeyPressHaptic()
-                                if (sym == "[" && state.rawInput.isNotEmpty()) {
+                                if (
+                                    sym == "[" &&
+                                    state.rawInput.isNotEmpty() &&
+                                    !state.englishMode &&
+                                    state.schema.type != SchemaType.WUBI
+                                ) {
                                     callbacks.onPrimaryChar('[')
+                                    if (state.moreCandidatesExpanded) {
+                                        callbacks.onToggleMoreCandidates()
+                                    }
                                 } else {
                                     callbacks.onCommitSymbolText(sym)
                                 }
@@ -831,118 +1163,138 @@ fun GboardMoreCandidatesPanel(
                 .weight(0.70f)
                 .fillMaxHeight()
         ) {
-            for (rowIdx in 0 until 4) {
-                val rowItems = activePageRows.getOrNull(rowIdx).orEmpty()
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+            if (activePageRows.isEmpty() && state.singleCharFilter) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (rowItems.isEmpty()) {
-                        Spacer(modifier = Modifier.fillMaxSize())
-                    } else {
-                        var totalSpan = 0
-                        rowItems.forEachIndexed { colIdx, entry ->
-                            totalSpan += entry.colSpan
-                            val isHighlighted = entry.originalIndex == state.highlightedIndex
-                            val label = entry.candidate.displayText ?: entry.candidate.text
-                            val swatch = parseColorHexOrNull(entry.candidate.rich?.colorHex)
-                            val badgeColor = candidateSourceBadgeColor(entry.candidate, colors)
+                    Text(
+                        text = "暂无单字候选",
+                        color = colors.keyHintLabel,
+                        fontSize = 13.sp,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                for (rowIdx in 0 until 4) {
+                    val rowItems = activePageRows.getOrNull(rowIdx).orEmpty()
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        if (rowItems.isEmpty()) {
+                            Spacer(modifier = Modifier.fillMaxSize())
+                        } else {
+                            var totalSpan = 0
+                            rowItems.forEachIndexed { colIdx, entry ->
+                                val itemSpan = entry.colSpan.coerceIn(1, colsPerRow)
+                                totalSpan += itemSpan
+                                val isHighlighted =
+                                    entry.originalIndex == state.highlightedIndex && state.rawInput.isNotEmpty()
+                                val label = entry.candidate.displayText ?: entry.candidate.text
+                                val labelCpCount = label.codePointCount(0, label.length)
+                                val swatch = parseColorHexOrNull(entry.candidate.rich?.colorHex)
+                                val badgeColor = candidateSourceBadgeColor(entry.candidate, colors)
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(entry.colSpan.toFloat())
-                                    .fillMaxHeight()
-                                    .combinedClickable(
-                                        onClick = {
-                                            callbacks.onKeyPressHaptic()
-                                            callbacks.onCandidateTap(entry.originalIndex, entry.candidate)
-                                        },
-                                        onLongClick = {
-                                            callbacks.onKeyPressHaptic()
-                                            callbacks.onCandidateLongPress(entry.originalIndex, entry.candidate)
-                                        }
-                                    )
-                                    .padding(horizontal = 4.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                                Box(
+                                    modifier = Modifier
+                                        .weight(itemSpan.toFloat())
+                                        .fillMaxHeight()
+                                        .combinedClickable(
+                                            onClick = {
+                                                callbacks.onKeyPressHaptic()
+                                                callbacks.onCandidateTap(entry.originalIndex, entry.candidate)
+                                            },
+                                            onLongClick = {
+                                                callbacks.onKeyPressHaptic()
+                                                callbacks.onCandidateLongPress(entry.originalIndex, entry.candidate)
+                                            }
+                                        )
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    if (swatch != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        if (swatch != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(RoundedCornerShape(2.dp))
+                                                    .background(swatch)
+                                                    .border(0.5.dp, colors.divider, RoundedCornerShape(2.dp))
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                        }
+                                        Text(
+                                            text = label,
+                                            color = if (isHighlighted) {
+                                                colors.candidateHighlightText
+                                            } else {
+                                                colors.candidateText
+                                            },
+                                            fontSize = if (labelCpCount >= 5) 16.sp else 19.sp,
+                                            fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (entry.candidate.comment.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.width(2.dp))
+                                            Text(
+                                                text = entry.candidate.comment,
+                                                color = colors.keyHintLabel,
+                                                fontSize = 10.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 56.dp)
+                                            )
+                                        }
+                                    }
+
+                                    if (badgeColor != null) {
                                         Box(
                                             modifier = Modifier
-                                                .size(10.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(swatch)
-                                                .border(0.5.dp, colors.divider, RoundedCornerShape(2.dp))
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                    }
-                                    Text(
-                                        text = label,
-                                        color = if (isHighlighted) {
-                                            colors.candidateHighlightText
-                                        } else {
-                                            colors.candidateText
-                                        },
-                                        fontSize = if (label.length >= 5) 16.sp else 19.sp,
-                                        fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (entry.candidate.comment.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.width(2.dp))
-                                        Text(
-                                            text = entry.candidate.comment,
-                                            color = colors.keyHintLabel,
-                                            fontSize = 10.sp,
-                                            maxLines = 1
+                                                .align(Alignment.BottomCenter)
+                                                .padding(bottom = 3.dp)
+                                                .width(12.dp)
+                                                .height(2.dp)
+                                                .clip(RoundedCornerShape(1.dp))
+                                                .background(badgeColor.copy(alpha = 0.88f))
                                         )
                                     }
                                 }
 
-                                if (badgeColor != null) {
+                                if (colIdx < rowItems.lastIndex || totalSpan < colsPerRow) {
                                     Box(
                                         modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 3.dp)
-                                            .width(12.dp)
-                                            .height(2.dp)
-                                            .clip(RoundedCornerShape(1.dp))
-                                            .background(badgeColor.copy(alpha = 0.88f))
+                                            .width(0.5.dp)
+                                            .fillMaxHeight()
+                                            .background(colors.divider)
                                     )
                                 }
                             }
 
-                            if (colIdx < rowItems.lastIndex || totalSpan < 5) {
-                                Box(
+                            if (totalSpan in 1 until colsPerRow) {
+                                Spacer(
                                     modifier = Modifier
-                                        .width(0.5.dp)
+                                        .weight((colsPerRow - totalSpan).toFloat())
                                         .fillMaxHeight()
-                                        .background(colors.divider)
                                 )
                             }
                         }
-
-                        if (totalSpan < 5) {
-                            Spacer(
-                                modifier = Modifier
-                                    .weight((5 - totalSpan).toFloat())
-                                    .fillMaxHeight()
-                            )
-                        }
                     }
-                }
 
-                if (rowIdx < 3) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.5.dp)
-                            .background(colors.divider)
-                    )
+                    if (rowIdx < 3) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.5.dp)
+                                .background(colors.divider)
+                        )
+                    }
                 }
             }
         }
@@ -1027,8 +1379,13 @@ fun GboardMoreCandidatesPanel(
 }
 
 /**
- * Interactive In-Keyboard Gboard Material 3 Resize & Bottom-Spacing Overlay (`GboardOverlayPanel.RESIZE`).
- * Rendered translucently right over the live keyboard body so users see real-time height & chin changes.
+ * Interactive In-Keyboard Gboard Material 3 Reposition (换位), Width, Height & Bottom-Chin Overlay
+ * (`GboardOverlayPanel.RESIZE`).
+ * Rendered translucently over the live keyboard body so users see real-time 2D position & dimension changes:
+ * - 2D Drag Pad (`✥ 按住任意方向拖动键盘位置`: X-offset `-80..+80dp`, Bottom Chin `0..96dp`)
+ * - Width (`72%..100%`) & Height (`75%..130%`) step controls
+ * - Horizontal Offset (`-80..+80dp`) & Bottom Chin (`0..96dp`) step controls + Presets (`0/16/32/48dp`) + NavBar chip
+ * - `重置位置与尺寸` + `✓ 完成`
  */
 @Composable
 fun GboardResizeOverlayPanel(
@@ -1039,31 +1396,73 @@ fun GboardResizeOverlayPanel(
 ) {
     val colors = LocalGboardColors.current
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
     val hostView = LocalView.current
 
-    val currentCallbacks = rememberUpdatedState(callbacks)
-    val currentHeightPct = rememberUpdatedState(state.keyboardHeightPercent)
-    val currentBottomDp = rememberUpdatedState(state.bottomPaddingDp)
-
-    val pxPerPercent = remember(density, baseBodyDp) {
-        with(density) { (baseBodyDp / 100f).dp.toPx().coerceAtLeast(1f) }
-    }
     val oneDpPx = remember(density) {
-        with(density) { 1.dp.toPx().coerceAtLeast(1f) }
+        with(density) { 1.dp.toPx().coerceAtLeast(0.1f) }
     }
 
-    var topHandleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var bottomHandleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var hostWidthPx by remember { mutableIntStateOf(hostView.width) }
+    val containerWidthDp = if (hostWidthPx > 0) {
+        hostWidthPx / oneDpPx
+    } else {
+        configuration.screenWidthDp.toFloat().coerceAtLeast(320f)
+    }
+
+    fun maxOffsetForWidth(widthPct: Int): Int {
+        val clampedW = widthPct.coerceIn(72, 100)
+        return (((containerWidthDp * (100 - clampedW)) / 200f).toInt()).coerceIn(0, 80)
+    }
+
+    val oneHandedMode = state.oneHandedMode.lowercase()
+    val effectiveWidthPct = if (oneHandedMode != "off" && state.keyboardWidthPercent == 100) {
+        82
+    } else {
+        state.keyboardWidthPercent.coerceIn(72, 100)
+    }
+    val effectiveMaxOffsetX = maxOffsetForWidth(effectiveWidthPct)
+    val effectiveOffsetX = when (oneHandedMode) {
+        "left" -> -effectiveMaxOffsetX
+        "right" -> effectiveMaxOffsetX
+        else -> state.keyboardOffsetXDp.coerceIn(-effectiveMaxOffsetX, effectiveMaxOffsetX)
+    }
+
+    LaunchedEffect(effectiveMaxOffsetX, oneHandedMode, state.keyboardWidthPercent) {
+        if (oneHandedMode == "off" && state.keyboardOffsetXDp != effectiveOffsetX) {
+            callbacks.onUpdateKeyboardOffsetXDp(effectiveOffsetX)
+        }
+    }
+
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentOffsetXDp = rememberUpdatedState(state.keyboardOffsetXDp)
+    val currentWidthPercent = rememberUpdatedState(state.keyboardWidthPercent)
+    val currentBottomDp = rememberUpdatedState(state.bottomPaddingDp)
+    val currentOneHanded = rememberUpdatedState(state.oneHandedMode)
+    val currentContainerWidthDp = rememberUpdatedState(containerWidthDp)
+
+    var dragPadCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    val signedOffsetLabel = when {
+        effectiveOffsetX > 0 -> "+${effectiveOffsetX}dp"
+        else -> "${effectiveOffsetX}dp"
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned {
+                val w = hostView.width
+                if (w > 0 && w != hostWidthPx) {
+                    hostWidthPx = w
+                }
+            }
             .padding(horizontal = 2.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(colors.keyboardBg.copy(alpha = 0.86f))
+            .background(colors.keyboardBg.copy(alpha = 0.88f))
             .border(
                 width = 1.5.dp,
-                color = colors.actionKeyBg.copy(alpha = 0.9f),
+                color = colors.actionKeyBg.copy(alpha = 0.92f),
                 shape = RoundedCornerShape(12.dp)
             )
             .pointerInput("resize_backdrop_blocker") {
@@ -1073,204 +1472,263 @@ fun GboardResizeOverlayPanel(
                     waitForUpOrCancellation()?.consume()
                 }
             }
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(3.5.dp)
         ) {
-            // 1. Top Drag Handle + -5% / +5% Keyboard Height Controls
-            Row(
+            // 1. 2D Free-Move Drag Pad (horizontal -> keyboardOffsetXDp clamped to in-screen slack, vertical -> bottomPaddingDp 0..96)
+            Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ResizeStepPillButton(
-                    label = "-5%",
-                    enabled = state.keyboardHeightPercent > 75,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onUpdateKeyboardHeightPercent(
-                            (state.keyboardHeightPercent - 5).coerceIn(75, 130)
-                        )
-                    }
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.composingPopupBg.copy(alpha = 0.92f))
-                        .border(0.8.dp, colors.divider, RoundedCornerShape(8.dp))
-                        .onGloballyPositioned { topHandleCoords = it }
-                        .pointerInput(pxPerPercent) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                down.consume()
-                                val startScreenY = fingerScreenY(down.position.y, hostView, topHandleCoords)
-                                val startPct = currentHeightPct.value
-                                var lastPct = startPct
-                                currentCallbacks.value.onKeyPressHaptic()
-
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                        ?: event.changes.firstOrNull()
-                                        ?: break
-                                    if (!change.pressed) {
-                                        change.consume()
-                                        break
-                                    }
-                                    val nowScreenY = fingerScreenY(change.position.y, hostView, topHandleCoords)
-                                    val upDeltaPx = startScreenY - nowScreenY
-                                    val nextPct = (startPct + (upDeltaPx / pxPerPercent).roundToInt())
-                                        .coerceIn(75, 130)
-                                    if (nextPct != lastPct) {
-                                        lastPct = nextPct
-                                        currentCallbacks.value.onUpdateKeyboardHeightPercent(nextPct)
-                                    }
-                                    change.consume()
-                                }
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.composingPopupBg.copy(alpha = 0.94f))
+                    .border(
+                        width = 1.dp,
+                        color = colors.candidateHighlightText.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .onGloballyPositioned { dragPadCoords = it }
+                    .pointerInput(oneDpPx) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            val pointerId = down.id
+                            val startScreenX = fingerScreenX(down.position.x, hostView, dragPadCoords)
+                            val startScreenY = fingerScreenY(down.position.y, hostView, dragPadCoords)
+                            val startOneHanded = currentOneHanded.value.lowercase()
+                            val rawStartWidth = currentWidthPercent.value.coerceIn(72, 100)
+                            val dragWidthPct = if (startOneHanded != "off" && rawStartWidth == 100) {
+                                82
+                            } else {
+                                rawStartWidth
                             }
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(32.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.actionKeyBg)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "键盘高度 ${state.keyboardHeightPercent}%",
-                        color = colors.keyLabel,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
+                            val dragMaxOffsetX =
+                                (((currentContainerWidthDp.value * (100 - dragWidthPct)) / 200f).toInt())
+                                    .coerceIn(0, 80)
+                            val startX = when (startOneHanded) {
+                                "left" -> -dragMaxOffsetX
+                                "right" -> dragMaxOffsetX
+                                else -> currentOffsetXDp.value.coerceIn(-dragMaxOffsetX, dragMaxOffsetX)
+                            }
+                            val startBottom = currentBottomDp.value.coerceIn(0, 96)
+                            var lastX = startX
+                            var lastBottom = startBottom
+                            var disengagedOneHanded = false
+                            currentCallbacks.value.onKeyPressHaptic()
 
-                ResizeStepPillButton(
-                    label = "+5%",
-                    enabled = state.keyboardHeightPercent < 130,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onUpdateKeyboardHeightPercent(
-                            (state.keyboardHeightPercent + 5).coerceIn(75, 130)
-                        )
-                    }
-                )
-            }
-
-            // 2. Bottom Chin Spacing Drag Bar + -4dp / +4dp Step Buttons
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ResizeStepPillButton(
-                    label = "-4dp",
-                    enabled = state.bottomPaddingDp > 0,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onUpdateBottomPaddingDp(
-                            (state.bottomPaddingDp - 4).coerceIn(0, 64)
-                        )
-                    }
-                )
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.composingPopupBg.copy(alpha = 0.92f))
-                        .border(0.8.dp, colors.divider, RoundedCornerShape(8.dp))
-                        .onGloballyPositioned { bottomHandleCoords = it }
-                        .pointerInput(oneDpPx) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                down.consume()
-                                val startScreenY = fingerScreenY(down.position.y, hostView, bottomHandleCoords)
-                                val startDp = currentBottomDp.value
-                                var lastDp = startDp
-                                currentCallbacks.value.onKeyPressHaptic()
-
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id }
-                                        ?: event.changes.firstOrNull()
-                                        ?: break
-                                    if (!change.pressed) {
-                                        change.consume()
-                                        break
-                                    }
-                                    val nowScreenY = fingerScreenY(change.position.y, hostView, bottomHandleCoords)
-                                    val upDeltaPx = startScreenY - nowScreenY
-                                    val nextDp = (startDp + (upDeltaPx / oneDpPx).roundToInt())
-                                        .coerceIn(0, 64)
-                                    if (nextDp != lastDp) {
-                                        lastDp = nextDp
-                                        currentCallbacks.value.onUpdateBottomPaddingDp(nextDp)
-                                    }
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
                                     change.consume()
+                                    break
                                 }
+                                val nowScreenX = fingerScreenX(change.position.x, hostView, dragPadCoords)
+                                val nowScreenY = fingerScreenY(change.position.y, hostView, dragPadCoords)
+                                val dxPx = nowScreenX - startScreenX
+                                val upDyPx = startScreenY - nowScreenY
+
+                                val nextX = (startX + (dxPx / oneDpPx).roundToInt())
+                                    .coerceIn(-dragMaxOffsetX, dragMaxOffsetX)
+                                val nextBottom = (startBottom + (upDyPx / oneDpPx).roundToInt())
+                                    .coerceIn(0, 96)
+
+                                if (nextX != lastX) {
+                                    if (!disengagedOneHanded && startOneHanded != "off") {
+                                        disengagedOneHanded = true
+                                        currentCallbacks.value.onSetOneHandedMode("off")
+                                        if (rawStartWidth == 100) {
+                                            currentCallbacks.value.onUpdateKeyboardWidthPercent(82)
+                                        }
+                                    }
+                                    lastX = nextX
+                                    currentCallbacks.value.onUpdateKeyboardOffsetXDp(nextX)
+                                }
+                                if (nextBottom != lastBottom) {
+                                    lastBottom = nextBottom
+                                    currentCallbacks.value.onUpdateBottomPaddingDp(nextBottom)
+                                }
+                                change.consume()
                             }
                         }
-                        .padding(horizontal = 8.dp),
+                    }
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Icon(
-                        imageVector = GboardIcons.ResizeHeight,
+                        imageVector = GboardIcons.MoveFourWay,
                         contentDescription = null,
                         tint = colors.candidateHighlightText,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "底部间距 ${state.bottomPaddingDp}dp · 上下拖动",
+                        text = "✥ 按住任意方向拖动键盘位置",
                         color = colors.keyLabel,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                ResizeStepPillButton(
-                    label = "+4dp",
-                    enabled = state.bottomPaddingDp < 64,
-                    onClick = {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onUpdateBottomPaddingDp(
-                            (state.bottomPaddingDp + 4).coerceIn(0, 64)
-                        )
-                    }
+                Text(
+                    text = "水平 $signedOffsetLabel · 距底 ${state.bottomPaddingDp}dp · 宽${effectiveWidthPct}% 高${state.keyboardHeightPercent}%",
+                    color = colors.keyHintLabel,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // 3. Preset Pills (0dp, 12dp, 24dp, 36dp) + NavBar Inset Avoidance Toggle Chip
+            // 2. Width (72%..100%) & Height (75%..130%) Step Controls
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(26.dp),
+                    .height(25.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                ResizeCompactStepperGroup(
+                    minusLabel = "-4%",
+                    minusEnabled = effectiveWidthPct > 72,
+                    centerLabel = "宽度 ${effectiveWidthPct}%",
+                    plusLabel = "+4%",
+                    plusEnabled = effectiveWidthPct < 100,
+                    onMinus = {
+                        callbacks.onKeyPressHaptic()
+                        val nextWidth = (effectiveWidthPct - 4).coerceIn(72, 100)
+                        val nextMaxOffset = maxOffsetForWidth(nextWidth)
+                        val clampedX = effectiveOffsetX.coerceIn(-nextMaxOffset, nextMaxOffset)
+                        if (oneHandedMode != "off") {
+                            callbacks.onSetOneHandedMode("off")
+                        }
+                        callbacks.onUpdateKeyboardWidthPercent(nextWidth)
+                        if (clampedX != state.keyboardOffsetXDp || oneHandedMode != "off") {
+                            callbacks.onUpdateKeyboardOffsetXDp(clampedX)
+                        }
+                    },
+                    onPlus = {
+                        callbacks.onKeyPressHaptic()
+                        val nextWidth = (effectiveWidthPct + 4).coerceIn(72, 100)
+                        val nextMaxOffset = maxOffsetForWidth(nextWidth)
+                        val clampedX = effectiveOffsetX.coerceIn(-nextMaxOffset, nextMaxOffset)
+                        if (oneHandedMode != "off") {
+                            callbacks.onSetOneHandedMode("off")
+                        }
+                        callbacks.onUpdateKeyboardWidthPercent(nextWidth)
+                        if (clampedX != state.keyboardOffsetXDp || oneHandedMode != "off") {
+                            callbacks.onUpdateKeyboardOffsetXDp(clampedX)
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+
+                ResizeCompactStepperGroup(
+                    minusLabel = "-5%",
+                    minusEnabled = state.keyboardHeightPercent > 75,
+                    centerLabel = "高度 ${state.keyboardHeightPercent}%",
+                    plusLabel = "+5%",
+                    plusEnabled = state.keyboardHeightPercent < 130,
+                    onMinus = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onUpdateKeyboardHeightPercent(
+                            (state.keyboardHeightPercent - 5).coerceIn(75, 130)
+                        )
+                    },
+                    onPlus = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onUpdateKeyboardHeightPercent(
+                            (state.keyboardHeightPercent + 5).coerceIn(75, 130)
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // 3. Horizontal Offset (-maxOffsetXDp..+maxOffsetXDp) & Bottom Chin (0..96 dp) Step Controls
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(25.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                ResizeCompactStepperGroup(
+                    minusLabel = "◀8",
+                    minusEnabled = effectiveOffsetX > -effectiveMaxOffsetX,
+                    centerLabel = "换位 $signedOffsetLabel",
+                    plusLabel = "8▶",
+                    plusEnabled = effectiveOffsetX < effectiveMaxOffsetX,
+                    onMinus = {
+                        callbacks.onKeyPressHaptic()
+                        if (oneHandedMode != "off") {
+                            callbacks.onSetOneHandedMode("off")
+                            if (state.keyboardWidthPercent == 100) {
+                                callbacks.onUpdateKeyboardWidthPercent(82)
+                            }
+                        }
+                        callbacks.onUpdateKeyboardOffsetXDp(
+                            (effectiveOffsetX - 8).coerceIn(-effectiveMaxOffsetX, effectiveMaxOffsetX)
+                        )
+                    },
+                    onPlus = {
+                        callbacks.onKeyPressHaptic()
+                        if (oneHandedMode != "off") {
+                            callbacks.onSetOneHandedMode("off")
+                            if (state.keyboardWidthPercent == 100) {
+                                callbacks.onUpdateKeyboardWidthPercent(82)
+                            }
+                        }
+                        callbacks.onUpdateKeyboardOffsetXDp(
+                            (effectiveOffsetX + 8).coerceIn(-effectiveMaxOffsetX, effectiveMaxOffsetX)
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+
+                ResizeCompactStepperGroup(
+                    minusLabel = "-4dp",
+                    minusEnabled = state.bottomPaddingDp > 0,
+                    centerLabel = "距底 ${state.bottomPaddingDp}dp",
+                    plusLabel = "+4dp",
+                    plusEnabled = state.bottomPaddingDp < 96,
+                    onMinus = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onUpdateBottomPaddingDp(
+                            (state.bottomPaddingDp - 4).coerceIn(0, 96)
+                        )
+                    },
+                    onPlus = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onUpdateBottomPaddingDp(
+                            (state.bottomPaddingDp + 4).coerceIn(0, 96)
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // 4. Bottom Spacing Presets (0dp, 16dp, 32dp, 48dp) + Gesture NavBar Avoidance Chip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(23.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 BOTTOM_SPACING_PRESETS.forEach { presetDp ->
                     val selected = state.bottomPaddingDp == presetDp
                     Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(0.78f)
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(50))
                             .background(if (selected) colors.modifierActiveBg else colors.modifierKeyBg)
@@ -1283,55 +1741,55 @@ fun GboardResizeOverlayPanel(
                         Text(
                             text = "${presetDp}dp",
                             color = if (selected) colors.modifierActiveContent else colors.keyLabel,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1
                         )
                     }
                 }
-            }
 
-            // 4. System Gesture NavBar Avoidance Toggle Chip
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (state.respectNavBarInset) {
-                            colors.modifierActiveBg.copy(alpha = 0.22f)
-                        } else {
-                            colors.modifierKeyBg
+                Box(
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (state.respectNavBarInset) {
+                                colors.modifierActiveBg.copy(alpha = 0.22f)
+                            } else {
+                                colors.modifierKeyBg
+                            }
+                        )
+                        .border(
+                            width = 0.7.dp,
+                            color = if (state.respectNavBarInset) colors.actionKeyBg else colors.divider,
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable {
+                            callbacks.onKeyPressHaptic()
+                            callbacks.onToggleRespectNavBarInset()
                         }
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "手势栏避让:${if (state.respectNavBarInset) "开" else "关"}",
+                        color = if (state.respectNavBarInset) colors.candidateHighlightText else colors.keyLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    .border(
-                        width = 0.8.dp,
-                        color = if (state.respectNavBarInset) colors.actionKeyBg else colors.divider,
-                        shape = RoundedCornerShape(50)
-                    )
-                    .clickable {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onToggleRespectNavBarInset()
-                    }
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "系统手势栏避让: ${if (state.respectNavBarInset) "开" else "关"}",
-                    color = if (state.respectNavBarInset) colors.candidateHighlightText else colors.keyLabel,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
+                }
             }
 
-            // 5. Bottom Action Row: 重置默认 + ✓ 完成
+            // 5. Bottom Action Row: 重置位置与尺寸 + ✓ 完成
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(30.dp),
+                    .height(26.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -1341,14 +1799,17 @@ fun GboardResizeOverlayPanel(
                         .background(colors.pillKeyBg)
                         .clickable {
                             callbacks.onKeyPressHaptic()
+                            if (oneHandedMode != "off") {
+                                callbacks.onSetOneHandedMode("off")
+                            }
                             callbacks.onResetKeyboardDimensions()
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "重置默认",
+                        text = "重置位置与尺寸",
                         color = colors.pillKeyContent,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
                     )
@@ -1356,7 +1817,7 @@ fun GboardResizeOverlayPanel(
 
                 Box(
                     modifier = Modifier
-                        .weight(1.25f)
+                        .weight(1.15f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(50))
                         .background(colors.actionKeyBg)
@@ -1369,7 +1830,7 @@ fun GboardResizeOverlayPanel(
                     Text(
                         text = "✓ 完成",
                         color = colors.actionKeyContent,
-                        fontSize = 12.5.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -1380,233 +1841,82 @@ fun GboardResizeOverlayPanel(
 }
 
 @Composable
-private fun ResizeStepPillButton(
-    label: String,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    val colors = LocalGboardColors.current
-    Box(
-        modifier = Modifier
-            .width(46.dp)
-            .height(28.dp)
-            .clip(RoundedCornerShape(50))
-            .background(colors.pillKeyBg)
-            .alpha(if (enabled) 1f else 0.4f)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = colors.pillKeyContent,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
-}
-
-/**
- * Gboard Clipboard History & Pinned Clips Panel (`GboardOverlayPanel.CLIPBOARD`).
- */
-@Composable
-fun GboardClipboardPanel(
-    state: GboardUiState,
-    bodyHeight: Dp,
-    callbacks: GboardKeyboardCallbacks,
+private fun ResizeCompactStepperGroup(
+    minusLabel: String,
+    minusEnabled: Boolean,
+    centerLabel: String,
+    plusLabel: String,
+    plusEnabled: Boolean,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalGboardColors.current
-    val hasUnpinned = remember(state.clipboardItems) {
-        state.clipboardItems.any { !it.pinned }
-    }
-
-    Column(
+    Row(
         modifier = modifier
-            .fillMaxWidth()
-            .height(bodyHeight)
-            .background(colors.keyboardBg)
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(50))
+            .background(colors.composingPopupBg.copy(alpha = 0.92f))
+            .border(0.6.dp, colors.divider, RoundedCornerShape(50))
+            .padding(horizontal = 2.dp, vertical = 1.5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(32.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .width(34.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .background(colors.pillKeyBg)
+                .alpha(if (minusEnabled) 1f else 0.35f)
+                .clickable(enabled = minusEnabled, onClick = onMinus),
+            contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = GboardIcons.Clipboard,
-                contentDescription = null,
-                tint = colors.candidateHighlightText,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "剪贴板 (${state.clipboardItems.size})",
-                color = colors.keyLabel,
-                fontSize = 13.sp,
+                text = minusLabel,
+                color = colors.pillKeyContent,
+                fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
+                maxLines = 1
             )
-
-            if (hasUnpinned) {
-                Box(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(colors.modifierKeyBg)
-                        .clickable {
-                            callbacks.onKeyPressHaptic()
-                            callbacks.onClearUnpinnedClips()
-                        }
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "清空未置顶",
-                        color = colors.keyHintLabel,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .height(26.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(colors.pillKeyBg)
-                    .clickable {
-                        callbacks.onKeyPressHaptic()
-                        callbacks.onSetOverlayPanel(GboardOverlayPanel.NONE)
-                    }
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "返回键盘",
-                    color = colors.pillKeyContent,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = centerLabel,
+            color = colors.keyLabel,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
 
-        if (state.clipboardItems.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = GboardIcons.Clipboard,
-                        contentDescription = null,
-                        tint = colors.keyHintLabel.copy(alpha = 0.55f),
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "暂无剪贴板记录 · 复制文本后自动收录",
-                        color = colors.keyHintLabel,
-                        fontSize = 12.5.sp
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                items(state.clipboardItems, key = { it.id }) { clip ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.letterKeyBg)
-                            .border(
-                                width = if (clip.pinned) 1.dp else 0.5.dp,
-                                color = if (clip.pinned) {
-                                    colors.candidateHighlightText.copy(alpha = 0.65f)
-                                } else {
-                                    colors.divider.copy(alpha = 0.6f)
-                                },
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable {
-                                callbacks.onKeyPressHaptic()
-                                callbacks.onCommitClipboardClip(clip)
-                            }
-                            .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = clip.text.replace(Regex("\\s+"), " ").trim(),
-                            color = colors.keyLabel,
-                            fontSize = 13.5.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (clip.pinned) {
-                                        colors.modifierActiveBg.copy(alpha = 0.22f)
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                )
-                                .clickable {
-                                    callbacks.onKeyPressHaptic()
-                                    callbacks.onTogglePinClipboardClip(clip.id)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = GboardIcons.Pin,
-                                contentDescription = "Pin clip",
-                                tint = if (clip.pinned) colors.candidateHighlightText else colors.headerIcon,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    callbacks.onKeyPressHaptic()
-                                    callbacks.onDeleteClipboardClip(clip.id)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = GboardIcons.DeleteTrash,
-                                contentDescription = "Delete clip",
-                                tint = colors.headerIcon,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
+        Box(
+            modifier = Modifier
+                .width(34.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .background(colors.pillKeyBg)
+                .alpha(if (plusEnabled) 1f else 0.35f)
+                .clickable(enabled = plusEnabled, onClick = onPlus),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = plusLabel,
+                color = colors.pillKeyContent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
 }
 
 /**
  * 1-Tap Quick-Schema Switcher & Keyboard Toggles Panel (`GboardOverlayPanel.QUICK_SCHEMAS`).
+ * Displays all 8 input schemas (`microsoft`, `xiaohe`, `moqi`, `ziranma`, `sogou`, `quanpin`,
+ * `wubi86`, `wubi_pinyin`) cleanly in a symmetric 2x4 grid (or scrollable 2-column grid when narrowed)
+ * without vertical text clipping at any `keyboardHeightPercent` (`75%..130%`).
  */
 @Composable
 fun GboardQuickSchemasPanel(
@@ -1616,32 +1926,35 @@ fun GboardQuickSchemasPanel(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalGboardColors.current
-    val schemaRows = remember { ShuangpinDecoder.SCHEMAS.values.toList().chunked(3) }
+    val allSchemas = remember { ShuangpinDecoder.SCHEMAS.values.toList() }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .height(bodyHeight)
             .background(colors.keyboardBg)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp),
+                .height(25.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "输入方案切换",
                 color = colors.keyLabel,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Box(
                 modifier = Modifier
-                    .height(25.dp)
+                    .height(24.dp)
                     .clip(RoundedCornerShape(50))
                     .background(colors.pillKeyBg)
                     .clickable {
@@ -1654,71 +1967,102 @@ fun GboardQuickSchemasPanel(
                 Text(
                     text = "收起",
                     color = colors.pillKeyContent,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1
                 )
             }
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(vertical = 2.dp)
         ) {
-            schemaRows.forEach { rowSchemas ->
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    rowSchemas.forEach { schema ->
-                        val isSelected = !state.englishMode && state.schema.id == schema.id
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (isSelected) colors.modifierActiveBg else colors.letterKeyBg
-                                )
-                                .border(
-                                    width = if (isSelected) 1.2.dp else 0.6.dp,
-                                    color = if (isSelected) colors.actionKeyBg else colors.divider,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .clickable {
-                                    callbacks.onKeyPressHaptic()
-                                    if (state.englishMode) {
-                                        callbacks.onToggleLanguage()
+            val cols = if (maxWidth < 310.dp) 2 else 4
+            val schemaRows = remember(allSchemas, cols) { allSchemas.chunked(cols) }
+            val rowSpacing = 4.dp
+            val totalSpacing = rowSpacing * (schemaRows.size - 1).coerceAtLeast(0)
+            val minRowHeight = if (cols == 4) 36.dp else 34.dp
+            val rowHeight = ((maxHeight - totalSpacing) / schemaRows.size.coerceAtLeast(1))
+                .coerceAtLeast(minRowHeight)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(rowSpacing)
+            ) {
+                schemaRows.forEach { rowSchemas ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(rowHeight),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        rowSchemas.forEach { schema ->
+                            val isSelected = !state.englishMode && state.schema.id == schema.id
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isSelected) colors.modifierActiveBg else colors.letterKeyBg
+                                    )
+                                    .border(
+                                        width = if (isSelected) 1.2.dp else 0.6.dp,
+                                        color = if (isSelected) colors.actionKeyBg else colors.divider,
+                                        shape = RoundedCornerShape(10.dp)
+                                    )
+                                    .clickable {
+                                        callbacks.onKeyPressHaptic()
+                                        if (state.englishMode) {
+                                            callbacks.onToggleLanguage()
+                                        }
+                                        callbacks.onSelectSchemaId(schema.id)
+                                        callbacks.onSetOverlayPanel(GboardOverlayPanel.NONE)
                                     }
-                                    callbacks.onSelectSchemaId(schema.id)
-                                    callbacks.onSetOverlayPanel(GboardOverlayPanel.NONE)
-                                }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = schema.name,
-                                color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (schema.type == SchemaType.QUANPIN) "标准全拼" else "双拼 · ${schema.shortName}",
-                                color = if (isSelected) {
-                                    colors.modifierActiveContent.copy(alpha = 0.82f)
-                                } else {
-                                    colors.keyHintLabel
-                                },
-                                fontSize = 10.sp,
-                                maxLines = 1
+                                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = schema.name,
+                                    color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
+                                    fontSize = if (cols == 4 && schema.name.length >= 6) 11.5.sp else 12.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = when (schema.type) {
+                                        SchemaType.QUANPIN -> "标准全拼"
+                                        SchemaType.WUBI -> "形码 · ${schema.shortName}"
+                                        SchemaType.SHUANGPIN -> "双拼 · ${schema.shortName}"
+                                    },
+                                    color = if (isSelected) {
+                                        colors.modifierActiveContent.copy(alpha = 0.82f)
+                                    } else {
+                                        colors.keyHintLabel
+                                    },
+                                    fontSize = 9.5.sp,
+                                    lineHeight = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                        if (rowSchemas.size < cols) {
+                            Spacer(
+                                modifier = Modifier
+                                    .weight((cols - rowSchemas.size).toFloat())
+                                    .fillMaxHeight()
                             )
                         }
                     }
@@ -1730,8 +2074,8 @@ fun GboardQuickSchemasPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .height(27.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             QuickSchemaToggleChip(
@@ -1788,15 +2132,18 @@ private fun QuickSchemaToggleChip(
             .fillMaxHeight()
             .clip(RoundedCornerShape(50))
             .background(if (active) colors.modifierActiveBg else colors.modifierKeyBg)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = if (active) colors.modifierActiveContent else colors.keyLabel,
-            fontSize = 11.5.sp,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -1826,9 +2173,9 @@ fun GboardEmojiKaomojiPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp),
+                .height(30.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             EmojiPanelTabChip(
                 label = "常用 Emoji",
@@ -1851,7 +2198,7 @@ fun GboardEmojiKaomojiPanel(
 
             Box(
                 modifier = Modifier
-                    .width(42.dp)
+                    .width(38.dp)
                     .height(28.dp)
             ) {
                 MoreRailRepeatableBackspaceButton(
@@ -1869,7 +2216,7 @@ fun GboardEmojiKaomojiPanel(
                         callbacks.onKeyPressHaptic()
                         callbacks.onSetOverlayPanel(GboardOverlayPanel.NONE)
                     }
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -1985,13 +2332,13 @@ private fun EmojiPanelTabChip(
             .clip(RoundedCornerShape(50))
             .background(if (selected) colors.modifierActiveBg else colors.modifierKeyBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = if (selected) colors.modifierActiveContent else colors.keyLabel,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1
         )
@@ -2041,6 +2388,10 @@ private fun MoreRailRepeatableBackspaceButton(
     val currentCallbacks = rememberUpdatedState(callbacks)
     var pressed by remember { mutableStateOf(false) }
 
+    DisposableEffect(Unit) {
+        onDispose { pressed = false }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -2053,18 +2404,23 @@ private fun MoreRailRepeatableBackspaceButton(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
                         pressed = true
-                        currentCallbacks.value.onKeyPressHaptic()
-                        currentCallbacks.value.onBackspaceTap()
-                        val repeatJob = launch {
-                            delay(380L)
-                            while (pressed) {
-                                currentCallbacks.value.onBackspaceTap()
-                                delay(50L)
+                        var repeatJob: Job? = null
+                        try {
+                            currentCallbacks.value.onKeyPressHaptic()
+                            currentCallbacks.value.onBackspaceTap()
+                            repeatJob = launch {
+                                delay(380L)
+                                while (isActive && pressed) {
+                                    currentCallbacks.value.onBackspaceTap()
+                                    delay(50L)
+                                }
                             }
+                            val up = waitForUpOrCancellation()
+                            up?.consume()
+                        } finally {
+                            repeatJob?.cancel()
+                            pressed = false
                         }
-                        waitForUpOrCancellation()
-                        repeatJob.cancel()
-                        pressed = false
                     }
                 }
             },

@@ -5,6 +5,8 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <unordered_set>
@@ -12,6 +14,44 @@
 namespace qwen_pinyin {
 
 namespace {
+
+std::shared_ptr<std::recursive_mutex> get_lexicon_mutex(const LexiconDB *self,
+                                                        bool erase = false) {
+    static std::mutex s_reg_mu;
+    static std::unordered_map<const LexiconDB *,
+                              std::shared_ptr<std::recursive_mutex>>
+        s_reg;
+    std::lock_guard<std::mutex> g(s_reg_mu);
+    if (erase) {
+        auto it = s_reg.find(self);
+        if (it == s_reg.end()) {
+            return std::make_shared<std::recursive_mutex>();
+        }
+        auto ptr = std::move(it->second);
+        s_reg.erase(it);
+        return ptr ? ptr : std::make_shared<std::recursive_mutex>();
+    }
+    auto &ptr = s_reg[self];
+    if (!ptr) {
+        ptr = std::make_shared<std::recursive_mutex>();
+    }
+    return ptr;
+}
+
+bool is_extended_hanzi_cp(uint32_t cp) {
+    return cp == 0x3007 ||
+           (cp >= 0x3400 && cp <= 0x4DBF) ||
+           (cp >= 0x4E00 && cp <= 0x9FFF) ||
+           (cp >= 0xF900 && cp <= 0xFAFF) ||
+           (cp >= 0x20000 && cp <= 0x2EE5F) ||
+           (cp >= 0x2F800 && cp <= 0x2FA1F) ||
+           (cp >= 0x30000 && cp <= 0x323AF);
+}
+
+bool is_single_or_incomplete_py_tok(const std::string &t) {
+    return (t.size() == 6 && t.rfind("<py:", 0) == 0 && t.back() == '>') ||
+           t == "<py:zh>" || t == "<py:ch>" || t == "<py:sh>";
+}
 
 std::vector<std::string> split_space_tokens(const char *txt) {
     std::vector<std::string> out;
@@ -39,7 +79,7 @@ std::string strip_ws(const std::string &s) {
 
 bool starts_with_at(const std::string &hay, size_t offset,
                     const std::string &needle) {
-    if (offset + needle.size() > hay.size()) {
+    if (offset > hay.size() || needle.size() > hay.size() - offset) {
         return false;
     }
     return hay.compare(offset, needle.size(), needle) == 0;
@@ -57,17 +97,51 @@ bool boundary_inside(const std::set<size_t> &boundaries, size_t lo,
 } // namespace
 
 LexiconDB::~LexiconDB() {
-    if (stmt_exact_) sqlite3_finalize(stmt_exact_);
-    if (stmt_exact_word_) sqlite3_finalize(stmt_exact_word_);
-    if (stmt_jianpin_) sqlite3_finalize(stmt_jianpin_);
-    if (stmt_fuzzy_) sqlite3_finalize(stmt_fuzzy_);
-    if (db_) sqlite3_close(db_);
+    auto mu = get_lexicon_mutex(this);
+    {
+        std::lock_guard<std::recursive_mutex> lock(*mu);
+        if (stmt_exact_) {
+            sqlite3_finalize(stmt_exact_);
+            stmt_exact_ = nullptr;
+        }
+        if (stmt_exact_word_) {
+            sqlite3_finalize(stmt_exact_word_);
+            stmt_exact_word_ = nullptr;
+        }
+        if (stmt_jianpin_) {
+            sqlite3_finalize(stmt_jianpin_);
+            stmt_jianpin_ = nullptr;
+        }
+        if (stmt_fuzzy_) {
+            sqlite3_finalize(stmt_fuzzy_);
+            stmt_fuzzy_ = nullptr;
+        }
+        if (db_) {
+            sqlite3_close(db_);
+            db_ = nullptr;
+        }
+    }
+    get_lexicon_mutex(this, true);
 }
 
 bool LexiconDB::init(const std::string &sqlite_path,
                      const std::string &typo_graph_path) {
-    // 1. Load typo_graph.json
-    {
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
+
+    // Clean up any previous state if re-initialized
+    if (stmt_exact_) { sqlite3_finalize(stmt_exact_); stmt_exact_ = nullptr; }
+    if (stmt_exact_word_) { sqlite3_finalize(stmt_exact_word_); stmt_exact_word_ = nullptr; }
+    if (stmt_jianpin_) { sqlite3_finalize(stmt_jianpin_); stmt_jianpin_ = nullptr; }
+    if (stmt_fuzzy_) { sqlite3_finalize(stmt_fuzzy_); stmt_fuzzy_ = nullptr; }
+    if (db_) { sqlite3_close(db_); db_ = nullptr; }
+
+    std::set<std::string> new_syl_set;
+    std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>
+        new_rev_typo;
+
+    // 1. Load typo_graph.json safely without leaking exceptions across JNI/C boundaries
+    try {
         std::ifstream ifs(typo_graph_path);
         if (!ifs) {
             std::cerr << "[ERROR] Cannot open typo_graph.json: "
@@ -76,7 +150,7 @@ bool LexiconDB::init(const std::string &sqlite_path,
         }
         nlohmann::json j = nlohmann::json::parse(ifs);
         for (const auto &s : j.at("syllables")) {
-            syl_set_.insert(s.get<std::string>());
+            new_syl_set.insert(s.get<std::string>());
         }
         for (auto it = j.at("reverse_typo_by_true").begin();
              it != j.at("reverse_typo_by_true").end(); ++it) {
@@ -85,14 +159,24 @@ bool LexiconDB::init(const std::string &sqlite_path,
                 vec.emplace_back(pair_v.at(0).get<std::string>(),
                                  pair_v.at(1).get<double>());
             }
-            reverse_typo_by_true_.emplace(it.key(), std::move(vec));
+            new_rev_typo.emplace(it.key(), std::move(vec));
         }
+    } catch (const std::exception &e) {
+        std::cerr << "[ERROR] Failed to parse typo_graph.json ("
+                  << typo_graph_path << "): " << e.what() << "\n";
+        return false;
+    } catch (...) {
+        std::cerr << "[ERROR] Unknown error parsing typo_graph.json: "
+                  << typo_graph_path << "\n";
+        return false;
     }
+
+    std::unordered_map<std::string, std::vector<std::string>> new_char_pinyin;
 
     // 2. Open SQLite lexicon read-only (optional if empty/missing, but expected)
     if (!sqlite_path.empty()) {
         int rc = sqlite3_open_v2(sqlite_path.c_str(), &db_,
-                                 SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX,
+                                 SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX,
                                  nullptr);
         if (rc != SQLITE_OK) {
             std::cerr << "[WARN] Failed to open SQLite lexicon (" << sqlite_path
@@ -142,7 +226,7 @@ bool LexiconDB::init(const std::string &sqlite_path,
             }
         }
 
-        // Load char_pinyin into memory (~21K chars, ~1.5 MB RAM)
+        // Load char_pinyin into memory (~21K-42K chars, ~1.5 MB RAM)
         sqlite3_stmt *stmt_cp = nullptr;
         if (sqlite3_prepare_v2(db_, "SELECT ch, readings FROM char_pinyin;", -1,
                                &stmt_cp, nullptr) == SQLITE_OK) {
@@ -152,12 +236,16 @@ bool LexiconDB::init(const std::string &sqlite_path,
                 const char *rds =
                     reinterpret_cast<const char *>(sqlite3_column_text(stmt_cp, 1));
                 if (ch && rds) {
-                    char_pinyin_.emplace(ch, split_space_tokens(rds));
+                    new_char_pinyin.emplace(ch, split_space_tokens(rds));
                 }
             }
             sqlite3_finalize(stmt_cp);
         }
     }
+
+    syl_set_.swap(new_syl_set);
+    reverse_typo_by_true_.swap(new_rev_typo);
+    char_pinyin_.swap(new_char_pinyin);
 
     std::cerr << "[LexiconDB] syllables=" << syl_set_.size()
               << " typo_keys=" << reverse_typo_by_true_.size()
@@ -166,6 +254,8 @@ bool LexiconDB::init(const std::string &sqlite_path,
 }
 
 void LexiconDB::release_memory() {
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
     if (stmt_exact_) {
         sqlite3_reset(stmt_exact_);
         sqlite3_clear_bindings(stmt_exact_);
@@ -190,6 +280,8 @@ void LexiconDB::release_memory() {
 const std::vector<std::string> &
 LexiconDB::get_char_readings(const std::string &ch) const {
     static const std::vector<std::string> kEmpty;
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
     auto it = char_pinyin_.find(ch);
     return it == char_pinyin_.end() ? kEmpty : it->second;
 }
@@ -201,7 +293,8 @@ double LexiconDB::effective_exact_boost(const std::string &word,
     auto chars = split_utf8_chars(word);
     int n_han = 0;
     for (const auto &ch : chars) {
-        if (is_hanzi_cp(utf8_first_cp(ch))) {
+        uint32_t cp = utf8_first_cp(ch);
+        if (is_hanzi_cp(cp) || is_extended_hanzi_cp(cp)) {
             ++n_han;
         }
     }
@@ -246,13 +339,19 @@ bool LexiconDB::check_syls_boundaries(const std::vector<std::string> &syls,
 std::vector<RawLexEntry> LexiconDB::query_table(sqlite3_stmt *stmt,
                                                 const std::string &key) const {
     std::vector<RawLexEntry> rows;
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
     if (!stmt || key.empty()) {
         return rows;
     }
     sqlite3_reset(stmt);
     sqlite3_clear_bindings(stmt);
-    sqlite3_bind_text(stmt, 1, key.data(), static_cast<int>(key.size()),
-                      SQLITE_TRANSIENT);
+    if (sqlite3_bind_text(stmt, 1, key.data(), static_cast<int>(key.size()),
+                          SQLITE_TRANSIENT) != SQLITE_OK) {
+        sqlite3_reset(stmt);
+        sqlite3_clear_bindings(stmt);
+        return rows;
+    }
     while (sqlite3_step(stmt) == SQLITE_ROW) {
         const char *w =
             reinterpret_cast<const char *>(sqlite3_column_text(stmt, 0));
@@ -270,12 +369,19 @@ std::vector<RawLexEntry> LexiconDB::query_table(sqlite3_stmt *stmt,
             });
         }
     }
+    sqlite3_reset(stmt);
+    sqlite3_clear_bindings(stmt);
     return rows;
 }
 
 double LexiconDB::lookup_exact_boost(const std::string &cand,
                                        const std::string &py_clean) const {
-    if (!stmt_exact_ || py_clean.empty()) {
+    if (py_clean.empty()) {
+        return 0.0;
+    }
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
+    if (!stmt_exact_) {
         return 0.0;
     }
     auto hits = query_table(stmt_exact_, py_clean);
@@ -299,6 +405,9 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi(const std::string &cand_in,
         return {false, 0, 0.0};
     }
 
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
+
     // Fast exact map shortcut
     if (stmt_exact_) {
         auto hits = query_table(stmt_exact_, py_clean);
@@ -317,7 +426,8 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi(const std::string &cand_in,
     }
     for (const auto &ch : cand_chars) {
         uint32_t cp = utf8_first_cp(ch);
-        if (!is_hanzi_cp(cp) && !is_ascii_alnum_cp(cp)) {
+        if (!is_hanzi_cp(cp) && !is_extended_hanzi_cp(cp) &&
+            !is_ascii_alnum_cp(cp) && char_pinyin_.find(ch) == char_pinyin_.end()) {
             return {false, 0, 0.0};
         }
     }
@@ -417,9 +527,7 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi(const std::string &cand_in,
     }
 
     auto segs = segment_pinyin(py_raw, syl_set_);
-    bool has_single = std::any_of(segs.begin(), segs.end(), [](const std::string &t) {
-        return t.size() == 6 && t.rfind("<py:", 0) == 0;
-    });
+    bool has_single = std::any_of(segs.begin(), segs.end(), is_single_or_incomplete_py_tok);
     if (has_single || n_c == n_p) {
         int ab_res = run_dp(true);
         if (ab_res >= 0) {
@@ -432,6 +540,7 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi(const std::string &cand_in,
 PhoneticMatch LexiconDB::match_pinyin_to_hanzi_typo(const std::string &cand_in,
                                                     const std::string &py_raw,
                                                     int max_typos) const {
+    max_typos = std::max(0, std::min(max_typos, 8));
     std::string cand = strip_ws(cand_in);
     if (cand.empty()) {
         return {false, 0, 0.0};
@@ -442,6 +551,9 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi_typo(const std::string &cand_in,
         return {false, 0, 0.0};
     }
 
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
+
     auto cand_chars = split_utf8_chars(cand);
     const size_t n_c = cand_chars.size();
     const size_t n_p = py_clean.size();
@@ -450,7 +562,8 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi_typo(const std::string &cand_in,
     }
     for (const auto &ch : cand_chars) {
         uint32_t cp = utf8_first_cp(ch);
-        if (!is_hanzi_cp(cp) && !is_ascii_alnum_cp(cp)) {
+        if (!is_hanzi_cp(cp) && !is_extended_hanzi_cp(cp) &&
+            !is_ascii_alnum_cp(cp) && char_pinyin_.find(ch) == char_pinyin_.end()) {
             return {false, 0, 0.0};
         }
     }
@@ -594,9 +707,7 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi_typo(const std::string &cand_in,
     }
 
     auto segs = segment_pinyin(py_raw, syl_set_);
-    bool has_single = std::any_of(segs.begin(), segs.end(), [](const std::string &t) {
-        return t.size() == 6 && t.rfind("<py:", 0) == 0;
-    });
+    bool has_single = std::any_of(segs.begin(), segs.end(), is_single_or_incomplete_py_tok);
     if (has_single || n_c == n_p) {
         StateVal ab_res = run_typo_dp(true);
         if (ab_res.status == 1) {
@@ -610,6 +721,11 @@ std::vector<RecallItem>
 LexiconDB::recall(const std::string &py_raw,
                   const std::vector<std::string> &seg_tokens,
                   int max_cands) const {
+    if (max_cands <= 0) {
+        return {};
+    }
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
     if (!db_) {
         return {};
     }
@@ -621,7 +737,7 @@ LexiconDB::recall(const std::string &py_raw,
 
     bool has_single = false;
     for (const auto &t : seg_tokens) {
-        if (t.size() == 6 && t.rfind("<py:", 0) == 0) {
+        if (is_single_or_incomplete_py_tok(t)) {
             has_single = true;
             break;
         }
@@ -697,7 +813,7 @@ LexiconDB::recall(const std::string &py_raw,
     if (n_exact == 0 && py_clean.size() >= 6) {
         size_t offset = 0;
         for (const auto &tok : seg_tokens) {
-            if (tok.size() == 6 && tok.rfind("<py:", 0) == 0) {
+            if (tok.size() == 6 && tok.rfind("<py:", 0) == 0 && tok.back() == '>') {
                 if (offset > 0 && offset < py_clean.size()) {
                     fqs.push_back(
                         {py_clean.substr(0, offset) + py_clean.substr(offset + 1),
