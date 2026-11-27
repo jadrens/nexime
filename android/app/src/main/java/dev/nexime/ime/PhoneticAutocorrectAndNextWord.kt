@@ -1473,6 +1473,105 @@ class PhoneticAutocorrectAndNextWordEngine(
             .take(limit)
     }
 
+    /**
+     * Returns contextual personalization & bigram score boosts (`word -> deltaScore`)
+     * while actively typing Pinyin/Shuangpin, combining:
+     * 1. Learned `user_bigrams` (`prev_word -> next_word`, +24..34 pts) so personal phrasing
+     *    habits (e.g. `属于` -> `极其` over `及其`) adapt immediately on the next occurrence.
+     * 2. Bundled `next_words` & classical couplet continuations (+8..12 pts).
+     */
+    fun queryContextualCandidateBoosts(
+        lastWord: String,
+        surroundingTail: String = ""
+    ): Map<String, Double> {
+        if (closed) return emptyMap()
+        val boosts = HashMap<String, Double>(24)
+
+        fun mergeBoost(word: String, delta: Double) {
+            if (word.isEmpty() || delta <= 0.0) return
+            val prev = boosts[word]
+            if (prev == null || delta > prev) {
+                boosts[word] = delta
+            }
+        }
+
+        val cleanPrev = sanitizeChineseWord(lastWord)
+        if (cleanPrev.isNotEmpty()) {
+            synchronized(userLock) {
+                if (!closed) {
+                    val sqlite = ensureUserDbOpenLocked()
+                    var dbOk = false
+                    if (sqlite != null) {
+                        dbOk = runCatching {
+                            sqlite.rawQuery(
+                                """
+                                SELECT next_word, hits
+                                FROM user_bigrams
+                                WHERE prev_word = ?
+                                ORDER BY hits DESC, updated_at DESC
+                                LIMIT 16
+                                """.trimIndent(),
+                                arrayOf(cleanPrev)
+                            ).use { cursor ->
+                                var idx = 0
+                                while (cursor.moveToNext()) {
+                                    val w = cursor.getString(0) ?: continue
+                                    val hits = cursor.getLong(1).coerceAtLeast(1L)
+                                    val b = 24.0 + min(10.0, kotlin.math.ln(hits + 1.0) * 4.5) - idx * 1.2
+                                    mergeBoost(w, b)
+                                    idx++
+                                }
+                            }
+                            true
+                        }.getOrDefault(false)
+                    }
+                    if (!dbOk) {
+                        memoryUserBigrams[cleanPrev]?.entries
+                            ?.sortedByDescending { it.value.hits }
+                            ?.take(12)
+                            ?.forEachIndexed { idx, (w, stat) ->
+                                val b = 24.0 + min(10.0, kotlin.math.ln(stat.hits + 1.0) * 4.5) - idx * 1.2
+                                mergeBoost(w, b)
+                            }
+                    }
+                }
+            }
+        }
+
+        val rawTail = if (surroundingTail.isNotEmpty()) surroundingTail else cleanPrev
+        val cleanTail = extractCleanHanziTail(rawTail)
+        if (cleanTail.isNotEmpty()) {
+            val tailCps = toCodePointStrings(cleanTail)
+            val tailLen = tailCps.size
+            val maxSuffix = min(7, tailLen)
+            withBaseDb { sqlite ->
+                var matchedAny = false
+                for (len in maxSuffix downTo 1) {
+                    val suffix = tailCps.subList(tailLen - len, tailLen).joinToString("")
+                    CURATED_POETRY_COUPLETS[suffix]?.forEachIndexed { idx, clause ->
+                        mergeBoost(clause, 16.0 - idx * 2.0)
+                        matchedAny = true
+                    }
+                    val dbHits = queryNextWordsFromDb(sqlite, suffix, limit = 8)
+                    if (dbHits.isNotEmpty()) {
+                        for (hit in dbHits) {
+                            mergeBoost(hit.word, (11.5 - hit.rank * 1.1).coerceAtLeast(3.0))
+                        }
+                        matchedAny = true
+                    } else {
+                        CURATED_CONVERSATIONAL_BIGRAMS[suffix]?.forEachIndexed { idx, w ->
+                            mergeBoost(w, (10.5 - idx * 1.2).coerceAtLeast(3.0))
+                            matchedAny = true
+                        }
+                    }
+                    if (matchedAny && len <= 4) break
+                }
+            }
+        }
+
+        return boosts
+    }
+
     private fun queryUserBigrams(prevWord: String, limit: Int): List<String> {
         if (closed || prevWord.isEmpty() || limit <= 0) return emptyList()
         synchronized(userLock) {

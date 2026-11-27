@@ -1787,7 +1787,9 @@ class NeximeInputMethodService :
         // otherwise GboardImeRoot displays `composingPreedit` in the top composing strip.
         syncEditorComposing(expanded.inlinePreedit.ifEmpty { rawInput })
 
-        // Phase 0 (< 2ms synchronous SQLite + AndroidUserDict + DAG + Wubi aux + Typo Autocorrect)
+        val surroundingCtx = resolveEffectiveContext()
+
+        // Phase 0 (< 2ms synchronous SQLite + AndroidUserDict + Personalized DAG + Wubi aux + Typo Autocorrect)
         val userCands = if (::userDict.isInitialized) userDict.querySync(expanded) else emptyList()
         val baseCands = if (::phaseZeroLexicon.isInitialized) {
             phaseZeroLexicon.querySync(
@@ -1795,7 +1797,12 @@ class NeximeInputMethodService :
                 rawInput = rawInput,
                 schemaId = schemaId,
                 limit = 18,
-                typoTolerant = typoTolerant
+                typoTolerant = typoTolerant,
+                userSpanLookup = if (::userDict.isInitialized) {
+                    { py, chars -> userDict.querySpanWords(py, chars) }
+                } else {
+                    null
+                }
             )
         } else {
             emptyList()
@@ -1831,7 +1838,21 @@ class NeximeInputMethodService :
             emptyList()
         }
 
-        val syncCands = mergeAndRankCandidates(mergeAndRankCandidates(baseCands, userCands), autoCands)
+        val ctxBoosts = if (
+            expanded.auxFilter == null &&
+            inputMode != GboardInputMode.PASSWORD &&
+            ::autocorrectAndNextWord.isInitialized
+        ) {
+            autocorrectAndNextWord.queryContextualCandidateBoosts(
+                lastWord = lastCommittedChineseWord,
+                surroundingTail = surroundingCtx
+            )
+        } else {
+            emptyMap()
+        }
+
+        val rawSyncCands = mergeAndRankCandidates(mergeAndRankCandidates(baseCands, userCands), autoCands)
+        val syncCands = applyContextualBoosts(rawSyncCands, ctxBoosts)
         candidates = if (syncCands.isNotEmpty()) {
             syncCands
         } else {
@@ -1846,9 +1867,8 @@ class NeximeInputMethodService :
             )
         }
 
-        // Phase 1 (220ms pause-debounced Qwen3-0.6B neural beam + hybrid rerank via JNI)
+        // Phase 1 (220ms pause-debounced Qwen3-0.6B neural beam + personalized hybrid rerank via JNI)
         if (::engineBridge.isInitialized) {
-            val surroundingCtx = resolveEffectiveContext()
             engineBridge.schedulePrediction(
                 composeGeneration = gen,
                 surroundingCtx = surroundingCtx,
@@ -1858,9 +1878,40 @@ class NeximeInputMethodService :
             ) { resultGen, neuralCandidates, latencyMs ->
                 if (composeGenCounter.get() != resultGen) return@schedulePrediction
                 lastNeuralLatencyMs = latencyMs
-                candidates = mergeAndRankCandidates(syncCands, neuralCandidates)
+                val boostedNeural = applyContextualBoosts(neuralCandidates, ctxBoosts)
+                candidates = mergeAndRankCandidates(syncCands, boostedNeural)
             }
         }
+    }
+
+    private fun applyContextualBoosts(
+        list: List<RichCandidate>,
+        ctxBoosts: Map<String, Double>
+    ): List<RichCandidate> {
+        if (list.isEmpty() || ctxBoosts.isEmpty()) return list
+        var anyBoosted = false
+        val updated = list.map { cand ->
+            if (cand.source == "raw_fallback" || cand.source.startsWith("plugin")) {
+                cand
+            } else {
+                var delta = ctxBoosts[cand.text] ?: 0.0
+                if (delta == 0.0 && cand.text.length >= 3) {
+                    for ((boostWord, boostVal) in ctxBoosts) {
+                        if (boostWord.length >= 2 && cand.text.startsWith(boostWord)) {
+                            val partialDelta = boostVal * 0.65
+                            if (partialDelta > delta) delta = partialDelta
+                        }
+                    }
+                }
+                if (delta > 0.0) {
+                    anyBoosted = true
+                    cand.copy(score = cand.score + delta)
+                } else {
+                    cand
+                }
+            }
+        }
+        return if (anyBoosted) updated.sortedByDescending { it.score } else list
     }
 
     private fun mergeAndRankCandidates(
@@ -1879,14 +1930,19 @@ class NeximeInputMethodService :
             } else {
                 val winner = if (cand.score >= prev.score) cand else prev
                 val runnerUp = if (winner === cand) prev else cand
+                val hasUserAndQwen = (
+                    (winner.source == "qwen_daemon" && runnerUp.source.startsWith("user_dict")) ||
+                        (runnerUp.source == "qwen_daemon" && winner.source.startsWith("user_dict"))
+                )
                 val mergedSource = when {
                     winner.source == "qwen_daemon" || runnerUp.source == "qwen_daemon" -> "qwen_daemon"
                     winner.source == "user_dict" || runnerUp.source == "user_dict" -> "user_dict"
                     winner.source == "lexicon_acg" || runnerUp.source == "lexicon_acg" -> "lexicon_acg"
                     else -> winner.source
                 }
+                val synergyBonus = if (hasUserAndQwen) 8.0 else 0.0
                 byKey[key] = winner.copy(
-                    score = maxOf(cand.score, prev.score),
+                    score = maxOf(cand.score, prev.score) + synergyBonus,
                     source = mergedSource,
                     comment = winner.comment.ifEmpty { runnerUp.comment },
                     consumedSyllables = if (isPartial) {
@@ -2086,8 +2142,23 @@ class NeximeInputMethodService :
         val partialSlice = resolvePartialSelectionSlice(cand, commitText)
         if (partialSlice != null) {
             val (remainingRaw, takenSyls, ineligible) = partialSlice
+            val isFirstChunk = partialPrefixText.isEmpty()
             safeCommitText(commitText)
             hadInlineComposingInEditor = false
+            if (
+                !ineligible &&
+                !incognitoNoPersonalizedLearning &&
+                inputMode != GboardInputMode.PASSWORD &&
+                takenSyls.isNotEmpty() &&
+                containsCjkIdeograph(commitText)
+            ) {
+                if (::userDict.isInitialized) {
+                    userDict.recordCommit(takenSyls.joinToString(""), commitText)
+                }
+                if (isFirstChunk && lastCommittedChineseWord.isNotEmpty() && ::autocorrectAndNextWord.isInitialized) {
+                    autocorrectAndNextWord.recordUserBigram(lastCommittedChineseWord, commitText)
+                }
+            }
             partialPrefixText += commitText
             partialSyllables.addAll(takenSyls)
             if (ineligible) {

@@ -685,7 +685,7 @@ class AndroidUserDict(private val sqliteFile: File) : Closeable {
                         if (w.codePointCount(0, w.length) != 2) continue
                         if (seenWords.add(w)) {
                             val hits = stats.first.coerceAtLeast(0L)
-                            val score = 152.0 + min(6.0, ln(hits + 1.0) * 2.0) - rank * 2.0
+                            val score = 172.0 + min(8.0, ln(hits + 1.0) * 2.5) - rank * 2.0
                             results.add(
                                 RichCandidate(
                                     id = "ud_prefix_${rank}_$w",
@@ -710,6 +710,73 @@ class AndroidUserDict(private val sqliteFile: File) : Closeable {
         if (results.isEmpty()) return emptyList()
         results.sortByDescending { it.score }
         return if (results.size > limit) results.subList(0, limit).toList() else results
+    }
+
+    /**
+     * Fast sub-span lookup used by `AndroidPhaseZeroLexicon.composeSentencesDag` so learned
+     * user words (`user_words`) and imported dictionaries (`external_words`) immediately
+     * participate inside multi-word sentence composition (e.g. `wo zhao dao le li man cai xiang`).
+     */
+    fun querySpanWords(pyClean: String, expectedChars: Int, limit: Int = 4): List<Pair<String, Long>> {
+        if (pyClean.isEmpty() || expectedChars <= 0 || limit <= 0) return emptyList()
+        val normPy = pyClean.lowercase(Locale.ROOT).replace(NON_LOWER_ALPHA_REGEX, "")
+        if (normPy.isEmpty()) return emptyList()
+
+        val merged = LinkedHashMap<String, Long>()
+        synchronized(pendingLock) {
+            if (pendingCommits.isNotEmpty()) {
+                for ((k, v) in pendingCommits) {
+                    if (k.first == normPy && k.second.codePointCount(0, k.second.length) == expectedChars) {
+                        merged[k.second] = v.deltaHits.coerceAtLeast(1L)
+                    }
+                }
+            }
+        }
+
+        val sqlite = acquireDatabase(forWrite = false)
+        try {
+            if (sqlite != null && hasUserWordsTable) {
+                runCatching {
+                    sqlite.rawQuery(
+                        "SELECT word, hits FROM user_words WHERE py = ? ORDER BY hits DESC, updated_at DESC LIMIT ?",
+                        arrayOf(normPy, (limit * 2).toString())
+                    ).use { c ->
+                        while (c.moveToNext()) {
+                            val w = c.getString(0) ?: continue
+                            if (w.codePointCount(0, w.length) != expectedChars) continue
+                            val hits = c.getLong(1).coerceAtLeast(1L)
+                            merged[w] = (merged[w] ?: 0L) + hits
+                        }
+                    }
+                }
+            }
+            if (sqlite != null && hasExternalWordsTable && merged.size < limit) {
+                runCatching {
+                    sqlite.rawQuery(
+                        "SELECT word, weight FROM external_words WHERE kind = 'pinyin' AND code = ? ORDER BY weight DESC LIMIT ?",
+                        arrayOf(normPy, limit.toString())
+                    ).use { c ->
+                        while (c.moveToNext()) {
+                            val w = c.getString(0) ?: continue
+                            if (w.codePointCount(0, w.length) != expectedChars) continue
+                            if (!merged.containsKey(w)) {
+                                merged[w] = 1L
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            if (sqlite != null) {
+                runCatching { sqlite.releaseReference() }
+            }
+        }
+
+        if (merged.isEmpty()) return emptyList()
+        return merged.entries
+            .sortedByDescending { it.value }
+            .take(limit)
+            .map { it.key to it.value }
     }
 
     fun countWords(): Int {

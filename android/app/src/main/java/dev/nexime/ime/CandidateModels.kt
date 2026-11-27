@@ -1039,7 +1039,8 @@ class AndroidPhaseZeroLexicon(
         rawInput: String = "",
         schemaId: String = "microsoft",
         limit: Int = 16,
-        typoTolerant: Boolean = true
+        typoTolerant: Boolean = true,
+        userSpanLookup: ((String, Int) -> List<Pair<String, Long>>)? = null
     ): List<RichCandidate> {
         queryRimeToolsOrNull(rawInput)?.let { return it }
         if (expanded.syllables.isEmpty() || limit <= 0) return emptyList()
@@ -1196,23 +1197,32 @@ class AndroidPhaseZeroLexicon(
                 }
 
                 // 3. K-Best Syllable-DAG Sentence Composer (`viyuruhe -> 至于如何`, `yij;xplmwjle -> 已经训练完了`)
+                // Only `dagEmitted == 0` gets top-bar sentence priority (`188.0`); noisy homophone
+                // tail permutations (`开发坂本`, `开发半本`, `开发板本`) stay below real progressive
+                // prefix words (`开发`, `开`) so the 4-slot top bar matches Gboard/Rime ergonomics.
                 if (totalSyls in 2..14) {
                     val composed = composeSentencesDag(
                         sqlite = sqlite,
                         expanded = expanded,
                         schemaId = schemaId,
                         aux = aux,
-                        topK = if (aux.isNotEmpty()) 8 else 4
+                        topK = if (aux.isNotEmpty()) 8 else 4,
+                        userSpanLookup = userSpanLookup
                     )
                     var dagEmitted = 0
                     for (sentence in composed) {
                         if (aux.isNotEmpty() && !matchesWordAux(sentence, aux, schemaId)) continue
                         if (!out.containsKey(sentence)) {
+                            val dagScore = when {
+                                aux.isNotEmpty() -> 226.0 - dagEmitted * 3.5
+                                dagEmitted == 0 -> 188.0
+                                else -> 136.0 - dagEmitted * 3.5
+                            }
                             upsert(
                                 RichCandidate(
                                     id = "dag_${dagEmitted}_$sentence",
                                     text = sentence,
-                                    score = (if (aux.isNotEmpty()) 226.0 else 186.0) - dagEmitted * 3.5,
+                                    score = dagScore,
                                     source = "sentence_dag",
                                     consumedSyllables = totalSyls
                                 )
@@ -1223,7 +1233,36 @@ class AndroidPhaseZeroLexicon(
                     }
                 }
 
-                // 4. Progressive partial selection prefixes (2-syllable) with syllable boundary validation
+                // 4a. Progressive partial selection prefixes (3-syllable) when typing 4+ syllables
+                if (totalSyls >= 4 && aux.isEmpty()) {
+                    val threeSyls = expanded.syllables.take(3)
+                    val threeKey = threeSyls.joinToString("")
+                    val expectedThreeSylStr = threeSyls.joinToString(" ")
+                    val threeRows = queryBaseWordsRaw(sqlite, threeKey, 12)
+                    var p3Rank = 0
+                    for ((word, weight, syls) in threeRows) {
+                        if (syls.isNotEmpty()) {
+                            if (syls != expectedThreeSylStr) continue
+                        } else if (word.codePointCount(0, word.length) != 3) {
+                            continue
+                        }
+                        val wBonus = min(8.0, log10(weight.coerceAtLeast(1L).toDouble()) * 1.4)
+                        val base = if (p3Rank == 0) 168.0 else 146.0
+                        upsert(
+                            RichCandidate(
+                                id = "bw_p3_${p3Rank}_$word",
+                                text = word,
+                                score = base + wBonus - p3Rank * 2.5,
+                                source = "lexicon_exact",
+                                consumedSyllables = 3
+                            )
+                        )
+                        p3Rank++
+                        if (p3Rank >= 2) break
+                    }
+                }
+
+                // 4b. Progressive partial selection prefixes (2-syllable) with syllable boundary validation
                 if (totalSyls >= 3 && aux.isEmpty()) {
                     val twoSyls = expanded.syllables.take(2)
                     val twoKey = twoSyls.joinToString("")
@@ -1237,11 +1276,12 @@ class AndroidPhaseZeroLexicon(
                             continue
                         }
                         val wBonus = min(8.0, log10(weight.coerceAtLeast(1L).toDouble()) * 1.4)
+                        val base = if (p2Rank == 0) 166.0 else 144.0
                         upsert(
                             RichCandidate(
                                 id = "bw_p2_${p2Rank}_$word",
                                 text = word,
-                                score = 142.0 + wBonus - p2Rank * 2.5,
+                                score = base + wBonus - p2Rank * 2.5,
                                 source = "lexicon_exact",
                                 consumedSyllables = 2
                             )
@@ -1762,7 +1802,8 @@ class AndroidPhaseZeroLexicon(
         expanded: ExpandedInput,
         schemaId: String = "microsoft",
         aux: String = "",
-        topK: Int = 4
+        topK: Int = 4,
+        userSpanLookup: ((String, Int) -> List<Pair<String, Long>>)? = null
     ): List<String> {
         val syllables = expanded.syllables
         val spans = expanded.spans
@@ -1827,10 +1868,15 @@ class AndroidPhaseZeroLexicon(
                     val subSyls = syllables.subList(i, j)
                     val subAposKey = if (isShuangpin) "" else buildSubSpanAposKey(syllables, spans, i, j)
                     var spanHits = getCachedSpanWords(sqlite, subSyls, subAposKey, isShuangpin)
+                    val userHits = if (userSpanLookup != null && (j < n || !tailIncomplete)) {
+                        userSpanLookup.invoke(subSyls.joinToString(""), span)
+                    } else {
+                        emptyList()
+                    }
                     var isTrailingLookahead = false
 
                     // Odd-initial trailing lookahead on the final span (`viyuruh -> 至于如何`), capped to span 2..3
-                    if (spanHits.isEmpty() && j == n && tailIncomplete && span in 2..3) {
+                    if (spanHits.isEmpty() && userHits.isEmpty() && j == n && tailIncomplete && span in 2..3) {
                         spanHits = queryBaseWordsTrailingInitial(
                             sqlite = sqlite,
                             prefixSyllables = subSyls.dropLast(1),
@@ -1840,20 +1886,31 @@ class AndroidPhaseZeroLexicon(
                         )
                         isTrailingLookahead = true
                     }
-                    if (spanHits.isEmpty()) continue
+                    if (spanHits.isEmpty() && userHits.isEmpty()) continue
 
-                    val scoredEdges = spanHits.map { hit ->
+                    val mergedEdges = LinkedHashMap<String, Triple<String, Double, Boolean>>()
+                    for ((uWord, uHits) in userHits) {
+                        val lenBonus = if (span >= 3) (span - 2) * 0.90 else 0.0
+                        val auxMatch = aux.isNotEmpty() && matchesWordAux(uWord, aux, schemaId)
+                        val quality = 7.45 + min(1.8, log10((uHits + 1L).toDouble()) * 0.65) + lenBonus
+                        mergedEdges[uWord] = Triple(uWord, quality, auxMatch)
+                    }
+                    for (hit in spanHits) {
+                        if (mergedEdges.containsKey(hit.word)) continue
                         val logW = log10(max(1.0, hit.weight.toDouble()))
                         val lenBonus = if (span >= 3) (span - 2) * 0.85 else 0.0
                         val advPenalty = if (span >= 5 && j < n && hit.word.endsWith("地")) -0.95 else 0.0
                         val trailPenalty = if (isTrailingLookahead) -0.15 else 0.0
                         val auxMatch = aux.isNotEmpty() && matchesWordAux(hit.word, aux, schemaId)
                         val quality = 2.75 + logW * 0.65 + lenBonus + advPenalty + trailPenalty
-                        Triple(hit.word, quality, auxMatch)
+                        mergedEdges[hit.word] = Triple(hit.word, quality, auxMatch)
                     }
+                    val scoredEdges = mergedEdges.values.toList()
 
                     val orderedEdges = if (aux.isEmpty()) {
-                        scoredEdges.take(topK)
+                        scoredEdges
+                            .sortedByDescending { (_, q, _) -> q }
+                            .take(topK)
                     } else {
                         scoredEdges
                             .sortedByDescending { (_, q, auxMatch) -> q + if (auxMatch) 2.5 else 0.0 }
