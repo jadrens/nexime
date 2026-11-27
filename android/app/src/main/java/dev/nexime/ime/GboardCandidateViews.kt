@@ -3,6 +3,7 @@ package dev.nexime.ime
 import android.view.View
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -572,16 +574,26 @@ private fun GboardIdleToolbar(
             )
         }
 
-        // 3. Center area: 5 user-customizable toolbar slots (+ compact 📋 paste chip if suggestion != null)
+        // 3. Center area: 5 user-customizable toolbar slots (+ compact 📋/🖼 paste chip if suggestion != null)
         if (suggestion != null && state.overlayPanel == GboardOverlayPanel.NONE) {
-            val normalized = remember(suggestion.text) {
-                val singleLine = suggestion.text.replace(Regex("\\s+"), " ").trim()
-                val cpCount = singleLine.codePointCount(0, singleLine.length)
-                if (cpCount > 10) {
-                    val endOffset = singleLine.offsetByCodePoints(0, 10)
-                    "${singleLine.substring(0, endOffset)}…"
+            val suggestionThumb = if (suggestion.isImage) {
+                rememberClipboardThumbnail(suggestion.imagePath, targetPx = 128)
+            } else {
+                null
+            }
+            val normalized = remember(suggestion.id, suggestion.text, suggestion.isImage) {
+                if (suggestion.isImage) {
+                    val label = suggestion.text.ifEmpty { "图片" }
+                    if (label.startsWith("粘贴")) label else "粘贴$label"
                 } else {
-                    singleLine
+                    val singleLine = suggestion.text.replace(Regex("\\s+"), " ").trim()
+                    val cpCount = singleLine.codePointCount(0, singleLine.length)
+                    if (cpCount > 10) {
+                        val endOffset = singleLine.offsetByCodePoints(0, 10)
+                        "${singleLine.substring(0, endOffset)}…"
+                    } else {
+                        singleLine
+                    }
                 }
             }
             Row(
@@ -592,10 +604,10 @@ private fun GboardIdleToolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Compact proactive paste chip (does NOT hide ⊞ Toolbox or Clipboard icon!)
+                // Compact proactive paste chip (with live screenshot/image thumbnail like Gboard!)
                 Row(
                     modifier = Modifier
-                        .height(29.dp)
+                        .height(30.dp)
                         .clip(RoundedCornerShape(50))
                         .background(colors.pillKeyBg)
                         .border(
@@ -605,23 +617,56 @@ private fun GboardIdleToolbar(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxHeight()
                             .clickable {
                                 callbacks.onKeyPressHaptic()
                                 callbacks.onCommitClipboardClip(suggestion)
                             }
-                            .padding(start = 8.dp, end = 4.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(start = if (suggestion.isImage) 4.dp else 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text(
-                            text = "📋 $normalized",
-                            color = colors.pillKeyContent,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
+                        if (suggestion.isImage) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.modifierKeyBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (suggestionThumb != null) {
+                                    Image(
+                                        bitmap = suggestionThumb,
+                                        contentDescription = suggestion.text,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text(
+                                        text = "🖼",
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Text(
+                                text = normalized,
+                                color = colors.pillKeyContent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        } else {
+                            Text(
+                                text = "📋 $normalized",
+                                color = colors.pillKeyContent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                     Box(
                         modifier = Modifier
@@ -832,7 +877,12 @@ private fun GboardCandidateStrip(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (showLeadingToolbox && suggestion != null) {
-                    Box(
+                    val candStripThumb = if (suggestion.isImage) {
+                        rememberClipboardThumbnail(suggestion.imagePath, targetPx = 112)
+                    } else {
+                        null
+                    }
+                    Row(
                         modifier = Modifier
                             .padding(end = 4.dp)
                             .height(28.dp)
@@ -843,16 +893,45 @@ private fun GboardCandidateStrip(
                                 callbacks.onKeyPressHaptic()
                                 callbacks.onCommitClipboardClip(suggestion)
                             }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(start = if (suggestion.isImage) 4.dp else 8.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text(
-                            text = "📋 粘贴",
-                            color = colors.pillKeyContent,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
+                        if (suggestion.isImage) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(colors.modifierKeyBg),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (candStripThumb != null) {
+                                    Image(
+                                        bitmap = candStripThumb,
+                                        contentDescription = suggestion.text,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text(text = "🖼", fontSize = 10.sp, maxLines = 1)
+                                }
+                            }
+                            Text(
+                                text = "粘贴图片",
+                                color = colors.pillKeyContent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        } else {
+                            Text(
+                                text = "📋 粘贴",
+                                color = colors.pillKeyContent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 

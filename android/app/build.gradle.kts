@@ -14,8 +14,8 @@ android {
         applicationId = "dev.nexime.ime"
         minSdk = 28
         targetSdk = 35
-        versionCode = if (bundleGguf) 7 else 6
-        versionName = if (bundleGguf) "0.4.0-qwen3" else "0.4.0"
+        versionCode = if (bundleGguf) 9 else 8
+        versionName = if (bundleGguf) "0.4.1-qwen3" else "0.4.1"
 
         ndk {
             abiFilters += if (bundleGguf) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")

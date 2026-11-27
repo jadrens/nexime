@@ -1,21 +1,31 @@
 package dev.nexime.ime
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabaseLockedException
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteTableLockedException
+import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.text.Html
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -31,8 +41,21 @@ data class ClipboardClipItem(
     val id: String,
     val text: String,
     val timestampMs: Long,
-    val pinned: Boolean = false
-)
+    val pinned: Boolean = false,
+    val imagePath: String? = null,
+    val mimeType: String? = null,
+    val sourceUriKey: String? = null
+) {
+    val isImage: Boolean
+        get() = !imagePath.isNullOrEmpty() && !mimeType.isNullOrEmpty()
+
+    val identityKey: String
+        get() = if (isImage) {
+            "img:${sourceUriKey?.takeIf { it.isNotEmpty() } ?: imagePath.orEmpty()}"
+        } else {
+            "txt:$text"
+        }
+}
 
 /**
  * Persistent SQLite user dictionary (`user_dict.sqlite`) + external imported dictionary table
@@ -900,10 +923,24 @@ class AndroidClipboardStore(
 
     private val clips = ArrayList<ClipboardClipItem>()
     private val dismissedSuggestionIds = HashSet<String>()
-    private val deletedTextsUntilNewCopy = HashSet<String>()
+    private val deletedKeysUntilNewCopy = HashSet<String>()
+    private val inFlightImageKeys = HashSet<String>()
     private var lastObservedSystemClipKey: Pair<Long, String>? = null
+    private var lastObservedMediaScreenshotKey: String? = null
+    @Volatile
+    private var selfPublishedUriKey: String? = null
     private var diskLoaded: Boolean = false
     private var closed: Boolean = false
+
+    private val imageCacheDir: File by lazy {
+        val baseDir = runCatching { appContext.filesDir }.getOrNull() ?: storageFile.parentFile
+        File(baseDir, "clipboard_images")
+    }
+
+    private val mainHandler: Handler? = runCatching {
+        val looper = Looper.getMainLooper()
+        if (looper != null) Handler(looper) else null
+    }.getOrNull()
 
     private val ioExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "nexime-clipboard-io").apply { isDaemon = true }
@@ -916,10 +953,89 @@ class AndroidClipboardStore(
     companion object {
         private const val MAX_TOTAL_CLIPS = 24
         private const val MAX_UNPINNED_CLIPS = 20
+        private const val MAX_UNPINNED_IMAGE_CLIPS = 10
         private const val MAX_CLIP_LENGTH = 2000
         private const val MAX_HTML_EXTRACT_LENGTH = 32_768
+        private const val MAX_IMAGE_CLIP_BYTES = 20L * 1024L * 1024L
         private const val DUPLICATE_EVENT_WINDOW_MS = 350L
         private const val FRESH_SYSTEM_CLIP_MAX_SKEW_MS = 60_000L
+        private const val RECENT_SCREENSHOT_WINDOW_SEC = 50L
+
+        fun hasMediaReadPermission(context: Context): Boolean {
+            return runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val fullGranted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.READ_MEDIA_IMAGES
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (fullGranted) {
+                        true
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                        ) == PackageManager.PERMISSION_GRANTED
+                    } else {
+                        false
+                    }
+                } else {
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
+            }.getOrDefault(false)
+        }
+
+        internal fun sniffImageMimeAndExt(header: ByteArray, readLen: Int): Pair<String, String>? {
+            if (readLen < 6) return null
+            // PNG: 89 50 4E 47 0D 0A 1A 0A
+            if (
+                readLen >= 8 &&
+                (header[0].toInt() and 0xFF) == 0x89 &&
+                header[1] == 'P'.code.toByte() &&
+                header[2] == 'N'.code.toByte() &&
+                header[3] == 'G'.code.toByte()
+            ) {
+                return "image/png" to "png"
+            }
+            // JPEG: FF D8 FF
+            if (
+                (header[0].toInt() and 0xFF) == 0xFF &&
+                (header[1].toInt() and 0xFF) == 0xD8 &&
+                (header[2].toInt() and 0xFF) == 0xFF
+            ) {
+                return "image/jpeg" to "jpg"
+            }
+            // GIF87a / GIF89a
+            if (
+                header[0] == 'G'.code.toByte() &&
+                header[1] == 'I'.code.toByte() &&
+                header[2] == 'F'.code.toByte() &&
+                header[3] == '8'.code.toByte()
+            ) {
+                return "image/gif" to "gif"
+            }
+            // RIFF....WEBP
+            if (
+                readLen >= 12 &&
+                header[0] == 'R'.code.toByte() &&
+                header[1] == 'I'.code.toByte() &&
+                header[2] == 'F'.code.toByte() &&
+                header[3] == 'F'.code.toByte() &&
+                header[8] == 'W'.code.toByte() &&
+                header[9] == 'E'.code.toByte() &&
+                header[10] == 'B'.code.toByte() &&
+                header[11] == 'P'.code.toByte()
+            ) {
+                return "image/webp" to "webp"
+            }
+            // BMP: 42 4D
+            if (header[0] == 'B'.code.toByte() && header[1] == 'M'.code.toByte()) {
+                return "image/bmp" to "bmp"
+            }
+            return null
+        }
     }
 
     init {
@@ -927,6 +1043,23 @@ class AndroidClipboardStore(
         runCatching {
             clipboardManager?.addPrimaryClipChangedListener(clipListener)
         }
+    }
+
+    private fun dispatchClipsChanged(
+        items: List<ClipboardClipItem>,
+        suggestion: ClipboardClipItem?
+    ) {
+        val cb = onClipsChanged ?: return
+        val handler = mainHandler
+        if (handler == null || Looper.myLooper() === Looper.getMainLooper()) {
+            cb.invoke(items, suggestion)
+        } else {
+            handler.post { cb.invoke(items, suggestion) }
+        }
+    }
+
+    fun markSelfPublishedClipUri(uri: Uri) {
+        selfPublishedUriKey = uri.toString()
     }
 
     private fun loadFromDiskIfNeeded() {
@@ -951,6 +1084,7 @@ class AndroidClipboardStore(
         runCatching {
             val raw = storageFile.readText(Charsets.UTF_8)
             var persistedLastSysKey: Pair<Long, String>? = null
+            var persistedLastMediaKey: String? = null
             val arr: JSONArray? = if (raw.isBlank()) {
                 JSONArray()
             } else if (raw.trimStart().startsWith("[")) {
@@ -961,6 +1095,10 @@ class AndroidClipboardStore(
                 if (lastSysText.isNotEmpty()) {
                     persistedLastSysKey = rootObj.optLong("lastSysTs", -1L) to lastSysText
                 }
+                val lastMedia = rootObj.optString("lastMediaScreenshotKey", "")
+                if (lastMedia.isNotEmpty()) {
+                    persistedLastMediaKey = lastMedia
+                }
                 rootObj.optJSONArray("clips")
             }
 
@@ -968,34 +1106,56 @@ class AndroidClipboardStore(
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
+                    val imagePath = obj.optString("imagePath", "").trim().takeIf { it.isNotEmpty() }
+                    val mimeType = obj.optString("mimeType", "").trim().takeIf { it.isNotEmpty() }
+                    val sourceUriKey = obj.optString("sourceUriKey", "").trim().takeIf { it.isNotEmpty() }
                     val text = obj.optString("text", "").trim()
-                    if (text.isEmpty() || text.length > MAX_CLIP_LENGTH) continue
                     val id = obj.optString("id", "").ifEmpty { UUID.randomUUID().toString() }
                     val ts = obj.optLong("timestampMs", 0L)
                     val pinned = obj.optBoolean("pinned", false)
-                    loaded.add(
-                        ClipboardClipItem(
-                            id = id,
-                            text = text,
-                            timestampMs = ts,
-                            pinned = pinned
+
+                    if (imagePath != null && mimeType != null) {
+                        val imgFile = File(imagePath)
+                        if (!runCatching { imgFile.exists() && imgFile.isFile && imgFile.length() > 0L }.getOrDefault(false)) {
+                            continue
+                        }
+                        loaded.add(
+                            ClipboardClipItem(
+                                id = id,
+                                text = text.ifEmpty { "复制的图片" },
+                                timestampMs = ts,
+                                pinned = pinned,
+                                imagePath = imagePath,
+                                mimeType = mimeType,
+                                sourceUriKey = sourceUriKey
+                            )
                         )
-                    )
+                    } else {
+                        if (text.isEmpty() || text.length > MAX_CLIP_LENGTH) continue
+                        loaded.add(
+                            ClipboardClipItem(
+                                id = id,
+                                text = text,
+                                timestampMs = ts,
+                                pinned = pinned
+                            )
+                        )
+                    }
                 }
             }
 
             synchronized(lock) {
                 if (diskLoaded) return@runCatching
-                val seenText = HashSet<String>()
+                val seenIdentity = HashSet<String>()
                 // Preserve any clips captured in-memory prior to Direct-Boot unlock ahead of disk entries
                 val merged = ArrayList<ClipboardClipItem>(clips.size + loaded.size)
                 for (item in clips) {
-                    if (seenText.add(item.text)) {
+                    if (seenIdentity.add(item.identityKey)) {
                         merged.add(item)
                     }
                 }
                 for (item in loaded) {
-                    if (seenText.add(item.text)) {
+                    if (seenIdentity.add(item.identityKey)) {
                         merged.add(item)
                     }
                 }
@@ -1003,6 +1163,9 @@ class AndroidClipboardStore(
                 clips.addAll(merged)
                 if (lastObservedSystemClipKey == null && persistedLastSysKey != null) {
                     lastObservedSystemClipKey = persistedLastSysKey
+                }
+                if (lastObservedMediaScreenshotKey == null && persistedLastMediaKey != null) {
+                    lastObservedMediaScreenshotKey = persistedLastMediaKey
                 }
                 normalizeAndEvictLocked()
                 diskLoaded = true
@@ -1013,17 +1176,48 @@ class AndroidClipboardStore(
     private fun normalizeAndEvictLocked() {
         val pinnedItems = clips.filter { it.pinned }.sortedByDescending { it.timestampMs }
         val unpinnedCap = min(MAX_UNPINNED_CLIPS, max(0, MAX_TOTAL_CLIPS - pinnedItems.size))
-        val unpinnedItems = clips
+        val unpinnedSorted = clips
             .filter { !it.pinned }
             .sortedByDescending { it.timestampMs }
-            .take(unpinnedCap)
+
+        val unpinnedKept = ArrayList<ClipboardClipItem>(unpinnedCap)
+        var unpinnedImages = 0
+        for (item in unpinnedSorted) {
+            if (unpinnedKept.size >= unpinnedCap) break
+            if (item.isImage) {
+                if (unpinnedImages >= MAX_UNPINNED_IMAGE_CLIPS) continue
+                unpinnedImages++
+            }
+            unpinnedKept.add(item)
+        }
 
         clips.clear()
         clips.addAll(pinnedItems)
-        clips.addAll(unpinnedItems)
+        clips.addAll(unpinnedKept)
 
         val activeIds = clips.mapTo(HashSet(clips.size)) { it.id }
         dismissedSuggestionIds.retainAll(activeIds)
+    }
+
+    private fun pruneOrphanedImageFiles(activeClips: List<ClipboardClipItem>) {
+        runCatching {
+            val dir = imageCacheDir
+            if (!dir.exists() || !dir.isDirectory) return
+            val referencedPaths = activeClips.mapNotNullTo(HashSet()) { item ->
+                item.imagePath?.let { runCatching { File(it).canonicalPath }.getOrNull() ?: it }
+            }
+            val now = System.currentTimeMillis()
+            val files = dir.listFiles() ?: return
+            for (f in files) {
+                if (!f.isFile) continue
+                // Skip temporary files currently being written
+                if (f.name.startsWith(".") && now - f.lastModified() < 30_000L) continue
+                val canon = runCatching { f.canonicalPath }.getOrNull() ?: f.absolutePath
+                if (canon !in referencedPaths) {
+                    runCatching { f.delete() }
+                }
+            }
+        }
     }
 
     private fun getRecentSuggestionLocked(
@@ -1038,13 +1232,15 @@ class AndroidClipboardStore(
 
     private fun persistAsync(
         snapshot: List<ClipboardClipItem>,
-        observedSysKey: Pair<Long, String>?
+        observedSysKey: Pair<Long, String>?,
+        observedMediaKey: String? = synchronized(lock) { lastObservedMediaScreenshotKey }
     ) {
         synchronized(lock) {
             if (closed) return
         }
         runCatching {
             ioExecutor.execute {
+                pruneOrphanedImageFiles(snapshot)
                 val parentDir = storageFile.parentFile ?: return@execute
                 @Suppress("DEPRECATION")
                 val tid = Thread.currentThread().id
@@ -1063,15 +1259,27 @@ class AndroidClipboardStore(
                                     put("text", item.text)
                                     put("timestampMs", item.timestampMs)
                                     put("pinned", item.pinned)
+                                    if (!item.imagePath.isNullOrEmpty()) {
+                                        put("imagePath", item.imagePath)
+                                    }
+                                    if (!item.mimeType.isNullOrEmpty()) {
+                                        put("mimeType", item.mimeType)
+                                    }
+                                    if (!item.sourceUriKey.isNullOrEmpty()) {
+                                        put("sourceUriKey", item.sourceUriKey)
+                                    }
                                 }
                             )
                         }
                         val root = JSONObject().apply {
-                            put("version", 2)
+                            put("version", 3)
                             put("clips", arr)
                             if (observedSysKey != null) {
                                 put("lastSysTs", observedSysKey.first)
                                 put("lastSysText", observedSysKey.second)
+                            }
+                            if (!observedMediaKey.isNullOrEmpty()) {
+                                put("lastMediaScreenshotKey", observedMediaKey)
                             }
                         }
                         val jsonBytes = root.toString().toByteArray(Charsets.UTF_8)
@@ -1136,6 +1344,119 @@ class AndroidClipboardStore(
         }.getOrDefault(false)
     }
 
+    private fun mayContainImageClip(description: ClipDescription): Boolean {
+        return runCatching {
+            if (description.hasMimeType("image/*")) return@runCatching true
+            for (i in 0 until description.mimeTypeCount) {
+                val m = description.getMimeType(i)?.lowercase(Locale.ROOT).orEmpty()
+                if (
+                    m.startsWith("image/") ||
+                    m == ClipDescription.MIMETYPE_TEXT_URILIST ||
+                    m == "application/octet-stream" ||
+                    m == "*/*"
+                ) {
+                    return@runCatching true
+                }
+            }
+            false
+        }.getOrDefault(false)
+    }
+
+    private fun resolveUriDisplayName(uri: Uri): String {
+        if (uri.scheme == "content") {
+            runCatching {
+                appContext.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { c ->
+                    if (c.moveToFirst()) {
+                        val name = c.getString(0)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+            }
+        }
+        return uri.lastPathSegment.orEmpty()
+    }
+
+    private fun resolveImageLabel(uri: Uri, descriptionLabel: String, mimeType: String): String {
+        val combined = "${uri} ${resolveUriDisplayName(uri)} $descriptionLabel".lowercase(Locale.ROOT)
+        return when {
+            combined.contains("screenshot") ||
+                combined.contains("screen_shot") ||
+                combined.contains("截屏") ||
+                combined.contains("截图") -> "屏幕截图"
+            mimeType == "image/gif" -> "GIF 动图"
+            combined.contains("sticker") || combined.contains("表情") -> "表情贴图"
+            else -> "复制的图片"
+        }
+    }
+
+    private data class CandidateImageUri(
+        val uri: Uri,
+        val declaredMime: String,
+        val descriptionLabel: String
+    )
+
+    private fun extractClipImageUri(clip: ClipData, preDesc: ClipDescription?): CandidateImageUri? {
+        val count = runCatching { clip.itemCount }.getOrDefault(0)
+        if (count <= 0) return null
+        val desc = runCatching { clip.description }.getOrNull() ?: preDesc
+        if (isDescriptionSensitive(desc)) return null
+        val descLabel = runCatching { desc?.label?.toString().orEmpty() }.getOrDefault("")
+
+        var descImageMime = ""
+        if (desc != null) {
+            val mimeCount = runCatching { desc.mimeTypeCount }.getOrDefault(0)
+            for (mIdx in 0 until mimeCount) {
+                val m = runCatching { desc.getMimeType(mIdx) }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
+                if (m.startsWith("image/")) {
+                    descImageMime = m
+                    break
+                }
+            }
+        }
+
+        for (i in 0 until count) {
+            val item = runCatching { clip.getItemAt(i) }.getOrNull() ?: continue
+            val uri = runCatching { item.uri }.getOrNull() ?: continue
+            val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+            if (scheme != "content" && scheme != "file") continue
+            val resolverMime = if (scheme == "content") {
+                runCatching { appContext.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty() }
+                    .getOrDefault("")
+            } else {
+                ""
+            }
+            val effectiveMime = when {
+                resolverMime.startsWith("image/") && resolverMime != "image/*" -> resolverMime
+                descImageMime.isNotEmpty() && descImageMime != "image/*" -> descImageMime
+                resolverMime.startsWith("image/") -> resolverMime
+                descImageMime.startsWith("image/") -> descImageMime
+                else -> ""
+            }
+            val pathLower = uri.toString().lowercase(Locale.ROOT)
+            val looksLikeImagePath = pathLower.endsWith(".png") ||
+                pathLower.endsWith(".jpg") ||
+                pathLower.endsWith(".jpeg") ||
+                pathLower.endsWith(".webp") ||
+                pathLower.endsWith(".gif") ||
+                pathLower.contains("/images/") ||
+                pathLower.contains("screenshot")
+            if (effectiveMime.startsWith("image/") || looksLikeImagePath) {
+                return CandidateImageUri(
+                    uri = uri,
+                    declaredMime = effectiveMime.ifEmpty { "image/*" },
+                    descriptionLabel = descLabel
+                )
+            }
+        }
+        return null
+    }
+
     private fun extractClipText(clip: ClipData): String? {
         val count = runCatching { clip.itemCount }.getOrDefault(0)
         if (count <= 0) return null
@@ -1173,12 +1494,185 @@ class AndroidClipboardStore(
         return null
     }
 
+    private fun ingestImageDescriptorAsync(
+        pfd: ParcelFileDescriptor,
+        uri: Uri,
+        sourceKey: String,
+        sysTs: Long,
+        descriptionLabel: String,
+        fromExplicitSync: Boolean,
+        forcePin: Boolean = false,
+        isMediaStoreScreenshot: Boolean = false
+    ) {
+        val scheduled = runCatching {
+            ioExecutor.execute {
+                val clipId = UUID.randomUUID().toString()
+                val dir = imageCacheDir
+                val tmpFile = File(dir, ".img_${clipId}.tmp")
+                var finalFile: File? = null
+                try {
+                    pfd.use { descriptor ->
+                        dir.mkdirs()
+                        val header = ByteArray(16)
+                        var headerLen = 0
+                        var totalBytes = 0L
+                        FileInputStream(descriptor.fileDescriptor).use { input ->
+                            FileOutputStream(tmpFile).use { out ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    if (headerLen < header.size) {
+                                        val copyCount = min(n, header.size - headerLen)
+                                        System.arraycopy(buf, 0, header, headerLen, copyCount)
+                                        headerLen += copyCount
+                                    }
+                                    totalBytes += n
+                                    if (totalBytes > MAX_IMAGE_CLIP_BYTES) {
+                                        throw IllegalStateException("Clipboard image exceeds 20MB cap")
+                                    }
+                                    out.write(buf, 0, n)
+                                }
+                                out.flush()
+                                runCatching { out.fd.sync() }
+                            }
+                        }
+
+                        val sniffed = sniffImageMimeAndExt(header, headerLen)
+                            ?: throw IllegalArgumentException("Unsupported clipboard image binary header")
+                        val (canonicalMime, ext) = sniffed
+                        val dest = File(dir, "clip_${clipId}.$ext")
+                        val moved = runCatching {
+                            Files.move(
+                                tmpFile.toPath(),
+                                dest.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING,
+                                StandardCopyOption.ATOMIC_MOVE
+                            )
+                            true
+                        }.getOrElse {
+                            tmpFile.renameTo(dest)
+                        }
+                        if (!moved || !dest.exists()) {
+                            throw IllegalStateException("Failed to finalize cached clipboard image")
+                        }
+                        finalFile = dest
+
+                        val label = if (isMediaStoreScreenshot) {
+                            "屏幕截图"
+                        } else {
+                            resolveImageLabel(uri, descriptionLabel, canonicalMime)
+                        }
+
+                        val rawNow = System.currentTimeMillis()
+                        var snapshotClips: List<ClipboardClipItem>? = null
+                        var snapshotSuggestion: ClipboardClipItem? = null
+                        var snapshotSysKey: Pair<Long, String>? = null
+                        var snapshotMediaKey: String? = null
+                        var discardDest = false
+
+                        synchronized(lock) {
+                            inFlightImageKeys.remove(sourceKey)
+                            if (closed) {
+                                discardDest = true
+                            } else {
+                                val identityKey = "img:$sourceKey"
+                                if (!forcePin) {
+                                    deletedKeysUntilNewCopy.remove(identityKey)
+                                }
+                                val newest = clips.maxByOrNull { it.timestampMs }
+                                val prevMax = newest?.timestampMs ?: 0L
+                                val candidateBaseTs = if (
+                                    fromExplicitSync &&
+                                    sysTs > 0L &&
+                                    rawNow - sysTs > FRESH_SYSTEM_CLIP_MAX_SKEW_MS
+                                ) {
+                                    sysTs
+                                } else {
+                                    if (rawNow <= prevMax) prevMax + 1L else rawNow
+                                }
+
+                                val existingIdx = clips.indexOfFirst {
+                                    it.isImage && (it.sourceUriKey == sourceKey || it.imagePath == dest.absolutePath)
+                                }
+                                if (existingIdx >= 0) {
+                                    val existing = clips.removeAt(existingIdx)
+                                    // Keep the newly written file and let orphan pruner remove the old one if different
+                                    dismissedSuggestionIds.remove(existing.id)
+                                    clips.add(
+                                        0,
+                                        existing.copy(
+                                            text = label,
+                                            timestampMs = max(candidateBaseTs, existing.timestampMs + 1L),
+                                            pinned = existing.pinned || forcePin,
+                                            imagePath = dest.absolutePath,
+                                            mimeType = canonicalMime,
+                                            sourceUriKey = sourceKey
+                                        )
+                                    )
+                                } else {
+                                    clips.add(
+                                        0,
+                                        ClipboardClipItem(
+                                            id = clipId,
+                                            text = label,
+                                            timestampMs = candidateBaseTs,
+                                            pinned = forcePin,
+                                            imagePath = dest.absolutePath,
+                                            mimeType = canonicalMime,
+                                            sourceUriKey = sourceKey
+                                        )
+                                    )
+                                }
+
+                                if (isMediaStoreScreenshot) {
+                                    lastObservedMediaScreenshotKey = sourceKey
+                                } else {
+                                    lastObservedSystemClipKey = sysTs to "img:$sourceKey"
+                                }
+                                normalizeAndEvictLocked()
+                                snapshotClips = clips.toList()
+                                snapshotSuggestion = getRecentSuggestionLocked(nowMs = rawNow)
+                                snapshotSysKey = lastObservedSystemClipKey
+                                snapshotMediaKey = lastObservedMediaScreenshotKey
+                            }
+                        }
+
+                        if (discardDest) {
+                            runCatching { dest.delete() }
+                        } else if (snapshotClips != null) {
+                            persistAsync(snapshotClips!!, snapshotSysKey, snapshotMediaKey)
+                            dispatchClipsChanged(snapshotClips!!, snapshotSuggestion)
+                        }
+                    }
+                } catch (_: Throwable) {
+                    synchronized(lock) {
+                        inFlightImageKeys.remove(sourceKey)
+                    }
+                    runCatching { finalFile?.delete() }
+                } finally {
+                    runCatching {
+                        if (tmpFile.exists()) tmpFile.delete()
+                    }
+                }
+            }
+            true
+        }.getOrDefault(false)
+
+        if (!scheduled) {
+            synchronized(lock) {
+                inFlightImageKeys.remove(sourceKey)
+            }
+            runCatching { pfd.close() }
+        }
+    }
+
     private fun capturePrimaryClip(fromExplicitSync: Boolean) {
         loadFromDiskIfNeeded()
         val cm = clipboardManager ?: return
 
         // 1. Pre-check hasPrimaryClip() + primaryClipDescription BEFORE getPrimaryClip() to avoid
-        //    Android 12–15 / OEM OP_READ_CLIPBOARD privacy banners on empty, image/URI, or sensitive clips.
+        //    Android 12–16 privacy banners on empty or sensitive password clips.
         val hasClip = try {
             cm.hasPrimaryClip()
         } catch (_: SecurityException) {
@@ -1197,7 +1691,9 @@ class AndroidClipboardStore(
         } ?: return
 
         if (isDescriptionSensitive(preDesc)) return
-        if (!hasSupportedTextMimeType(preDesc)) return
+        val canHaveText = hasSupportedTextMimeType(preDesc)
+        val canHaveImage = mayContainImageClip(preDesc)
+        if (!canHaveText && !canHaveImage) return
 
         val clip = try {
             cm.primaryClip
@@ -1207,16 +1703,84 @@ class AndroidClipboardStore(
             null
         } ?: return
 
-        val trimmed = extractClipText(clip) ?: return
         val sysTs = runCatching {
             val ts = clip.description?.timestamp ?: preDesc.timestamp
             if (ts > 0L) ts else -1L
         }.getOrDefault(-1L)
 
+        // 2. Prioritize Rich Image / Screenshot URI clips (Gboard screenshot & copied image flow)
+        if (canHaveImage) {
+            val imageCand = extractClipImageUri(clip, preDesc)
+            if (imageCand != null) {
+                val uriStr = imageCand.uri.toString()
+                if (uriStr == selfPublishedUriKey) {
+                    return
+                }
+                val sysIdentity = "img:$uriStr"
+                var shouldOpenStream = false
+                synchronized(lock) {
+                    if (closed) return
+                    if (uriStr in inFlightImageKeys) return
+                    val prevSysKey = lastObservedSystemClipKey
+                    if (fromExplicitSync) {
+                        if (prevSysKey != null) {
+                            if (sysTs > 0L && prevSysKey.first > 0L) {
+                                if (prevSysKey.first == sysTs && prevSysKey.second == sysIdentity) {
+                                    return
+                                }
+                            } else if (prevSysKey.second == sysIdentity || sysIdentity in deletedKeysUntilNewCopy) {
+                                return
+                            }
+                        } else {
+                            if (sysIdentity in deletedKeysUntilNewCopy) {
+                                lastObservedSystemClipKey = sysTs to sysIdentity
+                                return
+                            }
+                            val existingOnInit = clips.firstOrNull { it.isImage && it.sourceUriKey == uriStr }
+                            if (
+                                existingOnInit != null &&
+                                (sysTs <= 0L || sysTs <= existingOnInit.timestampMs + 1_000L)
+                            ) {
+                                lastObservedSystemClipKey = sysTs to sysIdentity
+                                return
+                            }
+                        }
+                    }
+                    inFlightImageKeys.add(uriStr)
+                    shouldOpenStream = true
+                }
+
+                if (shouldOpenStream) {
+                    val pfd = runCatching {
+                        appContext.contentResolver.openFileDescriptor(imageCand.uri, "r")
+                    }.getOrNull()
+                    if (pfd != null) {
+                        ingestImageDescriptorAsync(
+                            pfd = pfd,
+                            uri = imageCand.uri,
+                            sourceKey = uriStr,
+                            sysTs = sysTs,
+                            descriptionLabel = imageCand.descriptionLabel,
+                            fromExplicitSync = fromExplicitSync
+                        )
+                        return
+                    } else {
+                        synchronized(lock) {
+                            inFlightImageKeys.remove(uriStr)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!canHaveText) return
+        val trimmed = extractClipText(clip) ?: return
+
         val rawNow = System.currentTimeMillis()
         var snapshotClips: List<ClipboardClipItem>? = null
         var snapshotSuggestion: ClipboardClipItem? = null
         var snapshotSysKey: Pair<Long, String>? = null
+        val txtIdentity = "txt:$trimmed"
 
         synchronized(lock) {
             if (closed) return
@@ -1230,16 +1794,16 @@ class AndroidClipboardStore(
                         if (prevSysKey.first == sysTs && prevSysKey.second == trimmed) {
                             return
                         }
-                        deletedTextsUntilNewCopy.remove(trimmed)
-                    } else if (prevSysKey.second == trimmed || trimmed in deletedTextsUntilNewCopy) {
+                        deletedKeysUntilNewCopy.remove(txtIdentity)
+                    } else if (prevSysKey.second == trimmed || txtIdentity in deletedKeysUntilNewCopy) {
                         return
                     }
                 } else {
-                    if (trimmed in deletedTextsUntilNewCopy) {
+                    if (txtIdentity in deletedKeysUntilNewCopy) {
                         lastObservedSystemClipKey = currentSysKey
                         return
                     }
-                    val existingOnInit = clips.firstOrNull { it.text == trimmed }
+                    val existingOnInit = clips.firstOrNull { !it.isImage && it.text == trimmed }
                     if (existingOnInit != null &&
                         (sysTs <= 0L || sysTs <= existingOnInit.timestampMs + 1_000L)
                     ) {
@@ -1248,7 +1812,7 @@ class AndroidClipboardStore(
                     }
                 }
             } else {
-                deletedTextsUntilNewCopy.remove(trimmed)
+                deletedKeysUntilNewCopy.remove(txtIdentity)
             }
 
             val newest = clips.maxByOrNull { it.timestampMs }
@@ -1264,7 +1828,7 @@ class AndroidClipboardStore(
                 if (rawNow == prevMax) rawNow + 1L else rawNow
             }
 
-            val existingIdx = clips.indexOfFirst { it.text == trimmed }
+            val existingIdx = clips.indexOfFirst { !it.isImage && it.text == trimmed }
             if (existingIdx >= 0) {
                 val existing = clips[existingIdx]
                 if (!fromExplicitSync &&
@@ -1303,7 +1867,104 @@ class AndroidClipboardStore(
 
         val finalClips = snapshotClips ?: return
         persistAsync(finalClips, snapshotSysKey)
-        onClipsChanged?.invoke(finalClips, snapshotSuggestion)
+        dispatchClipsChanged(finalClips, snapshotSuggestion)
+    }
+
+    /**
+     * Gboard-style recent system screenshot detector via `MediaStore.Images` (active when the user
+     * has granted `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE`, covering OEM ROMs whose 3-finger
+     * screenshot saves to `Screenshots/` without copying to `ClipboardManager`).
+     */
+    private fun captureRecentMediaStoreScreenshotIfPermitted() {
+        if (!hasMediaReadPermission(appContext)) return
+        runCatching {
+            val nowSec = System.currentTimeMillis() / 1000L
+            val minDateAddedSec = nowSec - RECENT_SCREENSHOT_WINDOW_SEC
+            val projection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.DATE_ADDED,
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    MediaStore.Images.Media.IS_PENDING
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                arrayOf(
+                    MediaStore.Images.Media._ID,
+                    MediaStore.Images.Media.DISPLAY_NAME,
+                    MediaStore.Images.Media.DATE_ADDED,
+                    MediaStore.Images.Media.DATA
+                )
+            }
+
+            appContext.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                "${MediaStore.Images.Media.DATE_ADDED} >= ?",
+                arrayOf(minDateAddedSec.toString()),
+                "${MediaStore.Images.Media.DATE_ADDED} DESC"
+            )?.use { cursor ->
+                var inspected = 0
+                while (cursor.moveToNext() && inspected < 5) {
+                    inspected++
+                    val id = cursor.getLong(0)
+                    val displayName = cursor.getString(1).orEmpty()
+                    val dateAddedSec = cursor.getLong(2)
+                    val pathInfo = cursor.getString(3).orEmpty()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val isPending = cursor.getInt(4)
+                        if (isPending != 0) continue
+                    }
+                    val combinedLower = "$displayName $pathInfo".lowercase(Locale.ROOT)
+                    val isScreenshot = combinedLower.contains("screenshot") ||
+                        combinedLower.contains("screen_shot") ||
+                        combinedLower.contains("截屏") ||
+                        combinedLower.contains("截图")
+                    if (!isScreenshot) continue
+
+                    val contentUri = ContentUris.withAppendedId(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        id
+                    )
+                    val uriKey = contentUri.toString()
+                    var shouldIngest = false
+                    synchronized(lock) {
+                        if (closed) return
+                        if (
+                            uriKey != lastObservedMediaScreenshotKey &&
+                            uriKey !in inFlightImageKeys &&
+                            "img:$uriKey" !in deletedKeysUntilNewCopy &&
+                            clips.none { it.isImage && it.sourceUriKey == uriKey }
+                        ) {
+                            inFlightImageKeys.add(uriKey)
+                            shouldIngest = true
+                        }
+                    }
+                    if (shouldIngest) {
+                        val pfd = runCatching {
+                            appContext.contentResolver.openFileDescriptor(contentUri, "r")
+                        }.getOrNull()
+                        if (pfd != null) {
+                            ingestImageDescriptorAsync(
+                                pfd = pfd,
+                                uri = contentUri,
+                                sourceKey = uriKey,
+                                sysTs = dateAddedSec * 1000L,
+                                descriptionLabel = displayName,
+                                fromExplicitSync = false,
+                                isMediaStoreScreenshot = true
+                            )
+                        } else {
+                            synchronized(lock) {
+                                inFlightImageKeys.remove(uriKey)
+                            }
+                        }
+                    }
+                    break
+                }
+            }
+        }
     }
 
     private fun handlePrimaryClipChanged() {
@@ -1311,15 +1972,87 @@ class AndroidClipboardStore(
     }
 
     /**
-     * Explicitly synchronizes the current system primary clip once the IME window is active/shown
-     * (`onWindowShown` / `onStartInputView`), working around Android 10+ (API 29–35) returning
-     * `null` from `ClipboardManager.primaryClip` when `OnPrimaryClipChangedListener` fires in
-     * the background.
+     * Explicitly synchronizes the current system primary clip (both text AND screenshots/images)
+     * plus recent MediaStore screenshots once the IME window is active/shown (`onWindowShown` /
+     * `onStartInputView`).
      */
     fun syncSystemClipboardNow(): List<ClipboardClipItem> {
         loadFromDiskIfNeeded()
         capturePrimaryClip(fromExplicitSync = true)
+        captureRecentMediaStoreScreenshotIfPermitted()
         return getClips()
+    }
+
+    /**
+     * Inspects whether the system `ClipboardManager` currently holds a live image URI clip,
+     * returning the most recent cached `ClipboardClipItem` if already ingested or ingesting it now.
+     */
+    fun isSystemPrimaryClipImage(): Boolean {
+        val cm = clipboardManager ?: return false
+        if (!runCatching { cm.hasPrimaryClip() }.getOrDefault(false)) return false
+        val desc = runCatching { cm.primaryClipDescription }.getOrNull() ?: return false
+        if (isDescriptionSensitive(desc)) return false
+        if (!mayContainImageClip(desc)) return false
+        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return false
+        return extractClipImageUri(clip, desc) != null
+    }
+
+    /**
+     * Pins whatever is currently on the system clipboard (either an image/screenshot or text).
+     */
+    fun pinSystemClipboardNow(): Boolean {
+        loadFromDiskIfNeeded()
+        val cm = clipboardManager ?: return false
+        if (!runCatching { cm.hasPrimaryClip() }.getOrDefault(false)) return false
+        val preDesc = runCatching { cm.primaryClipDescription }.getOrNull() ?: return false
+        if (isDescriptionSensitive(preDesc)) return false
+        val clip = runCatching { cm.primaryClip }.getOrNull() ?: return false
+
+        val imageCand = if (mayContainImageClip(preDesc)) extractClipImageUri(clip, preDesc) else null
+        if (imageCand != null) {
+            val uriStr = imageCand.uri.toString()
+            var existingIdToPin: String? = null
+            synchronized(lock) {
+                val existing = clips.firstOrNull { it.isImage && it.sourceUriKey == uriStr }
+                if (existing != null) {
+                    if (existing.pinned) return true
+                    existingIdToPin = existing.id
+                }
+            }
+            if (existingIdToPin != null) {
+                togglePin(existingIdToPin!!)
+                return true
+            }
+            synchronized(lock) {
+                if (closed || uriStr in inFlightImageKeys) return false
+                inFlightImageKeys.add(uriStr)
+            }
+            val pfd = runCatching {
+                appContext.contentResolver.openFileDescriptor(imageCand.uri, "r")
+            }.getOrNull()
+            if (pfd != null) {
+                val sysTs = runCatching { clip.description?.timestamp ?: -1L }.getOrDefault(-1L)
+                ingestImageDescriptorAsync(
+                    pfd = pfd,
+                    uri = imageCand.uri,
+                    sourceKey = uriStr,
+                    sysTs = sysTs,
+                    descriptionLabel = imageCand.descriptionLabel,
+                    fromExplicitSync = false,
+                    forcePin = true
+                )
+                return true
+            } else {
+                synchronized(lock) { inFlightImageKeys.remove(uriStr) }
+            }
+        }
+
+        val text = if (hasSupportedTextMimeType(preDesc)) extractClipText(clip) else null
+        return if (!text.isNullOrEmpty()) {
+            addPinnedClip(text)
+        } else {
+            false
+        }
     }
 
     /**
@@ -1337,11 +2070,11 @@ class AndroidClipboardStore(
 
         synchronized(lock) {
             if (closed) return false
-            deletedTextsUntilNewCopy.remove(trimmed)
+            deletedKeysUntilNewCopy.remove("txt:$trimmed")
             val prevMax = clips.maxOfOrNull { it.timestampMs } ?: 0L
             val now = if (rawNow <= prevMax) prevMax + 1L else rawNow
 
-            val existingIdx = clips.indexOfFirst { it.text == trimmed }
+            val existingIdx = clips.indexOfFirst { !it.isImage && it.text == trimmed }
             val pinnedItem = if (existingIdx >= 0) {
                 val existing = clips.removeAt(existingIdx)
                 existing.copy(
@@ -1365,7 +2098,7 @@ class AndroidClipboardStore(
 
         val finalClips = snapshotClips ?: return false
         persistAsync(finalClips, snapshotSysKey)
-        onClipsChanged?.invoke(finalClips, snapshotSuggestion)
+        dispatchClipsChanged(finalClips, snapshotSuggestion)
         return true
     }
 
@@ -1395,7 +2128,7 @@ class AndroidClipboardStore(
             }
         }
         val finalClips = snapshotClips ?: return
-        onClipsChanged?.invoke(finalClips, snapshotSuggestion)
+        dispatchClipsChanged(finalClips, snapshotSuggestion)
     }
 
     fun togglePin(id: String) {
@@ -1417,7 +2150,7 @@ class AndroidClipboardStore(
         }
         val finalClips = snapshotClips ?: return
         persistAsync(finalClips, snapshotSysKey)
-        onClipsChanged?.invoke(finalClips, snapshotSuggestion)
+        dispatchClipsChanged(finalClips, snapshotSuggestion)
     }
 
     fun deleteClip(id: String) {
@@ -1431,7 +2164,7 @@ class AndroidClipboardStore(
             val idx = clips.indexOfFirst { it.id == id }
             if (idx < 0) return
             val removedItem = clips.removeAt(idx)
-            deletedTextsUntilNewCopy.add(removedItem.text)
+            deletedKeysUntilNewCopy.add(removedItem.identityKey)
             dismissedSuggestionIds.remove(id)
             snapshotClips = clips.toList()
             snapshotSuggestion = getRecentSuggestionLocked()
@@ -1439,7 +2172,7 @@ class AndroidClipboardStore(
         }
         val finalClips = snapshotClips ?: return
         persistAsync(finalClips, snapshotSysKey)
-        onClipsChanged?.invoke(finalClips, snapshotSuggestion)
+        dispatchClipsChanged(finalClips, snapshotSuggestion)
     }
 
     fun clearUnpinned() {
@@ -1454,7 +2187,7 @@ class AndroidClipboardStore(
             while (iter.hasNext()) {
                 val item = iter.next()
                 if (!item.pinned) {
-                    deletedTextsUntilNewCopy.add(item.text)
+                    deletedKeysUntilNewCopy.add(item.identityKey)
                     dismissedSuggestionIds.remove(item.id)
                     iter.remove()
                     removedAny = true
@@ -1468,7 +2201,7 @@ class AndroidClipboardStore(
         }
         val finalClips = snapshotClips ?: return
         persistAsync(finalClips, snapshotSysKey)
-        onClipsChanged?.invoke(finalClips, snapshotSuggestion)
+        dispatchClipsChanged(finalClips, snapshotSuggestion)
     }
 
     override fun close() {

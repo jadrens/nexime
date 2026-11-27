@@ -686,48 +686,67 @@ class QuickJsPluginBridge(
     }
 
     /**
-     * Android counterpart to Desktop `copyImageToWaylandClipboard` (`wl-copy`), placing
-     * `/bqb` sticker images onto the system `ClipboardManager` via `FileProvider` URI.
+     * Materializes a `/bqb` sticker or data-URL image into a `FileProvider`-backed file along
+     * with its canonical MIME type so `NeximeInputMethodService` can directly invoke
+     * `InputConnectionCompat.commitContent` (Gboard-style rich sticker insertion).
      */
-    fun copyImageToAndroidClipboard(imagePathOrDataUrl: String): Boolean = runCatching {
-        if (!isUserUnlocked()) return false
+    fun prepareStickerImageFile(imagePathOrDataUrl: String): Pair<File, String>? = runCatching {
+        if (!isUserUnlocked()) return null
         val stickerDir = File(context.cacheDir, "stickers").apply { mkdirs() }
         pruneOldStickers(stickerDir)
 
-        val targetFile = if (imagePathOrDataUrl.startsWith("data:image/")) {
+        val targetFile: File
+        val mimeType: String
+        if (imagePathOrDataUrl.startsWith("data:image/")) {
             val commaIdx = imagePathOrDataUrl.indexOf(',')
-            if (commaIdx <= 0) return false
+            if (commaIdx <= 0) return null
             val header = imagePathOrDataUrl.substring(0, commaIdx).lowercase(Locale.ROOT)
-            val ext = when {
-                header.contains("image/jpeg") || header.contains("image/jpg") -> "jpg"
-                header.contains("image/webp") -> "webp"
-                header.contains("image/gif") -> "gif"
-                else -> "png"
+            val (ext, mime) = when {
+                header.contains("image/jpeg") || header.contains("image/jpg") -> "jpg" to "image/jpeg"
+                header.contains("image/webp") -> "webp" to "image/webp"
+                header.contains("image/gif") -> "gif" to "image/gif"
+                else -> "png" to "image/png"
             }
             val encodedPayload = imagePathOrDataUrl.substring(commaIdx + 1)
-            if (encodedPayload.length > MAX_STICKER_BYTES * 2) return false
+            if (encodedPayload.length > MAX_STICKER_BYTES * 2) return null
             val bytes = Base64.decode(encodedPayload, Base64.DEFAULT)
-            if (bytes.isEmpty() || bytes.size > MAX_STICKER_BYTES) return false
-            File(stickerDir, "clip_${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
+            if (bytes.isEmpty() || bytes.size > MAX_STICKER_BYTES) return null
+            targetFile = File(stickerDir, "clip_${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
+            mimeType = mime
         } else {
             val rawFile = File(imagePathOrDataUrl)
-            if (!rawFile.exists() || !rawFile.isFile || rawFile.length() > MAX_STICKER_BYTES) return false
+            if (!rawFile.exists() || !rawFile.isFile || rawFile.length() > MAX_STICKER_BYTES) return null
             val canonicalStickerDir = stickerDir.canonicalPath
             val canonicalAssetsDir = File(context.filesDir, "assets").canonicalPath
             val canonicalRaw = rawFile.canonicalPath
-            if (
+            val ext = rawFile.extension.lowercase(Locale.ROOT).ifEmpty { "png" }
+            mimeType = when (ext) {
+                "jpg", "jpeg" -> "image/jpeg"
+                "webp" -> "image/webp"
+                "gif" -> "image/gif"
+                else -> "image/png"
+            }
+            targetFile = if (
                 canonicalRaw.startsWith("$canonicalStickerDir${File.separator}") ||
                 canonicalRaw.startsWith("$canonicalAssetsDir${File.separator}")
             ) {
                 rawFile
             } else {
-                val ext = rawFile.extension.ifEmpty { "png" }
                 val copied = File(stickerDir, "clip_${System.currentTimeMillis()}.$ext")
                 rawFile.copyTo(copied, overwrite = true)
                 copied
             }
         }
-        if (!targetFile.exists()) return false
+        if (!targetFile.exists()) return null
+        targetFile to mimeType
+    }.getOrNull()
+
+    /**
+     * Android counterpart to Desktop `copyImageToWaylandClipboard` (`wl-copy`), placing
+     * `/bqb` sticker images onto the system `ClipboardManager` via `FileProvider` URI.
+     */
+    fun copyImageToAndroidClipboard(imagePathOrDataUrl: String): Boolean = runCatching {
+        val (targetFile, _) = prepareStickerImageFile(imagePathOrDataUrl) ?: return false
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", targetFile)
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
         clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, "Nexime Sticker", uri))

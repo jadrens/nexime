@@ -1,10 +1,15 @@
 package dev.nexime.ime
 
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.SystemClock
@@ -18,6 +23,10 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.core.content.FileProvider
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -739,18 +748,63 @@ class NeximeInputMethodService :
                 }
                 "paste" -> {
                     val ic = currentInputConnection ?: return
-                    val handled = runCatching {
-                        ic.performContextMenuAction(android.R.id.paste)
-                    }.getOrDefault(false)
                     selectionLockActive = false
                     lastCommittedChineseWord = ""
                     lastEnglishWord = ""
+
+                    // IMPORTANT: If the system clipboard currently holds an image/screenshot URI clip,
+                    // NEVER blindly call EditText.performContextMenuAction(android.R.id.paste) first,
+                    // because plain TextViews coerce URI clips into ugly literal "content://..." text!
+                    // Instead, route directly through Gboard-compatible InputConnectionCompat.commitContent.
+                    if (::clipboardStore.isInitialized && clipboardStore.isSystemPrimaryClipImage()) {
+                        clipboardSyncJob?.cancel()
+                        clipboardSyncJob = mainScope.launch {
+                            clipboardItems = clipboardStore.syncSystemClipboardNow()
+                            var imgClip = clipboardItems.firstOrNull { it.isImage }
+                            if (imgClip == null) {
+                                // Wait briefly if async PFD copy just started
+                                repeat(4) {
+                                    delay(45L)
+                                    clipboardItems = clipboardStore.getClips()
+                                    imgClip = clipboardItems.firstOrNull { it.isImage }
+                                    if (imgClip != null) return@repeat
+                                }
+                            }
+                            val targetImg = imgClip
+                            if (targetImg != null && !targetImg.imagePath.isNullOrEmpty() && !targetImg.mimeType.isNullOrEmpty()) {
+                                commitImageFileToEditor(
+                                    rawFile = File(targetImg.imagePath),
+                                    rawMime = targetImg.mimeType,
+                                    label = targetImg.text.ifEmpty { "图片" }
+                                )
+                                clipboardStore.dismissSuggestion(targetImg.id)
+                                refreshClipboardState(syncSystem = false)
+                                overlayPanel = GboardOverlayPanel.NONE
+                            } else {
+                                runCatching { ic.performContextMenuAction(android.R.id.paste) }
+                            }
+                        }
+                        return
+                    }
+
+                    val handled = runCatching {
+                        ic.performContextMenuAction(android.R.id.paste)
+                    }.getOrDefault(false)
                     if (!handled && ::clipboardStore.isInitialized) {
                         clipboardItems = clipboardStore.syncSystemClipboardNow()
-                        val fallbackText = clipboardItems.firstOrNull()?.text
-                        if (!fallbackText.isNullOrEmpty()) {
-                            runCatching { ic.commitText(fallbackText, 1) }
-                            appendCommittedContext(fallbackText)
+                        val newest = clipboardItems.firstOrNull()
+                        if (newest != null && newest.isImage && !newest.imagePath.isNullOrEmpty() && !newest.mimeType.isNullOrEmpty()) {
+                            commitImageFileToEditor(
+                                rawFile = File(newest.imagePath),
+                                rawMime = newest.mimeType,
+                                label = newest.text.ifEmpty { "图片" }
+                            )
+                        } else {
+                            val fallbackText = newest?.takeIf { !it.isImage }?.text
+                            if (!fallbackText.isNullOrEmpty()) {
+                                runCatching { ic.commitText(fallbackText, 1) }
+                                appendCommittedContext(fallbackText)
+                            }
                         }
                     }
                 }
@@ -768,7 +822,13 @@ class NeximeInputMethodService :
             }
             lastCommittedChineseWord = ""
             lastEnglishWord = ""
-            if (clip.text.isNotEmpty()) {
+            if (clip.isImage && !clip.imagePath.isNullOrEmpty() && !clip.mimeType.isNullOrEmpty()) {
+                commitImageFileToEditor(
+                    rawFile = File(clip.imagePath),
+                    rawMime = clip.mimeType,
+                    label = clip.text.ifEmpty { "图片" }
+                )
+            } else if (clip.text.isNotEmpty()) {
                 safeCommitText(clip.text)
                 appendCommittedContext(clip.text)
             }
@@ -781,6 +841,16 @@ class NeximeInputMethodService :
 
         override fun onAddPinnedClip(text: String) {
             if (!::clipboardStore.isInitialized) return
+            if (text == "__PIN_SYSTEM_CLIP__") {
+                val pinnedOk = clipboardStore.pinSystemClipboardNow()
+                refreshClipboardState(syncSystem = false)
+                Toast.makeText(
+                    this@NeximeInputMethodService,
+                    if (pinnedOk) "已收藏当前系统剪贴板内容" else "系统剪贴板暂无可收藏内容",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
             val candidateText = if (text.isNotBlank()) {
                 text
             } else {
@@ -2088,11 +2158,24 @@ class NeximeInputMethodService :
                 return
             }
             CandidateActionType.COPY_IMAGE -> {
+                var committedRichImage = false
                 if (::pluginBridge.isInitialized) {
-                    action.imagePath?.let { pluginBridge.copyImageToAndroidClipboard(it) }
+                    val imgPayload = action.imagePath
+                    if (!imgPayload.isNullOrEmpty()) {
+                        val prepared = pluginBridge.prepareStickerImageFile(imgPayload)
+                        if (prepared != null) {
+                            committedRichImage = commitImageFileToEditor(
+                                rawFile = prepared.first,
+                                rawMime = prepared.second,
+                                label = cand.text.ifEmpty { "表情贴图" }
+                            )
+                        } else {
+                            pluginBridge.copyImageToAndroidClipboard(imgPayload)
+                        }
+                    }
                 }
                 val fallback = action.commitText.orEmpty()
-                if (fallback.isNotEmpty()) {
+                if (!committedRichImage && fallback.isNotEmpty()) {
                     commitFinalText(fallback)
                 } else {
                     clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
@@ -2218,6 +2301,166 @@ class NeximeInputMethodService :
                 showingNextWordPredictions = true
             }
         }
+    }
+
+    /**
+     * Gboard-compatible Rich Content Commit (`InputConnectionCompat.commitContent` + `FileProvider`
+     * + `FLAG_GRANT_READ_URI_PERMISSION`) for screenshots, copied web/chat images, GIFs, and stickers.
+     *
+     * Automatically transcodes `.webp`/`.bmp` to `.png`/`.jpg` on `Dispatchers.IO` when a target
+     * app's `EditorInfo.contentMimeTypes` only advertises `image/png` or `image/jpeg`, and safely
+     * avoids `EditText.paste` URI-to-text coercion on plain-text-only inputs.
+     */
+    private fun commitImageFileToEditor(
+        rawFile: File,
+        rawMime: String,
+        label: String
+    ): Boolean {
+        if (!runCatching { rawFile.exists() && rawFile.isFile && rawFile.length() > 0L }.getOrDefault(false)) {
+            return false
+        }
+        val ic = currentInputConnection ?: return false
+        val editorInfo = currentInputEditorInfo ?: EditorInfo()
+        val supportedMimes = runCatching {
+            EditorInfoCompat.getContentMimeTypes(editorInfo)
+        }.getOrDefault(emptyArray())
+
+        fun isMimeAccepted(candidateMime: String): Boolean {
+            if (supportedMimes.isEmpty()) return false
+            return supportedMimes.any { pattern ->
+                runCatching {
+                    ClipDescription.compareMimeTypes(candidateMime, pattern) ||
+                        ClipDescription.compareMimeTypes(pattern, candidateMime)
+                }.getOrDefault(false)
+            }
+        }
+
+        val needsPngTranscode = supportedMimes.isNotEmpty() &&
+            !isMimeAccepted(rawMime) &&
+            rawMime != "image/gif" &&
+            isMimeAccepted("image/png")
+        val needsJpegTranscode = !needsPngTranscode &&
+            supportedMimes.isNotEmpty() &&
+            !isMimeAccepted(rawMime) &&
+            rawMime != "image/gif" &&
+            isMimeAccepted("image/jpeg")
+
+        if (needsPngTranscode || needsJpegTranscode) {
+            val targetMime = if (needsPngTranscode) "image/png" else "image/jpeg"
+            mainScope.launch {
+                val transcoded = withContext(Dispatchers.IO) {
+                    transcodeImageForEditorOrNull(rawFile, targetMime)
+                }
+                val finalFile = transcoded ?: rawFile
+                val finalMime = if (transcoded != null) targetMime else rawMime
+                dispatchFileProviderCommitContent(finalFile, finalMime, label, supportedMimes)
+            }
+            return true
+        }
+
+        return dispatchFileProviderCommitContent(rawFile, rawMime, label, supportedMimes)
+    }
+
+    private fun transcodeImageForEditorOrNull(sourceFile: File, targetMime: String): File? = runCatching {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(sourceFile.absolutePath, boundsOpts)
+        val w = boundsOpts.outWidth
+        val h = boundsOpts.outHeight
+        if (w <= 0 || h <= 0) return null
+        var sample = 1
+        while ((w / sample) > 2560 || (h / sample) > 2560) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeFile(sourceFile.absolutePath, decodeOpts) ?: return null
+        try {
+            val outDir = File(cacheDir, "stickers").apply { mkdirs() }
+            val ext = if (targetMime == "image/jpeg") "jpg" else "png"
+            val outFile = File(outDir, "commit_transcoded.$ext")
+            java.io.FileOutputStream(outFile).use { fos ->
+                val fmt = if (targetMime == "image/jpeg") {
+                    Bitmap.CompressFormat.JPEG
+                } else {
+                    Bitmap.CompressFormat.PNG
+                }
+                if (!bmp.compress(fmt, 92, fos)) return null
+                fos.flush()
+            }
+            outFile
+        } finally {
+            bmp.recycle()
+        }
+    }.getOrNull()
+
+    private fun dispatchFileProviderCommitContent(
+        sendFile: File,
+        sendMime: String,
+        label: String,
+        supportedMimes: Array<String>
+    ): Boolean {
+        val ic = currentInputConnection ?: return false
+        val editorInfo = currentInputEditorInfo ?: EditorInfo()
+        val contentUri = runCatching {
+            FileProvider.getUriForFile(this, "${packageName}.fileprovider", sendFile)
+        }.getOrNull() ?: return false
+
+        val targetPkg = editorInfo.packageName
+        if (!targetPkg.isNullOrBlank()) {
+            runCatching {
+                grantUriPermission(
+                    targetPkg,
+                    contentUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+
+        val description = ClipDescription(label.ifEmpty { "图片" }, arrayOf(sendMime))
+        val contentInfo = InputContentInfoCompat(contentUri, description, null)
+        val committed = runCatching {
+            InputConnectionCompat.commitContent(
+                ic,
+                editorInfo,
+                contentInfo,
+                InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+                null
+            )
+        }.getOrDefault(false)
+
+        if (committed) {
+            return true
+        }
+
+        // Fallback: copy FileProvider URI onto system ClipboardManager so apps handling rich paste via
+        // OnReceiveContentListener or manual long-press Paste still receive the image cleanly.
+        runCatching {
+            if (::clipboardStore.isInitialized) {
+                clipboardStore.markSelfPublishedClipUri(contentUri)
+            }
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newUri(contentResolver, label.ifEmpty { "图片" }, contentUri))
+        }
+
+        val editorAcceptsRichImage = supportedMimes.any { pattern ->
+            runCatching {
+                ClipDescription.compareMimeTypes(sendMime, pattern) ||
+                    ClipDescription.compareMimeTypes("image/*", pattern) ||
+                    pattern == "*/*"
+            }.getOrDefault(false)
+        }
+        if (editorAcceptsRichImage) {
+            val pasted = runCatching {
+                ic.performContextMenuAction(android.R.id.paste)
+            }.getOrDefault(false)
+            if (pasted) return true
+        }
+
+        Toast.makeText(
+            this,
+            "当前输入框不支持直接插入图片，已复制到剪贴板",
+            Toast.LENGTH_SHORT
+        ).show()
+        return false
     }
 
     private fun commitRawBuffer() {

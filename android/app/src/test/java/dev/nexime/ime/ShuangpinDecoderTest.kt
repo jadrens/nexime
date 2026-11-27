@@ -314,4 +314,46 @@ class ShuangpinDecoderTest {
         // Unknown schema IDs must never consume `;`
         assertFalse(ShuangpinDecoder.shouldConsumeSemicolonAsShuangpin("bzj", "nonexistent_schema"))
     }
+
+    @Test
+    fun clipboardImageSnifferAndIdentity_detectPngJpegGifWebpAndRejectNonImages() {
+        val pngHeader = byteArrayOf(
+            0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(),
+            0x0D, 0x0A, 0x1A, 0x0A
+        )
+        assertEquals("image/png" to "png", AndroidClipboardStore.sniffImageMimeAndExt(pngHeader, pngHeader.size))
+
+        val jpegHeader = byteArrayOf(
+            0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x00, 0x10
+        )
+        assertEquals("image/jpeg" to "jpg", AndroidClipboardStore.sniffImageMimeAndExt(jpegHeader, jpegHeader.size))
+
+        val gifHeader = "GIF89a\u0001\u0000".toByteArray(Charsets.US_ASCII)
+        assertEquals("image/gif" to "gif", AndroidClipboardStore.sniffImageMimeAndExt(gifHeader, gifHeader.size))
+
+        val webpHeader = "RIFF\u0024\u0000\u0000\u0000WEBPVP8 ".toByteArray(Charsets.ISO_8859_1)
+        assertEquals("image/webp" to "webp", AndroidClipboardStore.sniffImageMimeAndExt(webpHeader, webpHeader.size))
+
+        val textHeader = "hello world not an image".toByteArray(Charsets.UTF_8)
+        assertEquals(null, AndroidClipboardStore.sniffImageMimeAndExt(textHeader, textHeader.size))
+
+        val imgClip = ClipboardClipItem(
+            id = "c1",
+            text = "屏幕截图",
+            timestampMs = 1000L,
+            imagePath = "/data/user/0/dev.nexime.ime/files/clipboard_images/clip_1.png",
+            mimeType = "image/png",
+            sourceUriKey = "content://media/external/images/media/42"
+        )
+        assertTrue(imgClip.isImage)
+        assertEquals("img:content://media/external/images/media/42", imgClip.identityKey)
+
+        val txtClip = ClipboardClipItem(
+            id = "c2",
+            text = "测试剪贴板文本",
+            timestampMs = 1001L
+        )
+        assertFalse(txtClip.isImage)
+        assertEquals("txt:测试剪贴板文本", txtClip.identityKey)
+    }
 }

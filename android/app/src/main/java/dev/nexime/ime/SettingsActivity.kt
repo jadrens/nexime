@@ -1,5 +1,6 @@
 package dev.nexime.ime
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -507,6 +508,52 @@ class SettingsActivity : ComponentActivity() {
             }
 
             val context = LocalContext.current
+            var hasScreenshotMediaPerm by remember {
+                mutableStateOf(AndroidClipboardStore.hasMediaReadPermission(context))
+            }
+            val screenshotPermLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { granted ->
+                hasScreenshotMediaPerm = granted || AndroidClipboardStore.hasMediaReadPermission(context)
+                if (hasScreenshotMediaPerm) {
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        "已开启截屏自动感知（截屏后打开键盘即可直接粘贴）",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    if (intent?.getBooleanExtra("request_screenshot_permission", false) == true) {
+                        finish()
+                    }
+                } else {
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        "未授予相册权限（复制图片到系统剪贴板仍可免权限直接粘贴）",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                if (intent?.getBooleanExtra("request_screenshot_permission", false) == true) {
+                    intent?.removeExtra("request_screenshot_permission")
+                    if (!AndroidClipboardStore.hasMediaReadPermission(context)) {
+                        val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            Manifest.permission.READ_MEDIA_IMAGES
+                        } else {
+                            Manifest.permission.READ_EXTERNAL_STORAGE
+                        }
+                        screenshotPermLauncher.launch(perm)
+                    } else {
+                        Toast.makeText(
+                            this@SettingsActivity,
+                            "截屏自动感知已处于开启状态",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        finish()
+                    }
+                }
+            }
+
             val systemDark = isSystemInDarkTheme()
             val useDarkTheme = when (themeMode) {
                 "dark" -> true

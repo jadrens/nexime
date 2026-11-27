@@ -4,6 +4,13 @@
     <!-- Optional vibrators for tactile keystroke haptics -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Optional permissions to auto-detect recent system screenshots like Gboard Clipboard -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <application
         android:allowBackup="true"
         android:label="@string/app_name"

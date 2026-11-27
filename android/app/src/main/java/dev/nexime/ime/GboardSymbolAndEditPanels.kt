@@ -3,10 +3,14 @@ package dev.nexime.ime
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.UserManager
 import android.text.Html
+import android.util.LruCache
 import android.view.KeyEvent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,8 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,11 +66,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal data class SymbolCategorySpec(
     val id: String,
@@ -548,6 +557,44 @@ private fun truncateSafeClipboardText(text: String, maxChars: Int = MAX_CLIPBOAR
     if (maxChars <= 0) return ""
     val cut = if (Character.isHighSurrogate(text[maxChars - 1])) maxChars - 1 else maxChars
     return if (cut <= 0) "" else text.substring(0, cut).trimEnd()
+}
+
+private val clipboardThumbCache = object : LruCache<String, ImageBitmap>(28) {}
+
+@Composable
+internal fun rememberClipboardThumbnail(imagePath: String?, targetPx: Int = 220): ImageBitmap? {
+    if (imagePath.isNullOrEmpty()) return null
+    val cacheKey = "$imagePath@$targetPx"
+    var bitmap by remember(cacheKey) {
+        mutableStateOf(synchronized(clipboardThumbCache) { clipboardThumbCache.get(cacheKey) })
+    }
+    LaunchedEffect(cacheKey) {
+        if (bitmap != null) return@LaunchedEffect
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching {
+                val f = java.io.File(imagePath)
+                if (!f.exists() || !f.isFile || f.length() <= 0L) return@runCatching null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(imagePath, bounds)
+                val w = bounds.outWidth
+                val h = bounds.outHeight
+                if (w <= 0 || h <= 0) return@runCatching null
+                var sample = 1
+                while ((w / sample) > targetPx * 2 && (h / sample) > targetPx * 2) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(imagePath, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
+        if (decoded != null) {
+            synchronized(clipboardThumbCache) {
+                clipboardThumbCache.put(cacheKey, decoded)
+            }
+            bitmap = decoded
+        }
+    }
+    return bitmap
 }
 
 internal fun resolveVisibleToolbarSlots(rawOrder: List<String>, maxCount: Int = 5): List<String> {
@@ -1788,13 +1835,7 @@ fun GboardClipboardPanel(
                         .border(0.5.dp, colors.divider, RoundedCornerShape(50))
                         .clickable {
                             callbacks.onKeyPressHaptic()
-                            val sysClip = readSystemClipboardPlainText(context)
-                            if (!sysClip.isNullOrEmpty()) {
-                                callbacks.onAddPinnedClip(sysClip)
-                            } else {
-                                phraseDraft = ""
-                                showInlineAdder = true
-                            }
+                            callbacks.onAddPinnedClip("__PIN_SYSTEM_CLIP__")
                         }
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center
@@ -1806,6 +1847,36 @@ fun GboardClipboardPanel(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
                     )
+                }
+
+                if (!AndroidClipboardStore.hasMediaReadPermission(context)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(50))
+                            .background(colors.modifierKeyBg)
+                            .border(0.5.dp, colors.divider, RoundedCornerShape(50))
+                            .clickable {
+                                callbacks.onKeyPressHaptic()
+                                runCatching {
+                                    val intent = Intent(context, SettingsActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        putExtra("request_screenshot_permission", true)
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "📸 开启截屏自动感知",
+                            color = colors.candidateHighlightText,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 PRESET_QUICK_PHRASES.forEach { preset ->
@@ -2025,7 +2096,7 @@ fun GboardClipboardPanel(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "复制任意文字后打开键盘即自动收录 · 点击上方「粘贴」可直接粘贴当前剪贴板",
+                        text = "复制文字、图片或截屏后打开键盘即自动收录 · 点击上方「粘贴」可直接插入截图与文字",
                         color = colors.keyHintLabel,
                         fontSize = 11.5.sp,
                         textAlign = TextAlign.Center,
@@ -2069,6 +2140,8 @@ private fun ClipboardGridCard(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalGboardColors.current
+    val thumb = if (clip.isImage) rememberClipboardThumbnail(clip.imagePath, targetPx = 240) else null
+
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -2086,18 +2159,67 @@ private fun ClipboardGridCard(
                 callbacks.onKeyPressHaptic()
                 callbacks.onCommitClipboardClip(clip)
             }
-            .padding(start = 8.dp, end = 3.dp, top = 6.dp, bottom = 6.dp),
+            .padding(start = if (clip.isImage) 5.dp else 8.dp, end = 3.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = clip.text.replace(Regex("\\s+"), " ").trim(),
-            color = colors.keyLabel,
-            fontSize = 12.5.sp,
-            lineHeight = 15.5.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        if (clip.isImage) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(colors.modifierKeyBg),
+                contentAlignment = Alignment.Center
+            ) {
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb,
+                        contentDescription = clip.text,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = "🖼 ${clip.text.ifEmpty { "图片" }}",
+                        color = colors.keyHintLabel,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                val badgeText = when {
+                    clip.mimeType == "image/gif" -> "GIF"
+                    clip.text.contains("截图") || clip.text.contains("截屏") -> "截图"
+                    else -> "图片"
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(3.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.Black.copy(alpha = 0.58f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = clip.text.replace(Regex("\\s+"), " ").trim(),
+                color = colors.keyLabel,
+                fontSize = 12.5.sp,
+                lineHeight = 15.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
         Spacer(modifier = Modifier.width(2.dp))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

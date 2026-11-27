@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="nexime_stickers" path="stickers/" />
     <files-path name="nexime_assets" path="assets/" />
+    <files-path name="nexime_clipboard_images" path="clipboard_images/" />
 </paths>
