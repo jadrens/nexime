@@ -104,30 +104,32 @@ std::vector<proto::CandidateItem> parse_cloud(
         const auto first = text.find_first_not_of(" \t\r\n");
         if (first == std::string::npos) continue;
         text = text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
-        size_t han = 0, pos = 0;
+        size_t han = 0, length = 0, pos = 0;
         bool valid = true;
         while (pos < text.size()) {
             const auto cp = util::utf8_decode_one(text, pos);
+            ++length;
             if (util::is_hanzi_codepoint(cp)) ++han;
             else if (!((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ||
                        (cp >= '0' && cp <= '9'))) { valid = false; break; }
         }
         if (!valid || !han) continue;
         size_t consumed = syllables.size();
-        if (i < lengths.size() && lengths[i].is_number_unsigned()) {
-            const auto matched = lengths[i].get<size_t>();
-            if (matched > 0 && matched < query.size()) {
-                std::string prefix(query.substr(0, matched));
-                prefix.erase(std::remove(prefix.begin(), prefix.end(), '\''), prefix.end());
-                consumed = 0;
-                std::string expanded;
-                for (const auto &syllable : syllables) {
-                    expanded += syllable;
-                    ++consumed;
-                    if (expanded.size() >= prefix.size()) break;
-                }
-                if (expanded != prefix) continue;
+        const auto matched = i < lengths.size() && lengths[i].is_number_unsigned()
+            ? lengths[i].get<size_t>() : query.size();
+        if (matched > 0 && matched < query.size()) {
+            std::string prefix(query.substr(0, matched));
+            prefix.erase(std::remove(prefix.begin(), prefix.end(), '\''), prefix.end());
+            consumed = 0;
+            std::string expanded;
+            for (const auto &syllable : syllables) {
+                expanded += syllable;
+                ++consumed;
+                if (expanded.size() >= prefix.size()) break;
             }
+            if (expanded != prefix) continue;
+        } else if (provider == "google" && han == length) {
+            consumed = std::min(han, syllables.size());
         }
         if ((provider != "google" && han != consumed) || !seen.insert(text).second) continue;
         proto::CandidateItem word;

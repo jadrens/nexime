@@ -680,13 +680,14 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     int requests = 0;
     bool block = false, release = false;
     std::vector<proto::KeyReply> updates;
-    eng.set_cloud_transport_for_testing([&](std::string_view, const std::string &, const CloudCancelled &) {
+    auto mock_baidu = [&](std::string_view, const std::string &, const CloudCancelled &) {
         std::unique_lock lock(mu);
         ++requests;
         cv.notify_all();
         if (block) cv.wait_for(lock, 3s, [&]{ return release; });
         return std::optional<std::string>(cloud_words);
-    });
+    };
+    eng.set_cloud_transport_for_testing(mock_baidu);
     eng.set_async_state_callback([&](const proto::KeyReply &reply) {
         if (reply.ic != ic || reply.async_candidates.empty()) return;
         std::lock_guard lock(mu);
@@ -736,6 +737,24 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     }
 
     eng.handle_reset(ic, "cleanup");
+    eng.apply_settings_patch({{"cloudPinyin", {{"provider", "google"}}}});
+    eng.set_cloud_transport_for_testing([](std::string_view, const std::string &, const CloudCancelled &) ->
+        std::optional<std::string> {
+        return R"(["SUCCESS",[["beijing",["蓓","呗"],[],{"matched_length":[7,3]}]]])";
+    });
+    type_ascii(eng, "beijing", ic);
+    const auto short_row = wait_for_row();
+    EXPECT_EQ(short_row.async_candidates.size(), size_t(2));
+    if (!short_row.async_candidates.empty()) {
+        EXPECT_EQ(short_row.async_candidates[0].consumed_syllables, 1);
+        send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic);
+        const auto partial = send_key(eng, proto::SYM_RETURN, "Return", 0, false, ic);
+        EXPECT_EQ(partial.commit, std::string("蓓"));
+        EXPECT_EQ(partial.preedit, std::string("jing"));
+    }
+    eng.handle_reset(ic, "cleanup");
+    eng.apply_settings_patch({{"cloudPinyin", {{"provider", "baidu"}}}});
+    eng.set_cloud_transport_for_testing(mock_baidu);
     int waiting_for;
     {
         std::lock_guard lock(mu);
