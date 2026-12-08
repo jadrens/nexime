@@ -465,7 +465,10 @@ export default definePlugin({
   id: "stickers",
   name: "表情包与贴纸引擎",
   version: "1.0.0",
-  description: "支持 /bqb 与 /img 网格表情画廊、wl-copy 剪贴板复制及拼音内联贴纸预览",
+  author: "Nexime Team",
+  platforms: ["linux", "windows"],
+  triggers: ["/bqb", "/img"],
+  description: "支持 /bqb 与 /img 网格表情画廊、剪贴板复制及拼音内联贴纸预览",
   async onLoad() {
     await ensureBuiltinStickers();
   },

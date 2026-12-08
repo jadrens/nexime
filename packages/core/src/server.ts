@@ -6,6 +6,11 @@ import type { KeyInputEvent, RenderState } from "@nexime/sdk";
 import { NeximePipeline, type StateUpdatePayload } from "./pipeline";
 import { PluginHost } from "./plugin_host";
 import { STICKERS_DIR } from "./plugins/stickers";
+import {
+  FALLBACK_PANEL_HTML,
+  FALLBACK_PLAYGROUND_HTML,
+  tryHandleSettingsAndPluginsRoute,
+} from "./server_settings_api";
 
 interface WsClientData {
   role: "overlay" | "playground" | "unknown";
@@ -68,117 +73,6 @@ function isExistingRegularFile(filePath: string | null): filePath is string {
     return false;
   }
 }
-
-const FALLBACK_PANEL_HTML = `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>Nexime Panel</title>
-<style>
-  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; user-select: none; }
-  #root { display: inline-block; padding: 6px; }
-  .bar { background: rgba(15, 23, 42, 0.92); color: #f8fafc; border: 1px solid rgba(99, 102, 241, 0.45); border-radius: 14px; padding: 10px 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.38); min-width: 240px; }
-  .pre { font-size: 13px; color: #a5b4fc; margin-bottom: 6px; font-weight: 600; }
-  .cands { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .cand { padding: 4px 10px; border-radius: 8px; cursor: pointer; font-size: 15px; display: flex; align-items: center; gap: 6px; }
-  .cand.active { background: rgba(99, 102, 241, 0.35); color: #fff; font-weight: 700; }
-  .preview { margin-top: 8px; }
-</style>
-</head>
-<body>
-<div id="root"></div>
-<script>
-  const root = document.getElementById("root");
-  const params = new URLSearchParams(location.search);
-  const role = params.get("role") || "overlay";
-  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?role=" + role);
-  ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role }));
-  ws.onmessage = (ev) => {
-    let msg;
-    try {
-      msg = JSON.parse(ev.data);
-    } catch {
-      return;
-    }
-    if (!msg || msg.type !== "render" || !msg.state) return;
-    const st = msg.state;
-    if (!st.visible) {
-      root.innerHTML = "";
-      document.title = "NEXIME:" + JSON.stringify({ visible: false, x: st.anchor.x, y: st.anchor.y, w: 1, h: 1 });
-      return;
-    }
-    const candsHtml = st.candidates.map((c, i) =>
-      '<div class="cand ' + (i === st.cursorInPage ? 'active' : '') + '" data-idx="' + i + '">' +
-      '<span>' + (i + 1) + '. ' + (c.displayText || c.text) + '</span></div>'
-    ).join("");
-    const activeCand = st.candidates[st.cursorInPage] || st.candidates.find(c => c.rich && c.rich.pinned);
-    const previewHtml = activeCand && activeCand.rich && activeCand.rich.html ? '<div class="preview">' + activeCand.rich.html + '</div>' : '';
-    root.innerHTML = '<div class="bar"><div class="pre">' + (st.auxUp || st.preedit) + '</div><div class="cands">' + candsHtml + '</div>' + previewHtml + '</div>';
-    requestAnimationFrame(() => {
-      const rect = root.getBoundingClientRect();
-      const w = Math.max(200, Math.ceil(rect.width));
-      const h = Math.max(48, Math.ceil(rect.height));
-      const x = Math.max(0, Math.min((st.anchor.screenW || 1920) - w, Math.round(st.anchor.x)));
-      const y = Math.max(0, Math.min((st.anchor.screenH || 1080) - h, Math.round(st.anchor.y + (st.anchor.cursorH || 24) + 6)));
-      document.title = "NEXIME:" + JSON.stringify({ visible: true, x, y, w, h });
-    });
-  };
-  root.addEventListener("click", (e) => {
-    const commitBtn = e.target.closest("[data-nexime-commit]");
-    if (commitBtn) {
-      ws.send(JSON.stringify({ type: "direct_commit", ic: "default", text: commitBtn.getAttribute("data-nexime-commit") }));
-      return;
-    }
-    const candEl = e.target.closest("[data-idx]");
-    if (candEl) {
-      ws.send(JSON.stringify({ type: "select_on_page", ic: "default", index: Number(candEl.getAttribute("data-idx")) }));
-    }
-  });
-</script>
-</body>
-</html>`;
-
-const FALLBACK_PLAYGROUND_HTML = `<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8" />
-<title>Nexime Playground</title>
-<style>
-  body { background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; padding: 32px; max-width: 900px; margin: 0 auto; }
-  input { width: 100%; padding: 12px 16px; border-radius: 10px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 16px; }
-  pre { background: #1e293b; padding: 16px; border-radius: 12px; overflow: auto; font-size: 12px; }
-</style>
-</head>
-<body>
-  <h2>Nexime Core Playground (Fallback UI)</h2>
-  <input id="inp" placeholder="输入拼音或命令，例如 xiangfengzhinai, /calc 1024*768, /bqb, /color #4f46e5, /sys" />
-  <div id="preview" style="margin-top:16px;"></div>
-  <pre id="state"></pre>
-  <script>
-    const inp = document.getElementById("inp");
-    const stateEl = document.getElementById("state");
-    const prevEl = document.getElementById("preview");
-    const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?role=playground");
-    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", role: "playground" }));
-    ws.onmessage = (e) => {
-      let msg;
-      try {
-        msg = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      if (msg && msg.type === "render" && msg.state) {
-        stateEl.textContent = JSON.stringify(msg.state, null, 2);
-        const c = msg.state.candidates?.[0];
-        prevEl.innerHTML = c?.rich?.html || "";
-      }
-    };
-    inp.addEventListener("input", () => {
-      fetch("/api/simulate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: inp.value, ctx: "芳文社" }) });
-    });
-  </script>
-</body>
-</html>`;
 
 export interface NeximeServerOptions {
   unixSocketPath?: string;
@@ -574,6 +468,18 @@ export class NeximeServer {
         return new Response("WebSocket upgrade failed", { status: 400, headers: CORS_HEADERS });
       }
 
+      // 1.5. Shared Cross-Platform Settings & Plugin Center routes (/settings, /api/settings, /api/plugins/*)
+      const settingsResp = await tryHandleSettingsAndPluginsRoute({
+        req,
+        pathname,
+        pipeline: this.pipeline,
+        panelDistDir: this.panelDistDir,
+        corsHeaders: CORS_HEADERS,
+      });
+      if (settingsResp) {
+        return settingsResp;
+      }
+
       // 2. JSON APIs
       if (pathname === "/api/status" && req.method === "GET") {
         const active = this.pipeline.sessions.getActive();
@@ -596,17 +502,6 @@ export class NeximeServer {
             pluginCount: this.pipeline.pluginHost.getDiagnostics().length,
             totalHotReloads: this.pipeline.pluginHost.totalHotReloads,
             state: rs,
-          },
-          { headers: CORS_HEADERS }
-        );
-      }
-
-      if (pathname === "/api/plugins" && req.method === "GET") {
-        return Response.json(
-          {
-            ok: true,
-            totalHotReloads: this.pipeline.pluginHost.totalHotReloads,
-            plugins: this.pipeline.pluginHost.getDiagnostics(),
           },
           { headers: CORS_HEADERS }
         );

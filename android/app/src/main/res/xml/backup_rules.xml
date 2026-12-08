@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Exclude private user dictionary, journal/temp files, re-extractable models, clipboard images, and prefs (may contain API keys) from Auto Backup (API <= 30) -->
+    <exclude domain="file" path="models" />
+    <exclude domain="file" path="clipboard_images" />
+    <exclude domain="sharedpref" path="nexime_ime_prefs.xml" />
+</full-backup-content>

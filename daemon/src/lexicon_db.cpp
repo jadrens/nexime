@@ -1,22 +1,23 @@
 #include "lexicon_db.hpp"
+#include "lexicon_db_internal.hpp"
 #include "pinyin_segment.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <limits>
 #include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
-#include <sstream>
-#include <unordered_set>
 
 namespace qwen_pinyin {
 
-namespace {
+namespace detail {
 
 std::shared_ptr<std::recursive_mutex> get_lexicon_mutex(const LexiconDB *self,
-                                                        bool erase = false) {
+                                                        bool erase) {
     static std::mutex s_reg_mu;
     static std::unordered_map<const LexiconDB *,
                               std::shared_ptr<std::recursive_mutex>>
@@ -38,63 +39,19 @@ std::shared_ptr<std::recursive_mutex> get_lexicon_mutex(const LexiconDB *self,
     return ptr;
 }
 
-bool is_extended_hanzi_cp(uint32_t cp) {
-    return cp == 0x3007 ||
-           (cp >= 0x3400 && cp <= 0x4DBF) ||
-           (cp >= 0x4E00 && cp <= 0x9FFF) ||
-           (cp >= 0xF900 && cp <= 0xFAFF) ||
-           (cp >= 0x20000 && cp <= 0x2EE5F) ||
-           (cp >= 0x2F800 && cp <= 0x2FA1F) ||
-           (cp >= 0x30000 && cp <= 0x323AF);
-}
+} // namespace detail
 
-bool is_single_or_incomplete_py_tok(const std::string &t) {
-    return (t.size() == 6 && t.rfind("<py:", 0) == 0 && t.back() == '>') ||
-           t == "<py:zh>" || t == "<py:ch>" || t == "<py:sh>";
-}
-
-std::vector<std::string> split_space_tokens(const char *txt) {
-    std::vector<std::string> out;
-    if (!txt) {
-        return out;
-    }
-    std::istringstream iss(txt);
-    std::string tok;
-    while (iss >> tok) {
-        out.push_back(std::move(tok));
-    }
-    return out;
-}
-
-std::string strip_ws(const std::string &s) {
-    std::string out;
-    out.reserve(s.size());
-    for (char c : s) {
-        if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
-            out.push_back(c);
-        }
-    }
-    return out;
-}
-
-bool starts_with_at(const std::string &hay, size_t offset,
-                    const std::string &needle) {
-    if (offset > hay.size() || needle.size() > hay.size() - offset) {
-        return false;
-    }
-    return hay.compare(offset, needle.size(), needle) == 0;
-}
-
-bool boundary_inside(const std::set<size_t> &boundaries, size_t lo,
-                     size_t hi) {
-    if (boundaries.empty()) {
-        return false;
-    }
-    auto it = boundaries.upper_bound(lo);
-    return it != boundaries.end() && *it < hi;
-}
-
-} // namespace
+using detail::boundary_inside;
+using detail::count_fuzzy_syl_mismatches;
+using detail::extract_full_syllables;
+using detail::get_lexicon_mutex;
+using detail::is_extended_hanzi_cp;
+using detail::is_single_or_incomplete_py_tok;
+using detail::split_space_tokens;
+using detail::starts_with_at;
+using detail::strip_ws;
+using detail::subspan_entry_boost;
+using detail::syls_exact_match_slice;
 
 LexiconDB::~LexiconDB() {
     auto mu = get_lexicon_mutex(this);
@@ -246,11 +203,79 @@ bool LexiconDB::init(const std::string &sqlite_path,
     syl_set_.swap(new_syl_set);
     reverse_typo_by_true_.swap(new_rev_typo);
     char_pinyin_.swap(new_char_pinyin);
+    top_single_chars_.clear();
+    load_single_chars_fallback(sqlite_path);
+    build_shuangpin_typo_maps();
 
     std::cerr << "[LexiconDB] syllables=" << syl_set_.size()
               << " typo_keys=" << reverse_typo_by_true_.size()
-              << " char_pinyin=" << char_pinyin_.size() << "\n";
+              << " char_pinyin=" << char_pinyin_.size()
+              << " single_chars=" << top_single_chars_.size()
+              << " sp_typo=(ms:" << sp_typo_microsoft_.size()
+              << ",xh:" << sp_typo_xiaohe_.size()
+              << ",zrm:" << sp_typo_ziranma_.size() << ")\n";
     return true;
+}
+
+void LexiconDB::load_single_chars_fallback(const std::string &sqlite_path) {
+    std::vector<std::filesystem::path> candidates;
+    if (!sqlite_path.empty()) {
+        auto dir = std::filesystem::path(sqlite_path).parent_path();
+        if (!dir.empty()) {
+            candidates.push_back(dir / "single_chars.json");
+        }
+    }
+    const char *xdg = std::getenv("XDG_DATA_HOME");
+    std::string data_home;
+    if (xdg && std::strlen(xdg) > 0) {
+        data_home = xdg;
+    } else {
+        const char *home = std::getenv("HOME");
+        if (home && std::strlen(home) > 0) {
+            data_home = std::string(home) + "/.local/share";
+        }
+    }
+    if (!data_home.empty()) {
+        candidates.push_back(std::filesystem::path(data_home) / "nexime" / "single_chars.json");
+    }
+
+    for (const auto &p : candidates) {
+        std::error_code ec;
+        if (!std::filesystem::exists(p, ec)) {
+            continue;
+        }
+        try {
+            std::ifstream ifs(p);
+            if (!ifs) continue;
+            nlohmann::json j = nlohmann::json::parse(ifs);
+            if (!j.is_object()) continue;
+            std::unordered_map<std::string, std::vector<std::string>> loaded;
+            loaded.reserve(j.size());
+            for (auto it = j.begin(); it != j.end(); ++it) {
+                if (!it.value().is_array()) continue;
+                std::vector<std::string> chars;
+                chars.reserve(4);
+                for (const auto &entry : it.value()) {
+                    if (entry.is_array() && !entry.empty() && entry[0].is_string()) {
+                        std::string ch = entry[0].get<std::string>();
+                        if (!ch.empty()) {
+                            chars.push_back(std::move(ch));
+                            if (chars.size() >= 4) break;
+                        }
+                    }
+                }
+                if (!chars.empty()) {
+                    loaded.emplace(it.key(), std::move(chars));
+                }
+            }
+            if (!loaded.empty()) {
+                top_single_chars_.swap(loaded);
+                return;
+            }
+        } catch (...) {
+            // Optional fallback asset; ignore parse errors
+        }
+    }
 }
 
 void LexiconDB::release_memory() {
@@ -374,8 +399,52 @@ std::vector<RawLexEntry> LexiconDB::query_table(sqlite3_stmt *stmt,
     return rows;
 }
 
+bool LexiconDB::query_exact_word(const std::string &py_key,
+                                 const std::string &word,
+                                 RawLexEntry &out_entry) const {
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
+    if (!stmt_exact_word_ || py_key.empty() || word.empty()) {
+        return false;
+    }
+    sqlite3_reset(stmt_exact_word_);
+    sqlite3_clear_bindings(stmt_exact_word_);
+    if (sqlite3_bind_text(stmt_exact_word_, 1, py_key.data(),
+                          static_cast<int>(py_key.size()),
+                          SQLITE_TRANSIENT) != SQLITE_OK ||
+        sqlite3_bind_text(stmt_exact_word_, 2, word.data(),
+                          static_cast<int>(word.size()),
+                          SQLITE_TRANSIENT) != SQLITE_OK) {
+        sqlite3_reset(stmt_exact_word_);
+        sqlite3_clear_bindings(stmt_exact_word_);
+        return false;
+    }
+    bool found = false;
+    if (sqlite3_step(stmt_exact_word_) == SQLITE_ROW) {
+        const char *w =
+            reinterpret_cast<const char *>(sqlite3_column_text(stmt_exact_word_, 0));
+        double b = sqlite3_column_double(stmt_exact_word_, 1);
+        const char *sy =
+            reinterpret_cast<const char *>(sqlite3_column_text(stmt_exact_word_, 2));
+        const char *sr =
+            reinterpret_cast<const char *>(sqlite3_column_text(stmt_exact_word_, 3));
+        if (w) {
+            out_entry = RawLexEntry{
+                w,
+                b,
+                split_space_tokens(sy),
+                sr ? sr : "",
+            };
+            found = true;
+        }
+    }
+    sqlite3_reset(stmt_exact_word_);
+    sqlite3_clear_bindings(stmt_exact_word_);
+    return found;
+}
+
 double LexiconDB::lookup_exact_boost(const std::string &cand,
-                                       const std::string &py_clean) const {
+                                     const std::string &py_clean) const {
     if (py_clean.empty()) {
         return 0.0;
     }
@@ -391,6 +460,79 @@ double LexiconDB::lookup_exact_boost(const std::string &cand,
         }
     }
     return 0.0;
+}
+
+double LexiconDB::lookup_subspan_boost(
+    const std::string &cand_in,
+    const std::vector<std::string> &seg_tokens) const {
+    std::string cand = strip_ws(cand_in);
+    if (cand.empty() || !db_) {
+        return 0.0;
+    }
+    std::vector<std::string> syls;
+    if (!extract_full_syllables(seg_tokens, syls) || syls.size() < 3 ||
+        syls.size() > 24) {
+        return 0.0;
+    }
+    auto chars = split_utf8_chars(cand);
+    const size_t n = syls.size();
+    if (chars.size() != n) {
+        return 0.0;
+    }
+
+    auto mu = get_lexicon_mutex(this);
+    std::lock_guard<std::recursive_mutex> lock(*mu);
+    if (!stmt_exact_word_ && !stmt_exact_) {
+        return 0.0;
+    }
+
+    std::vector<double> dp(n + 1, 0.0);
+    for (size_t j = 1; j <= n; ++j) {
+        double best = dp[j - 1];
+        const size_t max_len = std::min<size_t>(6, j);
+        for (size_t len = 2; len <= max_len; ++len) {
+            const size_t i = j - len;
+            std::string py_slice;
+            std::string word_slice;
+            for (size_t k = i; k < j; ++k) {
+                py_slice += syls[k];
+                word_slice += chars[k];
+            }
+
+            double span_b = 0.0;
+            RawLexEntry entry;
+            if (query_exact_word(py_slice, word_slice, entry)) {
+                if (entry.syls.empty() ||
+                    syls_exact_match_slice(entry.syls, syls, i, len)) {
+                    span_b = subspan_entry_boost(len, entry.boost, entry.src);
+                }
+            } else if (len >= 3 && stmt_fuzzy_) {
+                std::string fkey = fuzzy_canonical_str(py_slice);
+                auto fhits = query_table(stmt_fuzzy_, fkey);
+                for (const auto &fh : fhits) {
+                    if (fh.word == word_slice) {
+                        int mm = count_fuzzy_syl_mismatches(fh.syls, syls, i, len,
+                                                            true);
+                        if (mm >= 0 && mm <= 2) {
+                            span_b = 0.70 *
+                                     subspan_entry_boost(len, fh.boost, fh.src);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (span_b > 0.0) {
+                double cand_sc = dp[i] + span_b;
+                if (cand_sc > best) {
+                    best = cand_sc;
+                }
+            }
+        }
+        dp[j] = best;
+    }
+
+    return std::min(12.0, dp[n]);
 }
 
 PhoneticMatch LexiconDB::match_pinyin_to_hanzi(const std::string &cand_in,
@@ -535,333 +677,6 @@ PhoneticMatch LexiconDB::match_pinyin_to_hanzi(const std::string &cand_in,
         }
     }
     return {false, 0, 0.0};
-}
-
-PhoneticMatch LexiconDB::match_pinyin_to_hanzi_typo(const std::string &cand_in,
-                                                    const std::string &py_raw,
-                                                    int max_typos) const {
-    max_typos = std::max(0, std::min(max_typos, 8));
-    std::string cand = strip_ws(cand_in);
-    if (cand.empty()) {
-        return {false, 0, 0.0};
-    }
-    ParsedPinyin pp = parse_py_input(py_raw);
-    const std::string &py_clean = pp.py_clean;
-    if (py_clean.empty()) {
-        return {false, 0, 0.0};
-    }
-
-    auto mu = get_lexicon_mutex(this);
-    std::lock_guard<std::recursive_mutex> lock(*mu);
-
-    auto cand_chars = split_utf8_chars(cand);
-    const size_t n_c = cand_chars.size();
-    const size_t n_p = py_clean.size();
-    if (n_c == 0) {
-        return {false, 0, 0.0};
-    }
-    for (const auto &ch : cand_chars) {
-        uint32_t cp = utf8_first_cp(ch);
-        if (!is_hanzi_cp(cp) && !is_extended_hanzi_cp(cp) &&
-            !is_ascii_alnum_cp(cp) && char_pinyin_.find(ch) == char_pinyin_.end()) {
-            return {false, 0, 0.0};
-        }
-    }
-
-    struct StateVal {
-        int8_t status = -1; // -1 = unvisited, 0 = impossible, 1 = ok
-        int abbrevs = 0;
-        double typo_cost = 0.0;
-    };
-
-    auto run_typo_dp = [&](bool allow_abbrev) -> StateVal {
-        const size_t t_dim = static_cast<size_t>(max_typos + 1);
-        const size_t p_stride = t_dim;
-        const size_t c_stride = (n_p + 1) * p_stride;
-        std::vector<StateVal> memo((n_c + 1) * c_stride);
-
-        auto dp = [&](auto &self, size_t ci, size_t pi, int used) -> StateVal {
-            StateVal &cell = memo[ci * c_stride + pi * p_stride + used];
-            if (cell.status != -1) {
-                return cell;
-            }
-            if (ci == n_c) {
-                cell.status = (pi == n_p) ? 1 : 0;
-                return cell;
-            }
-            if (pi >= n_p) {
-                cell.status = 0;
-                return cell;
-            }
-
-            StateVal best;
-            best.status = 0;
-            auto consider = [&](int abbr, double cost) {
-                if (best.status != 1) {
-                    best = {1, abbr, cost};
-                    return;
-                }
-                double c_score = cost + 1.2 * abbr;
-                double b_score = best.typo_cost + 1.2 * best.abbrevs;
-                if (c_score < b_score) {
-                    best = {1, abbr, cost};
-                }
-            };
-
-            const std::string &ch = cand_chars[ci];
-            uint32_t cp = utf8_first_cp(ch);
-            if (is_ascii_alnum_cp(cp)) {
-                char lower_c = static_cast<char>(cp);
-                if (lower_c >= 'A' && lower_c <= 'Z') {
-                    lower_c = static_cast<char>(lower_c - 'A' + 'a');
-                }
-                if (py_clean[pi] == lower_c) {
-                    auto sub = self(self, ci + 1, pi + 1, used);
-                    if (sub.status == 1) {
-                        consider(sub.abbrevs, sub.typo_cost);
-                    }
-                }
-                return cell = best;
-            }
-
-            const auto &readings = get_char_readings(ch);
-
-            // 1. Exact full syllable matches
-            for (const auto &syl : readings) {
-                size_t L = syl.size();
-                if (pi + L <= n_p && starts_with_at(py_clean, pi, syl)) {
-                    if (boundary_inside(pp.boundaries, pi, pi + L)) continue;
-                    auto sub = self(self, ci + 1, pi + L, used);
-                    if (sub.status == 1) {
-                        consider(sub.abbrevs, sub.typo_cost);
-                    }
-                }
-            }
-
-            // 2. Valid-syllable typo neighbors
-            if (used < max_typos) {
-                std::unordered_map<std::string, double> best_nb;
-                for (const auto &syl : readings) {
-                    auto it = reverse_typo_by_true_.find(syl);
-                    if (it == reverse_typo_by_true_.end()) continue;
-                    for (const auto &[nb_syl, pen] : it->second) {
-                        auto prev_it = best_nb.find(nb_syl);
-                        if (prev_it == best_nb.end() || pen < prev_it->second) {
-                            best_nb[nb_syl] = pen;
-                        }
-                    }
-                }
-                for (const auto &[nb_syl, pen] : best_nb) {
-                    size_t L = nb_syl.size();
-                    if (pi + L <= n_p && starts_with_at(py_clean, pi, nb_syl)) {
-                        if (boundary_inside(pp.boundaries, pi, pi + L)) continue;
-                        auto sub = self(self, ci + 1, pi + L, used + 1);
-                        if (sub.status == 1) {
-                            consider(sub.abbrevs, sub.typo_cost + pen);
-                        }
-                    }
-                }
-            }
-
-            // 3. Jianpin abbreviations
-            if (allow_abbrev) {
-                std::vector<std::string> tried;
-                for (const auto &syl : readings) {
-                    if (syl.empty()) continue;
-                    std::vector<std::string> cands_abbr = {syl.substr(0, 1)};
-                    if (syl.size() >= 2 &&
-                        (syl.compare(0, 2, "zh") == 0 ||
-                         syl.compare(0, 2, "ch") == 0 ||
-                         syl.compare(0, 2, "sh") == 0)) {
-                        cands_abbr.push_back(syl.substr(0, 2));
-                    }
-                    for (const auto &ab : cands_abbr) {
-                        if (std::find(tried.begin(), tried.end(), ab) !=
-                            tried.end()) {
-                            continue;
-                        }
-                        tried.push_back(ab);
-                        size_t L = ab.size();
-                        if (pi + L <= n_p && starts_with_at(py_clean, pi, ab)) {
-                            if (boundary_inside(pp.boundaries, pi, pi + L)) {
-                                continue;
-                            }
-                            auto sub = self(self, ci + 1, pi + L, used);
-                            if (sub.status == 1) {
-                                consider(sub.abbrevs + 1, sub.typo_cost);
-                            }
-                        }
-                    }
-                }
-            }
-
-            return cell = best;
-        };
-
-        return dp(dp, 0, 0, 0);
-    };
-
-    StateVal full_res = run_typo_dp(false);
-    if (full_res.status == 1) {
-        return {true, full_res.abbrevs, full_res.typo_cost};
-    }
-
-    auto segs = segment_pinyin(py_raw, syl_set_);
-    bool has_single = std::any_of(segs.begin(), segs.end(), is_single_or_incomplete_py_tok);
-    if (has_single || n_c == n_p) {
-        StateVal ab_res = run_typo_dp(true);
-        if (ab_res.status == 1) {
-            return {true, ab_res.abbrevs, ab_res.typo_cost};
-        }
-    }
-    return {false, 0, 0.0};
-}
-
-std::vector<RecallItem>
-LexiconDB::recall(const std::string &py_raw,
-                  const std::vector<std::string> &seg_tokens,
-                  int max_cands) const {
-    if (max_cands <= 0) {
-        return {};
-    }
-    auto mu = get_lexicon_mutex(this);
-    std::lock_guard<std::recursive_mutex> lock(*mu);
-    if (!db_) {
-        return {};
-    }
-    ParsedPinyin pp = parse_py_input(py_raw);
-    const std::string &py_clean = pp.py_clean;
-    if (py_clean.empty()) {
-        return {};
-    }
-
-    bool has_single = false;
-    for (const auto &t : seg_tokens) {
-        if (is_single_or_incomplete_py_tok(t)) {
-            has_single = true;
-            break;
-        }
-    }
-
-    std::unordered_map<std::string, RecallItem> recalls;
-    auto add_item = [&](const std::string &word, double boost, double f_pen,
-                        int n_abbr, const std::string &src) {
-        double eff = boost - f_pen - 1.2 * n_abbr;
-        auto it = recalls.find(word);
-        if (it == recalls.end() ||
-            eff > (it->second.boost - it->second.fuzzy_penalty -
-                   1.2 * it->second.n_abbrevs)) {
-            recalls[word] = RecallItem{word, boost, f_pen, n_abbr, src};
-        }
-    };
-
-    auto exact_hits = query_table(stmt_exact_, py_clean);
-    const size_t n_exact = exact_hits.size();
-    for (const auto &h : exact_hits) {
-        if (!pp.boundaries.empty() &&
-            !check_syls_boundaries(h.syls, pp.boundaries)) {
-            continue;
-        }
-        double eff_b = effective_exact_boost(h.word, h.boost, h.src, n_exact);
-        add_item(h.word, eff_b, 0.0, 0, h.src);
-    }
-
-    bool all_alpha =
-        std::all_of(py_clean.begin(), py_clean.end(),
-                    [](char c) { return c >= 'a' && c <= 'z'; });
-    if (py_clean.size() >= 2 && py_clean.size() <= 10 && all_alpha) {
-        bool no_vowels = std::none_of(py_clean.begin(), py_clean.end(), [](char c) {
-            return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
-        });
-        if (has_single || no_vowels || n_exact < 3) {
-            for (const auto &h : query_table(stmt_jianpin_, py_clean)) {
-                if (jianpin_of_syls(h.word, h.syls) == py_clean) {
-                    auto chars = split_utf8_chars(h.word);
-                    add_item(h.word, h.boost, 0.0, static_cast<int>(chars.size()),
-                             h.src);
-                }
-            }
-        }
-    }
-
-    struct FuzzyQuery {
-        std::string q;
-        double pen;
-        bool check_fuzzy_map;
-    };
-    std::vector<FuzzyQuery> fqs;
-    fqs.push_back({py_clean, 2.5, true});
-    std::string f_canon = fuzzy_canonical_str(py_clean);
-    if (f_canon != py_clean) {
-        fqs.push_back({f_canon, 2.5, true});
-    }
-    auto ends_an_en_in = [](const std::string &s) {
-        if (s.size() < 2) return false;
-        std::string tail = s.substr(s.size() - 2);
-        return tail == "an" || tail == "en" || tail == "in";
-    };
-    if (py_clean.size() >= 4 && ends_an_en_in(py_clean)) {
-        fqs.push_back({py_clean + "g", 2.4, false});
-    }
-    if (py_clean.size() >= 5) {
-        std::string p_trim = py_clean.substr(0, py_clean.size() - 1);
-        fqs.push_back({p_trim, 2.6, true});
-        if (ends_an_en_in(p_trim)) {
-            fqs.push_back({p_trim + "g", 2.6, false});
-        }
-    }
-    if (n_exact == 0 && py_clean.size() >= 6) {
-        size_t offset = 0;
-        for (const auto &tok : seg_tokens) {
-            if (tok.size() == 6 && tok.rfind("<py:", 0) == 0 && tok.back() == '>') {
-                if (offset > 0 && offset < py_clean.size()) {
-                    fqs.push_back(
-                        {py_clean.substr(0, offset) + py_clean.substr(offset + 1),
-                         2.8, true});
-                }
-                offset += 1;
-            } else if (tok.rfind("<py:", 0) == 0 && tok.back() == '>') {
-                offset += tok.size() - 5;
-            } else {
-                offset += tok.size();
-            }
-        }
-    }
-
-    std::unordered_set<std::string> seen_fq;
-    for (const auto &fq : fqs) {
-        if (fq.q.empty() || !seen_fq.insert(fq.q).second) {
-            continue;
-        }
-        for (const auto &h : query_table(stmt_exact_, fq.q)) {
-            if (!recalls.count(h.word)) {
-                add_item(h.word, h.boost, fq.pen, 0, h.src);
-            }
-        }
-        if (fq.check_fuzzy_map) {
-            for (const auto &h : query_table(stmt_fuzzy_, fq.q)) {
-                if (!recalls.count(h.word)) {
-                    add_item(h.word, h.boost, fq.pen, 0, h.src);
-                }
-            }
-        }
-    }
-
-    std::vector<RecallItem> ranked;
-    ranked.reserve(recalls.size());
-    for (auto &[_, it] : recalls) {
-        ranked.push_back(std::move(it));
-    }
-    std::sort(ranked.begin(), ranked.end(), [](const RecallItem &a,
-                                               const RecallItem &b) {
-        double sa = a.boost - a.fuzzy_penalty - 1.2 * a.n_abbrevs;
-        double sb = b.boost - b.fuzzy_penalty - 1.2 * b.n_abbrevs;
-        return sa > sb;
-    });
-    if (static_cast<int>(ranked.size()) > max_cands) {
-        ranked.resize(static_cast<size_t>(max_cands));
-    }
-    return ranked;
 }
 
 } // namespace qwen_pinyin

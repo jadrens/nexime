@@ -7,10 +7,25 @@ import type {
   Segment,
   SessionView,
 } from "@nexime/sdk";
-import { loadUserConfig, saveUserConfig } from "./config";
+import {
+  convertChineseScript,
+  normalizeOutputScript,
+  type OutputScript,
+} from "./chinese_script";
+import {
+  loadUserConfig,
+  normalizeLayoutMode,
+  normalizePageSize,
+  saveUserConfig,
+} from "./config";
+import {
+  DEFAULT_LLM_SUGGEST_CONFIG,
+  normalizeLlmSuggestConfig,
+  type LlmSuggestConfig,
+} from "./llm_next_suggest";
 import { getSchema, hasSchema } from "./schemas";
 
-const MAX_CTX_CHARS = 96;
+const MAX_CTX_CHARS = 140;
 
 function utf8Tail(s: string, maxChars = MAX_CTX_CHARS): string {
   const chars = Array.from(s);
@@ -32,6 +47,7 @@ export class Session implements SessionView {
   englishMode = false;
   schemaId: string;
   typoTolerant: boolean;
+  outputScript: OutputScript = "simplified";
   uiScale: number;
 
   quoteDoubleOpen = true;
@@ -44,10 +60,13 @@ export class Session implements SessionView {
   partialPrefixText = "";
   partialSyllables: string[] = [];
   forceClassicUI = false;
+  privateMode = false;
 
   segments: Segment[] = [];
   allCandidates: RichCandidate[] = [];
   widgets: PanelWidget[] = [];
+  preferredLayout: LayoutMode = "horizontal";
+  preferredPageSize = 6;
   layout: LayoutMode = "horizontal";
   pageSize = 6;
   page = 0;
@@ -55,6 +74,8 @@ export class Session implements SessionView {
 
   seq = 0;
   composeGen = 0;
+  postCommitGen = 0;
+  postCommitMode = false;
   phase: "idle" | "sync" | "async_done" = "idle";
   preedit = "";
   auxUp = "";
@@ -70,7 +91,16 @@ export class Session implements SessionView {
   };
 
   abortController: AbortController | null = null;
-  private onPrefsChange?: (schemaId: string, typoTolerant: boolean, uiScale: number) => void;
+  postCommitTimer: ReturnType<typeof setTimeout> | null = null;
+  postCommitAbortController: AbortController | null = null;
+  private onPrefsChange?: (
+    schemaId: string,
+    typoTolerant: boolean,
+    uiScale: number,
+    pageSize: number,
+    layout: LayoutMode,
+    outputScript: OutputScript
+  ) => void;
   private getGlobalRollingCtx: () => string;
   private setGlobalRollingCtx: (val: string) => void;
 
@@ -79,14 +109,29 @@ export class Session implements SessionView {
     defaultSchemaId = "microsoft",
     defaultTypoTolerant = true,
     defaultUiScale = 1.0,
-    onPrefsChange?: (schemaId: string, typoTolerant: boolean, uiScale: number) => void,
+    onPrefsChange?: (
+      schemaId: string,
+      typoTolerant: boolean,
+      uiScale: number,
+      pageSize: number,
+      layout: LayoutMode,
+      outputScript: OutputScript
+    ) => void,
     getGlobalRollingCtx: () => string = () => "",
-    setGlobalRollingCtx: (val: string) => void = () => {}
+    setGlobalRollingCtx: (val: string) => void = () => {},
+    defaultPageSize = 6,
+    defaultLayout: LayoutMode = "horizontal",
+    defaultOutputScript: OutputScript = "simplified"
   ) {
     this.ic = ic;
     this.schemaId = hasSchema(defaultSchemaId) ? defaultSchemaId : "microsoft";
     this.typoTolerant = defaultTypoTolerant;
+    this.outputScript = normalizeOutputScript(defaultOutputScript, "simplified");
     this.uiScale = defaultUiScale;
+    this.preferredPageSize = normalizePageSize(defaultPageSize, 6);
+    this.preferredLayout = normalizeLayoutMode(defaultLayout, "horizontal");
+    this.pageSize = this.preferredPageSize;
+    this.layout = this.preferredLayout;
     this.onPrefsChange = onPrefsChange;
     this.getGlobalRollingCtx = getGlobalRollingCtx;
     this.setGlobalRollingCtx = setGlobalRollingCtx;
@@ -116,23 +161,54 @@ export class Session implements SessionView {
     return this.allCandidates[this.globalCursor] ?? this.allCandidates[0];
   }
 
+  private notifyPrefs(): void {
+    this.onPrefsChange?.(
+      this.schemaId,
+      this.typoTolerant,
+      this.uiScale,
+      this.preferredPageSize,
+      this.preferredLayout,
+      this.outputScript
+    );
+  }
+
   setSchema(schemaId: string): void {
     if (hasSchema(schemaId)) {
       this.schemaId = schemaId;
-      this.onPrefsChange?.(this.schemaId, this.typoTolerant, this.uiScale);
+      this.notifyPrefs();
     }
   }
 
   setTypoTolerant(enabled: boolean): void {
     this.typoTolerant = enabled;
-    this.onPrefsChange?.(this.schemaId, this.typoTolerant, this.uiScale);
+    this.notifyPrefs();
+  }
+
+  setOutputScript(script: OutputScript): void {
+    this.outputScript = normalizeOutputScript(script, "simplified");
+    this.notifyPrefs();
   }
 
   setUiScale(scale: number): void {
     if (Number.isFinite(scale) && scale >= 0.75 && scale <= 1.5) {
       this.uiScale = Number(scale.toFixed(2));
-      this.onPrefsChange?.(this.schemaId, this.typoTolerant, this.uiScale);
+      this.notifyPrefs();
     }
+  }
+
+  setPageSize(size: number): void {
+    const next = normalizePageSize(size, this.preferredPageSize);
+    this.preferredPageSize = next;
+    this.pageSize = next;
+    this.clampCursor();
+    this.notifyPrefs();
+  }
+
+  setLayout(layout: LayoutMode): void {
+    const next = normalizeLayoutMode(layout, this.preferredLayout);
+    this.preferredLayout = next;
+    this.layout = next;
+    this.notifyPrefs();
   }
 
   cancelAsync(): void {
@@ -142,8 +218,87 @@ export class Session implements SessionView {
     }
   }
 
+  cancelPostCommit(): void {
+    if (this.postCommitTimer !== null) {
+      clearTimeout(this.postCommitTimer);
+      this.postCommitTimer = null;
+    }
+    if (this.postCommitAbortController) {
+      this.postCommitAbortController.abort();
+      this.postCommitAbortController = null;
+    }
+    this.postCommitGen += 1;
+  }
+
+  isShowingPostCommit(): boolean {
+    return (
+      !this.englishMode &&
+      !this.privateMode &&
+      this.rawInput.length === 0 &&
+      this.postCommitMode &&
+      this.allCandidates.length > 0
+    );
+  }
+
+  clearPostCommitSuggestions(): void {
+    this.cancelPostCommit();
+    if (this.postCommitMode) {
+      this.postCommitMode = false;
+      if (this.rawInput.length === 0) {
+        this.allCandidates = [];
+        this.widgets = [];
+        this.page = 0;
+        this.cursorInPage = 0;
+        this.phase = "idle";
+        this.preedit = "";
+        this.auxUp = "";
+        this.latencyMs = undefined;
+      }
+    }
+  }
+
+  setPostCommitSuggestions(suggestions: string[], latencyMs?: number): void {
+    if (this.rawInput.length > 0 || this.englishMode || this.privateMode) return;
+    if (suggestions.length === 0) return;
+
+    const normalized: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of suggestions) {
+      const conv = convertChineseScript(raw, this.outputScript).trim();
+      if (conv && !seen.has(conv)) {
+        seen.add(conv);
+        normalized.push(conv);
+        if (normalized.length >= 6) break;
+      }
+    }
+    if (normalized.length === 0) return;
+
+    this.postCommitMode = true;
+    this.layout = "horizontal";
+    this.pageSize = 6;
+    this.page = 0;
+    this.cursorInPage = 0;
+    this.widgets = [];
+    this.segments = [];
+    this.phase = "async_done";
+    this.preedit = "";
+    this.auxUp = "AI 续写";
+    this.latencyMs = latencyMs;
+    this.allCandidates = normalized.map((text, idx) => ({
+      id: `llm_next_${idx}_${text}`,
+      text,
+      comment: "AI 续写",
+      badges: [{ text: "AI", tone: "ai" as const }],
+      score: 100 - idx,
+      source: "llm_next",
+    }));
+    this.clampCursor();
+  }
+
   clearCompose(): void {
     this.cancelAsync();
+    this.cancelPostCommit();
+    this.postCommitMode = false;
     this.composeGen += 1;
     this.rawInput = "";
     this.partialPrefixText = "";
@@ -151,8 +306,8 @@ export class Session implements SessionView {
     this.segments = [];
     this.allCandidates = [];
     this.widgets = [];
-    this.layout = "horizontal";
-    this.pageSize = 6;
+    this.layout = this.preferredLayout;
+    this.pageSize = this.preferredPageSize;
     this.page = 0;
     this.cursorInPage = 0;
     this.phase = "idle";
@@ -264,7 +419,8 @@ export class Session implements SessionView {
 
   toRenderState(anchor: RenderState["anchor"]): RenderState {
     const schema = getSchema(this.schemaId);
-    const visible = !this.englishMode && this.rawInput.length > 0;
+    const showingPostCommit = this.isShowingPostCommit();
+    const visible = !this.englishMode && (this.rawInput.length > 0 || showingPostCommit);
     const pageCands = visible ? this.pageCandidates : [];
     return {
       ic: this.ic,
@@ -298,25 +454,50 @@ export class SessionManager {
   private sessions = new Map<string, Session>();
   public defaultSchemaId: string;
   public defaultTypoTolerant: boolean;
+  public defaultOutputScript: OutputScript;
   public defaultUiScale: number;
+  public defaultPageSize: number;
+  public defaultLayout: LayoutMode;
+  public llmSuggest: LlmSuggestConfig;
   public activeIc = "default";
   public globalRollingCtx = "";
-  private persistConfig: boolean;
+  public readonly persistConfig: boolean;
 
   constructor(options?: {
     defaultSchemaId?: string;
     defaultTypoTolerant?: boolean;
+    defaultOutputScript?: OutputScript;
     defaultUiScale?: number;
+    defaultPageSize?: number;
+    defaultLayout?: LayoutMode;
+    llmSuggest?: Partial<LlmSuggestConfig>;
     persistConfig?: boolean;
   }) {
     this.persistConfig = options?.persistConfig ?? true;
     const saved = this.persistConfig
       ? loadUserConfig()
-      : { schemaId: "microsoft", typoTolerant: true, uiScale: 1.0 };
+      : {
+          schemaId: "microsoft",
+          typoTolerant: true,
+          outputScript: "simplified" as OutputScript,
+          uiScale: 1.0,
+          pageSize: 6,
+          layout: "horizontal" as LayoutMode,
+          llmSuggest: { ...DEFAULT_LLM_SUGGEST_CONFIG },
+        };
     const candidateSchema = options?.defaultSchemaId ?? saved.schemaId;
     this.defaultSchemaId = hasSchema(candidateSchema) ? candidateSchema : "microsoft";
     this.defaultTypoTolerant = options?.defaultTypoTolerant ?? saved.typoTolerant;
+    this.defaultOutputScript = normalizeOutputScript(
+      options?.defaultOutputScript ?? saved.outputScript,
+      "simplified"
+    );
     this.defaultUiScale = options?.defaultUiScale ?? saved.uiScale;
+    this.defaultPageSize = normalizePageSize(options?.defaultPageSize ?? saved.pageSize, 6);
+    this.defaultLayout = normalizeLayoutMode(options?.defaultLayout ?? saved.layout, "horizontal");
+    this.llmSuggest = options?.llmSuggest
+      ? normalizeLlmSuggestConfig({ ...saved.llmSuggest, ...options.llmSuggest }, { applyEnvApiKey: true })
+      : normalizeLlmSuggestConfig(saved.llmSuggest, { applyEnvApiKey: true });
     globalSessionManager = this;
   }
 
@@ -335,30 +516,59 @@ export class SessionManager {
       this.defaultSchemaId,
       this.defaultTypoTolerant,
       this.defaultUiScale,
-      (schemaId, typoTolerant, uiScale) => {
+      (schemaId, typoTolerant, uiScale, pageSize, layout, outputScript) => {
         this.defaultSchemaId = schemaId;
         this.defaultTypoTolerant = typoTolerant;
+        this.defaultOutputScript = outputScript;
         this.defaultUiScale = uiScale;
+        this.defaultPageSize = pageSize;
+        this.defaultLayout = layout;
         for (const other of this.sessions.values()) {
           other.schemaId = schemaId;
           other.typoTolerant = typoTolerant;
+          other.outputScript = outputScript;
           other.uiScale = uiScale;
+          other.preferredPageSize = pageSize;
+          other.preferredLayout = layout;
+          if (other.layout !== "grid" || layout === "grid") {
+            other.layout = layout;
+            other.pageSize = pageSize;
+            other.clampCursor();
+          }
         }
         if (this.persistConfig) {
-          saveUserConfig({ schemaId, typoTolerant, uiScale });
+          const envKey = process.env.NEXIME_LLM_API_KEY?.trim() || "";
+          const persistedLlm: LlmSuggestConfig = {
+            ...this.llmSuggest,
+            apiKey: envKey && this.llmSuggest.apiKey === envKey ? "" : this.llmSuggest.apiKey,
+          };
+          saveUserConfig({
+            schemaId,
+            typoTolerant,
+            outputScript,
+            uiScale,
+            pageSize,
+            layout,
+            llmSuggest: persistedLlm,
+          });
         }
       },
       () => this.globalRollingCtx,
       (val) => {
         this.globalRollingCtx = val;
-      }
+      },
+      this.defaultPageSize,
+      this.defaultLayout,
+      this.defaultOutputScript
     );
     this.sessions.set(id, s);
 
     if (this.sessions.size > 128) {
       for (const key of this.sessions.keys()) {
         if (key !== id) {
-          this.sessions.get(key)?.cancelAsync();
+          const evicted = this.sessions.get(key);
+          evicted?.cancelAsync();
+          evicted?.cancelPostCommit();
           this.sessions.delete(key);
           if (this.sessions.size <= 128) break;
         }
@@ -393,9 +603,19 @@ export function applySessionPreference(
     schemaId?: string;
     toggleTypoTolerant?: boolean;
     typoTolerant?: boolean;
+    outputScript?: OutputScript;
     uiScale?: number;
+    pageSize?: number;
+    layout?: LayoutMode;
   }
-): { schemaId: string; typoTolerant: boolean; uiScale: number } {
+): {
+  schemaId: string;
+  typoTolerant: boolean;
+  outputScript: OutputScript;
+  uiScale: number;
+  pageSize: number;
+  layout: LayoutMode;
+} {
   const mgr = globalSessionManager;
   if (!mgr) {
     const safeScale =
@@ -408,7 +628,10 @@ export function applySessionPreference(
     return {
       schemaId: prefs.schemaId && hasSchema(prefs.schemaId) ? prefs.schemaId : "microsoft",
       typoTolerant: prefs.toggleTypoTolerant ? false : (prefs.typoTolerant ?? true),
+      outputScript: normalizeOutputScript(prefs.outputScript, "simplified"),
       uiScale: safeScale,
+      pageSize: normalizePageSize(prefs.pageSize, 6),
+      layout: normalizeLayoutMode(prefs.layout, "horizontal"),
     };
   }
   const session = mgr.getOrCreate(ic);
@@ -420,12 +643,24 @@ export function applySessionPreference(
   } else if (typeof prefs.typoTolerant === "boolean") {
     session.setTypoTolerant(prefs.typoTolerant);
   }
+  if (prefs.outputScript) {
+    session.setOutputScript(prefs.outputScript);
+  }
   if (typeof prefs.uiScale === "number") {
     session.setUiScale(prefs.uiScale);
+  }
+  if (typeof prefs.pageSize === "number") {
+    session.setPageSize(prefs.pageSize);
+  }
+  if (prefs.layout) {
+    session.setLayout(prefs.layout);
   }
   return {
     schemaId: session.schemaId,
     typoTolerant: session.typoTolerant,
+    outputScript: session.outputScript,
     uiScale: session.uiScale,
+    pageSize: session.preferredPageSize,
+    layout: session.preferredLayout,
   };
 }

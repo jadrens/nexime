@@ -56,3 +56,8 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# Keep Android 11+ Inline Autofill UI style builders & EmojiCompat bundled metadata
+-keep class androidx.autofill.inline.** { *; }
+-keep class androidx.emoji2.** { *; }
+-dontwarn androidx.autofill.inline.**

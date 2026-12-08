@@ -1,0 +1,32 @@
+name: Feature Request / 功能建议
+description: Propose an enhancement, phonetic/shape feature, UI improvement, or @nexime/sdk capability
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Target Area / 涉及模块
+      options:
+        - Core Decoding / Lexicon / Qwen3-0.6B Ranking
+        - Linux Wayland (fcitx5-bridge / wayland-overlay)
+        - Windows 10/11 (TSF / NeximeServer)
+        - Android IME (Compose UI / Voice / Clipboard / NDK)
+        - Cross-Platform Plugin SDK (@nexime/sdk & .nexplugin.js)
+        - Shared Settings Center (panel-ui)
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Motivation & Use Case / 需求背景与使用场景
+      description: What workflow or pain point does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed Behavior / 期望设计方案
+      description: Describe keybindings, UI behavior, or SDK hooks if applicable.

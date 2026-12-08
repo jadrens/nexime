@@ -56,6 +56,7 @@ nexime_wayland_protocol(
 
 add_library(nexime SHARED
     src/nexime.cpp
+    src/nexime_ipc_and_ui.cpp
     ${WL_VIEWPORTER_SRCS}
     ${WL_XDG_OUTPUT_SRCS}
     ${WL_IM_V2_SRCS}

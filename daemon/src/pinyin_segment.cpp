@@ -133,6 +133,55 @@ std::vector<std::string> segment_pinyin(const std::string &py_raw,
     return tokens;
 }
 
+std::vector<std::string> segment_chiboard_keys(const std::string &py_raw) {
+    std::string low = normalize_umlaut_lower(py_raw);
+    auto is_ws = [](char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    };
+    auto is_alpha = [](char c) { return c >= 'a' && c <= 'z'; };
+
+    // Collapse consecutive whitespace and trim ends to match pinyin_v3_utils.py
+    std::string s;
+    s.reserve(low.size());
+    bool pending_space = false;
+    for (char c : low) {
+        if (is_ws(c)) {
+            if (!s.empty()) {
+                pending_space = true;
+            }
+        } else {
+            if (pending_space) {
+                s.push_back(' ');
+                pending_space = false;
+            }
+            s.push_back(c);
+        }
+    }
+
+    std::vector<std::string> tokens;
+    tokens.reserve(s.size());
+    size_t i = 0;
+    const size_t n = s.size();
+    while (i < n) {
+        char ch = s[i];
+        if (is_alpha(ch)) {
+            tokens.push_back(std::string("<py:") + ch + ">");
+            ++i;
+        } else if (ch == ' ') {
+            tokens.push_back(" ");
+            ++i;
+        } else {
+            size_t j = i + 1;
+            while (j < n && !is_alpha(s[j]) && s[j] != ' ') {
+                ++j;
+            }
+            tokens.push_back(s.substr(i, j - i));
+            i = j;
+        }
+    }
+    return tokens;
+}
+
 std::string fuzzy_canonical_str(const std::string &py_clean) {
     // 1. ([zcs])h -> \1
     std::string s;

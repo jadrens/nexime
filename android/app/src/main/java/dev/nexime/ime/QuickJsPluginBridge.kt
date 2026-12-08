@@ -1,6 +1,5 @@
 package dev.nexime.ime
 
-import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,20 +8,12 @@ import android.os.Looper
 import android.os.UserManager
 import android.util.Base64
 import android.util.Log
-import android.webkit.JavascriptInterface
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.annotation.Keep
 import androidx.core.content.FileProvider
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -31,256 +22,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
-import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.resume
-import kotlin.math.E
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.ln
-import kotlin.math.log10
-import kotlin.math.pow
-import kotlin.math.sin
-import kotlin.math.sqrt
-import kotlin.math.tan
 
 /**
- * Pluggable JavaScript engine contract so Android can execute `@nexime/sdk` plugins
- * via either embedded QuickJS (`libquickjs.so` / `quickjs-android`) or Android's built-in
- * headless `WebView` without rewriting Desktop `.ts`/`.js` plugins.
- */
-interface JsEvaluator : Closeable {
-    suspend fun evaluate(script: String): String?
-}
-
-/**
- * Embedded QuickJS JNI adapter (activates automatically when `app.cash.quickjs.QuickJs` is on
- * the classpath, keeping cold-start < 2ms and RAM overhead < 1.5MB).
- *
- * Confines `QuickJs.create()`, `evaluate()`, and `close()` to a single dedicated daemon thread
- * because QuickJS `JSRuntime`/`JSContext` is single-threaded and validates C stack bounds
- * against the creator thread.
- */
-class QuickJsReflectiveEvaluator private constructor(
-    private val instance: Any,
-    private val evaluateMethod: java.lang.reflect.Method,
-    private val closeMethod: java.lang.reflect.Method,
-    private val executor: ExecutorService,
-    private val dispatcher: ExecutorCoroutineDispatcher,
-    private val engineThread: Thread
-) : JsEvaluator {
-
-    private val closed = AtomicBoolean(false)
-
-    companion object {
-        fun tryCreate(): QuickJsReflectiveEvaluator? {
-            val clazz = runCatching { Class.forName("app.cash.quickjs.QuickJs") }.getOrNull()
-                ?: return null
-            var capturedThread: Thread? = null
-            val executor = Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "nexime-quickjs").apply {
-                    isDaemon = true
-                    capturedThread = this
-                }
-            }
-            return try {
-                val created = executor.submit<Triple<Any, java.lang.reflect.Method, java.lang.reflect.Method>?> {
-                    val create = clazz.getMethod("create")
-                    val engine = create.invoke(null) ?: return@submit null
-                    val eval = clazz.getMethod("evaluate", String::class.java)
-                    val close = clazz.getMethod("close")
-                    Triple(engine, eval, close)
-                }.get()
-                val ownerThread = capturedThread
-                if (created == null || ownerThread == null) {
-                    executor.shutdown()
-                    null
-                } else {
-                    QuickJsReflectiveEvaluator(
-                        instance = created.first,
-                        evaluateMethod = created.second,
-                        closeMethod = created.third,
-                        executor = executor,
-                        dispatcher = executor.asCoroutineDispatcher(),
-                        engineThread = ownerThread
-                    )
-                }
-            } catch (_: Throwable) {
-                executor.shutdown()
-                null
-            }
-        }
-    }
-
-    override suspend fun evaluate(script: String): String? {
-        if (closed.get()) return null
-        return runCatching {
-            withContext(dispatcher) {
-                if (closed.get()) return@withContext null
-                runCatching { evaluateMethod.invoke(instance, script)?.toString() }.getOrNull()
-            }
-        }.getOrNull()
-    }
-
-    override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        val closeTask = Runnable {
-            try {
-                runCatching { closeMethod.invoke(instance) }
-            } finally {
-                runCatching { dispatcher.close() }
-                executor.shutdown()
-            }
-        }
-        if (Thread.currentThread() === engineThread) {
-            closeTask.run()
-        } else {
-            runCatching { executor.execute(closeTask) }.onFailure {
-                runCatching { dispatcher.close() }
-                executor.shutdown()
-            }
-        }
-    }
-}
-
-/**
- * Zero-dependency fallback evaluator backed by an offscreen Android `WebView` + `@JavascriptInterface`.
- * All `WebView` operations are strictly enforced on `Looper.getMainLooper()`.
- */
-@Keep
-@SuppressLint("SetJavaScriptEnabled")
-class HeadlessWebViewJsEvaluator(
-    context: Context,
-    private val onPluginCommit: (String) -> Unit,
-    private val onPluginReplaceInput: (String) -> Unit
-) : JsEvaluator {
-
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private val closed = AtomicBoolean(false)
-    private val pageReady = CompletableDeferred<Unit>()
-
-    private val webView: WebView
-
-    init {
-        check(Looper.myLooper() == Looper.getMainLooper()) {
-            "HeadlessWebViewJsEvaluator must be instantiated on the Main thread"
-        }
-        webView = WebView(context.applicationContext ?: context).apply {
-            settings.javaScriptEnabled = true
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.domStorageEnabled = false
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    pageReady.complete(Unit)
-                }
-            }
-            addJavascriptInterface(HostJsBridge(), "NeximeAndroidHost")
-            loadDataWithBaseURL(
-                "https://plugin.nexime.local/",
-                "<!doctype html><html><body></body></html>",
-                "text/html",
-                "UTF-8",
-                null
-            )
-        }
-    }
-
-    @Keep
-    inner class HostJsBridge {
-        @Keep
-        @JavascriptInterface
-        fun commit(text: String) {
-            if (closed.get()) return
-            mainHandler.post {
-                if (!closed.get()) {
-                    onPluginCommit(text)
-                }
-            }
-        }
-
-        @Keep
-        @JavascriptInterface
-        fun replaceInput(newInput: String) {
-            if (closed.get()) return
-            mainHandler.post {
-                if (!closed.get()) {
-                    onPluginReplaceInput(newInput)
-                }
-            }
-        }
-    }
-
-    override suspend fun evaluate(script: String): String? {
-        if (closed.get()) return null
-        withTimeoutOrNull(2_000L) { pageReady.await() }
-        if (closed.get()) return null
-        return withContext(Dispatchers.Main.immediate) {
-            if (closed.get()) return@withContext null
-            suspendCancellableCoroutine { cont ->
-                if (closed.get()) {
-                    cont.resume(null)
-                    return@suspendCancellableCoroutine
-                }
-                runCatching {
-                    webView.evaluateJavascript(script) { rawJsonResult ->
-                        if (cont.isActive) {
-                            cont.resume(unescapeEvaluateJavascriptString(rawJsonResult))
-                        }
-                    }
-                }.onFailure {
-                    if (cont.isActive) {
-                        cont.resume(null)
-                    }
-                }
-            }
-        }
-    }
-
-    override fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        pageReady.cancel()
-        val destroyTask = Runnable {
-            runCatching {
-                webView.stopLoading()
-                webView.removeJavascriptInterface("NeximeAndroidHost")
-                webView.webViewClient = WebViewClient()
-                webView.destroy()
-            }
-        }
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            destroyTask.run()
-        } else {
-            mainHandler.post(destroyTask)
-        }
-    }
-
-    private fun unescapeEvaluateJavascriptString(raw: String?): String? {
-        if (raw == null || raw == "null") return null
-        if (raw.length >= 2 && raw.startsWith("\"") && raw.endsWith("\"")) {
-            return runCatching { JSONArray("[$raw]").getString(0) }.getOrDefault(raw)
-        }
-        return raw
-    }
-}
-
-/**
- * Runs `@nexime/sdk` plugins (`definePlugin({ id, name, translators, filters, widgets, onAction })`)
- * on Android and provides built-in slash command parity (`/calc`, `/time`, `/color`, `/schema`)
- * plus `ClipboardManager` + `FileProvider` image copying for `/bqb` stickers.
+ * Runs portable `@nexime/sdk` `.js` / `.nexplugin.js` bundles on Android, manages per-plugin
+ * `enabled` + `pluginSettings` state, and provides built-in slash command parity (`/calc`, `/time`,
+ * `/color`, `/schema`, `/plugins`, `/settings`).
  */
 class QuickJsPluginBridge(
     private val context: Context,
     private val onCommitText: (String) -> Unit,
     private val onReplaceInput: (String) -> Unit,
-    private val onSelectSchema: (String) -> Unit
+    private val onSelectSchema: (String) -> Unit,
+    private val onOpenSettings: ((String?) -> Unit)? = null,
+    val pluginStore: PortablePluginStore = PortablePluginStore(context),
+    private val evaluatorFactory: (() -> JsEvaluator?)? = null
 ) : Closeable {
 
     companion object {
@@ -290,14 +49,21 @@ class QuickJsPluginBridge(
         private const val MAX_CACHED_STICKERS = 8
 
         /**
-         * Minimal `@nexime/sdk` runtime bootstrap injected into QuickJS / WebView so bundled ESM/IIFE
-         * plugins compiled via `bun build --target=browser` run identically on Android and Linux.
+         * Cross-platform `@nexime/sdk` runtime bootstrap supporting `NeximeSdk.definePlugin`,
+         * `globalThis.definePlugin`, and `globalThis.__neximeRegisterPlugin` with per-plugin
+         * `enabled`, `pluginSettings`, `onSettingsChange`, and metadata introspection.
          */
-        private val SDK_RUNTIME_BOOTSTRAP_JS = """
+        internal val SDK_RUNTIME_BOOTSTRAP_JS = """
             globalThis.__neximePlugins = globalThis.__neximePlugins || [];
+            globalThis.__neximePluginState = globalThis.__neximePluginState || {};
+            globalThis.__neximeNotifiedJson = globalThis.__neximeNotifiedJson || {};
+            globalThis.__neximeLoadingOrigin = globalThis.__neximeLoadingOrigin || "builtin";
+            globalThis.__neximeLoadingFile = globalThis.__neximeLoadingFile || "";
             globalThis.NeximeSdk = {
               definePlugin(plugin) {
                 if (plugin && plugin.id) {
+                  plugin.__origin = plugin.__origin || globalThis.__neximeLoadingOrigin || "builtin";
+                  plugin.__fileName = plugin.__fileName || globalThis.__neximeLoadingFile || "";
                   const idx = globalThis.__neximePlugins.findIndex(p => p.id === plugin.id);
                   if (idx >= 0) globalThis.__neximePlugins[idx] = plugin;
                   else globalThis.__neximePlugins.push(plugin);
@@ -305,16 +71,94 @@ class QuickJsPluginBridge(
                 return plugin;
               }
             };
+            globalThis.__neximeRegisterPlugin = (p) => globalThis.NeximeSdk.definePlugin(p);
+            globalThis.definePlugin = (p) => globalThis.NeximeSdk.definePlugin(p);
+            globalThis.__neximeResolveConfig = function(p) {
+              const st = (globalThis.__neximePluginState && globalThis.__neximePluginState[p.id]) || {};
+              const platOk = !Array.isArray(p.platforms) || p.platforms.length === 0 || p.platforms.indexOf("android") >= 0;
+              const enabled = platOk && (typeof st.enabled === "boolean" ? st.enabled : p.defaultEnabled !== false);
+              const values = {};
+              const schema = Array.isArray(p.settings) ? p.settings : [];
+              for (const f of schema) {
+                if (f && f.key) values[f.key] = f.default;
+              }
+              if (st.values && typeof st.values === "object") {
+                for (const k of Object.keys(st.values)) values[k] = st.values[k];
+              }
+              return { enabled, values };
+            };
+            globalThis.__neximeApplyPluginState = function(stateJson) {
+              try {
+                globalThis.__neximePluginState = stateJson ? JSON.parse(stateJson) : {};
+              } catch (_) {
+                globalThis.__neximePluginState = {};
+              }
+              for (const p of (globalThis.__neximePlugins || [])) {
+                const cfg = globalThis.__neximeResolveConfig(p);
+                const snap = JSON.stringify(cfg.values);
+                if (globalThis.__neximeNotifiedJson[p.id] !== snap) {
+                  globalThis.__neximeNotifiedJson[p.id] = snap;
+                  if (typeof p.onSettingsChange === "function") {
+                    try { p.onSettingsChange(cfg.values); } catch (_) {}
+                  }
+                }
+              }
+              return "true";
+            };
+            globalThis.__neximeListPlugins = function() {
+              const list = (globalThis.__neximePlugins || []).map(p => {
+                const cfg = globalThis.__neximeResolveConfig(p);
+                return {
+                  id: p.id,
+                  name: p.name || p.id,
+                  version: p.version || "1.0.0",
+                  description: p.description || "",
+                  author: p.author || "",
+                  origin: p.__origin || "builtin",
+                  fileName: p.__fileName || "",
+                  triggers: Array.isArray(p.triggers) ? p.triggers : [],
+                  platforms: Array.isArray(p.platforms) ? p.platforms : [],
+                  defaultEnabled: p.defaultEnabled !== false,
+                  enabled: cfg.enabled,
+                  settingsSchema: Array.isArray(p.settings) ? p.settings : [],
+                  settingsValues: cfg.values,
+                  settingsPanel: p.settingsPanel || null
+                };
+              });
+              return JSON.stringify(list);
+            };
+            globalThis.__neximeRunFilters = function(candsJson, ctxJson) {
+              let cands = JSON.parse(candsJson);
+              const baseCtx = JSON.parse(ctxJson);
+              for (const p of (globalThis.__neximePlugins || [])) {
+                const cfg = globalThis.__neximeResolveConfig(p);
+                if (!cfg.enabled) continue;
+                const pCtx = Object.assign({}, baseCtx, { platform: "android", pluginSettings: cfg.values });
+                for (const f of (p.filters || [])) {
+                  try {
+                    const next = f.filter(cands, pCtx);
+                    if (Array.isArray(next)) cands = next;
+                  } catch (_) {}
+                }
+              }
+              return JSON.stringify(cands);
+            };
             globalThis.__neximeRunTranslators = function(ctxJson) {
-              const ctx = JSON.parse(ctxJson);
-              const out = [];
-              for (const p of globalThis.__neximePlugins) {
+              const baseCtx = JSON.parse(ctxJson);
+              let out = [];
+              for (const p of (globalThis.__neximePlugins || [])) {
+                const cfg = globalThis.__neximeResolveConfig(p);
+                if (!cfg.enabled) continue;
+                const pCtx = Object.assign({}, baseCtx, { platform: "android", pluginSettings: cfg.values });
                 for (const t of (p.translators || [])) {
                   try {
-                    const res = t.translate(ctx);
+                    const res = t.translate(pCtx);
                     if (Array.isArray(res)) out.push(...res);
                   } catch (_) {}
                 }
+              }
+              if (out.length > 0) {
+                try { out = JSON.parse(globalThis.__neximeRunFilters(JSON.stringify(out), ctxJson)); } catch (_) {}
               }
               return JSON.stringify(out);
             };
@@ -322,6 +166,8 @@ class QuickJsPluginBridge(
               const req = JSON.parse(actionJson);
               const plugin = (globalThis.__neximePlugins || []).find(p => p.id === req.pluginId);
               if (!plugin || typeof plugin.onAction !== "function") return "false";
+              const cfg = globalThis.__neximeResolveConfig(plugin);
+              if (!cfg.enabled) return "false";
               const host = typeof NeximeAndroidHost !== "undefined" ? NeximeAndroidHost : null;
               const actions = [];
               try {
@@ -329,6 +175,8 @@ class QuickJsPluginBridge(
                   ic: "android_ime",
                   actionId: req.actionId || "",
                   payload: req.payload || undefined,
+                  platform: "android",
+                  pluginSettings: cfg.values,
                   commit(text) {
                     if (host && typeof host.commit === "function") host.commit(String(text));
                     else actions.push({ type: "commit", text: String(text) });
@@ -349,8 +197,11 @@ class QuickJsPluginBridge(
 
     private val initMutex = Mutex()
     private val stateLock = Any()
-    private val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainDispatcher = runCatching {
+        if (Looper.getMainLooper() != null) Dispatchers.Main.immediate else Dispatchers.Unconfined
+    }.getOrDefault(Dispatchers.Unconfined)
+    private val bridgeScope = CoroutineScope(SupervisorJob() + mainDispatcher)
+    private val mainHandler: Handler? = runCatching { Looper.getMainLooper()?.let(::Handler) }.getOrNull()
 
     @Volatile
     private var evaluator: JsEvaluator? = null
@@ -361,31 +212,27 @@ class QuickJsPluginBridge(
     @Volatile
     private var closed = false
 
-    private fun isUserUnlocked(): Boolean {
-        return runCatching {
-            context.getSystemService(UserManager::class.java)?.isUserUnlocked != false
-        }.getOrDefault(true)
-    }
+    @Volatile
+    private var cachedDescriptors: List<PortablePluginDescriptor>? = null
+
+    private fun isUserUnlocked(): Boolean = runCatching {
+        context.getSystemService(UserManager::class.java)?.isUserUnlocked != false
+    }.getOrDefault(true)
 
     suspend fun ensureInitialized() {
-        if (closed) return
-        if (bootstrapped && evaluator != null) return
+        if (closed || (bootstrapped && evaluator != null)) return
         initMutex.withLock {
-            if (closed) return
-            if (bootstrapped && evaluator != null) return
-
-            val engine: JsEvaluator = withContext(Dispatchers.IO) {
-                QuickJsReflectiveEvaluator.tryCreate()
-            } ?: run {
-                if (!isUserUnlocked()) {
-                    Log.i(TAG, "Deferring WebView JS evaluator initialization until user unlock")
-                    return
-                }
-                withContext(Dispatchers.Main.immediate) {
-                    if (closed) {
-                        null
-                    } else {
-                        runCatching {
+            if (closed || (bootstrapped && evaluator != null)) return
+            val engine: JsEvaluator = evaluatorFactory?.invoke()
+                ?: withContext(Dispatchers.IO) { QuickJsReflectiveEvaluator.tryCreate() }
+                ?: run {
+                    if (!isUserUnlocked()) {
+                        Log.i(TAG, "Deferring WebView JS evaluator initialization until user unlock")
+                        return
+                    }
+                    withContext(Dispatchers.Main.immediate) {
+                        if (closed) null
+                        else runCatching {
                             HeadlessWebViewJsEvaluator(
                                 context = context,
                                 onPluginCommit = { text -> dispatchMain { onCommitText(text) } },
@@ -395,8 +242,7 @@ class QuickJsPluginBridge(
                             Log.w(TAG, "HeadlessWebViewJsEvaluator unavailable: ${err.message}")
                         }.getOrNull()
                     }
-                }
-            } ?: return
+                } ?: return
 
             if (closed) {
                 engine.close()
@@ -404,8 +250,7 @@ class QuickJsPluginBridge(
             }
 
             val ok = runCatching {
-                engine.evaluate(SDK_RUNTIME_BOOTSTRAP_JS)
-                loadAssetPlugins(engine)
+                loadAllPluginBundlesIntoEngine(engine)
                 true
             }.onFailure { err ->
                 Log.w(TAG, "Failed bootstrapping JS runtime: ${err.message}")
@@ -417,66 +262,112 @@ class QuickJsPluginBridge(
             }
 
             val published = synchronized(stateLock) {
-                if (closed) {
-                    false
-                } else {
+                if (closed) false else {
                     evaluator = engine
                     bootstrapped = true
                     true
                 }
             }
-            if (!published) {
-                engine.close()
-            }
+            if (!published) engine.close()
         }
     }
 
-    private fun dispatchMain(block: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            block()
-        } else {
-            mainHandler.post(block)
+    private suspend fun loadAllPluginBundlesIntoEngine(engine: JsEvaluator) {
+        engine.evaluate("globalThis.__neximePlugins = []; globalThis.__neximeNotifiedJson = {};")
+        engine.evaluate(SDK_RUNTIME_BOOTSTRAP_JS)
+        val allScripts = withContext(Dispatchers.IO) {
+            pluginStore.listBundledPluginScripts(context) + pluginStore.listUserPluginScripts()
         }
-    }
-
-    private suspend fun loadAssetPlugins(engine: JsEvaluator) {
-        val scripts = withContext(Dispatchers.IO) {
-            val assetFiles = runCatching { context.assets.list("plugins").orEmpty() }
-                .getOrDefault(emptyArray())
-                .filter { it.endsWith(".js") }
-                .sorted()
-            val loaded = ArrayList<Pair<String, String>>(assetFiles.size)
-            for (fileName in assetFiles) {
-                runCatching {
-                    val source = context.assets.open("plugins/$fileName")
-                        .bufferedReader(Charsets.UTF_8)
-                        .use { it.readText() }
-                    loaded.add(fileName to source)
-                }.onFailure { err ->
-                    Log.w(TAG, "Failed reading plugins/$fileName: ${err.message}")
-                }
-            }
-            loaded
-        }
-        for ((fileName, source) in scripts) {
+        for (script in allScripts) {
             if (closed) return
             runCatching {
-                engine.evaluate(source)
-                Log.i(TAG, "Loaded @nexime/sdk bundle: plugins/$fileName")
+                val setMeta = "globalThis.__neximeLoadingOrigin = ${JSONObject.quote(script.origin)}; " +
+                    "globalThis.__neximeLoadingFile = ${JSONObject.quote(script.fileName)};"
+                engine.evaluate(setMeta)
+                engine.evaluate(script.code)
+                Log.i(TAG, "Loaded @nexime/sdk bundle (${script.origin}): ${script.fileName}")
             }.onFailure { err ->
-                Log.w(TAG, "Failed evaluating plugins/$fileName: ${err.message}")
+                Log.w(TAG, "Failed evaluating ${script.fileName}: ${err.message}")
             }
         }
+        val stateJson = withContext(Dispatchers.IO) { pluginStore.buildRuntimeStateJson() }
+        engine.evaluate("globalThis.__neximeApplyPluginState(${JSONObject.quote(stateJson)})")
+        refreshCachedDescriptorsFromEngine(engine)
+    }
+
+    private suspend fun refreshCachedDescriptorsFromEngine(engine: JsEvaluator): List<PortablePluginDescriptor> {
+        val raw = withTimeoutOrNull(PLUGIN_TIMEOUT_MS) { engine.evaluate("globalThis.__neximeListPlugins()") }
+        val parsed = if (!raw.isNullOrBlank()) parseDescriptorsJson(raw) else emptyList()
+        val effective = parsed.ifEmpty { withContext(Dispatchers.IO) { pluginStore.discoverPlugins(context) } }
+        cachedDescriptors = effective
+        return effective
+    }
+
+    suspend fun reloadPlugins(): List<PortablePluginDescriptor> {
+        if (closed) return emptyList()
+        ensureInitialized()
+        val js = evaluator
+        if (js == null) {
+            val fallback = withContext(Dispatchers.IO) { pluginStore.discoverPlugins(context) }
+            cachedDescriptors = fallback
+            return fallback
+        }
+        return initMutex.withLock {
+            loadAllPluginBundlesIntoEngine(js)
+            cachedDescriptors ?: emptyList()
+        }
+    }
+
+    fun reloadPluginsAsync() {
+        if (closed) return
+        cachedDescriptors = null
+        bridgeScope.launch { reloadPlugins() }
+    }
+
+    suspend fun syncPluginState(): List<PortablePluginDescriptor> {
+        if (closed) return emptyList()
+        val js = evaluator
+        if (js == null) {
+            val fallback = withContext(Dispatchers.IO) { pluginStore.discoverPlugins(context) }
+            cachedDescriptors = fallback
+            return fallback
+        }
+        val stateJson = withContext(Dispatchers.IO) { pluginStore.buildRuntimeStateJson() }
+        withTimeoutOrNull(PLUGIN_TIMEOUT_MS) {
+            js.evaluate("globalThis.__neximeApplyPluginState(${JSONObject.quote(stateJson)})")
+        }
+        return refreshCachedDescriptorsFromEngine(js)
+    }
+
+    suspend fun listPlugins(): List<PortablePluginDescriptor> {
+        if (closed) return emptyList()
+        ensureInitialized()
+        val js = evaluator
+        return if (js != null) {
+            refreshCachedDescriptorsFromEngine(js)
+        } else {
+            withContext(Dispatchers.IO) { pluginStore.discoverPlugins(context) }.also { cachedDescriptors = it }
+        }
+    }
+
+    private fun currentDescriptorsSnapshot(): List<PortablePluginDescriptor> =
+        cachedDescriptors ?: runCatching { pluginStore.discoverPlugins(context) }.getOrDefault(emptyList())
+            .also { cachedDescriptors = it }
+
+    private fun dispatchMain(block: () -> Unit) {
+        val h = mainHandler
+        if (h == null || Looper.myLooper() == Looper.getMainLooper()) block() else h.post(block)
     }
 
     /**
      * Synchronous built-in slash command & math evaluator providing < 1ms instant feedback
-     * on Android for `/schema`, `/time`, `/color`, and `/calc` (`=1+2` or `/calc 2*pi`).
+     * for `/schema`, `/plugins`, `/settings`, `/time`, `/color`, and `/calc` (`=1+2` or `/calc 2*pi`).
      */
     fun evaluateBuiltinCommandsSync(rawInput: String, activeSchemaId: String): List<RichCandidate> {
         if (!rawInput.startsWith("/") && !rawInput.startsWith("=")) return emptyList()
 
         if (rawInput == "/") {
+            val pluginCount = currentDescriptorsSnapshot().count { it.enabled }
             return listOf(
                 RichCandidate(
                     id = "cmd_schema",
@@ -486,6 +377,24 @@ class QuickJsPluginBridge(
                     score = 300.0,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/schema ")
+                ),
+                RichCandidate(
+                    id = "cmd_plugins",
+                    text = "/plugins",
+                    displayText = "/plugins 跨端插件中心",
+                    comment = "${pluginCount}个启用",
+                    score = 299.0,
+                    source = "plugin_cmd",
+                    action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/plugins")
+                ),
+                RichCandidate(
+                    id = "cmd_settings",
+                    text = "/settings",
+                    displayText = "/settings 共用设置窗口",
+                    comment = "跨端配置",
+                    score = 298.5,
+                    source = "plugin_cmd",
+                    action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/settings")
                 ),
                 RichCandidate(
                     id = "cmd_calc",
@@ -513,6 +422,79 @@ class QuickJsPluginBridge(
                     score = 290.0,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/color #2f65f5")
+                )
+            )
+        }
+
+        if (rawInput.startsWith("/plugins")) {
+            val filter = rawInput.removePrefix("/plugins").trim().lowercase(Locale.ROOT)
+            val descriptors = currentDescriptorsSnapshot().filter {
+                filter.isEmpty() ||
+                    it.id.lowercase(Locale.ROOT).contains(filter) ||
+                    it.name.lowercase(Locale.ROOT).contains(filter)
+            }
+            val openCenter = RichCandidate(
+                id = "plugins_open_center",
+                text = "打开跨端插件中心",
+                displayText = "管理跨端插件与设置...",
+                comment = "${descriptors.count { it.enabled }}/${descriptors.size} 启用",
+                score = 325.0,
+                source = "plugin_cmd",
+                action = CandidateAction(
+                    type = CandidateActionType.PLUGIN_ACTION,
+                    pluginId = "builtin_settings",
+                    actionId = "plugins_center"
+                )
+            )
+            val items = descriptors.mapIndexed { idx, p ->
+                val firstTrigger = p.triggers.firstOrNull { it.startsWith("/") }
+                val statusLabel = if (p.enabled) "已启用 · v${p.version}" else "已停用 · v${p.version}"
+                RichCandidate(
+                    id = "plugin_info_${p.id}",
+                    text = firstTrigger ?: p.name,
+                    displayText = "${p.name} (${if (p.origin == "user") "外部" else "内置"})",
+                    comment = if (firstTrigger != null && p.enabled) "$firstTrigger · $statusLabel" else statusLabel,
+                    score = 318.0 - idx * 3.0,
+                    source = "plugin_cmd",
+                    action = if (firstTrigger != null && p.enabled) {
+                        CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = firstTrigger)
+                    } else {
+                        CandidateAction(
+                            type = CandidateActionType.PLUGIN_ACTION,
+                            pluginId = "builtin_settings",
+                            actionId = "plugins_center"
+                        )
+                    }
+                )
+            }
+            return listOf(openCenter) + items
+        }
+
+        if (rawInput.startsWith("/settings")) {
+            return listOf(
+                RichCandidate(
+                    id = "settings_shared_window",
+                    text = "跨端共用设置与插件中心",
+                    comment = "桌面与 Android 统一面板",
+                    score = 322.0,
+                    source = "plugin_cmd",
+                    action = CandidateAction(
+                        type = CandidateActionType.PLUGIN_ACTION,
+                        pluginId = "builtin_settings",
+                        actionId = "plugins_center"
+                    )
+                ),
+                RichCandidate(
+                    id = "settings_native_home",
+                    text = "Nexime 原生设置首页",
+                    comment = "键盘布局 / 词库 / 语音",
+                    score = 315.0,
+                    source = "plugin_cmd",
+                    action = CandidateAction(
+                        type = CandidateActionType.PLUGIN_ACTION,
+                        pluginId = "builtin_settings",
+                        actionId = "all"
+                    )
                 )
             )
         }
@@ -566,43 +548,20 @@ class QuickJsPluginBridge(
                         source = "plugin_cmd",
                         rich = RichAttachment(kind = "color", placement = "inline", colorHex = hex, title = hex, subtitle = rgb)
                     ),
-                    RichCandidate(
-                        id = "color_rgb",
-                        text = rgb,
-                        comment = "CSS",
-                        score = 305.0,
-                        source = "plugin_cmd"
-                    )
+                    RichCandidate(id = "color_rgb", text = rgb, comment = "CSS", score = 305.0, source = "plugin_cmd")
                 )
             }
         }
 
         if (rawInput.startsWith("=") || rawInput.startsWith("/calc")) {
-            val expr = if (rawInput.startsWith("=")) {
-                rawInput.removePrefix("=").trim()
-            } else {
-                rawInput.removePrefix("/calc").trim()
-            }
+            val expr = if (rawInput.startsWith("=")) rawInput.removePrefix("=").trim() else rawInput.removePrefix("/calc").trim()
             if (expr.isNotEmpty() && expr.length <= 128) {
                 val value = SafeMathEvaluator.evaluateOrNull(expr)
                 if (value != null && value.isFinite()) {
                     val formatted = SafeMathEvaluator.formatNumber(value)
-                    val eqText = "$expr=$formatted"
                     return listOf(
-                        RichCandidate(
-                            id = "calc_val",
-                            text = formatted,
-                            comment = "计算结果",
-                            score = 315.0,
-                            source = "plugin_cmd"
-                        ),
-                        RichCandidate(
-                            id = "calc_eq",
-                            text = eqText,
-                            comment = "算式",
-                            score = 308.0,
-                            source = "plugin_cmd"
-                        )
+                        RichCandidate(id = "calc_val", text = formatted, comment = "计算结果", score = 315.0, source = "plugin_cmd"),
+                        RichCandidate(id = "calc_eq", text = "$expr=$formatted", comment = "算式", score = 308.0, source = "plugin_cmd")
                     )
                 }
             }
@@ -611,9 +570,33 @@ class QuickJsPluginBridge(
         return emptyList()
     }
 
-    /**
-     * Evaluates registered JS `@nexime/sdk` translators asynchronously under a strict 250ms budget.
-     */
+    private fun buildTranslationContextJson(
+        rawInput: String,
+        surroundingCtx: String,
+        expanded: ExpandedInput,
+        schemaId: String
+    ): JSONObject = JSONObject().apply {
+        put("ic", "android_ime")
+        put("program", "android")
+        put("platform", "android")
+        put("surroundingCtx", surroundingCtx)
+        put("rawInput", rawInput)
+        put("schemaId", schemaId)
+        put("typoTolerant", true)
+        put(
+            "segments",
+            JSONArray().put(
+                JSONObject().apply {
+                    put("tag", if (rawInput.startsWith("/") || rawInput.startsWith("=")) "command" else "shuangpin")
+                    put("raw", rawInput)
+                    put("expandedPinyin", expanded.expandedPinyin)
+                    put("displayPreedit", expanded.displayPreedit)
+                    put("inlinePreedit", expanded.inlinePreedit)
+                }
+            )
+        )
+    }
+
     suspend fun queryJsTranslators(
         rawInput: String,
         surroundingCtx: String,
@@ -623,38 +606,58 @@ class QuickJsPluginBridge(
         if (closed) return emptyList()
         ensureInitialized()
         val js = evaluator ?: return emptyList()
-        val ctxPayload = JSONObject().apply {
-            put("ic", "android_ime")
-            put("program", "android")
-            put("surroundingCtx", surroundingCtx)
-            put("rawInput", rawInput)
-            put("schemaId", schemaId)
-            put("typoTolerant", true)
-            put(
-                "segments",
-                JSONArray().put(
-                    JSONObject().apply {
-                        put("tag", if (rawInput.startsWith("/") || rawInput.startsWith("=")) "command" else "shuangpin")
-                        put("raw", rawInput)
-                        put("expandedPinyin", expanded.expandedPinyin)
-                        put("displayPreedit", expanded.displayPreedit)
-                        put("inlinePreedit", expanded.inlinePreedit)
-                    }
-                )
-            )
-        }
-
+        val ctxPayload = buildTranslationContextJson(rawInput, surroundingCtx, expanded, schemaId)
         val callExpr = "globalThis.__neximeRunTranslators(${JSONObject.quote(ctxPayload.toString())})"
-        val rawJson = withTimeoutOrNull(PLUGIN_TIMEOUT_MS) {
-            js.evaluate(callExpr)
-        } ?: return emptyList()
-
+        val rawJson = withTimeoutOrNull(PLUGIN_TIMEOUT_MS) { js.evaluate(callExpr) } ?: return emptyList()
         return parseRichCandidatesJson(rawJson)
+    }
+
+    suspend fun applyJsFilters(
+        candidates: List<RichCandidate>,
+        rawInput: String,
+        surroundingCtx: String,
+        expanded: ExpandedInput,
+        schemaId: String
+    ): List<RichCandidate> {
+        if (closed || candidates.isEmpty()) return candidates
+        ensureInitialized()
+        val js = evaluator ?: return candidates
+        val candsArr = JSONArray().apply {
+            for (c in candidates) {
+                put(JSONObject().apply {
+                    put("id", c.id)
+                    put("text", c.text)
+                    c.displayText?.let { put("displayText", it) }
+                    put("comment", c.comment)
+                    put("score", c.score)
+                    put("source", c.source)
+                    c.consumedSyllables?.let { put("consumedSyllables", it) }
+                })
+            }
+        }
+        val ctxPayload = buildTranslationContextJson(rawInput, surroundingCtx, expanded, schemaId)
+        val callExpr = "globalThis.__neximeRunFilters(${JSONObject.quote(candsArr.toString())}, ${JSONObject.quote(ctxPayload.toString())})"
+        val rawJson = withTimeoutOrNull(PLUGIN_TIMEOUT_MS) { js.evaluate(callExpr) } ?: return candidates
+        return parseRichCandidatesJson(rawJson).ifEmpty { candidates }
     }
 
     fun handlePluginAction(action: CandidateAction): Boolean {
         if (action.pluginId == "builtin_schema" && !action.actionId.isNullOrEmpty()) {
             dispatchMain { onSelectSchema(action.actionId) }
+            return true
+        }
+        if (action.pluginId == "builtin_settings") {
+            val targetSection = action.actionId?.takeIf { it != "all" }
+            dispatchMain {
+                onReplaceInput("")
+                if (onOpenSettings != null) {
+                    onOpenSettings.invoke(targetSection)
+                } else {
+                    runCatching {
+                        context.startActivity(SettingsActivity.createDeepLinkIntent(context, section = targetSection))
+                    }
+                }
+            }
             return true
         }
         val pluginId = action.pluginId?.takeIf { it.isNotEmpty() } ?: return false
@@ -685,11 +688,6 @@ class QuickJsPluginBridge(
         return true
     }
 
-    /**
-     * Materializes a `/bqb` sticker or data-URL image into a `FileProvider`-backed file along
-     * with its canonical MIME type so `NeximeInputMethodService` can directly invoke
-     * `InputConnectionCompat.commitContent` (Gboard-style rich sticker insertion).
-     */
     fun prepareStickerImageFile(imagePathOrDataUrl: String): Pair<File, String>? = runCatching {
         if (!isUserUnlocked()) return null
         val stickerDir = File(context.cacheDir, "stickers").apply { mkdirs() }
@@ -732,19 +730,12 @@ class QuickJsPluginBridge(
             ) {
                 rawFile
             } else {
-                val copied = File(stickerDir, "clip_${System.currentTimeMillis()}.$ext")
-                rawFile.copyTo(copied, overwrite = true)
-                copied
+                File(stickerDir, "clip_${System.currentTimeMillis()}.$ext").also { rawFile.copyTo(it, overwrite = true) }
             }
         }
-        if (!targetFile.exists()) return null
-        targetFile to mimeType
+        if (!targetFile.exists()) null else targetFile to mimeType
     }.getOrNull()
 
-    /**
-     * Android counterpart to Desktop `copyImageToWaylandClipboard` (`wl-copy`), placing
-     * `/bqb` sticker images onto the system `ClipboardManager` via `FileProvider` URI.
-     */
     fun copyImageToAndroidClipboard(imagePathOrDataUrl: String): Boolean = runCatching {
         val (targetFile, _) = prepareStickerImageFile(imagePathOrDataUrl) ?: return false
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", targetFile)
@@ -758,11 +749,18 @@ class QuickJsPluginBridge(
             val files = stickerDir.listFiles { f -> f.isFile && f.name.startsWith("clip_") } ?: return
             if (files.size <= MAX_CACHED_STICKERS) return
             files.sortByDescending { it.lastModified() }
-            for (i in MAX_CACHED_STICKERS until files.size) {
-                files[i].delete()
-            }
+            for (i in MAX_CACHED_STICKERS until files.size) files[i].delete()
         }
     }
+
+    private fun parseDescriptorsJson(json: String): List<PortablePluginDescriptor> = runCatching {
+        val arr = JSONArray(json)
+        buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let(PortablePluginDescriptor::fromJson)?.let(::add)
+            }
+        }
+    }.getOrDefault(emptyList())
 
     private fun parseRichCandidatesJson(json: String): List<RichCandidate> = runCatching {
         val arr = JSONArray(json)
@@ -779,9 +777,7 @@ class QuickJsPluginBridge(
             val source = obj.optNullableString("source") ?: "plugin_js"
             val consumed = if (!obj.isNull("consumedSyllables") && obj.has("consumedSyllables")) {
                 obj.optInt("consumedSyllables", -1).takeIf { it > 0 }
-            } else {
-                null
-            }
+            } else null
             out.add(
                 RichCandidate(
                     id = obj.optNullableString("id") ?: "js_$i",
@@ -801,10 +797,7 @@ class QuickJsPluginBridge(
 
     private fun parseCandidateAction(obj: JSONObject): CandidateAction {
         val rawType = obj.optNullableString("type")?.uppercase(Locale.ROOT) ?: "COMMIT"
-        val actionType = runCatching { CandidateActionType.valueOf(rawType) }
-            .getOrDefault(CandidateActionType.COMMIT)
-        val payloadJson = obj.optNullableString("payloadJson")
-            ?: obj.optJSONObject("payload")?.toString()
+        val actionType = runCatching { CandidateActionType.valueOf(rawType) }.getOrDefault(CandidateActionType.COMMIT)
         return CandidateAction(
             type = actionType,
             commitText = obj.optNullableString("commitText"),
@@ -812,7 +805,7 @@ class QuickJsPluginBridge(
             imagePath = obj.optNullableString("imagePath"),
             pluginId = obj.optNullableString("pluginId"),
             actionId = obj.optNullableString("actionId"),
-            payloadJson = payloadJson
+            payloadJson = obj.optNullableString("payloadJson") ?: obj.optJSONObject("payload")?.toString()
         )
     }
 
@@ -831,11 +824,8 @@ class QuickJsPluginBridge(
         )
     }
 
-    private fun JSONObject.optNullableString(key: String): String? {
-        if (isNull(key) || !has(key)) return null
-        val value = optString(key, "")
-        return value.takeIf { it.isNotEmpty() }
-    }
+    private fun JSONObject.optNullableString(key: String): String? =
+        if (isNull(key) || !has(key)) null else optString(key, "").takeIf { it.isNotEmpty() }
 
     override fun close() {
         val prev: JsEvaluator?
@@ -844,172 +834,9 @@ class QuickJsPluginBridge(
             prev = evaluator
             evaluator = null
             bootstrapped = false
+            cachedDescriptors = null
         }
         bridgeScope.cancel()
         prev?.close()
-    }
-}
-
-/**
- * Zero-eval recursive-descent scientific expression evaluator for `/calc` and `=...`.
- */
-private object SafeMathEvaluator {
-
-    fun evaluateOrNull(expr: String): Double? = runCatching {
-        val normalized = expr
-            .replace("×", "*")
-            .replace("÷", "/")
-            .replace("（", "(")
-            .replace("）", ")")
-            .replace("**", "^")
-            .trim()
-        if (normalized.isEmpty()) return null
-        val parser = Parser(normalized)
-        val result = parser.parseExpression()
-        parser.skipWhitespace()
-        if (!parser.isAtEnd()) null else result
-    }.getOrNull()
-
-    fun formatNumber(value: Double): String {
-        if (value == 0.0 || abs(value) < 1e-15) return "0"
-        val bd = BigDecimal.valueOf(value).stripTrailingZeros()
-        return if (bd.scale() <= 0 && abs(value) < 1e15) {
-            bd.toPlainString()
-        } else {
-            bd.toString()
-        }
-    }
-
-    private class Parser(private val s: String) {
-        private var pos = 0
-
-        fun isAtEnd(): Boolean = pos >= s.length
-
-        fun skipWhitespace() {
-            while (pos < s.length && s[pos].isWhitespace()) pos++
-        }
-
-        fun parseExpression(): Double {
-            var left = parseTerm()
-            while (true) {
-                skipWhitespace()
-                val op = if (pos < s.length) s[pos] else break
-                if (op == '+') {
-                    pos++
-                    left += parseTerm()
-                } else if (op == '-') {
-                    pos++
-                    left -= parseTerm()
-                } else {
-                    break
-                }
-            }
-            return left
-        }
-
-        private fun parseTerm(): Double {
-            var left = parsePower()
-            while (true) {
-                skipWhitespace()
-                val op = if (pos < s.length) s[pos] else break
-                when (op) {
-                    '*' -> {
-                        pos++
-                        left *= parsePower()
-                    }
-                    '/' -> {
-                        pos++
-                        val denom = parsePower()
-                        if (denom == 0.0) throw ArithmeticException("div by zero")
-                        left /= denom
-                    }
-                    '%' -> {
-                        pos++
-                        val denom = parsePower()
-                        if (denom == 0.0) throw ArithmeticException("mod by zero")
-                        left %= denom
-                    }
-                    else -> return left
-                }
-            }
-            return left
-        }
-
-        private fun parsePower(): Double {
-            val base = parseUnary()
-            skipWhitespace()
-            if (pos < s.length && s[pos] == '^') {
-                pos++
-                val exp = parsePower()
-                return base.pow(exp)
-            }
-            return base
-        }
-
-        private fun parseUnary(): Double {
-            skipWhitespace()
-            if (pos < s.length) {
-                if (s[pos] == '+') {
-                    pos++
-                    return parseUnary()
-                }
-                if (s[pos] == '-') {
-                    pos++
-                    return -parseUnary()
-                }
-            }
-            return parsePrimary()
-        }
-
-        private fun parsePrimary(): Double {
-            skipWhitespace()
-            if (pos >= s.length) throw IllegalArgumentException("Unexpected end")
-            if (s[pos] == '(') {
-                pos++
-                val inner = parseExpression()
-                skipWhitespace()
-                if (pos >= s.length || s[pos] != ')') throw IllegalArgumentException("Missing ')'")
-                pos++
-                return inner
-            }
-            if (s[pos].isDigit() || s[pos] == '.') {
-                val start = pos
-                var sawDot = false
-                while (pos < s.length && (s[pos].isDigit() || (!sawDot && s[pos] == '.'))) {
-                    if (s[pos] == '.') sawDot = true
-                    pos++
-                }
-                return s.substring(start, pos).toDouble()
-            }
-            if (s[pos].isLetter()) {
-                val start = pos
-                while (pos < s.length && (s[pos].isLetter() || s[pos].isDigit())) pos++
-                val ident = s.substring(start, pos).lowercase(Locale.ROOT)
-                skipWhitespace()
-                if (pos < s.length && s[pos] == '(') {
-                    pos++
-                    val arg = parseExpression()
-                    skipWhitespace()
-                    if (pos >= s.length || s[pos] != ')') throw IllegalArgumentException("Missing ')'")
-                    pos++
-                    return when (ident) {
-                        "sin" -> sin(arg)
-                        "cos" -> cos(arg)
-                        "tan" -> tan(arg)
-                        "sqrt" -> if (arg >= 0.0) sqrt(arg) else throw ArithmeticException("sqrt(<0)")
-                        "abs" -> abs(arg)
-                        "ln" -> if (arg > 0.0) ln(arg) else throw ArithmeticException("ln(<=0)")
-                        "log", "log10" -> if (arg > 0.0) log10(arg) else throw ArithmeticException("log(<=0)")
-                        else -> throw IllegalArgumentException("Unknown fn: $ident")
-                    }
-                }
-                return when (ident) {
-                    "pi" -> PI
-                    "e" -> E
-                    else -> throw IllegalArgumentException("Unknown const: $ident")
-                }
-            }
-            throw IllegalArgumentException("Unexpected char: ${s[pos]}")
-        }
     }
 }

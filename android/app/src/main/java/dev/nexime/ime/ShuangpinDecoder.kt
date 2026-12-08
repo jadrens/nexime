@@ -5,7 +5,9 @@ import java.util.Locale
 enum class SchemaType {
     QUANPIN,
     SHUANGPIN,
-    WUBI
+    WUBI,
+    T9,
+    JAPANESE
 }
 
 data class SchemaDefinition(
@@ -15,7 +17,9 @@ data class SchemaDefinition(
     val type: SchemaType,
     val usesSemicolon: Boolean,
     val description: String
-)
+) {
+    val shortLabel: String get() = shortName
+}
 
 data class SyllableSpan(
     val syllable: String,
@@ -31,7 +35,18 @@ data class ExpandedInput(
     val displayPreedit: String,
     val inlinePreedit: String,
     val auxFilter: String? = null
-)
+) {
+    companion object {
+        val EMPTY = ExpandedInput(
+            syllables = emptyList(),
+            spans = emptyList(),
+            expandedPinyin = "",
+            cleanPinyin = "",
+            displayPreedit = "",
+            inlinePreedit = ""
+        )
+    }
+}
 
 /**
  * Zero-dependency Mandarin Shuangpin & Quanpin spelling algebra for Android.
@@ -90,6 +105,22 @@ object ShuangpinDecoder {
             usesSemicolon = false,
             description = "标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）"
         ),
+        "chiboard" to SchemaDefinition(
+            id = "chiboard",
+            name = "全拼整句 (驰笔实验)",
+            shortName = "整句",
+            type = SchemaType.QUANPIN,
+            usesSemicolon = false,
+            description = "实验性全拼音2汉字整句连续流式模式（支持中英数标点混输与20%触屏错拼纠错）"
+        ),
+        "t9" to SchemaDefinition(
+            id = "t9",
+            name = "九宫格",
+            shortName = "九",
+            type = SchemaType.T9,
+            usesSemicolon = false,
+            description = "九宫格 T9 拼音输入方案（左侧音节候选栏 + Viterbi 智能分词 + 词库直查）"
+        ),
         "wubi86" to SchemaDefinition(
             id = "wubi86",
             name = "五笔86 (极点)",
@@ -107,6 +138,9 @@ object ShuangpinDecoder {
             description = "极点五笔86优先 + 全拼自动混输候选（默认不唤醒大模型）"
         )
     )
+
+    val AVAILABLE_SCHEMAS: List<SchemaDefinition>
+        get() = SCHEMAS.values.toList()
 
     // Canonical 425 Mandarin syllables aligned with Qwen3 <py:...> vocab, 8105.dict.yaml & typo_graph.json
     private val BASE_SYLLABLES: Set<String> = setOf(
@@ -206,7 +240,8 @@ object ShuangpinDecoder {
         "og" to "eng", "eg" to "eng",
         "or" to "er", "er" to "er",
         "oo" to "o",
-        "ob" to "ou", "ou" to "ou"
+        "ob" to "ou", "ou" to "ou",
+        "o;" to "ying", "y;" to "ying"
     )
 
     private val SOGOU_FINALS: Map<Char, List<String>> = MICROSOFT_FINALS + ('v' to listOf("ui"))
@@ -398,7 +433,8 @@ object ShuangpinDecoder {
         if (tailChunk.length % 2 != 1) return false
         if (!VALID_PART_WITH_SEMICOLON.matches(tailChunk)) return false
         val lastChar = tailChunk.last().lowercaseChar()
-        return ING_VALID_INITIALS.contains(lastChar)
+        return ING_VALID_INITIALS.contains(lastChar) ||
+            ((schema.id == "microsoft" || schema.id == "sogou") && lastChar == 'o')
     }
 
     fun segmentQuanpinChunk(chunk: String): List<String> {
@@ -579,6 +615,70 @@ object ShuangpinDecoder {
         val umlautReplacement = if (schema.id == "microsoft" || schema.id == "sogou") 'y' else 'v'
         val normalizedFull = replaceUmlautPreservingLength(rawInput, umlautReplacement)
 
+        if (schema.id == "chiboard") {
+            if (rawInput.isEmpty()) return ExpandedInput.EMPTY
+            return ExpandedInput(
+                syllables = listOf(normalizedFull),
+                spans = listOf(SyllableSpan(rawInput, 0, rawInput.length)),
+                expandedPinyin = normalizedFull,
+                cleanPinyin = normalizedFull.lowercase(Locale.ROOT).filter { !it.isWhitespace() },
+                displayPreedit = rawInput,
+                inlinePreedit = rawInput
+            )
+        }
+
+        if (schema.type == SchemaType.T9) {
+            val digits = rawInput.filter { it in '2'..'9' }
+            if (digits.isNotEmpty()) {
+                val parsed = T9PinyinEngine.parse(digits)
+                val bestPath = parsed.candidatePinyinPaths.firstOrNull().orEmpty()
+                val spans = ArrayList<SyllableSpan>(bestPath.size)
+                var pos = 0
+                for (syl in bestPath) {
+                    val sylLen = T9PinyinEngine.wordToT9Digits(syl).length.coerceAtLeast(1)
+                    val endPos = minOf(pos + sylLen, digits.length)
+                    spans.add(SyllableSpan(syl, pos, endPos))
+                    pos = endPos
+                }
+                val cleanPy = bestPath.joinToString("")
+                return ExpandedInput(
+                    syllables = bestPath,
+                    spans = spans,
+                    expandedPinyin = parsed.bestDisplayPreedit,
+                    cleanPinyin = cleanPy,
+                    displayPreedit = parsed.bestDisplayPreedit,
+                    inlinePreedit = digits
+                )
+            }
+            if (rawInput.isEmpty()) {
+                return ExpandedInput(
+                    syllables = emptyList(),
+                    spans = emptyList(),
+                    expandedPinyin = "",
+                    cleanPinyin = "",
+                    displayPreedit = "",
+                    inlinePreedit = ""
+                )
+            }
+        }
+
+        if (schema.type == SchemaType.JAPANESE) {
+            val conv = JapaneseRomajiEngine.convertRomajiToKana(rawInput)
+            val spans = if (rawInput.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(SyllableSpan(conv.finalizedHiragana, 0, rawInput.length))
+            }
+            return ExpandedInput(
+                syllables = if (rawInput.isEmpty()) emptyList() else listOf(conv.finalizedHiragana),
+                spans = spans,
+                expandedPinyin = conv.finalizedHiragana,
+                cleanPinyin = conv.finalizedHiragana,
+                displayPreedit = conv.preedit,
+                inlinePreedit = conv.preedit
+            )
+        }
+
         if (schema.type == SchemaType.WUBI) {
             val lowerWubi = lowercasePreservingLength(normalizedFull, 'v')
             val raw = lowerWubi.filter { it in 'a'..'z' }
@@ -756,7 +856,7 @@ object ShuangpinDecoder {
             return WUBI86_KEYCAP_HINTS[c]
         }
         val schema = getSchema(schemaId)
-        if (schema.type == SchemaType.QUANPIN) return null
+        if (schema.type == SchemaType.QUANPIN || schema.type == SchemaType.T9) return null
         if (schema.type == SchemaType.WUBI) return WUBI86_KEYCAP_HINTS[c]
         if (c == ';') return if (schema.usesSemicolon) "ing" else null
         val (_, finalsMap) = getShuangpinTables(schema.id)

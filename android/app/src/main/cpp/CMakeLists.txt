@@ -85,10 +85,14 @@ if(LLAMA_CPP_DIR AND EXISTS "${LLAMA_CPP_DIR}/include/llama.h")
 endif()
 
 # -----------------------------------------------------------------------------
-# 3. Configure ARM64 NEON dotprod / KleidiAI / Vulkan & build `libnexime_jni.so`
+# 3. Configure portable ARM64 baseline + runtime-dispatched KleidiAI / Vulkan
+#    Never hardcode +dotprod/+fp16 globally: Snapdragon 845 and older arm64-v8a
+#    SoCs lack asimddp and will SIGILL inside ggml_graph_compute. KleidiAI still
+#    dispatches dotprod/i8mm/sme microkernels at runtime when hardware supports them.
 # -----------------------------------------------------------------------------
 if(ANDROID AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a")
-    add_compile_options(-march=armv8.2-a+dotprod+fp16)
+    set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
+    set(GGML_CPU_ARM_ARCH "armv8-a" CACHE STRING "" FORCE)
 endif()
 
 if(HAS_LLAMA_CPP AND HAS_SQLITE3 AND HAS_NLOHMANN_JSON)
@@ -123,7 +127,9 @@ if(HAS_LLAMA_CPP AND HAS_SQLITE3 AND HAS_NLOHMANN_JSON)
         nexime_jni.cpp
         "${NEXIME_DAEMON_SRC_DIR}/pinyin_segment.cpp"
         "${NEXIME_DAEMON_SRC_DIR}/lexicon_db.cpp"
+        "${NEXIME_DAEMON_SRC_DIR}/lexicon_db_fuzzy.cpp"
         "${NEXIME_DAEMON_SRC_DIR}/llama_engine.cpp"
+        "${NEXIME_DAEMON_SRC_DIR}/llama_engine_decode.cpp"
     )
 
     target_compile_definitions(nexime_jni PRIVATE

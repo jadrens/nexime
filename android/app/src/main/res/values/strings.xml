@@ -1,8 +1,134 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nexime</string>
-    <string name="ime_name">Nexime 双拼 · Qwen3</string>
-    <string name="settings_title">Nexime 输入法设置</string>
-    <string name="subtype_zh_shuangpin">中文（双拼 / 全拼 · Qwen3）</string>
-    <string name="subtype_en_us">English (US)</string>
+    <string name="ime_name">Nexime</string>
+    <string name="settings_title">Nexime</string>
+    <string name="subtype_zh_shuangpin">Chinese</string>
+    <string name="subtype_en_us">English</string>
+
+    <!-- Accessibility descriptions: core keyboard keys -->
+    <string name="cd_key_shift">Shift</string>
+    <string name="cd_key_shift_locked">Caps Lock</string>
+    <string name="cd_key_backspace">Backspace</string>
+    <string name="cd_key_space">Space</string>
+    <string name="cd_key_globe">Switch language or input method</string>
+    <string name="cd_key_symbols">Symbols and numbers</string>
+    <string name="cd_key_letters">Back to letters</string>
+    <string name="cd_key_emoji">Emoji</string>
+    <string name="cd_key_voice">Voice input</string>
+    <string name="cd_key_t9">T9 keypad</string>
+    <string name="cd_key_hide_keyboard">Hide keyboard</string>
+
+    <!-- Accessibility descriptions: editor actions -->
+    <string name="cd_action_enter">New line</string>
+    <string name="cd_action_search">Search</string>
+    <string name="cd_action_send">Send</string>
+    <string name="cd_action_go">Go</string>
+    <string name="cd_action_next">Next</string>
+    <string name="cd_action_previous">Previous</string>
+    <string name="cd_action_done">Done</string>
+
+    <!-- Accessibility descriptions: toolbar actions -->
+    <string name="cd_toolbar_apps">More tools</string>
+    <string name="cd_toolbar_clipboard">Clipboard</string>
+    <string name="cd_toolbar_cursor_edit">Text editing</string>
+    <string name="cd_toolbar_one_handed">One-handed mode</string>
+    <string name="cd_toolbar_floating">Floating keyboard</string>
+    <string name="cd_toolbar_resize">Resize keyboard</string>
+    <string name="cd_toolbar_theme">Theme</string>
+    <string name="cd_toolbar_settings">Keyboard settings</string>
+    <string name="cd_toolbar_undo">Undo</string>
+    <string name="cd_toolbar_redo">Redo</string>
+    <string name="cd_toolbar_restore">Restore</string>
+    <string name="cd_toolbar_expand_candidates">Expand candidates</string>
+    <string name="cd_toolbar_collapse_candidates">Collapse candidates</string>
+    <string name="cd_toolbar_single_char_filter">Single characters only</string>
+    <string name="cd_toolbar_voice_stop">Stop voice input</string>
+
+    <!-- Accessibility descriptions: incognito & privacy -->
+    <string name="cd_incognito_active">Incognito mode active</string>
+    <string name="cd_incognito_banner">Incognito mode: learning and clipboard history paused</string>
+    <string name="cd_forget_word_confirm">Forget this word</string>
+
+    <!-- Accessibility descriptions: panels & symbol categories -->
+    <string name="cd_panel_back">Back to keyboard</string>
+    <string name="cd_panel_close">Close panel</string>
+    <string name="cd_panel_clipboard_multiselect">Select multiple clipboard items</string>
+    <string name="cd_panel_clipboard_pin">Pin clipboard item</string>
+    <string name="cd_panel_clipboard_delete">Delete clipboard item</string>
+    <string name="kb_clipboard_add">Add clipboard item</string>
+    <string name="cd_panel_emoji_search">Search emoji</string>
+    <string name="cd_symbol_cat_recent">Recent symbols</string>
+    <string name="cd_symbol_cat_chinese">Chinese punctuation</string>
+    <string name="cd_symbol_cat_english">English punctuation</string>
+    <string name="cd_symbol_cat_math">Math symbols</string>
+    <string name="cd_symbol_cat_arrows">Arrows and numbers</string>
+    <string name="cd_symbol_cat_kaomoji">Kaomoji</string>
+    <string name="cd_symbol_lock">Lock symbol panel</string>
+
+    <!-- Accessibility descriptions: emoji, clipboard, candidates, resize, toolbox & settings -->
+    <string name="cd_emoji_search_space">Space</string>
+    <string name="cd_clip_read_system">Read system clipboard</string>
+    <string name="cd_clip_clear_draft">Clear draft</string>
+    <string name="cd_clip_save_phrase">Save quick phrase</string>
+    <string name="cd_clip_close_builder">Close phrase editor</string>
+    <string name="cd_paste_image">Paste image</string>
+    <string name="cd_paste_text">Paste text</string>
+    <string name="cd_no_candidates">No matching candidates</string>
+    <string name="cd_scroll_up">Page up</string>
+    <string name="cd_scroll_down">Page down</string>
+    <string name="cd_drag_keyboard_pos">Drag to move keyboard</string>
+    <string name="cd_nav_bar_clearance">Bottom gesture bar clearance</string>
+    <string name="cd_reset_dimensions">Reset keyboard size</string>
+    <string name="cd_done">Done</string>
+    <string name="cd_decrease">Decrease</string>
+    <string name="cd_increase">Increase</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_reset_order">Reset toolbar order</string>
+    <string name="cd_done_reordering">Done reordering</string>
+    <string name="cd_reorder_toolbar">Reorder toolbar</string>
+    <string name="cd_close_toolbox">Close toolbox</string>
+    <string name="cd_move_left">Move left</string>
+    <string name="cd_move_right">Move right</string>
+    <string name="cd_selected">Selected</string>
+    <string name="cd_clear_external_dict">Clear external dictionary</string>
+    <string name="cd_clear_user_dict">Clear personal dictionary</string>
+    <string name="cd_dismiss_smart_chips">Dismiss smart suggestions</string>
+
+    <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
+    <string name="cd_tool_handwriting">Handwriting &amp; Strokes</string>
+    <string name="cd_tool_quick_phrases">Quick phrases</string>
+    <string name="cd_tool_translate">Quick translate</string>
+    <string name="cd_tool_fancy_text">Fancy text</string>
+    <string name="cd_tool_theme_picker">Quick theme</string>
+    <string name="cd_clip_big_bang">Split clipboard text</string>
+    <string name="cd_clip_expand_preview">Expand full preview</string>
+    <string name="cd_big_bang_paste">Paste selected segments</string>
+    <string name="cd_big_bang_select_all">Select all segments</string>
+    <string name="cd_big_bang_invert">Invert selection</string>
+    <string name="cd_preedit_insert_split">Insert syllable separator</string>
+    <string name="cd_preedit_clear">Clear pinyin</string>
+    <string name="cd_translate_swap">Swap translation direction</string>
+    <string name="cd_translate_commit">Commit translation</string>
+    <string name="cd_translate_clear">Clear translation</string>
+    <string name="cd_translate_close">Close translator</string>
+    <string name="translate_bar_placeholder">Type to translate live</string>
+    <string name="translate_bar_loading">Translating…</string>
+    <string name="cd_handwriting_clear">Clear handwriting canvas</string>
+    <string name="cd_handwriting_tab">Handwriting</string>
+    <string name="cd_stroke_tab">5-Stroke</string>
+    <string name="cd_quick_phrase_add">Add quick phrase</string>
+    <string name="cd_fancy_text_clear">Disable fancy text</string>
+    <string name="cd_subchar_commit">Commit single character</string>
+
+    <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
+    <string name="kb_tool_latex">LaTeX</string>
+    <string name="kb_tool_two_row">2-Row</string>
+    <string name="kb_tool_en_mode_word">EN·Word</string>
+    <string name="kb_tool_en_mode_letter">EN·Raw</string>
+    <string name="cd_latex_close">Back to keyboard</string>
+    <string name="cd_en_mode_toggle">Toggle English word/letter mode</string>
+    <string name="cd_two_row_toggle">Toggle two-row async candidates</string>
+    <string name="two_row_async_loading">Cloud / AI predicting…</string>
+    <string name="two_row_async_idle">Cloud / AI async row</string>
 </resources>

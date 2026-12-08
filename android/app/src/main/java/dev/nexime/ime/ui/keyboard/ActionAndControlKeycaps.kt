@@ -1,0 +1,889 @@
+package dev.nexime.ime
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+@Composable
+internal fun NeximeActionTextKey(
+    slotId: String,
+    label: String,
+    contentDescription: String = label,
+    style: KeyVisualStyle,
+    fontSizeSp: Float,
+    compactPadding: Boolean = false,
+    onDownFlushOthers: () -> Unit = {},
+    callbacks: NeximeKeyboardCallbacks,
+    onTap: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalNeximeColors.current
+    val resetEpoch = LocalGestureResetEpoch.current
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentOnTap = rememberUpdatedState(onTap)
+    val currentOnLongPress = rememberUpdatedState(onLongPress)
+    val currentFlush = rememberUpdatedState(onDownFlushOthers)
+    var pressed by remember(slotId, resetEpoch) { mutableStateOf(false) }
+
+    DisposableEffect(slotId) {
+        onDispose { pressed = false }
+    }
+
+    val bgColor = when (style) {
+        KeyVisualStyle.PILL -> if (pressed) colors.pillKeyPressedBg else colors.pillKeyBg
+        KeyVisualStyle.ACTION -> if (pressed) colors.actionKeyPressedBg else colors.actionKeyBg
+        else -> if (pressed) colors.modifierKeyPressedBg else colors.modifierKeyBg
+    }
+    val contentColor = when (style) {
+        KeyVisualStyle.PILL -> colors.pillKeyContent
+        KeyVisualStyle.ACTION -> colors.actionKeyContent
+        else -> colors.keyLabel
+    }
+    val isPill = style == KeyVisualStyle.PILL || style == KeyVisualStyle.ACTION
+    val isActionOrActive = style == KeyVisualStyle.ACTION || style == KeyVisualStyle.PILL
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                this.contentDescription = contentDescription
+                onClick(label = contentDescription) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.TAP)
+                    currentOnTap.value()
+                    true
+                }
+                if (onLongPress != null) {
+                    onLongClick {
+                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                        currentOnLongPress.value?.invoke()
+                        true
+                    }
+                }
+            }
+            .pointerInput(slotId, resetEpoch) {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        currentFlush.value()
+                        var up: PointerInputChange? = null
+                        var firedLongPress = false
+                        var lpJob: Job? = null
+                        pressed = true
+                        try {
+                            currentCallbacks.value.onKeyHaptic(KeyHapticKind.TAP)
+                            val lp = currentOnLongPress.value
+                            if (lp != null) {
+                                lpJob = launch {
+                                    delay(350L)
+                                    if (isActive && pressed) {
+                                        firedLongPress = true
+                                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                                        lp()
+                                    }
+                                }
+                            }
+                            up = waitForUpOrCancellation()
+                        } finally {
+                            lpJob?.cancel()
+                            pressed = false
+                        }
+                        val releasedChange = up
+                        if (releasedChange != null) {
+                            releasedChange.consume()
+                            if (!firedLongPress) {
+                                currentOnTap.value()
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = if (compactPadding) 2.2.dp else 3.5.dp)
+                .drawNeximeKeySurface(
+                    bgColor = bgColor,
+                    shadowColor = colors.keyShadow,
+                    isPill = isPill,
+                    hasElevation = style != KeyVisualStyle.ACTION,
+                    showKeyBorders = colors.showKeyBorders,
+                    pressed = pressed,
+                    isActionOrActive = isActionOrActive
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = fontSizeSp.sp,
+                lineHeight = (fontSizeSp + 1f).sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+internal fun NeximeIconTapKey(
+    slotId: String,
+    icon: ImageVector,
+    contentDescription: String,
+    style: KeyVisualStyle,
+    iconSize: Dp = 21.dp,
+    compactPadding: Boolean = false,
+    hapticKind: KeyHapticKind = KeyHapticKind.TAP,
+    onDownFlushOthers: () -> Unit = {},
+    callbacks: NeximeKeyboardCallbacks,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalNeximeColors.current
+    val resetEpoch = LocalGestureResetEpoch.current
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentOnTap = rememberUpdatedState(onTap)
+    val currentHapticKind = rememberUpdatedState(hapticKind)
+    val currentFlush = rememberUpdatedState(onDownFlushOthers)
+    var pressed by remember(slotId, resetEpoch) { mutableStateOf(false) }
+
+    DisposableEffect(slotId) {
+        onDispose { pressed = false }
+    }
+
+    val bgColor = when (style) {
+        KeyVisualStyle.LETTER -> if (pressed) colors.letterKeyPressedBg else colors.letterKeyBg
+        KeyVisualStyle.MODIFIER_ACTIVE -> colors.modifierActiveBg
+        KeyVisualStyle.PILL -> if (pressed) colors.pillKeyPressedBg else colors.pillKeyBg
+        KeyVisualStyle.ACTION -> if (pressed) colors.actionKeyPressedBg else colors.actionKeyBg
+        else -> if (pressed) colors.modifierKeyPressedBg else colors.modifierKeyBg
+    }
+    val tint = when (style) {
+        KeyVisualStyle.MODIFIER_ACTIVE -> colors.modifierActiveContent
+        KeyVisualStyle.PILL -> colors.pillKeyContent
+        KeyVisualStyle.ACTION -> colors.actionKeyContent
+        else -> colors.keyLabel
+    }
+    val isPill = style == KeyVisualStyle.PILL || style == KeyVisualStyle.ACTION
+    val isActionOrActive = style == KeyVisualStyle.ACTION ||
+        style == KeyVisualStyle.MODIFIER_ACTIVE ||
+        style == KeyVisualStyle.PILL
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                this.contentDescription = contentDescription
+                onClick(label = contentDescription) {
+                    currentCallbacks.value.onKeyHaptic(currentHapticKind.value)
+                    currentOnTap.value()
+                    true
+                }
+            }
+            .pointerInput(slotId, resetEpoch) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    currentFlush.value()
+                    var up: PointerInputChange? = null
+                    pressed = true
+                    try {
+                        currentCallbacks.value.onKeyHaptic(currentHapticKind.value)
+                        up = waitForUpOrCancellation()
+                    } finally {
+                        pressed = false
+                    }
+                    val releasedChange = up
+                    if (releasedChange != null) {
+                        releasedChange.consume()
+                        currentOnTap.value()
+                    }
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = if (compactPadding) 2.2.dp else 3.5.dp)
+                .drawNeximeKeySurface(
+                    bgColor = bgColor,
+                    shadowColor = colors.keyShadow,
+                    isPill = isPill,
+                    hasElevation = style != KeyVisualStyle.ACTION && style != KeyVisualStyle.MODIFIER_ACTIVE,
+                    showKeyBorders = colors.showKeyBorders,
+                    pressed = pressed,
+                    isActionOrActive = isActionOrActive
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun NeximeGlobeKey(
+    inputLanguage: NeximeInputLanguage = NeximeInputLanguage.CHINESE,
+    iconSize: Dp = 20.dp,
+    compactPadding: Boolean = false,
+    onDownFlushOthers: () -> Unit = {},
+    callbacks: NeximeKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalNeximeColors.current
+    val resetEpoch = LocalGestureResetEpoch.current
+    val globeCd = stringResource(R.string.cd_key_globe)
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentFlush = rememberUpdatedState(onDownFlushOthers)
+    var pressed by remember(resetEpoch) { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose { pressed = false }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = globeCd
+                onClick(label = globeCd) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.TAP)
+                    currentCallbacks.value.onToggleLanguage()
+                    true
+                }
+                onLongClick(label = globeCd) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                    currentCallbacks.value.onLongPressLanguagePicker()
+                    true
+                }
+            }
+            .pointerInput(resetEpoch) {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        currentFlush.value()
+                        var up: PointerInputChange? = null
+                        var longPressed = false
+                        var lpJob: Job? = null
+
+                        pressed = true
+                        try {
+                            currentCallbacks.value.onKeyHaptic(KeyHapticKind.TAP)
+
+                            lpJob = launch {
+                                delay(320L)
+                                if (isActive && pressed) {
+                                    longPressed = true
+                                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                                    currentCallbacks.value.onLongPressLanguagePicker()
+                                }
+                            }
+
+                            up = waitForUpOrCancellation()
+                        } finally {
+                            lpJob?.cancel()
+                            pressed = false
+                        }
+
+                        val releasedChange = up
+                        if (releasedChange != null) {
+                            releasedChange.consume()
+                            if (!longPressed) {
+                                currentCallbacks.value.onToggleLanguage()
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = if (compactPadding) 2.2.dp else 3.5.dp)
+                .drawNeximeKeySurface(
+                    bgColor = if (pressed) colors.letterKeyPressedBg else colors.letterKeyBg,
+                    shadowColor = colors.keyShadow,
+                    isPill = false,
+                    hasElevation = true,
+                    showKeyBorders = colors.showKeyBorders,
+                    pressed = pressed
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            val (primaryText, secondaryText, primaryColor) = when (inputLanguage) {
+                NeximeInputLanguage.CHINESE -> Triple("中", "En·日", colors.keyLabel)
+                NeximeInputLanguage.ENGLISH -> Triple("En", "中·日", colors.candidateHighlightText)
+                NeximeInputLanguage.JAPANESE -> Triple("日", "中·En", colors.candidateHighlightText)
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = primaryText,
+                    color = primaryColor,
+                    fontSize = if (compactPadding) 12.sp else 13.5.sp,
+                    lineHeight = if (compactPadding) 13.sp else 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = secondaryText,
+                    color = colors.keyHintLabel.copy(alpha = 0.68f),
+                    fontSize = if (compactPadding) 7.5.sp else 8.sp,
+                    lineHeight = if (compactPadding) 8.5.sp else 9.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/**
+ * NexIME Backspace key with:
+ * - Deferred tap-on-UP (so leftward swipe never deletes an extra char first!)
+ * - Leftward swipe-to-delete-word (`leftDx >= 28.dp` with `leftDx > abs(dy) * 1.5f` angle guard, step `24.dp`,
+ *   supports right-drag shrink back to `0` cancel!)
+ * - Ramped hold-repeat acceleration: after `360ms`, char-by-char every `55ms` for 14 ticks, then whole-word
+ *   deletion (`onBackspaceDeleteWord()`) every `140ms`!
+ */
+@Composable
+internal fun NeximeBackspaceKey(
+    rawInputEmpty: Boolean,
+    iconSize: Dp = 21.dp,
+    compactPadding: Boolean = false,
+    onDownFlushOthers: () -> Unit = {},
+    callbacks: NeximeKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalNeximeColors.current
+    val resetEpoch = LocalGestureResetEpoch.current
+    val density = LocalDensity.current
+    val backspaceCd = stringResource(R.string.cd_key_backspace)
+    val swipeActivationPx = remember(density) { with(density) { 28.dp.toPx().coerceAtLeast(1f) } }
+    val swipeStepPx = remember(density) { with(density) { 24.dp.toPx().coerceAtLeast(1f) } }
+
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentRawInputEmpty = rememberUpdatedState(rawInputEmpty)
+    val currentFlush = rememberUpdatedState(onDownFlushOthers)
+    var pressed by remember(resetEpoch) { mutableStateOf(false) }
+    var activeSwipeSteps by remember(resetEpoch) { mutableIntStateOf(0) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            pressed = false
+            activeSwipeSteps = 0
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = backspaceCd
+                onClick(label = backspaceCd) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                    currentCallbacks.value.onBackspaceTap()
+                    true
+                }
+                onLongClick(label = backspaceCd) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                    if (!currentRawInputEmpty.value) {
+                        currentCallbacks.value.onClearComposing()
+                    } else {
+                        currentCallbacks.value.onBackspaceDeleteWord()
+                    }
+                    true
+                }
+            }
+            .pointerInput(swipeActivationPx, swipeStepPx, resetEpoch) {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        currentFlush.value()
+                        var startX = down.position.x
+                        var startY = down.position.y
+                        var pointerId = down.id
+                        var isSwipeDeleting = false
+                        var didHoldRepeat = false
+                        var lastSteps = 0
+                        var releasedCleanly = false
+                        var repeatJob: Job? = null
+
+                        pressed = true
+                        activeSwipeSteps = 0
+                        try {
+                            repeatJob = launch {
+                                delay(360L)
+                                if (!isActive || !pressed || isSwipeDeleting) return@launch
+                                didHoldRepeat = true
+                                currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                                currentCallbacks.value.onBackspaceTap()
+
+                                var ticks = 1
+                                while (isActive && pressed && !isSwipeDeleting) {
+                                    if (ticks < 14) {
+                                        delay(55L)
+                                        if (!isActive || !pressed || isSwipeDeleting) break
+                                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                                        currentCallbacks.value.onBackspaceTap()
+                                        ticks++
+                                    } else {
+                                        delay(140L)
+                                        if (!isActive || !pressed || isSwipeDeleting) break
+                                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                                        currentCallbacks.value.onBackspaceDeleteWord()
+                                    }
+                                }
+                            }
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (change.id != pointerId) {
+                                    pointerId = change.id
+                                    startX = change.position.x
+                                    startY = change.position.y
+                                }
+                                if (!change.pressed) {
+                                    releasedCleanly = !change.isConsumed
+                                    change.consume()
+                                    break
+                                }
+
+                                val leftDx = startX - change.position.x
+                                val dy = change.position.y - startY
+                                if (!didHoldRepeat) {
+                                    if (!isSwipeDeleting &&
+                                        leftDx >= swipeActivationPx &&
+                                        leftDx > abs(dy) * 1.5f
+                                    ) {
+                                        isSwipeDeleting = true
+                                        repeatJob?.cancel()
+                                        repeatJob = null
+                                    }
+                                    if (isSwipeDeleting) {
+                                        val steps = if (leftDx >= swipeActivationPx) {
+                                            ((leftDx - swipeActivationPx) / swipeStepPx).toInt() + 1
+                                        } else {
+                                            0
+                                        }
+                                        if (steps != lastSteps) {
+                                            lastSteps = steps
+                                            activeSwipeSteps = steps
+                                            currentCallbacks.value.onKeyHaptic(KeyHapticKind.CURSOR_MOVE)
+                                            currentCallbacks.value.onBackspaceSwipeUpdate(steps)
+                                        }
+                                    }
+                                }
+                                change.consume()
+                            }
+                        } finally {
+                            repeatJob?.cancel()
+                            pressed = false
+                            activeSwipeSteps = 0
+                        }
+
+                        when {
+                            isSwipeDeleting -> {
+                                if (releasedCleanly && lastSteps > 0) {
+                                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                                    currentCallbacks.value.onBackspaceSwipeCommit()
+                                } else {
+                                    currentCallbacks.value.onBackspaceSwipeUpdate(0)
+                                }
+                            }
+                            !didHoldRepeat && releasedCleanly -> {
+                                currentCallbacks.value.onKeyHaptic(KeyHapticKind.DELETE)
+                                currentCallbacks.value.onBackspaceTap()
+                            }
+                        }
+                    }
+                }
+            }
+    ) {
+        val bgColor = when {
+            activeSwipeSteps > 0 -> colors.modifierActiveBg.copy(alpha = 0.35f)
+            pressed -> colors.modifierKeyPressedBg
+            else -> colors.modifierKeyBg
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = if (compactPadding) 2.2.dp else 3.5.dp)
+                .drawNeximeKeySurface(
+                    bgColor = bgColor,
+                    shadowColor = colors.keyShadow,
+                    isPill = false,
+                    hasElevation = true,
+                    showKeyBorders = colors.showKeyBorders,
+                    pressed = pressed || activeSwipeSteps > 0
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = NeximeIcons.Backspace,
+                contentDescription = null,
+                tint = colors.keyLabel,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
+/**
+ * NexIME Spacebar with:
+ * - Separate `activationSlopPx = 20.dp` and `cursorStepPx = 10.dp`
+ * - Boundary-aware cursor haptic via `onSpaceCursorMoveResult(delta)` (zero vibration at text ends!)
+ * - Subtle `◀` / `▶` trackpad arrows while scrubbing & `NeximeIcons.Incognito` watermark in Incognito mode
+ * - `450ms` long-press opening language picker while cleanly suppressing space commit
+ */
+@Composable
+internal fun NeximeSpacebarKey(
+    label: String,
+    isIncognito: Boolean = false,
+    onDownFlushOthers: () -> Unit = {},
+    callbacks: NeximeKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalNeximeColors.current
+    val resetEpoch = LocalGestureResetEpoch.current
+    val density = LocalDensity.current
+    val spaceCd = stringResource(R.string.cd_key_space)
+    val activationSlopPx = remember(density) { with(density) { 20.dp.toPx().coerceAtLeast(1f) } }
+    val cursorStepPx = remember(density) { with(density) { 10.dp.toPx().coerceAtLeast(1f) } }
+
+    val currentCallbacks = rememberUpdatedState(callbacks)
+    val currentFlush = rememberUpdatedState(onDownFlushOthers)
+    val voiceCancelSlopPx = remember(density) { with(density) { 44.dp.toPx().coerceAtLeast(1f) } }
+    var pressed by remember(resetEpoch) { mutableStateOf(false) }
+    var trackpadVisualActive by remember(resetEpoch) { mutableStateOf(false) }
+    var voiceHoldVisualActive by remember(resetEpoch) { mutableStateOf(false) }
+    var voiceCancelArmed by remember(resetEpoch) { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (voiceHoldVisualActive) {
+                currentCallbacks.value.onSpaceVoiceHoldStop(cancelled = true)
+            }
+            pressed = false
+            trackpadVisualActive = false
+            voiceHoldVisualActive = false
+            voiceCancelArmed = false
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = spaceCd
+                onClick(label = spaceCd) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.SPACE)
+                    currentCallbacks.value.onSpaceTap()
+                    true
+                }
+                onLongClick(label = spaceCd) {
+                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                    currentCallbacks.value.onSpaceVoiceHoldStart()
+                    true
+                }
+            }
+            .pointerInput(activationSlopPx, cursorStepPx, voiceCancelSlopPx, resetEpoch) {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        currentFlush.value()
+                        var startX = down.position.x
+                        var startY = down.position.y
+                        var anchorX = startX
+                        var pointerId = down.id
+                        var isTrackpadMode = false
+                        var isVoiceHold = false
+                        var cancelVoice = false
+                        var releasedCleanly = false
+                        var lpJob: Job? = null
+
+                        pressed = true
+                        trackpadVisualActive = false
+                        voiceHoldVisualActive = false
+                        voiceCancelArmed = false
+                        try {
+                            lpJob = launch {
+                                delay(320L)
+                                if (isActive && pressed && !isTrackpadMode) {
+                                    isVoiceHold = true
+                                    voiceHoldVisualActive = true
+                                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                                    currentCallbacks.value.onSpaceVoiceHoldStart()
+                                }
+                            }
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (change.id != pointerId) {
+                                    pointerId = change.id
+                                    startX = change.position.x
+                                    startY = change.position.y
+                                    anchorX = change.position.x
+                                }
+                                if (!change.pressed) {
+                                    releasedCleanly = !change.isConsumed
+                                    change.consume()
+                                    break
+                                }
+
+                                if (isVoiceHold) {
+                                    val draggedUp = (startY - change.position.y) >= voiceCancelSlopPx
+                                    if (draggedUp != cancelVoice) {
+                                        cancelVoice = draggedUp
+                                        voiceCancelArmed = draggedUp
+                                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.CURSOR_MOVE)
+                                    }
+                                } else {
+                                    if (!isTrackpadMode) {
+                                        val totalDx = change.position.x - startX
+                                        if (abs(totalDx) >= activationSlopPx) {
+                                            isTrackpadMode = true
+                                            trackpadVisualActive = true
+                                            lpJob?.cancel()
+                                            lpJob = null
+                                            anchorX = change.position.x
+                                            val dir = if (totalDx > 0f) 1 else -1
+                                            val moved = currentCallbacks.value.onSpaceCursorMoveResult(dir)
+                                            if (moved) {
+                                                currentCallbacks.value.onKeyHaptic(KeyHapticKind.CURSOR_MOVE)
+                                            }
+                                        }
+                                    } else {
+                                        val delta = change.position.x - anchorX
+                                        val steps = (delta / cursorStepPx).toInt()
+                                        if (steps != 0) {
+                                            anchorX += steps * cursorStepPx
+                                            val moved = currentCallbacks.value.onSpaceCursorMoveResult(steps)
+                                            if (moved) {
+                                                currentCallbacks.value.onKeyHaptic(KeyHapticKind.CURSOR_MOVE)
+                                            }
+                                        }
+                                    }
+                                }
+                                change.consume()
+                            }
+                        } finally {
+                            lpJob?.cancel()
+                            if (isVoiceHold) {
+                                currentCallbacks.value.onSpaceVoiceHoldStop(cancelled = cancelVoice || !releasedCleanly)
+                            }
+                            pressed = false
+                            trackpadVisualActive = false
+                            voiceHoldVisualActive = false
+                            voiceCancelArmed = false
+                        }
+
+                        if (releasedCleanly && !isTrackpadMode && !isVoiceHold) {
+                            currentCallbacks.value.onKeyHaptic(KeyHapticKind.SPACE)
+                            currentCallbacks.value.onSpaceTap()
+                        }
+                    }
+                }
+            }
+    ) {
+        val restingSpaceBg = if (colors.showKeyBorders) {
+            colors.letterKeyBg
+        } else {
+            colors.letterKeyBg.copy(alpha = if (colors.isDark) 0.55f else 0.72f)
+        }
+        val activeSpaceBg = when {
+            voiceHoldVisualActive && voiceCancelArmed -> colors.modifierKeyPressedBg
+            voiceHoldVisualActive -> colors.actionKeyBg
+            pressed -> colors.letterKeyPressedBg
+            else -> restingSpaceBg
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp, vertical = 3.5.dp)
+                .drawNeximeKeySurface(
+                    bgColor = activeSpaceBg,
+                    shadowColor = colors.keyShadow,
+                    isPill = false,
+                    hasElevation = true,
+                    showKeyBorders = true, // Keep subtle anchor surface on spacebar in borderless mode
+                    pressed = pressed,
+                    isActionOrActive = voiceHoldVisualActive || !colors.showKeyBorders
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (voiceHoldVisualActive) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = NeximeIcons.Mic,
+                        contentDescription = null,
+                        tint = if (voiceCancelArmed) colors.keyLabel else colors.actionKeyContent,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (voiceCancelArmed) "松开取消" else "松开识别 · 上滑取消",
+                        color = if (voiceCancelArmed) colors.keyLabel else colors.actionKeyContent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            } else {
+                if (trackpadVisualActive) {
+                    Text(
+                        text = "◀",
+                        color = colors.candidateHighlightText.copy(alpha = 0.75f),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp)
+                    )
+                    Text(
+                        text = "▶",
+                        color = colors.candidateHighlightText.copy(alpha = 0.75f),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 10.dp)
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (isIncognito) {
+                        Icon(
+                            imageVector = NeximeIcons.Incognito,
+                            contentDescription = null,
+                            tint = colors.keyHintLabel.copy(alpha = 0.58f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    if (label.isNotEmpty()) {
+                        Text(
+                            text = label,
+                            color = colors.keyHintLabel.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    } else if (!isIncognito) {
+                        Icon(
+                            imageVector = NeximeIcons.SpaceBar,
+                            contentDescription = null,
+                            tint = colors.keyHintLabel.copy(alpha = 0.42f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NeximeEnterKey(
+    rawInputEmpty: Boolean,
+    englishMode: Boolean,
+    editorAction: NeximeEditorAction,
+    iconSize: Dp = 21.dp,
+    compactPadding: Boolean = false,
+    onDownFlushOthers: () -> Unit = {},
+    callbacks: NeximeKeyboardCallbacks,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val effectiveAction = if (!rawInputEmpty && !englishMode) {
+        NeximeEditorAction.ENTER
+    } else {
+        editorAction
+    }
+    val icon = editorActionIcon(effectiveAction)
+    val cd = editorActionContentDescription(effectiveAction, context)
+
+    NeximeIconTapKey(
+        slotId = "nexime_enter",
+        icon = icon,
+        contentDescription = cd,
+        style = KeyVisualStyle.ACTION,
+        iconSize = iconSize,
+        compactPadding = compactPadding,
+        hapticKind = KeyHapticKind.RETURN,
+        onDownFlushOthers = onDownFlushOthers,
+        callbacks = callbacks,
+        onTap = { callbacks.onEnterTap() },
+        modifier = modifier
+    )
+}

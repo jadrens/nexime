@@ -23,7 +23,7 @@ struct EngineConfig {
     int n_gpu_layers = 0;
     int num_beams = 4;
     int max_new_tokens = 24;
-    int n_ctx = 320;
+    int n_ctx = 384;
     int idle_sleep_sec = 120;
     bool lazy_load = false;
 };
@@ -36,6 +36,8 @@ struct PredictOptions {
     bool typo_tolerant = true;
     double typo_penalty_scale = 1.0;
     std::function<bool()> should_cancel;
+    std::vector<std::string> hint_candidates;
+    std::string scheme = "quanpin";
 };
 
 struct PredictResult {
@@ -70,8 +72,10 @@ private:
 
     std::vector<llama_token> tokenize_plain(const std::string &text) const;
     std::string detokenize_plain(const std::vector<llama_token> &toks) const;
+    llama_token resolve_scheme_token(const std::string &scheme) const;
     std::vector<llama_token> build_prompt_ids(
-        const std::string &ctx, const std::vector<std::string> &seg_tokens) const;
+        const std::string &ctx, const std::vector<std::string> &seg_tokens,
+        const std::string &scheme) const;
 
     bool eval_prompt_with_kv_reuse(const std::vector<llama_token> &prompt_ids,
                                    std::vector<float> &out_last_logits);
@@ -109,6 +113,11 @@ private:
     llama_token py_id_ = LLAMA_TOKEN_NULL;
     llama_token out_id_ = LLAMA_TOKEN_NULL;
     llama_token eos_id_ = LLAMA_TOKEN_NULL;
+    llama_token scheme_quanpin_id_ = LLAMA_TOKEN_NULL;
+    llama_token scheme_xiaohe_id_ = LLAMA_TOKEN_NULL;
+    llama_token scheme_ziranma_id_ = LLAMA_TOKEN_NULL;
+    llama_token scheme_microsoft_id_ = LLAMA_TOKEN_NULL;
+    llama_token scheme_chiboard_id_ = LLAMA_TOKEN_NULL;
     std::unordered_map<std::string, llama_token> py_tok_to_id_;
     std::vector<bool> blocked_decode_tok_;
 

@@ -89,35 +89,46 @@ export class QwenDaemonTranslator implements NeximeTranslator {
     this.activeCleanups.clear();
   }
 
-  async translate(ctx: TranslationContext): Promise<RichCandidate[]> {
+  async translate(
+    ctx: TranslationContext,
+    options?: { hintCandidates?: string[] }
+  ): Promise<RichCandidate[]> {
     const seg = ctx.segments[0];
-    if (!seg || (seg.tag !== "pinyin" && seg.tag !== "shuangpin")) {
+    if (
+      !seg ||
+      (seg.tag !== "pinyin" && seg.tag !== "shuangpin" && seg.tag !== "chiboard")
+    ) {
       return [];
     }
-    if (seg.auxFilter || seg.raw.includes("[") || seg.raw.includes("`")) {
+    const isChiboard = ctx.schemaId === "chiboard" || seg.tag === "chiboard";
+    if (!isChiboard && (seg.auxFilter || seg.raw.includes("[") || seg.raw.includes("`"))) {
       return [];
     }
-    if (seg.raw.replace(/'/g, "").length < 2) {
+    if (!isChiboard && seg.raw.replace(/'/g, "").length < 2) {
       return [];
     }
-    if (!seg.expandedPinyin || !existsSync(this.socketPath)) {
+    if (!isChiboard && !seg.expandedPinyin) {
+      return [];
+    }
+    if (!existsSync(this.socketPath)) {
       return [];
     }
 
     const isShuangpin = seg.tag === "shuangpin";
-    const syls =
-      seg.syllables && seg.syllables.length > 0
+    const syls = isChiboard
+      ? []
+      : seg.syllables && seg.syllables.length > 0
         ? seg.syllables
-        : seg.expandedPinyin.split("'").filter(Boolean);
-    const rawSpanCount = seg.spans?.length ?? syls.length;
+        : (seg.expandedPinyin || "").split("'").filter(Boolean);
+    const rawSpanCount = isChiboard ? Math.max(1, seg.raw.length) : (seg.spans?.length ?? syls.length);
     const rawCompact = seg.raw.replace(/'/g, "").toLowerCase();
     const allInitials = /^[bpmfdtnlgkhjqxrzcsyw]+$/.test(rawCompact);
 
-    let queryPy = syls.join("'");
-    let expectedChars = syls.length;
+    let queryPy = isChiboard ? seg.raw : syls.join("'");
+    let expectedChars = isChiboard ? Math.max(2, Math.ceil(rawCompact.length / 3)) : syls.length;
     let jianpinFallbackMode = false;
 
-    if (isShuangpin && syls.length <= 1) {
+    if (!isChiboard && isShuangpin && syls.length <= 1) {
       if (rawCompact.length === 2 && allInitials) {
         queryPy = `${rawCompact[0]}'${rawCompact[1]}`;
         expectedChars = 2;
@@ -126,6 +137,7 @@ export class QwenDaemonTranslator implements NeximeTranslator {
         return [];
       }
     } else if (
+      !isChiboard &&
       isShuangpin &&
       allInitials &&
       syls.slice(0, -1).some((s) => !VALID_SYLLABLES.has(s))
@@ -135,28 +147,39 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       jianpinFallbackMode = true;
     }
 
-    if (expectedChars >= 2) {
+    if (expectedChars >= 2 || isChiboard) {
       this.triggerWarmupIfNeeded();
     }
 
-    // 220ms pause-debounce + AbortSignal check so active fast keystrokes run in <1ms with zero GPU load
-    if (this.debounceMs > 0) {
-      const ok = await sleepWithAbort(this.debounceMs, ctx.signal);
+    // Pause-debounce (140ms snappy streaming in Chiboard mode, 220ms in standard 4-scheme mode)
+    const effDebounceMs = isChiboard ? Math.min(this.debounceMs, 140) : this.debounceMs;
+    if (effDebounceMs > 0) {
+      const ok = await sleepWithAbort(effDebounceMs, ctx.signal);
       if (!ok) return [];
     }
     if (ctx.signal.aborted) return [];
 
-    const resp = await this.queryDaemon(
-      {
-        op: "predict",
-        ctx: ctx.surroundingCtx || "",
-        py: queryPy,
-        top_k: 5,
-        hybrid: true,
-        typo_tolerant: ctx.typoTolerant,
-      },
-      ctx.signal
-    );
+    const hintCandidates =
+      !isChiboard && Array.isArray(options?.hintCandidates)
+        ? options.hintCandidates
+            .filter((h): h is string => typeof h === "string" && h.trim().length > 0)
+            .slice(0, 4)
+        : [];
+
+    const payload: Record<string, unknown> = {
+      op: "predict",
+      ctx: ctx.surroundingCtx || "",
+      py: queryPy,
+      scheme: isChiboard ? "chiboard" : ctx.schemaId || "quanpin",
+      top_k: isChiboard ? 4 : 5,
+      hybrid: !isChiboard,
+      typo_tolerant: ctx.typoTolerant,
+    };
+    if (hintCandidates.length > 0) {
+      payload.hint_candidates = hintCandidates;
+    }
+
+    const resp = await this.queryDaemon(payload, ctx.signal);
 
     if (!resp || !resp.ok || !Array.isArray(resp.candidates) || ctx.signal.aborted) {
       return [];
@@ -174,10 +197,24 @@ export class QwenDaemonTranslator implements NeximeTranslator {
     for (let i = 0; i < resp.candidates.length; i++) {
       const word = resp.candidates[i];
       if (!word || typeof word !== "string") continue;
-      if (/[A-Za-z]/.test(word)) continue;
+      // In standard 4-scheme mode reject Latin hallucinations; in Chiboard mode allow mixed ZH-EN sentences!
+      if (!isChiboard && /[A-Za-z]/.test(word)) continue;
 
       const charLen = Array.from(word).length;
       if (charLen === 0) continue;
+
+      if (isChiboard) {
+        out.push({
+          id: `chiboard_${i}_${word}`,
+          text: word,
+          comment: i === 0 ? "整句" : "",
+          badges: i === 0 ? [{ text: "AI整句", tone: "ai" }] : undefined,
+          score: 265 - i * 8,
+          source: "qwen_daemon",
+          consumedSyllables: rawSpanCount,
+        });
+        continue;
+      }
 
       let score: number;
       let consumedSyllables: number | undefined;

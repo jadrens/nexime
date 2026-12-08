@@ -23,6 +23,9 @@ export default definePlugin({
   id: "kaomoji",
   name: "颜文字与数学符号面板",
   version: "1.0.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/emo", "/sym"],
   description: "支持 /emo 或 /sym 快速挑选颜文字与希腊数学符号芯片",
   translators: [
     {

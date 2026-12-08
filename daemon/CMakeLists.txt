@@ -23,6 +23,7 @@ find_package(nlohmann_json REQUIRED)
 add_library(qwen_pinyin_core STATIC
     src/pinyin_segment.cpp
     src/lexicon_db.cpp
+    src/lexicon_db_fuzzy.cpp
 )
 target_include_directories(qwen_pinyin_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -41,6 +42,7 @@ target_link_libraries(qwen_pinyin_core PUBLIC
 if(NEXIME_DAEMON_BUILD_ENGINE)
     add_executable(qwen-pinyin-daemon
         src/llama_engine.cpp
+        src/llama_engine_decode.cpp
         src/main.cpp
     )
     target_include_directories(qwen-pinyin-daemon PRIVATE

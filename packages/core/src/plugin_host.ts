@@ -1,17 +1,14 @@
-import { plugin as registerBunPlugin } from "bun";
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   readdirSync,
+  rmSync,
   statSync,
-  symlinkSync,
-  unlinkSync,
   watch,
+  writeFileSync,
   type FSWatcher,
 } from "node:fs";
 import path from "node:path";
-import { getUserPluginsDir } from "./paths";
 import type {
   NeximeFilter,
   NeximePlugin,
@@ -20,9 +17,23 @@ import type {
   NeximeTranslator,
   PanelWidget,
   PluginActionContext,
+  PluginSettingField,
+  PluginSettingsPanel,
+  PluginSettingValue,
   RichCandidate,
   TranslationContext,
 } from "@nexime/sdk";
+import { getUserPluginsDir } from "./paths";
+import {
+  copyImageToWaylandClipboard,
+  ensureSdkResolverRegistered,
+  ensureUserPluginSdkSymlink,
+  getRuntimePlatform,
+  isSupportedPluginFilename,
+  sanitizeUserPluginFilename,
+  withTimeout,
+} from "./plugin_host_helpers";
+import { PluginSettingsStore } from "./plugin_settings_store";
 import acgPreviewPlugin from "./plugins/acg_preview";
 import calcPlugin from "./plugins/calc";
 import cloudLlmPlugin from "./plugins/cloud_llm";
@@ -32,6 +43,8 @@ import rimeToolsPlugin from "./plugins/rime_tools";
 import schemaCmdPlugin from "./plugins/schema_cmd";
 import stickersPlugin from "./plugins/stickers";
 import widgetsPlugin from "./plugins/widgets";
+
+export { copyImageToWaylandClipboard, getRuntimePlatform };
 
 const BUILTIN_PLUGIN_ENTRIES: ReadonlyArray<{
   fileName: string;
@@ -51,44 +64,6 @@ const BUILTIN_PLUGIN_ENTRIES: ReadonlyArray<{
 export const BUILTIN_PLUGINS: ReadonlyArray<NeximePlugin> =
   BUILTIN_PLUGIN_ENTRIES.map((entry) => entry.plugin);
 
-// Ensure external user plugins in ~/.config/nexime/plugins/*.ts can `import { definePlugin } from "@nexime/sdk"`
-const SDK_PACKAGE_DIR = path.resolve(import.meta.dir, "../../sdk");
-const SDK_INDEX_PATH = path.resolve(SDK_PACKAGE_DIR, "src/index.ts");
-let sdkPluginRegistered = false;
-function ensureSdkResolverRegistered(): void {
-  if (sdkPluginRegistered) return;
-  sdkPluginRegistered = true;
-  registerBunPlugin({
-    name: "nexime-sdk-resolver",
-    setup(build) {
-      build.onResolve({ filter: /^@nexime\/sdk$/ }, () => ({
-        path: SDK_INDEX_PATH,
-      }));
-    },
-  });
-}
-
-function ensureUserPluginSdkSymlink(pluginDir: string): void {
-  try {
-    const scopeDir = path.join(pluginDir, "node_modules", "@nexime");
-    mkdirSync(scopeDir, { recursive: true });
-    const linkPath = path.join(scopeDir, "sdk");
-    try {
-      const st = lstatSync(linkPath);
-      if (st.isSymbolicLink() && !existsSync(linkPath)) {
-        unlinkSync(linkPath);
-      } else {
-        return; // valid symlink or dir already exists
-      }
-    } catch {
-      // does not exist yet
-    }
-    symlinkSync(SDK_PACKAGE_DIR, linkPath, "dir");
-  } catch {
-    // ignore if read-only
-  }
-}
-
 export interface LoadedPluginRecord {
   id: string;
   name: string;
@@ -107,8 +82,15 @@ export interface PluginDiagnosticInfo {
   name: string;
   version: string;
   description: string;
+  author?: string;
   filePath: string;
   origin: "builtin" | "user";
+  enabled: boolean;
+  platforms: Array<"linux" | "windows" | "android">;
+  triggers: string[];
+  settingsSchema: PluginSettingField[];
+  settingsValues: Record<string, PluginSettingValue>;
+  settingsPanel?: PluginSettingsPanel;
   loadedAt: number;
   reloadCount: number;
   hooks: string[];
@@ -125,144 +107,14 @@ export function getTotalHotReloadCount(): number {
   return activeHostInstance ? activeHostInstance.totalHotReloads : 0;
 }
 
-function withTimeout<T>(
-  promise: Promise<T>,
-  ms: number,
-  fallback: T,
-  signal?: AbortSignal
-): Promise<T> {
-  if (signal?.aborted) {
-    promise.catch(() => {});
-    return Promise.resolve(fallback);
-  }
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (val: T) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (signal) {
-        signal.removeEventListener("abort", onAbort);
-      }
-      resolve(val);
-    };
-    const onAbort = () => finish(fallback);
-    if (signal) {
-      signal.addEventListener("abort", onAbort, { once: true });
-    }
-    const timer = setTimeout(() => finish(fallback), Math.max(1, ms));
-    promise
-      .then((val) => finish(val))
-      .catch((err) => {
-        console.error("[PluginHost] Async plugin error:", err);
-        finish(fallback);
-      });
-  });
-}
-
-const ALLOWED_IMAGE_MIME_BY_EXT: Record<string, string> = {
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-};
-
-const MAX_CLIPBOARD_IMAGE_BYTES = 20 * 1024 * 1024;
-const WL_COPY_TIMEOUT_MS = 2000;
-
-async function runWlCopyWithTimeout(
-  mime: string,
-  bytes: Uint8Array,
-  timeoutMs = WL_COPY_TIMEOUT_MS
-): Promise<boolean> {
-  if (bytes.byteLength === 0 || bytes.byteLength > MAX_CLIPBOARD_IMAGE_BYTES) {
-    return false;
-  }
-  const proc = Bun.spawn(["wl-copy", "--type", mime], {
-    stdin: bytes,
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    try {
-      proc.kill();
-    } catch {
-      // ignore
-    }
-  }, timeoutMs);
-  try {
-    const code = await proc.exited;
-    return !timedOut && code === 0;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function copyImageToWaylandClipboard(
-  imagePathOrDataUrl: string
-): Promise<boolean> {
-  try {
-    if (!imagePathOrDataUrl || typeof imagePathOrDataUrl !== "string") {
-      return false;
-    }
-
-    if (imagePathOrDataUrl.startsWith("data:")) {
-      if (imagePathOrDataUrl.length > Math.ceil(MAX_CLIPBOARD_IMAGE_BYTES * 1.4)) {
-        return false;
-      }
-      const match = imagePathOrDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([\s\S]+)$/);
-      if (!match) return false;
-      const mime = match[1].toLowerCase();
-      const bytes = Buffer.from(match[2], "base64");
-      return await runWlCopyWithTimeout(mime, bytes);
-    }
-
-    if (imagePathOrDataUrl.includes("\0")) return false;
-    const resolvedTarget = path.resolve(imagePathOrDataUrl);
-    if (!existsSync(resolvedTarget)) return false;
-
-    const ext = path.extname(resolvedTarget).toLowerCase();
-    if (!ALLOWED_IMAGE_MIME_BY_EXT[ext]) return false;
-
-    // Prefer companion PNG if an SVG path was provided and a valid non-symlink rendered PNG exists next to it
-    let targetPath = resolvedTarget;
-    if (ext === ".svg") {
-      const pngCandidate = resolvedTarget.slice(0, -4) + ".png";
-      try {
-        const pngLstat = lstatSync(pngCandidate);
-        if (!pngLstat.isSymbolicLink() && pngLstat.isFile() && pngLstat.size > 0) {
-          targetPath = pngCandidate;
-        }
-      } catch {
-        // companion PNG absent
-      }
-    }
-
-    const st = statSync(targetPath);
-    if (!st.isFile() || st.size <= 0 || st.size > MAX_CLIPBOARD_IMAGE_BYTES) {
-      return false;
-    }
-
-    const finalExt = path.extname(targetPath).toLowerCase();
-    const mime = ALLOWED_IMAGE_MIME_BY_EXT[finalExt];
-    if (!mime) return false;
-
-    const fileBytes = await Bun.file(targetPath).arrayBuffer();
-    return await runWlCopyWithTimeout(mime, new Uint8Array(fileBytes));
-  } catch (err) {
-    console.error("[PluginHost] wl-copy failed:", err);
-    return false;
-  }
-}
-
 export class PluginHost {
   private builtinDir: string;
   private customBuiltinDir: boolean;
   private userDir: string;
+  readonly settingsStore: PluginSettingsStore;
+  readonly hasExplicitPersistOption: boolean;
+  readonly platform: "linux" | "windows" = getRuntimePlatform();
+
   private byFile = new Map<string, LoadedPluginRecord>();
   private watchers: FSWatcher[] = [];
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -271,14 +123,38 @@ export class PluginHost {
   public totalHotReloads = 0;
   public onReloadCallback?: (info: LoadedPluginRecord) => void;
 
-  constructor(options?: { builtinDir?: string; userDir?: string }) {
+  constructor(options?: {
+    builtinDir?: string;
+    userDir?: string;
+    persistConfig?: boolean;
+    settingsFilePath?: string;
+    settingsStore?: PluginSettingsStore;
+  }) {
     ensureSdkResolverRegistered();
     this.customBuiltinDir = Boolean(options?.builtinDir);
     this.builtinDir = path.resolve(
       options?.builtinDir || path.resolve(import.meta.dir, "plugins")
     );
     this.userDir = path.resolve(options?.userDir || getUserPluginsDir());
+    this.hasExplicitPersistOption =
+      options?.persistConfig !== undefined ||
+      options?.settingsFilePath !== undefined ||
+      options?.settingsStore !== undefined;
+    this.settingsStore =
+      options?.settingsStore ??
+      new PluginSettingsStore({
+        persistConfig: options?.persistConfig,
+        filePath: options?.settingsFilePath,
+      });
     activeHostInstance = this;
+  }
+
+  setPersistConfig(persist: boolean): void {
+    this.settingsStore.setPersistConfig(persist);
+  }
+
+  getUserDir(): string {
+    return this.userDir;
   }
 
   async init(): Promise<void> {
@@ -318,6 +194,7 @@ export class PluginHost {
         if (plugin.onLoad) {
           await plugin.onLoad();
         }
+        await this.settingsStore.syncLoadedPlugin(plugin);
         this.byFile.set(filePath, {
           id: plugin.id,
           name: plugin.name || plugin.id,
@@ -345,7 +222,7 @@ export class PluginHost {
     }
     for (const entry of entries) {
       if (this.closed) return;
-      if (entry.isFile() && entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+      if (entry.isFile() && isSupportedPluginFilename(entry.name)) {
         const fullPath = path.resolve(dir, entry.name);
         if (this.byFile.has(fullPath)) continue;
         await this.loadPluginFile(fullPath, origin, false);
@@ -361,8 +238,7 @@ export class PluginHost {
           this.closed ||
           !filename ||
           path.basename(filename) !== filename ||
-          !filename.endsWith(".ts") ||
-          filename.endsWith(".d.ts")
+          !isSupportedPluginFilename(filename)
         ) {
           return;
         }
@@ -415,6 +291,28 @@ export class PluginHost {
     }
   }
 
+  private async importPluginModule(filePath: string): Promise<NeximePlugin | undefined> {
+    const g = globalThis as { __neximeRegisterPlugin?: (p: NeximePlugin) => void };
+    const prevHook = g.__neximeRegisterPlugin;
+    let captured: NeximePlugin | undefined;
+    g.__neximeRegisterPlugin = (p: NeximePlugin) => {
+      captured = p;
+      prevHook?.(p);
+    };
+    try {
+      const mod = await import(
+        `${filePath}?t=${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+      );
+      return (mod?.default || mod?.plugin || captured) as NeximePlugin | undefined;
+    } finally {
+      if (prevHook === undefined) {
+        delete g.__neximeRegisterPlugin;
+      } else {
+        g.__neximeRegisterPlugin = prevHook;
+      }
+    }
+  }
+
   private async loadPluginFileInner(
     filePath: string,
     origin: "builtin" | "user",
@@ -425,20 +323,22 @@ export class PluginHost {
     const prevReloads = prev ? prev.reloadCount : 0;
 
     try {
-      const mod = await import(`${filePath}?t=${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
-      const plugin: NeximePlugin | undefined = mod.default || mod.plugin;
+      const plugin = await this.importPluginModule(filePath);
       if (
         !plugin ||
         typeof plugin !== "object" ||
         typeof plugin.id !== "string" ||
         plugin.id.trim().length === 0
       ) {
-        throw new Error(`Plugin ${filePath} must export default NeximePlugin with an 'id'`);
+        throw new Error(
+          `Plugin ${filePath} must export or register a NeximePlugin with a valid 'id'`
+        );
       }
 
       if (plugin.onLoad) {
         await plugin.onLoad();
       }
+      await this.settingsStore.syncLoadedPlugin(plugin);
 
       if (this.closed) {
         if (plugin.onUnload) {
@@ -459,7 +359,6 @@ export class PluginHost {
         }
       }
 
-      // Evict any duplicate plugin ID from another user file (e.g., renamed plugin file)
       for (const [otherPath, otherRec] of this.byFile.entries()) {
         if (otherPath !== filePath && otherRec.id === plugin.id && otherRec.origin === origin) {
           this.byFile.delete(otherPath);
@@ -519,48 +418,187 @@ export class PluginHost {
     }
   }
 
+  private findRecordById(pluginId: string): LoadedPluginRecord | undefined {
+    for (const r of this.byFile.values()) {
+      if (r.id === pluginId) return r;
+    }
+    return undefined;
+  }
+
+  isPluginEnabled(pluginId: string): boolean {
+    const rec = this.findRecordById(pluginId);
+    if (!rec) return false;
+    return this.settingsStore.isPluginEnabled(rec.plugin);
+  }
+
+  setPluginEnabled(pluginId: string, enabled: boolean): boolean {
+    const rec = this.findRecordById(pluginId);
+    if (!rec) return false;
+    const next = this.settingsStore.setPluginEnabled(rec.plugin, enabled);
+    if (!this.closed) {
+      this.onReloadCallback?.(rec);
+    }
+    return next;
+  }
+
+  getPluginSettings(pluginId: string): Record<string, PluginSettingValue> {
+    const rec = this.findRecordById(pluginId);
+    if (!rec) return {};
+    return this.settingsStore.resolveSettings(rec.plugin);
+  }
+
+  async updatePluginSettings(
+    pluginId: string,
+    values: Record<string, unknown>
+  ): Promise<Record<string, PluginSettingValue> | null> {
+    const rec = this.findRecordById(pluginId);
+    if (!rec) return null;
+    const resolved = await this.settingsStore.updatePluginSettings(rec.plugin, values);
+    if (!this.closed) {
+      this.onReloadCallback?.(rec);
+    }
+    return resolved;
+  }
+
+  async installUserPlugin(fileName: string, sourceCode: string): Promise<PluginDiagnosticInfo> {
+    if (!sourceCode || typeof sourceCode !== "string" || sourceCode.trim().length === 0) {
+      throw new Error("Plugin source code cannot be empty");
+    }
+    const safeName = sanitizeUserPluginFilename(fileName);
+    mkdirSync(this.userDir, { recursive: true });
+    ensureUserPluginSdkSymlink(this.userDir);
+
+    const targetPath = path.resolve(this.userDir, safeName);
+    if (!targetPath.startsWith(this.userDir + path.sep)) {
+      throw new Error("Plugin path escaped user plugins directory");
+    }
+    const existedBefore = existsSync(targetPath);
+    const existingDebounce = this.debounceTimers.get(targetPath);
+    if (existingDebounce) {
+      clearTimeout(existingDebounce);
+      this.debounceTimers.delete(targetPath);
+    }
+
+    writeFileSync(targetPath, sourceCode, "utf8");
+    const rec = await this.loadPluginFile(targetPath, "user", true);
+    if (!rec || rec.error) {
+      if (!existedBefore) {
+        try {
+          rmSync(targetPath, { force: true });
+        } catch {
+          // ignore
+        }
+      }
+      throw new Error(rec?.error || `Failed to load installed plugin ${safeName}`);
+    }
+    return this.buildDiagnosticInfo(rec);
+  }
+
+  async removeUserPlugin(pluginId: string): Promise<boolean> {
+    let targetRec: LoadedPluginRecord | undefined;
+    for (const rec of this.byFile.values()) {
+      if (rec.id === pluginId && rec.origin === "user") {
+        targetRec = rec;
+        break;
+      }
+    }
+    if (!targetRec) return false;
+
+    const existingDebounce = this.debounceTimers.get(targetRec.filePath);
+    if (existingDebounce) {
+      clearTimeout(existingDebounce);
+      this.debounceTimers.delete(targetRec.filePath);
+    }
+
+    await this.unloadPluginFile(targetRec.filePath);
+    try {
+      if (existsSync(targetRec.filePath)) {
+        rmSync(targetRec.filePath, { force: true });
+      }
+    } catch {
+      // ignore
+    }
+    this.settingsStore.removePluginEntry(pluginId);
+    if (!this.closed) {
+      this.onReloadCallback?.(targetRec);
+    }
+    return true;
+  }
+
+  private buildPluginCtx(
+    baseCtx: TranslationContext,
+    plugin: NeximePlugin
+  ): TranslationContext {
+    return {
+      ...baseCtx,
+      platform: baseCtx.platform ?? this.platform,
+      pluginSettings: this.settingsStore.resolveSettings(plugin),
+    };
+  }
+
+  private buildDiagnosticInfo(r: LoadedPluginRecord): PluginDiagnosticInfo {
+    const p = r.plugin;
+    const hooks: string[] = [];
+    if (p.processors?.length) hooks.push(`processors(${p.processors.length})`);
+    if (p.segmentors?.length) hooks.push(`segmentors(${p.segmentors.length})`);
+    if (p.translators?.length) {
+      const modes = p.translators.map((t) => t.mode).join(",");
+      hooks.push(`translators(${modes})`);
+    }
+    if (p.filters?.length) hooks.push("filters(" + p.filters.length + ")");
+    if (p.widgets) hooks.push("widgets");
+    if (p.onAction) hooks.push("onAction");
+    return {
+      id: r.id,
+      name: r.name,
+      version: r.version,
+      description: r.description,
+      author: p.author,
+      filePath: r.filePath,
+      origin: r.origin,
+      enabled: this.settingsStore.isPluginEnabled(p),
+      platforms: p.platforms ?? ["linux", "windows", "android"],
+      triggers: p.triggers ?? [],
+      settingsSchema: p.settings ?? [],
+      settingsValues: this.settingsStore.resolveSettings(p),
+      settingsPanel: p.settingsPanel,
+      loadedAt: r.loadedAt,
+      reloadCount: r.reloadCount,
+      hooks,
+      error: r.error,
+    };
+  }
+
   getPlugins(): NeximePlugin[] {
     return Array.from(this.byFile.values()).map((r) => r.plugin);
   }
 
   getPluginById(pluginId: string): NeximePlugin | undefined {
-    for (const r of this.byFile.values()) {
-      if (r.id === pluginId) return r.plugin;
-    }
-    return undefined;
+    return this.findRecordById(pluginId)?.plugin;
+  }
+
+  getDiagnosticById(pluginId: string): PluginDiagnosticInfo | undefined {
+    const rec = this.findRecordById(pluginId);
+    return rec ? this.buildDiagnosticInfo(rec) : undefined;
   }
 
   getDiagnostics(): PluginDiagnosticInfo[] {
-    return Array.from(this.byFile.values()).map((r) => {
-      const p = r.plugin;
-      const hooks: string[] = [];
-      if (p.processors?.length) hooks.push(`processors(${p.processors.length})`);
-      if (p.segmentors?.length) hooks.push(`segmentors(${p.segmentors.length})`);
-      if (p.translators?.length) {
-        const modes = p.translators.map((t) => t.mode).join(",");
-        hooks.push(`translators(${modes})`);
+    return Array.from(this.byFile.values()).map((r) => this.buildDiagnosticInfo(r));
+  }
+
+  private getEnabledRecords(): LoadedPluginRecord[] {
+    const out: LoadedPluginRecord[] = [];
+    for (const r of this.byFile.values()) {
+      if (this.settingsStore.isPluginEnabled(r.plugin)) {
+        out.push(r);
       }
-      if (p.filters?.length) hooks.push(`filters(${p.filters.length})`);
-      if (p.widgets) hooks.push("widgets");
-      if (p.onAction) hooks.push("onAction");
-      return {
-        id: r.id,
-        name: r.name,
-        version: r.version,
-        description: r.description,
-        filePath: r.filePath,
-        origin: r.origin,
-        loadedAt: r.loadedAt,
-        reloadCount: r.reloadCount,
-        hooks,
-        error: r.error,
-      };
-    });
+    }
+    return out;
   }
 
   getProcessors(): NeximeProcessor[] {
     const list: NeximeProcessor[] = [];
-    for (const r of this.byFile.values()) {
+    for (const r of this.getEnabledRecords()) {
       if (r.plugin.processors) list.push(...r.plugin.processors);
     }
     return list.sort((a, b) => (b.priority ?? 50) - (a.priority ?? 50));
@@ -568,50 +606,64 @@ export class PluginHost {
 
   getSegmentors(): NeximeSegmentor[] {
     const list: NeximeSegmentor[] = [];
-    for (const r of this.byFile.values()) {
+    for (const r of this.getEnabledRecords()) {
       if (r.plugin.segmentors) list.push(...r.plugin.segmentors);
     }
     return list.sort((a, b) => (b.priority ?? 50) - (a.priority ?? 50));
   }
 
-  getSyncTranslators(): NeximeTranslator[] {
-    const list: NeximeTranslator[] = [];
-    for (const r of this.byFile.values()) {
+  private getSyncTranslatorEntries(): Array<{ plugin: NeximePlugin; translator: NeximeTranslator }> {
+    const list: Array<{ plugin: NeximePlugin; translator: NeximeTranslator }> = [];
+    for (const r of this.getEnabledRecords()) {
       for (const t of r.plugin.translators ?? []) {
-        if (t.mode === "sync") list.push(t);
+        if (t.mode === "sync") list.push({ plugin: r.plugin, translator: t });
       }
     }
-    return list.sort((a, b) => (b.priority ?? 50) - (a.priority ?? 50));
+    return list.sort((a, b) => (b.translator.priority ?? 50) - (a.translator.priority ?? 50));
+  }
+
+  private getAsyncTranslatorEntries(): Array<{ plugin: NeximePlugin; translator: NeximeTranslator }> {
+    const list: Array<{ plugin: NeximePlugin; translator: NeximeTranslator }> = [];
+    for (const r of this.getEnabledRecords()) {
+      for (const t of r.plugin.translators ?? []) {
+        if (t.mode === "async") list.push({ plugin: r.plugin, translator: t });
+      }
+    }
+    return list.sort((a, b) => (b.translator.priority ?? 50) - (a.translator.priority ?? 50));
+  }
+
+  private getFilterEntries(): Array<{ plugin: NeximePlugin; filter: NeximeFilter }> {
+    const list: Array<{ plugin: NeximePlugin; filter: NeximeFilter }> = [];
+    for (const r of this.getEnabledRecords()) {
+      for (const f of r.plugin.filters ?? []) {
+        list.push({ plugin: r.plugin, filter: f });
+      }
+    }
+    return list.sort((a, b) => (b.filter.priority ?? 50) - (a.filter.priority ?? 50));
+  }
+
+  getSyncTranslators(): NeximeTranslator[] {
+    return this.getSyncTranslatorEntries().map((e) => e.translator);
   }
 
   getAsyncTranslators(): NeximeTranslator[] {
-    const list: NeximeTranslator[] = [];
-    for (const r of this.byFile.values()) {
-      for (const t of r.plugin.translators ?? []) {
-        if (t.mode === "async") list.push(t);
-      }
-    }
-    return list.sort((a, b) => (b.priority ?? 50) - (a.priority ?? 50));
+    return this.getAsyncTranslatorEntries().map((e) => e.translator);
   }
 
   getFilters(): NeximeFilter[] {
-    const list: NeximeFilter[] = [];
-    for (const r of this.byFile.values()) {
-      if (r.plugin.filters) list.push(...r.plugin.filters);
-    }
-    return list.sort((a, b) => (b.priority ?? 50) - (a.priority ?? 50));
+    return this.getFilterEntries().map((e) => e.filter);
   }
 
   runSyncTranslators(ctx: TranslationContext): RichCandidate[] {
     const out: RichCandidate[] = [];
-    for (const t of this.getSyncTranslators()) {
+    for (const { plugin, translator } of this.getSyncTranslatorEntries()) {
       try {
-        const res = t.translate(ctx);
+        const res = translator.translate(this.buildPluginCtx(ctx, plugin));
         if (Array.isArray(res)) {
           out.push(...res);
         }
       } catch (err) {
-        console.error(`[PluginHost] Sync translator ${t.name} error:`, err);
+        console.error(`[PluginHost] Sync translator ${translator.name} error:`, err);
       }
     }
     return out;
@@ -619,18 +671,18 @@ export class PluginHost {
 
   async runAsyncTranslators(ctx: TranslationContext): Promise<RichCandidate[]> {
     if (ctx.signal.aborted) return [];
-    const translators = this.getAsyncTranslators();
-    if (translators.length === 0) return [];
+    const entries = this.getAsyncTranslatorEntries();
+    if (entries.length === 0) return [];
     const results = await Promise.all(
-      translators.map((t) => {
-        const timeout = t.timeoutMs ?? 350;
+      entries.map(({ plugin, translator }) => {
+        const timeout = translator.timeoutMs ?? 350;
         try {
-          const p = Promise.resolve(t.translate(ctx)).then((val) =>
-            Array.isArray(val) ? val : ([] as RichCandidate[])
+          const p = Promise.resolve(translator.translate(this.buildPluginCtx(ctx, plugin))).then(
+            (val) => (Array.isArray(val) ? val : ([] as RichCandidate[]))
           );
           return withTimeout(p, timeout, [] as RichCandidate[], ctx.signal);
         } catch (err) {
-          console.error(`[PluginHost] Async translator ${t.name} threw:`, err);
+          console.error(`[PluginHost] Async translator ${translator.name} threw:`, err);
           return Promise.resolve([] as RichCandidate[]);
         }
       })
@@ -641,15 +693,14 @@ export class PluginHost {
 
   runSyncFilters(candidates: RichCandidate[], ctx: TranslationContext): RichCandidate[] {
     let current = candidates;
-    for (const f of this.getFilters()) {
+    for (const { plugin, filter } of this.getFilterEntries()) {
       try {
-        const res = f.filter(current, ctx);
-        // Only apply synchronous filters in Phase 0; Promise-returning filters run in Phase 1
+        const res = filter.filter(current, this.buildPluginCtx(ctx, plugin));
         if (Array.isArray(res)) {
           current = res;
         }
       } catch (err) {
-        console.error(`[PluginHost] Sync filter ${f.name} error:`, err);
+        console.error(`[PluginHost] Sync filter ${filter.name} error:`, err);
       }
     }
     return current;
@@ -660,10 +711,10 @@ export class PluginHost {
     ctx: TranslationContext
   ): Promise<RichCandidate[]> {
     let current = candidates;
-    for (const f of this.getFilters()) {
+    for (const { plugin, filter } of this.getFilterEntries()) {
       if (ctx.signal.aborted) break;
       try {
-        const res = f.filter(current, ctx);
+        const res = filter.filter(current, this.buildPluginCtx(ctx, plugin));
         if (Array.isArray(res)) {
           current = res;
         } else if (res && typeof (res as Promise<RichCandidate[]>).then === "function") {
@@ -673,7 +724,7 @@ export class PluginHost {
           }
         }
       } catch (err) {
-        console.error(`[PluginHost] Async filter ${f.name} error:`, err);
+        console.error(`[PluginHost] Async filter ${filter.name} error:`, err);
       }
     }
     return current;
@@ -681,10 +732,10 @@ export class PluginHost {
 
   collectWidgets(ctx: TranslationContext, candidates: RichCandidate[]): PanelWidget[] {
     const widgets: PanelWidget[] = [];
-    for (const r of this.byFile.values()) {
+    for (const r of this.getEnabledRecords()) {
       if (r.plugin.widgets) {
         try {
-          const w = r.plugin.widgets(ctx, candidates);
+          const w = r.plugin.widgets(this.buildPluginCtx(ctx, r.plugin), candidates);
           if (Array.isArray(w)) widgets.push(...w);
         } catch (err) {
           console.error(`[PluginHost] widgets() error in ${r.id}:`, err);
@@ -695,10 +746,15 @@ export class PluginHost {
   }
 
   async executeAction(pluginId: string, actionCtx: PluginActionContext): Promise<void> {
-    const plugin = this.getPluginById(pluginId);
-    if (!plugin?.onAction) return;
+    const rec = this.findRecordById(pluginId);
+    if (!rec || !this.settingsStore.isPluginEnabled(rec.plugin) || !rec.plugin.onAction) return;
+    const enrichedCtx: PluginActionContext = {
+      ...actionCtx,
+      platform: actionCtx.platform ?? this.platform,
+      pluginSettings: this.settingsStore.resolveSettings(rec.plugin),
+    };
     try {
-      await withTimeout(Promise.resolve(plugin.onAction(actionCtx)), 1000, undefined);
+      await withTimeout(Promise.resolve(rec.plugin.onAction(enrichedCtx)), 1000, undefined);
     } catch (err) {
       console.error(`[PluginHost] onAction error in ${pluginId}:`, err);
     }

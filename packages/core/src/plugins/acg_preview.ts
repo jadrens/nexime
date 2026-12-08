@@ -125,13 +125,26 @@ const ACG_CSS = `
 }
 `;
 
-function buildAcgAttachment(entry: AcgEntry, pinned: boolean): RichAttachment {
-  const tagsHtml = entry.tags
-    .map(
-      (t) =>
-        `<button class="nx-acg-tag" data-nexime-commit="${escapeHtml(t)}">#${escapeHtml(t)}</button>`
-    )
-    .join("");
+function buildAcgAttachment(
+  entry: AcgEntry,
+  pinned: boolean,
+  opts?: { showQuote?: boolean; showTags?: boolean; accentColor?: string }
+): RichAttachment {
+  const showQuote = opts?.showQuote !== false;
+  const showTags = opts?.showTags !== false;
+  const accentColor =
+    typeof opts?.accentColor === "string" && /^#[0-9a-fA-F]{3,8}$/.test(opts.accentColor)
+      ? opts.accentColor
+      : "#3b82f6";
+
+  const tagsHtml = showTags
+    ? entry.tags
+        .map(
+          (t) =>
+            `<button class="nx-acg-tag" data-nexime-commit="${escapeHtml(t)}">#${escapeHtml(t)}</button>`
+        )
+        .join("")
+    : "";
 
   const html = `
     <div class="nx-acg-card">
@@ -146,8 +159,8 @@ function buildAcgAttachment(entry: AcgEntry, pinned: boolean): RichAttachment {
           <div style="font-size:10px;color:#64748b;">${escapeHtml(entry.cvOrStudio)}</div>
         </div>
       </div>
-      <div class="nx-acg-quote">${escapeHtml(entry.quote)}</div>
-      <div class="nx-acg-tags">${tagsHtml}</div>
+      ${showQuote ? `<div class="nx-acg-quote" style="border-left-color:${escapeHtml(accentColor)};">${escapeHtml(entry.quote)}</div>` : ""}
+      ${showTags ? `<div class="nx-acg-tags">${tagsHtml}</div>` : ""}
     </div>
   `;
 
@@ -163,8 +176,57 @@ function buildAcgAttachment(entry: AcgEntry, pinned: boolean): RichAttachment {
 export default definePlugin({
   id: "acg_preview",
   name: "ACG 萌娘百科卡片",
-  version: "1.1.0",
+  version: "1.2.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/wiki"],
   description: "通过 /wiki <词条> 展示富媒体百科卡片（普通打字保持极简候选条）",
+  settings: [
+    {
+      key: "showQuote",
+      label: "显示角色经典台词 / 设定导语",
+      group: "卡片外观",
+      type: "boolean",
+      default: true,
+    },
+    {
+      key: "showTags",
+      label: "显示快捷上屏标签芯片 (#Tag)",
+      group: "卡片外观",
+      type: "boolean",
+      default: true,
+    },
+    {
+      key: "accentColor",
+      label: "引言边框强调色",
+      group: "卡片外观",
+      type: "color",
+      default: "#3b82f6",
+    },
+  ],
+  settingsPanel: {
+    title: "主题色快捷预设 (Custom Settings Panel)",
+    css: `
+      .acg-preset-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .acg-swatch-btn {
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 12px;
+        cursor: pointer;
+        background: rgba(15, 23, 42, 0.06);
+        color: inherit;
+      }
+    `,
+    html: `
+      <div class="acg-preset-bar">
+        <button type="button" class="acg-swatch-btn" onclick="window.NeximePluginSettingsApi?.set('accentColor', '#3b82f6'); window.NeximePluginSettingsApi?.save()">点兔蓝 #3b82f6</button>
+        <button type="button" class="acg-swatch-btn" onclick="window.NeximePluginSettingsApi?.set('accentColor', '#ec4899'); window.NeximePluginSettingsApi?.save()">波奇粉 #ec4899</button>
+        <button type="button" class="acg-swatch-btn" onclick="window.NeximePluginSettingsApi?.set('accentColor', '#14b8a6'); window.NeximePluginSettingsApi?.save()">初音绿 #14b8a6</button>
+        <button type="button" class="acg-swatch-btn" onclick="window.NeximePluginSettingsApi?.set('accentColor', '#a855f7'); window.NeximePluginSettingsApi?.save()">稻妻紫 #a855f7</button>
+      </div>
+    `,
+  },
   translators: [
     {
       name: "acg_wiki_translator",
@@ -186,13 +248,21 @@ export default definePlugin({
           : ACG_ENCYCLOPEDIA;
 
         const list = matches.length > 0 ? matches : ACG_ENCYCLOPEDIA;
+        const cardOpts = {
+          showQuote: ctx.pluginSettings?.showQuote !== false,
+          showTags: ctx.pluginSettings?.showTags !== false,
+          accentColor:
+            typeof ctx.pluginSettings?.accentColor === "string"
+              ? ctx.pluginSettings.accentColor
+              : "#3b82f6",
+        };
         return list.map((entry, idx) => ({
           id: `acg_wiki_${entry.term}`,
           text: entry.term,
           comment: `《${entry.work}》`,
           score: 200 - idx,
           source: "acg_preview",
-          rich: buildAcgAttachment(entry, idx === 0),
+          rich: buildAcgAttachment(entry, idx === 0, cardOpts),
         }));
       },
     },

@@ -14,8 +14,8 @@ android {
         applicationId = "dev.nexime.ime"
         minSdk = 28
         targetSdk = 35
-        versionCode = if (bundleGguf) 9 else 8
-        versionName = if (bundleGguf) "0.4.1-qwen3" else "0.4.1"
+        versionCode = if (bundleGguf) 22 else 21
+        versionName = if (bundleGguf) "0.7.2-v3" else "0.7.2"
 
         ndk {
             abiFilters += if (bundleGguf) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
@@ -40,11 +40,28 @@ android {
         }
     }
 
+    val releaseKeystorePath = System.getenv("NEXIME_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+
+    signingConfigs {
+        create("release") {
+            if (releaseKeystorePath != null) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = System.getenv("NEXIME_KEYSTORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("NEXIME_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("NEXIME_KEY_PASSWORD") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseKeystorePath != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -82,6 +99,7 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -95,6 +113,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0")
     implementation("androidx.savedstate:savedstate-ktx:1.4.0")
+    implementation("androidx.autofill:autofill:1.1.0")
+    implementation("androidx.emoji2:emoji2:1.5.0")
+    implementation("androidx.emoji2:emoji2-bundled:1.5.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     implementation("androidx.compose.ui:ui")
@@ -105,4 +126,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

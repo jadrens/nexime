@@ -1,0 +1,1252 @@
+package dev.nexime.ime
+
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import java.util.Locale
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.SoftwareKeyboardController
+import dev.nexime.ime.SettingsActivity.*
+import dev.nexime.ime.SettingsActivity.Companion.EXTRA_TARGET_CATEGORY
+import dev.nexime.ime.SettingsActivity.Companion.EXTRA_TARGET_SECTION
+import kotlinx.coroutines.CoroutineScope
+
+internal class SettingsScreenScope(
+    val useDarkTheme: Boolean,
+    val deepLinkCategory: String?,
+    val deepLinkSection: String?,
+    val deepLinkEpoch: Int,
+    val imeEnabled: Boolean,
+    val imeDefault: Boolean,
+    val selectedSchema: String,
+    val themeMode: String,
+    val colorPreset: String,
+    val showKeyBorders: Boolean,
+    val keyPreviewPopup: Boolean,
+    val longPressDelayMs: Int,
+    val keySoundEnabled: Boolean,
+    val keySoundVolume: Int,
+    val hapticStrengthMs: Int,
+    val autoCapEnabled: Boolean,
+    val doubleSpacePeriod: Boolean,
+    val glideTypingEnabled: Boolean,
+    val chineseAutoPair: Boolean,
+    val floatingMode: Boolean,
+    val fuzzyConfig: FuzzyPinyinConfig,
+    val cloudSuggestionsEnabled: Boolean,
+    val cloudProvider: String,
+    val cloudWifiOnly: Boolean,
+    val llmSuggestEnabled: Boolean,
+    val llmSuggestBaseUrl: String,
+    val llmSuggestApiKey: String,
+    val llmSuggestModel: String,
+    val llmTestBusy: Boolean,
+    val llmTestResult: Pair<Boolean, String>?,
+    val flickUpEnabled: Boolean,
+    val flickDownUppercase: Boolean,
+    val smartDigitPunct: Boolean,
+    val t9PunctOrder: List<String>,
+    val fancyTextStyleId: String,
+    val englishLetterMode: Boolean,
+    val twoRowCandidateMode: Boolean,
+    val toolbarOrder: List<String>,
+    val translateDirectionId: String,
+    val quickPhrases: List<QuickPhraseItem>,
+    val voiceContinuous: Boolean,
+    val hasScreenshotMediaPerm: Boolean,
+    val hasPartialMediaPerm: Boolean,
+    val userShortcuts: List<UserShortcut>,
+    val blockedWords: List<String>,
+    val bottomPaddingDp: Int,
+    val respectNavBarInset: Boolean,
+    val keyboardHeightPercent: Int,
+    val keyboardWidthPercent: Int,
+    val keyboardOffsetXDp: Int,
+    val oneHandedMode: String,
+    val showNumberRow: Boolean,
+    val showShuangpinHints: Boolean,
+    val inlineComposing: Boolean,
+    val hapticEnabled: Boolean,
+    val typoTolerant: Boolean,
+    val hasMicPermission: Boolean,
+    val voiceServiceAvailable: Boolean,
+    val onDeviceVoiceSupported: Boolean,
+    val voiceLanguageMode: String,
+    val voicePreferOnDevice: Boolean,
+    val voiceBackendMode: String,
+    val voiceApiFormat: String,
+    val voiceApiBaseUrl: String,
+    val voiceApiKey: String,
+    val voiceApiModel: String,
+    val voiceApiPrompt: String,
+    val voiceTestBusy: Boolean,
+    val voiceTestResult: Pair<Boolean, String>?,
+    val userDictCount: Int,
+    val externalDictCount: Int,
+    val dictImportStatus: String,
+    val isDictBusy: Boolean,
+    val ggufPresent: Boolean,
+    val ggufSizeMb: Int,
+    val chiboardGgufPresent: Boolean = false,
+    val chiboardGgufSizeMb: Int = 0,
+    val installedGgufModels: List<InstalledGgufModel> = emptyList(),
+    val sqlitePresent: Boolean,
+    val jniLoaded: Boolean,
+    val importStatus: String,
+    val isGgufBusy: Boolean,
+    val ggufDownloadProgress: Float? = null,
+    val activeGgufDownloadId: String? = null,
+    val sandboxText: String,
+    val onSandboxChange: (String) -> Unit,
+    val onOpenSystemImeSettings: () -> Unit,
+    val onShowImePicker: () -> Unit,
+    val onSelectColorPreset: (String) -> Unit,
+    val onToggleShowKeyBorders: (Boolean) -> Unit,
+    val onToggleKeyPreviewPopup: (Boolean) -> Unit,
+    val onUpdateLongPressDelayMs: (Int) -> Unit,
+    val onToggleKeySoundEnabled: (Boolean) -> Unit,
+    val onUpdateKeySoundVolume: (Int) -> Unit,
+    val onUpdateHapticStrengthMs: (Int) -> Unit,
+    val onToggleAutoCap: (Boolean) -> Unit,
+    val onToggleDoubleSpacePeriod: (Boolean) -> Unit,
+    val onToggleGlideTyping: (Boolean) -> Unit,
+    val onToggleChineseAutoPair: (Boolean) -> Unit,
+    val onToggleFloatingMode: (Boolean) -> Unit,
+    val onUpdateFuzzyConfig: (FuzzyPinyinConfig) -> Unit,
+    val onToggleCloudSuggestions: (Boolean) -> Unit,
+    val onSelectCloudProvider: (String) -> Unit,
+    val onToggleCloudWifiOnly: (Boolean) -> Unit,
+    val onToggleLlmSuggestEnabled: (Boolean) -> Unit,
+    val onUpdateLlmSuggestBaseUrl: (String) -> Unit,
+    val onUpdateLlmSuggestApiKey: (String) -> Unit,
+    val onUpdateLlmSuggestModel: (String) -> Unit,
+    val onSelectLlmPreset: (String, String) -> Unit,
+    val onCrossFillLlmFromVoice: () -> Unit = {},
+    val onTestLlmConnection: () -> Unit,
+    val onToggleFlickUpEnabled: (Boolean) -> Unit,
+    val onToggleFlickDownUppercase: (Boolean) -> Unit,
+    val onToggleSmartDigitPunct: (Boolean) -> Unit,
+    val onUpdateT9PunctOrder: (List<String>) -> Unit,
+    val onSelectFancyTextStyle: (String) -> Unit,
+    val onToggleEnglishLetterMode: (Boolean) -> Unit,
+    val onToggleTwoRowCandidateMode: (Boolean) -> Unit,
+    val onUpdateToolbarOrder: (List<String>) -> Unit = {},
+    val onSelectTranslateDirection: (String) -> Unit = {},
+    val onAddQuickPhrase: (QuickPhraseCategory, String, String) -> Unit = { _, _, _ -> },
+    val onUpdateQuickPhrase: (String, QuickPhraseCategory?, String, String) -> Unit = { _, _, _, _ -> },
+    val onToggleQuickPhrasePin: (String) -> Unit = {},
+    val onRemoveQuickPhrase: (String) -> Unit = {},
+    val onResetQuickPhrases: () -> Unit = {},
+    val onAddShortcut: (String, String) -> Unit,
+    val onRemoveShortcut: (String) -> Unit,
+    val onUnblockWord: (String) -> Unit,
+    val onRequestScreenshotPermission: () -> Unit,
+    val onToggleVoiceContinuous: (Boolean) -> Unit,
+    val onUpdateBottomPaddingDp: (Int) -> Unit,
+    val onToggleRespectNavBarInset: (Boolean) -> Unit,
+    val onUpdateKeyboardHeightPercent: (Int) -> Unit,
+    val onUpdateKeyboardWidthPercent: (Int) -> Unit,
+    val onUpdateKeyboardOffsetXDp: (Int) -> Unit,
+    val onResetKeyboardDimensions: () -> Unit,
+    val onSelectOneHandedMode: (String) -> Unit,
+    val onSelectThemeMode: (String) -> Unit,
+    val onToggleNumberRow: (Boolean) -> Unit,
+    val onToggleShuangpinHints: (Boolean) -> Unit,
+    val onToggleInlineComposing: (Boolean) -> Unit,
+    val onToggleHaptic: (Boolean) -> Unit,
+    val onToggleTypo: (Boolean) -> Unit,
+    val onRequestMicPermission: () -> Unit,
+    val onSelectVoiceLanguageMode: (String) -> Unit,
+    val onToggleVoicePreferOnDevice: (Boolean) -> Unit,
+    val onOpenVoiceSystemSettings: () -> Unit,
+    val onSelectVoiceBackendMode: (String) -> Unit,
+    val onSelectVoiceApiFormat: (String) -> Unit,
+    val onUpdateVoiceApiBaseUrl: (String) -> Unit,
+    val onUpdateVoiceApiKey: (String) -> Unit,
+    val onUpdateVoiceApiModel: (String) -> Unit,
+    val onUpdateVoiceApiPrompt: (String) -> Unit,
+    val onSelectVoiceAsrPreset: (String, String, String) -> Unit,
+    val onCrossFillVoiceFromLlm: () -> Unit = {},
+    val onTestVoiceApiConnection: () -> Unit,
+    val onSelectSchema: (String) -> Unit,
+    val onImportExternalDict: () -> Unit,
+    val onClearExternalDict: () -> Unit,
+    val onClearUserDict: () -> Unit,
+    val onImportGguf: () -> Unit,
+    val onDownloadGgufPreset: (GgufModelPreset) -> Unit = {},
+    val onDownloadGgufUrl: (String) -> Unit = {},
+    val onCancelGgufDownload: () -> Unit = {},
+    val onSelectGgufModel: (InstalledGgufModel) -> Unit = {},
+    val onDeleteGgufModel: (InstalledGgufModel) -> Unit = {},
+    val cs: ColorScheme,
+    val scope: CoroutineScope,
+    val focusManager: FocusManager,
+    val keyboardController: SoftwareKeyboardController?,
+    val selectedCd: String,
+    val resetDimensionsCd: String,
+    val resetOrderCd: String,
+    val moveLeftCd: String,
+    val moveRightCd: String,
+    val clearExternalDictCd: String,
+    val clearUserDictCd: String,
+    val schemaRows: List<List<SchemaDefinition>>,
+    val fuzzyRows: List<List<FuzzyPairChipSpec>>,
+    val presetRows: List<List<NeximeColorPreset>>,
+    val fancyRows: List<List<FancyTextStyle>>,
+    val pinToolToTopFive: (String) -> Unit,
+    forceIdleHeaderEpochState: MutableIntState,
+    shortcutKeyDraftState: MutableState<String>,
+    shortcutExpDraftState: MutableState<String>,
+    showClearExternalDictConfirmState: MutableState<Boolean>,
+    showClearUserDictConfirmState: MutableState<Boolean>,
+    showResetQuickPhrasesConfirmState: MutableState<Boolean>
+) {
+    var forceIdleHeaderEpoch by forceIdleHeaderEpochState
+    var shortcutKeyDraft by shortcutKeyDraftState
+    var shortcutExpDraft by shortcutExpDraftState
+    var showClearExternalDictConfirm by showClearExternalDictConfirmState
+    var showClearUserDictConfirm by showClearUserDictConfirmState
+    var showResetQuickPhrasesConfirm by showResetQuickPhrasesConfirmState
+}
+
+@Composable
+internal fun NeximeSettingsScreen(
+    useDarkTheme: Boolean = isSystemInDarkTheme(),
+    deepLinkCategory: String? = null,
+    deepLinkSection: String? = null,
+    deepLinkEpoch: Int = 0,
+    imeEnabled: Boolean,
+    imeDefault: Boolean,
+    selectedSchema: String,
+    themeMode: String,
+    colorPreset: String,
+    showKeyBorders: Boolean,
+    keyPreviewPopup: Boolean,
+    longPressDelayMs: Int,
+    keySoundEnabled: Boolean,
+    keySoundVolume: Int,
+    hapticStrengthMs: Int,
+    autoCapEnabled: Boolean,
+    doubleSpacePeriod: Boolean,
+    glideTypingEnabled: Boolean,
+    chineseAutoPair: Boolean,
+    floatingMode: Boolean,
+    fuzzyConfig: FuzzyPinyinConfig,
+    cloudSuggestionsEnabled: Boolean,
+    cloudProvider: String,
+    cloudWifiOnly: Boolean,
+    llmSuggestEnabled: Boolean,
+    llmSuggestBaseUrl: String,
+    llmSuggestApiKey: String,
+    llmSuggestModel: String,
+    llmTestBusy: Boolean,
+    llmTestResult: Pair<Boolean, String>?,
+    flickUpEnabled: Boolean,
+    flickDownUppercase: Boolean,
+    smartDigitPunct: Boolean,
+    t9PunctOrder: List<String>,
+    fancyTextStyleId: String,
+    englishLetterMode: Boolean,
+    twoRowCandidateMode: Boolean,
+    toolbarOrder: List<String> = DEFAULT_NEXIME_TOOLBAR_ORDER,
+    translateDirectionId: String = TranslateDirection.AUTO_ZH_EN.id,
+    quickPhrases: List<QuickPhraseItem> = emptyList(),
+    voiceContinuous: Boolean,
+    hasScreenshotMediaPerm: Boolean,
+    hasPartialMediaPerm: Boolean = false,
+    userShortcuts: List<UserShortcut>,
+    blockedWords: List<String>,
+    bottomPaddingDp: Int,
+    respectNavBarInset: Boolean,
+    keyboardHeightPercent: Int,
+    keyboardWidthPercent: Int,
+    keyboardOffsetXDp: Int,
+    oneHandedMode: String,
+    showNumberRow: Boolean,
+    showShuangpinHints: Boolean,
+    inlineComposing: Boolean,
+    hapticEnabled: Boolean,
+    typoTolerant: Boolean,
+    hasMicPermission: Boolean,
+    voiceServiceAvailable: Boolean,
+    onDeviceVoiceSupported: Boolean,
+    voiceLanguageMode: String,
+    voicePreferOnDevice: Boolean,
+    voiceBackendMode: String,
+    voiceApiFormat: String,
+    voiceApiBaseUrl: String,
+    voiceApiKey: String,
+    voiceApiModel: String,
+    voiceApiPrompt: String,
+    voiceTestBusy: Boolean,
+    voiceTestResult: Pair<Boolean, String>?,
+    userDictCount: Int,
+    externalDictCount: Int,
+    dictImportStatus: String,
+    isDictBusy: Boolean,
+    ggufPresent: Boolean,
+    ggufSizeMb: Int,
+    chiboardGgufPresent: Boolean = false,
+    chiboardGgufSizeMb: Int = 0,
+    installedGgufModels: List<InstalledGgufModel> = emptyList(),
+    sqlitePresent: Boolean,
+    jniLoaded: Boolean,
+    importStatus: String,
+    isGgufBusy: Boolean,
+    ggufDownloadProgress: Float? = null,
+    activeGgufDownloadId: String? = null,
+    sandboxText: String,
+    onSandboxChange: (String) -> Unit,
+    onOpenSystemImeSettings: () -> Unit,
+    onShowImePicker: () -> Unit,
+    onSelectColorPreset: (String) -> Unit,
+    onToggleShowKeyBorders: (Boolean) -> Unit,
+    onToggleKeyPreviewPopup: (Boolean) -> Unit,
+    onUpdateLongPressDelayMs: (Int) -> Unit,
+    onToggleKeySoundEnabled: (Boolean) -> Unit,
+    onUpdateKeySoundVolume: (Int) -> Unit,
+    onUpdateHapticStrengthMs: (Int) -> Unit,
+    onToggleAutoCap: (Boolean) -> Unit,
+    onToggleDoubleSpacePeriod: (Boolean) -> Unit,
+    onToggleGlideTyping: (Boolean) -> Unit,
+    onToggleChineseAutoPair: (Boolean) -> Unit,
+    onToggleFloatingMode: (Boolean) -> Unit,
+    onUpdateFuzzyConfig: (FuzzyPinyinConfig) -> Unit,
+    onToggleCloudSuggestions: (Boolean) -> Unit,
+    onSelectCloudProvider: (String) -> Unit,
+    onToggleCloudWifiOnly: (Boolean) -> Unit,
+    onToggleLlmSuggestEnabled: (Boolean) -> Unit,
+    onUpdateLlmSuggestBaseUrl: (String) -> Unit,
+    onUpdateLlmSuggestApiKey: (String) -> Unit,
+    onUpdateLlmSuggestModel: (String) -> Unit,
+    onSelectLlmPreset: (String, String) -> Unit,
+    onCrossFillLlmFromVoice: () -> Unit = {},
+    onTestLlmConnection: () -> Unit,
+    onToggleFlickUpEnabled: (Boolean) -> Unit,
+    onToggleFlickDownUppercase: (Boolean) -> Unit,
+    onToggleSmartDigitPunct: (Boolean) -> Unit,
+    onUpdateT9PunctOrder: (List<String>) -> Unit,
+    onSelectFancyTextStyle: (String) -> Unit,
+    onToggleEnglishLetterMode: (Boolean) -> Unit,
+    onToggleTwoRowCandidateMode: (Boolean) -> Unit,
+    onUpdateToolbarOrder: (List<String>) -> Unit = {},
+    onSelectTranslateDirection: (String) -> Unit = {},
+    onAddQuickPhrase: (QuickPhraseCategory, String, String) -> Unit = { _, _, _ -> },
+    onUpdateQuickPhrase: (String, QuickPhraseCategory?, String, String) -> Unit = { _, _, _, _ -> },
+    onToggleQuickPhrasePin: (String) -> Unit = {},
+    onRemoveQuickPhrase: (String) -> Unit = {},
+    onResetQuickPhrases: () -> Unit = {},
+    onAddShortcut: (String, String) -> Unit,
+    onRemoveShortcut: (String) -> Unit,
+    onUnblockWord: (String) -> Unit,
+    onRequestScreenshotPermission: () -> Unit,
+    onToggleVoiceContinuous: (Boolean) -> Unit,
+    onUpdateBottomPaddingDp: (Int) -> Unit,
+    onToggleRespectNavBarInset: (Boolean) -> Unit,
+    onUpdateKeyboardHeightPercent: (Int) -> Unit,
+    onUpdateKeyboardWidthPercent: (Int) -> Unit,
+    onUpdateKeyboardOffsetXDp: (Int) -> Unit,
+    onResetKeyboardDimensions: () -> Unit,
+    onSelectOneHandedMode: (String) -> Unit,
+    onSelectThemeMode: (String) -> Unit,
+    onToggleNumberRow: (Boolean) -> Unit,
+    onToggleShuangpinHints: (Boolean) -> Unit,
+    onToggleInlineComposing: (Boolean) -> Unit,
+    onToggleHaptic: (Boolean) -> Unit,
+    onToggleTypo: (Boolean) -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onSelectVoiceLanguageMode: (String) -> Unit,
+    onToggleVoicePreferOnDevice: (Boolean) -> Unit,
+    onOpenVoiceSystemSettings: () -> Unit,
+    onSelectVoiceBackendMode: (String) -> Unit,
+    onSelectVoiceApiFormat: (String) -> Unit,
+    onUpdateVoiceApiBaseUrl: (String) -> Unit,
+    onUpdateVoiceApiKey: (String) -> Unit,
+    onUpdateVoiceApiModel: (String) -> Unit,
+    onUpdateVoiceApiPrompt: (String) -> Unit,
+    onSelectVoiceAsrPreset: (String, String, String) -> Unit,
+    onCrossFillVoiceFromLlm: () -> Unit = {},
+    onTestVoiceApiConnection: () -> Unit,
+    onSelectSchema: (String) -> Unit,
+    onImportExternalDict: () -> Unit,
+    onClearExternalDict: () -> Unit,
+    onClearUserDict: () -> Unit,
+    onImportGguf: () -> Unit,
+    onDownloadGgufPreset: (GgufModelPreset) -> Unit = {},
+    onDownloadGgufUrl: (String) -> Unit = {},
+    onCancelGgufDownload: () -> Unit = {},
+    onSelectGgufModel: (InstalledGgufModel) -> Unit = {},
+    onDeleteGgufModel: (InstalledGgufModel) -> Unit = {}
+) {
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+
+    val selectedCd = stringResource(R.string.cd_selected)
+    val resetDimensionsCd = stringResource(R.string.cd_reset_dimensions)
+    val resetOrderCd = stringResource(R.string.cd_reset_order)
+    val moveLeftCd = stringResource(R.string.cd_move_left)
+    val moveRightCd = stringResource(R.string.cd_move_right)
+    val clearExternalDictCd = stringResource(R.string.cd_clear_external_dict)
+    val clearUserDictCd = stringResource(R.string.cd_clear_user_dict)
+    val schemaRows = remember { ShuangpinDecoder.SCHEMAS.values.toList().chunked(2) }
+    val fuzzyRows = remember { FUZZY_PAIR_SPECS.chunked(3) }
+    val presetRows = remember { NeximeColorPreset.entries.chunked(3) }
+    val fancyRows = remember { FancyTextStyle.entries.chunked(2) }
+
+    var activeCategory by rememberSaveable { mutableStateOf(SettingsCategoryTab.ALL) }
+    // Purely user-controlled: NEVER overridden by category switches!
+    var livePreviewExpanded by rememberSaveable { mutableStateOf(true) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val forceIdleHeaderEpochState = remember { mutableIntStateOf(0) }
+    var forceIdleHeaderEpoch by forceIdleHeaderEpochState
+    val shortcutKeyDraftState = remember { mutableStateOf("") }
+    var shortcutKeyDraft by shortcutKeyDraftState
+    val shortcutExpDraftState = remember { mutableStateOf("") }
+    var shortcutExpDraft by shortcutExpDraftState
+
+    // Destructive action confirmation dialogs
+    val showClearExternalDictConfirmState = remember { mutableStateOf(false) }
+    var showClearExternalDictConfirm by showClearExternalDictConfirmState
+    val showClearUserDictConfirmState = remember { mutableStateOf(false) }
+    var showClearUserDictConfirm by showClearUserDictConfirmState
+    val showResetQuickPhrasesConfirmState = remember { mutableStateOf(false) }
+    var showResetQuickPhrasesConfirm by showResetQuickPhrasesConfirmState
+    val lazyListState = rememberLazyListState()
+    var pendingScrollSectionId by remember { mutableStateOf<String?>(null) }
+    val isSystemImeOpen = WindowInsets.ime.getBottom(density) > 0
+
+    if (showClearExternalDictConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearExternalDictConfirm = false },
+            title = { Text("确认清空外挂词库？", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text("将清空全部已导入的外部词库词条（当前共 $externalDictCount 条），内置基础词库与个人自学习词频不受影响。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearExternalDictConfirm = false
+                        onClearExternalDict()
+                    }
+                ) {
+                    Text("确认清空", color = cs.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearExternalDictConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    if (showClearUserDictConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearUserDictConfirm = false },
+            title = { Text("确认清空个人学习词频？", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text("将清空全部自学习词频与上下文二元记忆（当前共 $userDictCount 条），已添加的自定义快捷短语与常用语将保留。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearUserDictConfirm = false
+                        onClearUserDict()
+                    }
+                ) {
+                    Text("确认清空", color = cs.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearUserDictConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    if (showResetQuickPhrasesConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetQuickPhrasesConfirm = false },
+            title = { Text("恢复默认常用语？", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text("将重置为内置预设常用语列表，自定义新增或修改的常用语将被替换。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetQuickPhrasesConfirm = false
+                        onResetQuickPhrases()
+                    }
+                ) {
+                    Text("确认恢复", color = cs.error, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetQuickPhrasesConfirm = false }) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+
+    val pinToolToTopFive: (String) -> Unit = { toolId ->
+        val normalized = resolveFullToolbarOrder(toolbarOrder).toMutableList()
+        val existingIdx = normalized.indexOf(toolId)
+        if (existingIdx > 0) {
+            normalized.removeAt(existingIdx)
+            normalized.add(0, toolId)
+        } else if (existingIdx < 0) {
+            normalized.add(0, toolId)
+        }
+        onUpdateToolbarOrder(normalized)
+        forceIdleHeaderEpoch++
+    }
+
+
+    val screenScope = SettingsScreenScope(
+        useDarkTheme = useDarkTheme,
+        deepLinkCategory = deepLinkCategory,
+        deepLinkSection = deepLinkSection,
+        deepLinkEpoch = deepLinkEpoch,
+        imeEnabled = imeEnabled,
+        imeDefault = imeDefault,
+        selectedSchema = selectedSchema,
+        themeMode = themeMode,
+        colorPreset = colorPreset,
+        showKeyBorders = showKeyBorders,
+        keyPreviewPopup = keyPreviewPopup,
+        longPressDelayMs = longPressDelayMs,
+        keySoundEnabled = keySoundEnabled,
+        keySoundVolume = keySoundVolume,
+        hapticStrengthMs = hapticStrengthMs,
+        autoCapEnabled = autoCapEnabled,
+        doubleSpacePeriod = doubleSpacePeriod,
+        glideTypingEnabled = glideTypingEnabled,
+        chineseAutoPair = chineseAutoPair,
+        floatingMode = floatingMode,
+        fuzzyConfig = fuzzyConfig,
+        cloudSuggestionsEnabled = cloudSuggestionsEnabled,
+        cloudProvider = cloudProvider,
+        cloudWifiOnly = cloudWifiOnly,
+        llmSuggestEnabled = llmSuggestEnabled,
+        llmSuggestBaseUrl = llmSuggestBaseUrl,
+        llmSuggestApiKey = llmSuggestApiKey,
+        llmSuggestModel = llmSuggestModel,
+        llmTestBusy = llmTestBusy,
+        llmTestResult = llmTestResult,
+        flickUpEnabled = flickUpEnabled,
+        flickDownUppercase = flickDownUppercase,
+        smartDigitPunct = smartDigitPunct,
+        t9PunctOrder = t9PunctOrder,
+        fancyTextStyleId = fancyTextStyleId,
+        englishLetterMode = englishLetterMode,
+        twoRowCandidateMode = twoRowCandidateMode,
+        toolbarOrder = toolbarOrder,
+        translateDirectionId = translateDirectionId,
+        quickPhrases = quickPhrases,
+        voiceContinuous = voiceContinuous,
+        hasScreenshotMediaPerm = hasScreenshotMediaPerm,
+        hasPartialMediaPerm = hasPartialMediaPerm,
+        userShortcuts = userShortcuts,
+        blockedWords = blockedWords,
+        bottomPaddingDp = bottomPaddingDp,
+        respectNavBarInset = respectNavBarInset,
+        keyboardHeightPercent = keyboardHeightPercent,
+        keyboardWidthPercent = keyboardWidthPercent,
+        keyboardOffsetXDp = keyboardOffsetXDp,
+        oneHandedMode = oneHandedMode,
+        showNumberRow = showNumberRow,
+        showShuangpinHints = showShuangpinHints,
+        inlineComposing = inlineComposing,
+        hapticEnabled = hapticEnabled,
+        typoTolerant = typoTolerant,
+        hasMicPermission = hasMicPermission,
+        voiceServiceAvailable = voiceServiceAvailable,
+        onDeviceVoiceSupported = onDeviceVoiceSupported,
+        voiceLanguageMode = voiceLanguageMode,
+        voicePreferOnDevice = voicePreferOnDevice,
+        voiceBackendMode = voiceBackendMode,
+        voiceApiFormat = voiceApiFormat,
+        voiceApiBaseUrl = voiceApiBaseUrl,
+        voiceApiKey = voiceApiKey,
+        voiceApiModel = voiceApiModel,
+        voiceApiPrompt = voiceApiPrompt,
+        voiceTestBusy = voiceTestBusy,
+        voiceTestResult = voiceTestResult,
+        userDictCount = userDictCount,
+        externalDictCount = externalDictCount,
+        dictImportStatus = dictImportStatus,
+        isDictBusy = isDictBusy,
+        ggufPresent = ggufPresent,
+        ggufSizeMb = ggufSizeMb,
+        chiboardGgufPresent = chiboardGgufPresent,
+        chiboardGgufSizeMb = chiboardGgufSizeMb,
+        installedGgufModels = installedGgufModels,
+        sqlitePresent = sqlitePresent,
+        jniLoaded = jniLoaded,
+        importStatus = importStatus,
+        isGgufBusy = isGgufBusy,
+        ggufDownloadProgress = ggufDownloadProgress,
+        activeGgufDownloadId = activeGgufDownloadId,
+        sandboxText = sandboxText,
+        onSandboxChange = onSandboxChange,
+        onOpenSystemImeSettings = onOpenSystemImeSettings,
+        onShowImePicker = onShowImePicker,
+        onSelectColorPreset = onSelectColorPreset,
+        onToggleShowKeyBorders = onToggleShowKeyBorders,
+        onToggleKeyPreviewPopup = onToggleKeyPreviewPopup,
+        onUpdateLongPressDelayMs = onUpdateLongPressDelayMs,
+        onToggleKeySoundEnabled = onToggleKeySoundEnabled,
+        onUpdateKeySoundVolume = onUpdateKeySoundVolume,
+        onUpdateHapticStrengthMs = onUpdateHapticStrengthMs,
+        onToggleAutoCap = onToggleAutoCap,
+        onToggleDoubleSpacePeriod = onToggleDoubleSpacePeriod,
+        onToggleGlideTyping = onToggleGlideTyping,
+        onToggleChineseAutoPair = onToggleChineseAutoPair,
+        onToggleFloatingMode = onToggleFloatingMode,
+        onUpdateFuzzyConfig = onUpdateFuzzyConfig,
+        onToggleCloudSuggestions = onToggleCloudSuggestions,
+        onSelectCloudProvider = onSelectCloudProvider,
+        onToggleCloudWifiOnly = onToggleCloudWifiOnly,
+        onToggleLlmSuggestEnabled = onToggleLlmSuggestEnabled,
+        onUpdateLlmSuggestBaseUrl = onUpdateLlmSuggestBaseUrl,
+        onUpdateLlmSuggestApiKey = onUpdateLlmSuggestApiKey,
+        onUpdateLlmSuggestModel = onUpdateLlmSuggestModel,
+        onSelectLlmPreset = onSelectLlmPreset,
+        onCrossFillLlmFromVoice = onCrossFillLlmFromVoice,
+        onTestLlmConnection = onTestLlmConnection,
+        onToggleFlickUpEnabled = onToggleFlickUpEnabled,
+        onToggleFlickDownUppercase = onToggleFlickDownUppercase,
+        onToggleSmartDigitPunct = onToggleSmartDigitPunct,
+        onUpdateT9PunctOrder = onUpdateT9PunctOrder,
+        onSelectFancyTextStyle = onSelectFancyTextStyle,
+        onToggleEnglishLetterMode = onToggleEnglishLetterMode,
+        onToggleTwoRowCandidateMode = onToggleTwoRowCandidateMode,
+        onUpdateToolbarOrder = onUpdateToolbarOrder,
+        onSelectTranslateDirection = onSelectTranslateDirection,
+        onAddQuickPhrase = onAddQuickPhrase,
+        onUpdateQuickPhrase = onUpdateQuickPhrase,
+        onToggleQuickPhrasePin = onToggleQuickPhrasePin,
+        onRemoveQuickPhrase = onRemoveQuickPhrase,
+        onResetQuickPhrases = onResetQuickPhrases,
+        onAddShortcut = onAddShortcut,
+        onRemoveShortcut = onRemoveShortcut,
+        onUnblockWord = onUnblockWord,
+        onRequestScreenshotPermission = onRequestScreenshotPermission,
+        onToggleVoiceContinuous = onToggleVoiceContinuous,
+        onUpdateBottomPaddingDp = onUpdateBottomPaddingDp,
+        onToggleRespectNavBarInset = onToggleRespectNavBarInset,
+        onUpdateKeyboardHeightPercent = onUpdateKeyboardHeightPercent,
+        onUpdateKeyboardWidthPercent = onUpdateKeyboardWidthPercent,
+        onUpdateKeyboardOffsetXDp = onUpdateKeyboardOffsetXDp,
+        onResetKeyboardDimensions = onResetKeyboardDimensions,
+        onSelectOneHandedMode = onSelectOneHandedMode,
+        onSelectThemeMode = onSelectThemeMode,
+        onToggleNumberRow = onToggleNumberRow,
+        onToggleShuangpinHints = onToggleShuangpinHints,
+        onToggleInlineComposing = onToggleInlineComposing,
+        onToggleHaptic = onToggleHaptic,
+        onToggleTypo = onToggleTypo,
+        onRequestMicPermission = onRequestMicPermission,
+        onSelectVoiceLanguageMode = onSelectVoiceLanguageMode,
+        onToggleVoicePreferOnDevice = onToggleVoicePreferOnDevice,
+        onOpenVoiceSystemSettings = onOpenVoiceSystemSettings,
+        onSelectVoiceBackendMode = onSelectVoiceBackendMode,
+        onSelectVoiceApiFormat = onSelectVoiceApiFormat,
+        onUpdateVoiceApiBaseUrl = onUpdateVoiceApiBaseUrl,
+        onUpdateVoiceApiKey = onUpdateVoiceApiKey,
+        onUpdateVoiceApiModel = onUpdateVoiceApiModel,
+        onUpdateVoiceApiPrompt = onUpdateVoiceApiPrompt,
+        onSelectVoiceAsrPreset = onSelectVoiceAsrPreset,
+        onCrossFillVoiceFromLlm = onCrossFillVoiceFromLlm,
+        onTestVoiceApiConnection = onTestVoiceApiConnection,
+        onSelectSchema = onSelectSchema,
+        onImportExternalDict = onImportExternalDict,
+        onClearExternalDict = onClearExternalDict,
+        onClearUserDict = onClearUserDict,
+        onImportGguf = onImportGguf,
+        onDownloadGgufPreset = onDownloadGgufPreset,
+        onDownloadGgufUrl = onDownloadGgufUrl,
+        onCancelGgufDownload = onCancelGgufDownload,
+        onSelectGgufModel = onSelectGgufModel,
+        onDeleteGgufModel = onDeleteGgufModel,
+        cs = cs,
+        scope = scope,
+        focusManager = focusManager,
+        keyboardController = keyboardController,
+        selectedCd = selectedCd,
+        resetDimensionsCd = resetDimensionsCd,
+        resetOrderCd = resetOrderCd,
+        moveLeftCd = moveLeftCd,
+        moveRightCd = moveRightCd,
+        clearExternalDictCd = clearExternalDictCd,
+        clearUserDictCd = clearUserDictCd,
+        schemaRows = schemaRows,
+        fuzzyRows = fuzzyRows,
+        presetRows = presetRows,
+        fancyRows = fancyRows,
+        pinToolToTopFive = pinToolToTopFive,
+        forceIdleHeaderEpochState = forceIdleHeaderEpochState,
+        shortcutKeyDraftState = shortcutKeyDraftState,
+        shortcutExpDraftState = shortcutExpDraftState,
+        showClearExternalDictConfirmState = showClearExternalDictConfirmState,
+        showClearUserDictConfirmState = showClearUserDictConfirmState,
+        showResetQuickPhrasesConfirmState = showResetQuickPhrasesConfirmState
+    )
+
+    val allSections: List<SettingsSectionEntry> = buildList {
+        addAll(screenScope.buildOnboardingAndSchemaSections())
+        addAll(screenScope.buildAppearanceAndFeelSections())
+        addAll(screenScope.buildCorrectionAndDictSections())
+        addAll(screenScope.buildClipboardAndVoiceSections())
+    }
+
+    val searchTokens = remember(searchQuery) {
+        searchQuery
+            .trim()
+            .lowercase(Locale.ROOT)
+            .split(Regex("\\s+"))
+            .filter { it.isNotEmpty() }
+    }
+    val isSearching = searchTokens.isNotEmpty()
+
+    val visibleSections = remember(allSections, activeCategory, searchTokens) {
+        if (searchTokens.isNotEmpty()) {
+            allSections.filter { entry -> matchesSettingsSearch(searchTokens, entry) }
+        } else if (activeCategory == SettingsCategoryTab.ALL) {
+            allSections
+        } else {
+            allSections.filter { entry -> activeCategory in entry.categories }
+        }
+    }
+    val visibleSectionIds = remember(visibleSections) { visibleSections.map { it.id } }
+
+    // Handle Intent Deep-Links (`EXTRA_TARGET_CATEGORY` & `EXTRA_TARGET_SECTION`) on startup & `onNewIntent`
+    LaunchedEffect(deepLinkEpoch) {
+        if (deepLinkEpoch > 0) {
+            val (targetTab, targetSecId) = resolveDeepLinkTarget(deepLinkCategory, deepLinkSection)
+            searchQuery = ""
+            activeCategory = targetTab
+            if (targetSecId != null) {
+                pendingScrollSectionId = targetSecId
+            } else {
+                lazyListState.animateScrollToItem(0)
+            }
+        }
+    }
+
+    LaunchedEffect(pendingScrollSectionId, visibleSectionIds) {
+        val targetSecId = pendingScrollSectionId ?: return@LaunchedEffect
+        val idx = visibleSectionIds.indexOf(targetSecId)
+        if (idx >= 0) {
+            pendingScrollSectionId = null
+            lazyListState.animateScrollToItem(idx)
+        }
+    }
+
+    @Composable
+    fun PreviewContent() {
+        MiniatureKeyboardPreview(
+            selectedSchema = selectedSchema,
+            themeMode = themeMode,
+            colorPreset = colorPreset,
+            showKeyBorders = showKeyBorders,
+            showNumberRow = showNumberRow,
+            showShuangpinHints = showShuangpinHints,
+            inlineComposing = inlineComposing,
+            twoRowCandidateMode = twoRowCandidateMode,
+            flickUpEnabled = flickUpEnabled,
+            englishLetterMode = englishLetterMode,
+            fancyTextStyleId = fancyTextStyleId,
+            t9PunctOrder = t9PunctOrder,
+            keyboardHeightPercent = keyboardHeightPercent,
+            keyboardWidthPercent = keyboardWidthPercent,
+            keyboardOffsetXDp = keyboardOffsetXDp,
+            bottomPaddingDp = bottomPaddingDp,
+            oneHandedMode = oneHandedMode,
+            floatingMode = floatingMode,
+            toolbarOrder = toolbarOrder,
+            respectNavBarInset = respectNavBarInset,
+            forceIdleHeaderEpoch = forceIdleHeaderEpoch
+        )
+    }
+
+    @Composable
+    fun CategoryTabsRow(modifier: Modifier = Modifier) {
+        val uiLang = currentUiLang()
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(cs.surfaceVariant.copy(alpha = 0.75f))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SettingsCategoryTab.entries.forEach { tab ->
+                val selected = !isSearching && activeCategory == tab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (selected) cs.primaryContainer else Color.Transparent)
+                        .clickable {
+                            if (isSearching) {
+                                searchQuery = ""
+                            }
+                            activeCategory = tab
+                            scope.launch { lazyListState.scrollToItem(0) }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tab.localizedLabel(uiLang),
+                        color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun SettingsCardsLazyList(modifier: Modifier = Modifier) {
+        LazyColumn(
+            state = lazyListState,
+            modifier = modifier,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (visibleSections.isEmpty() && isSearching) {
+                item(key = "empty_search_state") {
+                    Gm3SectionCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = NeximeIcons.Search,
+                                contentDescription = null,
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp)
+                            )
+                            Text(
+                                text = tr(
+                                    "未找到与「${searchQuery.trim()}」相关的设置",
+                                    "No settings matching \"${searchQuery.trim()}\"",
+                                    "「${searchQuery.trim()}」に一致する設定がありません"
+                                ),
+                                color = cs.onSurface,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center
+                            )
+                            FilledTonalButton(
+                                onClick = { searchQuery = "" },
+                                shape = RoundedCornerShape(20.dp)
+                            ) {
+                                Icon(
+                                    imageVector = NeximeIcons.CloseX,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(tr("清空搜索", "Clear Search", "検索をクリア"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(
+                    items = visibleSections,
+                    key = { it.id }
+                ) { entry ->
+                    entry.content()
+                }
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+    ) {
+        val isCompactLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
+            maxHeight < 480.dp
+        val useSideBySideSplit = isCompactLandscape && livePreviewExpanded && !isSystemImeOpen
+        var searchExpanded by rememberSaveable { mutableStateOf(false) }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Clean calibox-style top header: quiet title + on-demand search & preview actions
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.background)
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = if (isCompactLandscape) 6.dp else 12.dp,
+                        bottom = if (isCompactLandscape) 6.dp else 8.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 6.dp else 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "NexIME",
+                        color = cs.onBackground,
+                        fontSize = if (isCompactLandscape) 18.sp else 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = if (isCompactLandscape && searchExpanded) Modifier else Modifier.weight(1f)
+                    )
+
+                    if (isCompactLandscape && searchExpanded) {
+                        CompactSettingsSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            onSearchDone = { focusManager.clearFocus() },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    val previewChipBg = when {
+                        isSystemImeOpen -> cs.secondaryContainer
+                        livePreviewExpanded -> cs.primaryContainer
+                        else -> cs.surfaceVariant.copy(alpha = 0.75f)
+                    }
+                    val previewChipTextColor = when {
+                        isSystemImeOpen -> cs.onSecondaryContainer
+                        livePreviewExpanded -> cs.onPrimaryContainer
+                        else -> cs.onSurfaceVariant
+                    }
+                    val previewChipLabel = when {
+                        isSystemImeOpen -> tr("真键盘预览中", "Live IME", "IMEプレビュー中")
+                        livePreviewExpanded -> tr("预览 · 开", "Preview · On", "プレビュー・オン")
+                        else -> tr("预览", "Preview", "プレビュー")
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(previewChipBg)
+                            .clickable {
+                                if (isSystemImeOpen) {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
+                                } else {
+                                    livePreviewExpanded = !livePreviewExpanded
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (isSystemImeOpen) {
+                            Icon(
+                                imageVector = NeximeIcons.KeyboardHide,
+                                contentDescription = null,
+                                tint = previewChipTextColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = previewChipLabel,
+                            color = previewChipTextColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(
+                                if (searchExpanded || searchQuery.isNotEmpty()) cs.primaryContainer
+                                else cs.surfaceVariant.copy(alpha = 0.75f)
+                            )
+                            .clickable {
+                                if (searchExpanded && searchQuery.isNotEmpty()) {
+                                    searchQuery = ""
+                                } else {
+                                    searchExpanded = !searchExpanded
+                                    if (!searchExpanded) {
+                                        searchQuery = ""
+                                        focusManager.clearFocus()
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (searchExpanded) NeximeIcons.CloseX else NeximeIcons.Search,
+                            contentDescription = tr("搜索设置", "Search settings", "設定を検索"),
+                            tint = if (searchExpanded || searchQuery.isNotEmpty()) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                if (!isCompactLandscape) {
+                    AnimatedVisibility(
+                        visible = searchExpanded || searchQuery.isNotEmpty(),
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        CompactSettingsSearchBar(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            onSearchDone = { focusManager.clearFocus() },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                if (!useSideBySideSplit) {
+                    if (livePreviewExpanded && !isSystemImeOpen) {
+                        PreviewContent()
+                    }
+                    CategoryTabsRow()
+                }
+            }
+
+            if (useSideBySideSplit) {
+                // Landscape / Short-Viewport 2-Column Split:
+                // Left 42% sticky live preview | Right 58% category chips + full-height LazyColumn
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PreviewContent()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(cs.outlineVariant.copy(alpha = 0.35f))
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(0.58f)
+                            .fillMaxHeight()
+                    ) {
+                        CategoryTabsRow(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+                        SettingsCardsLazyList(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+                    }
+                }
+            } else {
+                SettingsCardsLazyList(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CompactSettingsSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearchDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    OutlinedTextField(
+        value = query,
+        onValueChange = { if (it.length <= 80) onQueryChange(it) },
+        modifier = modifier,
+        shape = RoundedCornerShape(24.dp),
+        placeholder = {
+            Text(
+                text = tr(
+                    "搜索设置（如：双拼、九宫格、五笔、LLM、语音、常用语、纯黑…）",
+                    "Search settings (Shuangpin, T9, Wubi, LLM, Voice, Theme...)",
+                    "設定を検索（双拼、テンキー、五筆、LLM、音声、テーマ…）"
+                ),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = NeximeIcons.Search,
+                contentDescription = tr("搜索设置", "Search settings", "設定を検索"),
+                tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(17.dp)
+            )
+        },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { onQueryChange("") },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = NeximeIcons.CloseX,
+                        contentDescription = "清空搜索",
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Text,
+            autoCorrectEnabled = false,
+            imeAction = ImeAction.Search
+        ),
+        keyboardActions = KeyboardActions(
+            onSearch = { onSearchDone() }
+        ),
+        singleLine = true
+    )
+}

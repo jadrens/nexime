@@ -1,0 +1,843 @@
+{
+  "gpu": "NVIDIA L4",
+  "timestamp": "2026-12-03T00:17:04Z",
+  "counts": {
+    "overall_multi_corpus_items": 1196,
+    "overall_10way_contrastive": 500,
+    "next_word_cases": 60,
+    "open_gen_cases": 40,
+    "homophone_cases": 50,
+    "bpc_passages": 50
+  },
+  "results": [
+    {
+      "model_id": "Qwen/Qwen3-0.6B-Base",
+      "total_params_m": 596.0,
+      "lm_params_m": 596.0,
+      "vocab_size": 151936,
+      "est_q4_k_m_mb": 341.1,
+      "composite_associativity_score": 61.87,
+      "overall_items_count": 1196,
+      "overall_cond_bpc": 5.6233,
+      "overall_per_group_cond_bpc": {
+        "01_daily_chat_lccc": 5.5845,
+        "02_bili_xiaohongshu": 5.1956,
+        "03_weibo_tieba_douban": 5.5447,
+        "04_zhihu_discussion": 3.9895,
+        "05_tech_dev_forum": 4.6556,
+        "06_wiki_encyclopedia": 4.767,
+        "07_med_stem_fin_geo": 7.4478,
+        "08_acg_moegirl": 5.2721,
+        "09_idiom_poetry": 7.7477,
+        "10_singlechar_in_ctx": 8.1065
+      },
+      "overall_10way_count": 500,
+      "overall_10way_top1_pct": 55.6,
+      "overall_10way_top3_pct": 73.8,
+      "overall_10way_mrr": 0.6794,
+      "overall_per_group_10way_top1_pct": {
+        "01_daily_chat_lccc": 48.0,
+        "02_bili_xiaohongshu": 60.0,
+        "03_weibo_tieba_douban": 52.0,
+        "04_zhihu_discussion": 80.0,
+        "05_tech_dev_forum": 68.0,
+        "06_wiki_encyclopedia": 68.0,
+        "07_med_stem_fin_geo": 34.0,
+        "08_acg_moegirl": 50.0,
+        "09_idiom_poetry": 32.0,
+        "10_singlechar_in_ctx": 64.0
+      },
+      "next_word_top1_pct": 88.33,
+      "next_word_top3_pct": 100.0,
+      "next_word_mrr": 0.9389,
+      "next_word_by_category_pct": {
+        "daily_chat": 90.0,
+        "collocation": 100.0,
+        "workplace": 90.0,
+        "tech_med": 100.0,
+        "modern_life": 100.0,
+        "smart_punct": 50.0
+      },
+      "open_gen_top1_pct": 75.0,
+      "open_gen_top5_pct": 85.0,
+      "exam_contamination_pct": 2.5,
+      "homophone_top1_pct": 96.0,
+      "homophone_mrr": 0.98,
+      "natural_bpc": 3.8794,
+      "genre_bpc": {
+        "chat": 4.0184,
+        "modern": 4.1873,
+        "prose": 3.3234,
+        "tech_med": 3.879,
+        "work": 3.9871
+      },
+      "beam5_4step_p50_ms": 171.8,
+      "passage_prefill_avg_ms": 42.4,
+      "sample_generations": [
+        {
+          "prefix": "外面下大雨了，出门记得",
+          "top3": [
+            "带上雨具，",
+            "带雨伞，",
+            "带上雨具。"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "时间不早了，早点休息，",
+          "top3": [
+            "明天继续加油！",
+            "明天继续加油，",
+            "早点睡觉，早点"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "我手机快没电了，借我一下",
+          "top3": [
+            "充电器，我",
+            "，我手机快",
+            "，我手机没"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "平时不烧香，临时抱",
+          "top3": [
+            "佛脚烧香",
+            "佛脚也不烧",
+            "佛脚的，"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "咱们打开天窗说",
+          "top3": [
+            "，天窗是",
+            "，天窗的",
+            "，天窗，"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "这件事没那么简单，我们还得从长",
+          "top3": [
+            "计议，从",
+            "计议，把",
+            "处出发，从"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "他办事向来雷厉",
+          "top3": [
+            "风行，但",
+            "风行，不",
+            "风行，从"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "水落才能",
+          "top3": [
+            "生花，人生",
+            "生花，花",
+            "生花，春"
+          ],
+          "hit5": false
+        }
+      ]
+    },
+    {
+      "model_id": "Qwen/Qwen3.5-0.8B-Base",
+      "total_params_m": 853.0,
+      "lm_params_m": 752.4,
+      "vocab_size": 248320,
+      "est_q4_k_m_mb": 430.5,
+      "composite_associativity_score": 61.32,
+      "overall_items_count": 1196,
+      "overall_cond_bpc": 5.6983,
+      "overall_per_group_cond_bpc": {
+        "01_daily_chat_lccc": 5.6168,
+        "02_bili_xiaohongshu": 5.2311,
+        "03_weibo_tieba_douban": 5.7015,
+        "04_zhihu_discussion": 4.0085,
+        "05_tech_dev_forum": 4.6827,
+        "06_wiki_encyclopedia": 4.9448,
+        "07_med_stem_fin_geo": 7.6411,
+        "08_acg_moegirl": 5.248,
+        "09_idiom_poetry": 7.6131,
+        "10_singlechar_in_ctx": 9.0729
+      },
+      "overall_10way_count": 500,
+      "overall_10way_top1_pct": 54.4,
+      "overall_10way_top3_pct": 73.4,
+      "overall_10way_mrr": 0.6719,
+      "overall_per_group_10way_top1_pct": {
+        "01_daily_chat_lccc": 46.0,
+        "02_bili_xiaohongshu": 54.0,
+        "03_weibo_tieba_douban": 54.0,
+        "04_zhihu_discussion": 80.0,
+        "05_tech_dev_forum": 68.0,
+        "06_wiki_encyclopedia": 70.0,
+        "07_med_stem_fin_geo": 24.0,
+        "08_acg_moegirl": 56.0,
+        "09_idiom_poetry": 30.0,
+        "10_singlechar_in_ctx": 62.0
+      },
+      "next_word_top1_pct": 96.67,
+      "next_word_top3_pct": 100.0,
+      "next_word_mrr": 0.9833,
+      "next_word_by_category_pct": {
+        "daily_chat": 100.0,
+        "collocation": 100.0,
+        "workplace": 100.0,
+        "tech_med": 100.0,
+        "modern_life": 100.0,
+        "smart_punct": 80.0
+      },
+      "open_gen_top1_pct": 67.5,
+      "open_gen_top5_pct": 82.5,
+      "exam_contamination_pct": 2.5,
+      "homophone_top1_pct": 92.0,
+      "homophone_mrr": 0.955,
+      "natural_bpc": 3.6328,
+      "genre_bpc": {
+        "chat": 3.7526,
+        "modern": 3.792,
+        "prose": 3.0078,
+        "tech_med": 3.6296,
+        "work": 3.9672
+      },
+      "beam5_4step_p50_ms": 234.6,
+      "passage_prefill_avg_ms": 58.65,
+      "sample_generations": [
+        {
+          "prefix": "外面下大雨了，出门记得",
+          "top3": [
+            "戴好雨具",
+            "带伞。",
+            "带伞！"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "时间不早了，早点休息，",
+          "top3": [
+            "晚安！\n2",
+            "晚安！\n\n<think>",
+            "早点睡，早点"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "我手机快没电了，借我一下",
+          "top3": [
+            "<think>\n好的",
+            "<think>\n呀",
+            "<think>\n哦"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "平时不烧香，临时抱",
+          "top3": [
+            "佛脚，还是",
+            "佛脚。",
+            "佛脚，怎么"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "咱们打开天窗说",
+          "top3": [
+            "亮话吧，",
+            "亮话吧！",
+            "亮话，咱们"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "这件事没那么简单，我们还得从长",
+          "top3": [
+            "计议。",
+            "计议。",
+            "远的角度来考虑"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "他办事向来雷厉",
+          "top3": [
+            "风行，从不拖",
+            "风行，从不拖延",
+            "风行，做事从不"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "水落才能",
+          "top3": [
+            "起波，水",
+            "水起，水",
+            "水出，水"
+          ],
+          "hit5": false
+        }
+      ]
+    },
+    {
+      "model_id": "Qwen/Qwen2.5-0.5B",
+      "total_params_m": 494.0,
+      "lm_params_m": 494.0,
+      "vocab_size": 151936,
+      "est_q4_k_m_mb": 282.7,
+      "composite_associativity_score": 59.13,
+      "overall_items_count": 1196,
+      "overall_cond_bpc": 5.7939,
+      "overall_per_group_cond_bpc": {
+        "01_daily_chat_lccc": 5.6561,
+        "02_bili_xiaohongshu": 5.4115,
+        "03_weibo_tieba_douban": 5.6649,
+        "04_zhihu_discussion": 4.1429,
+        "05_tech_dev_forum": 4.7346,
+        "06_wiki_encyclopedia": 4.9315,
+        "07_med_stem_fin_geo": 7.8605,
+        "08_acg_moegirl": 5.8931,
+        "09_idiom_poetry": 7.6644,
+        "10_singlechar_in_ctx": 7.9892
+      },
+      "overall_10way_count": 500,
+      "overall_10way_top1_pct": 51.4,
+      "overall_10way_top3_pct": 73.8,
+      "overall_10way_mrr": 0.6596,
+      "overall_per_group_10way_top1_pct": {
+        "01_daily_chat_lccc": 42.0,
+        "02_bili_xiaohongshu": 54.0,
+        "03_weibo_tieba_douban": 50.0,
+        "04_zhihu_discussion": 72.0,
+        "05_tech_dev_forum": 52.0,
+        "06_wiki_encyclopedia": 72.0,
+        "07_med_stem_fin_geo": 26.0,
+        "08_acg_moegirl": 46.0,
+        "09_idiom_poetry": 32.0,
+        "10_singlechar_in_ctx": 68.0
+      },
+      "next_word_top1_pct": 93.33,
+      "next_word_top3_pct": 96.67,
+      "next_word_mrr": 0.9575,
+      "next_word_by_category_pct": {
+        "daily_chat": 100.0,
+        "collocation": 100.0,
+        "workplace": 80.0,
+        "tech_med": 100.0,
+        "modern_life": 100.0,
+        "smart_punct": 80.0
+      },
+      "open_gen_top1_pct": 72.5,
+      "open_gen_top5_pct": 80.0,
+      "exam_contamination_pct": 15.0,
+      "homophone_top1_pct": 94.0,
+      "homophone_mrr": 0.97,
+      "natural_bpc": 3.9991,
+      "genre_bpc": {
+        "chat": 4.2308,
+        "modern": 4.1144,
+        "prose": 3.3282,
+        "tech_med": 4.0839,
+        "work": 4.2315
+      },
+      "beam5_4step_p50_ms": 119.86,
+      "passage_prefill_avg_ms": 29.5,
+      "sample_generations": [
+        {
+          "prefix": "外面下大雨了，出门记得",
+          "top3": [
+            "带雨伞，",
+            "带雨具，",
+            "穿雨衣，"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "时间不早了，早点休息，",
+          "top3": [
+            "不要熬夜，不要",
+            "不要熬夜，也不要",
+            "不要熬夜，要"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "我手机快没电了，借我一下",
+          "top3": [
+            "吧\n当然可以",
+            "，我借了",
+            "吧\n当然，"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "平时不烧香，临时抱",
+          "top3": [
+            "佛脚的，",
+            "佛脚，不",
+            "佛脚，平时"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "咱们打开天窗说",
+          "top3": [
+            "亮话，我们",
+            "亮话。2",
+            "亮话。"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "这件事没那么简单，我们还得从长",
+          "top3": [
+            "计议。”",
+            "计议，从",
+            "计议。我们"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "他办事向来雷厉",
+          "top3": [
+            "风行，但",
+            "风行，他",
+            "风行，办事"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "水落才能",
+          "top3": [
+            "见天日，",
+            "见底，水",
+            "见天日。"
+          ],
+          "hit5": false
+        }
+      ]
+    },
+    {
+      "model_id": "baidu/ERNIE-4.5-0.3B-Base-PT",
+      "total_params_m": 360.7,
+      "lm_params_m": 360.7,
+      "vocab_size": 103424,
+      "est_q4_k_m_mb": 206.4,
+      "composite_associativity_score": 55.2,
+      "overall_items_count": 1196,
+      "overall_cond_bpc": 6.0657,
+      "overall_per_group_cond_bpc": {
+        "01_daily_chat_lccc": 5.6389,
+        "02_bili_xiaohongshu": 5.3138,
+        "03_weibo_tieba_douban": 5.6572,
+        "04_zhihu_discussion": 4.2423,
+        "05_tech_dev_forum": 4.9407,
+        "06_wiki_encyclopedia": 5.4444,
+        "07_med_stem_fin_geo": 8.3557,
+        "08_acg_moegirl": 6.5299,
+        "09_idiom_poetry": 8.5154,
+        "10_singlechar_in_ctx": 8.4989
+      },
+      "overall_10way_count": 500,
+      "overall_10way_top1_pct": 50.0,
+      "overall_10way_top3_pct": 72.8,
+      "overall_10way_mrr": 0.6453,
+      "overall_per_group_10way_top1_pct": {
+        "01_daily_chat_lccc": 42.0,
+        "02_bili_xiaohongshu": 54.0,
+        "03_weibo_tieba_douban": 56.0,
+        "04_zhihu_discussion": 74.0,
+        "05_tech_dev_forum": 58.0,
+        "06_wiki_encyclopedia": 66.0,
+        "07_med_stem_fin_geo": 28.0,
+        "08_acg_moegirl": 42.0,
+        "09_idiom_poetry": 14.0,
+        "10_singlechar_in_ctx": 66.0
+      },
+      "next_word_top1_pct": 90.0,
+      "next_word_top3_pct": 98.33,
+      "next_word_mrr": 0.9431,
+      "next_word_by_category_pct": {
+        "daily_chat": 100.0,
+        "collocation": 90.0,
+        "workplace": 100.0,
+        "tech_med": 100.0,
+        "modern_life": 90.0,
+        "smart_punct": 60.0
+      },
+      "open_gen_top1_pct": 62.5,
+      "open_gen_top5_pct": 70.0,
+      "exam_contamination_pct": 0.0,
+      "homophone_top1_pct": 94.0,
+      "homophone_mrr": 0.9667,
+      "natural_bpc": 4.1648,
+      "genre_bpc": {
+        "chat": 4.1459,
+        "modern": 4.3578,
+        "prose": 3.5111,
+        "tech_med": 4.2412,
+        "work": 4.5428
+      },
+      "beam5_4step_p50_ms": 105.35,
+      "passage_prefill_avg_ms": 25.35,
+      "sample_generations": [
+        {
+          "prefix": "外面下大雨了，出门记得",
+          "top3": [
+            "带伞。",
+            "带雨伞，",
+            "带雨具，"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "时间不早了，早点休息，",
+          "top3": [
+            "不要熬夜。",
+            "别熬夜。",
+            "避免熬夜。"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "我手机快没电了，借我一下",
+          "top3": [
+            "呗。",
+            "吧。",
+            "呗？"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "平时不烧香，临时抱",
+          "top3": [
+            "佛脚。",
+            "佛脚，但",
+            "佛脚，不"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "咱们打开天窗说",
+          "top3": [
+            "。",
+            "。\n\n“",
+            "。"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "这件事没那么简单，我们还得从长",
+          "top3": [
+            "计议。",
+            "计议啊。",
+            "计议。”"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "他办事向来雷厉",
+          "top3": [
+            "风凉。",
+            "风行。",
+            "风凉，但"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "水落才能",
+          "top3": [
+            "生。",
+            "生根。",
+            "生。\n-"
+          ],
+          "hit5": false
+        }
+      ]
+    },
+    {
+      "model_id": "tencent/Hunyuan-0.5B-Pretrain",
+      "total_params_m": 539.0,
+      "lm_params_m": 539.0,
+      "vocab_size": 120818,
+      "est_q4_k_m_mb": 308.4,
+      "composite_associativity_score": 55.12,
+      "overall_items_count": 1196,
+      "overall_cond_bpc": 5.9756,
+      "overall_per_group_cond_bpc": {
+        "01_daily_chat_lccc": 5.5666,
+        "02_bili_xiaohongshu": 5.4395,
+        "03_weibo_tieba_douban": 5.6819,
+        "04_zhihu_discussion": 4.2656,
+        "05_tech_dev_forum": 4.8044,
+        "06_wiki_encyclopedia": 5.2041,
+        "07_med_stem_fin_geo": 8.1653,
+        "08_acg_moegirl": 6.3604,
+        "09_idiom_poetry": 8.0806,
+        "10_singlechar_in_ctx": 9.2184
+      },
+      "overall_10way_count": 500,
+      "overall_10way_top1_pct": 50.2,
+      "overall_10way_top3_pct": 70.6,
+      "overall_10way_mrr": 0.6372,
+      "overall_per_group_10way_top1_pct": {
+        "01_daily_chat_lccc": 44.0,
+        "02_bili_xiaohongshu": 58.0,
+        "03_weibo_tieba_douban": 46.0,
+        "04_zhihu_discussion": 78.0,
+        "05_tech_dev_forum": 64.0,
+        "06_wiki_encyclopedia": 62.0,
+        "07_med_stem_fin_geo": 26.0,
+        "08_acg_moegirl": 42.0,
+        "09_idiom_poetry": 26.0,
+        "10_singlechar_in_ctx": 56.0
+      },
+      "next_word_top1_pct": 90.0,
+      "next_word_top3_pct": 98.33,
+      "next_word_mrr": 0.9431,
+      "next_word_by_category_pct": {
+        "daily_chat": 90.0,
+        "collocation": 100.0,
+        "workplace": 90.0,
+        "tech_med": 100.0,
+        "modern_life": 90.0,
+        "smart_punct": 70.0
+      },
+      "open_gen_top1_pct": 52.5,
+      "open_gen_top5_pct": 65.0,
+      "exam_contamination_pct": 5.0,
+      "homophone_top1_pct": 92.0,
+      "homophone_mrr": 0.96,
+      "natural_bpc": 4.1653,
+      "genre_bpc": {
+        "chat": 4.2516,
+        "modern": 4.4304,
+        "prose": 3.6372,
+        "tech_med": 4.1343,
+        "work": 4.3665
+      },
+      "beam5_4step_p50_ms": 155.23,
+      "passage_prefill_avg_ms": 38.1,
+      "sample_generations": [
+        {
+          "prefix": "外面下大雨了，出门记得",
+          "top3": [
+            "带雨伞，",
+            "带雨伞。",
+            "带上雨伞，"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "时间不早了，早点休息，",
+          "top3": [
+            "不要熬夜。",
+            "早点吃饭，早点",
+            "早点起床，早点"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "我手机快没电了，借我一下",
+          "top3": [
+            "吧。",
+            "吧。",
+            "吧，谢谢！"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "平时不烧香，临时抱",
+          "top3": [
+            "佛脚。",
+            "佛脚，不",
+            "佛脚，就"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "咱们打开天窗说",
+          "top3": [
+            "干就干，",
+            "干就干！",
+            "干就干。"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "这件事没那么简单，我们还得从长",
+          "top3": [
+            "计议。",
+            "计议。",
+            "计议。"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "他办事向来雷厉",
+          "top3": [
+            "风快。",
+            "风快，但",
+            "风快，所以"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "水落才能",
+          "top3": [
+            "落花满地",
+            "落下来。",
+            "落下来，所以"
+          ],
+          "hit5": false
+        }
+      ]
+    },
+    {
+      "model_id": "openbmb/MiniCPM4-0.5B",
+      "total_params_m": 433.9,
+      "lm_params_m": 433.9,
+      "vocab_size": 73448,
+      "est_q4_k_m_mb": 248.3,
+      "composite_associativity_score": 49.97,
+      "overall_items_count": 1196,
+      "overall_cond_bpc": 6.7135,
+      "overall_per_group_cond_bpc": {
+        "01_daily_chat_lccc": 6.4515,
+        "02_bili_xiaohongshu": 6.1869,
+        "03_weibo_tieba_douban": 6.4595,
+        "04_zhihu_discussion": 4.6816,
+        "05_tech_dev_forum": 5.4759,
+        "06_wiki_encyclopedia": 5.6277,
+        "07_med_stem_fin_geo": 9.1781,
+        "08_acg_moegirl": 6.856,
+        "09_idiom_poetry": 9.2562,
+        "10_singlechar_in_ctx": 9.5421
+      },
+      "overall_10way_count": 500,
+      "overall_10way_top1_pct": 45.2,
+      "overall_10way_top3_pct": 65.0,
+      "overall_10way_mrr": 0.5992,
+      "overall_per_group_10way_top1_pct": {
+        "01_daily_chat_lccc": 40.0,
+        "02_bili_xiaohongshu": 46.0,
+        "03_weibo_tieba_douban": 34.0,
+        "04_zhihu_discussion": 66.0,
+        "05_tech_dev_forum": 58.0,
+        "06_wiki_encyclopedia": 62.0,
+        "07_med_stem_fin_geo": 22.0,
+        "08_acg_moegirl": 42.0,
+        "09_idiom_poetry": 16.0,
+        "10_singlechar_in_ctx": 66.0
+      },
+      "next_word_top1_pct": 86.67,
+      "next_word_top3_pct": 93.33,
+      "next_word_mrr": 0.9108,
+      "next_word_by_category_pct": {
+        "daily_chat": 70.0,
+        "collocation": 90.0,
+        "workplace": 90.0,
+        "tech_med": 100.0,
+        "modern_life": 100.0,
+        "smart_punct": 70.0
+      },
+      "open_gen_top1_pct": 62.5,
+      "open_gen_top5_pct": 67.5,
+      "exam_contamination_pct": 0.0,
+      "homophone_top1_pct": 96.0,
+      "homophone_mrr": 0.98,
+      "natural_bpc": 4.6938,
+      "genre_bpc": {
+        "chat": 4.9749,
+        "modern": 5.0022,
+        "prose": 3.877,
+        "tech_med": 4.5248,
+        "work": 5.0894
+      },
+      "beam5_4step_p50_ms": 131.44,
+      "passage_prefill_avg_ms": 32.19,
+      "sample_generations": [
+        {
+          "prefix": "外面下大雨了，出门记得",
+          "top3": [
+            "带伞。",
+            "随身携带雨伞",
+            "穿雨衣。"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "时间不早了，早点休息，",
+          "top3": [
+            "避免过度劳累",
+            "保持良好的生活习惯，",
+            "避免过度疲劳。"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "我手机快没电了，借我一下",
+          "top3": [
+            "怎么办？ 当然",
+            "怎么办？",
+            "怎么办？\n（"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "平时不烧香，临时抱",
+          "top3": [
+            "佛脚。",
+            "佛脚。这种",
+            "佛相。"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "咱们打开天窗说",
+          "top3": [
+            "一声：“天",
+            "一声好嘛！",
+            "一声：“好"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "这件事没那么简单，我们还得从长",
+          "top3": [
+            "处谈起。",
+            "处入手。",
+            "处做起。"
+          ],
+          "hit5": false
+        },
+        {
+          "prefix": "他办事向来雷厉",
+          "top3": [
+            "风行，不",
+            "风行，但",
+            "风行，对待"
+          ],
+          "hit5": true
+        },
+        {
+          "prefix": "水落才能",
+          "top3": [
+            "流。",
+            "流，比喻事物",
+            "流。\n-"
+          ],
+          "hit5": false
+        }
+      ]
+    }
+  ],
+  "errors": {}
+}

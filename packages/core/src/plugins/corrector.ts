@@ -150,9 +150,37 @@ function extractSpacedSyllables(ctx: TranslationContext): string {
 export default definePlugin({
   id: "corrector",
   name: "错音错字正音提示 (Corrector)",
-  version: "1.0.0",
+  version: "1.1.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
   description:
     "对标 Rime-ice / pro_comment_format.lua：自动识别常见错别字与易错读音并附加极简正字提示",
+  settings: [
+    {
+      key: "enableTypoComment",
+      label: "启用错别字规范提示",
+      description: "在易错别字候选后显示 → 规范写法（如 曾今 → 曾经）",
+      group: "正字与正音",
+      type: "boolean",
+      default: true,
+    },
+    {
+      key: "enableMispronunciation",
+      label: "启用易错读音注音提示",
+      description: "输入易错读音时提示标准声调（如 jiaose → 角色 jué sè）",
+      group: "正字与正音",
+      type: "boolean",
+      default: true,
+    },
+    {
+      key: "enableTypoBadge",
+      label: "显示内联正字徽章 (Inline Typo Badge)",
+      description: "为错别字候选额外附加醒目『正字』徽章标签（默认关闭以保持候选条极简）",
+      group: "正字与正音",
+      type: "boolean",
+      default: false,
+    },
+  ],
   filters: [
     {
       name: "rime_corrector_filter",
@@ -163,23 +191,35 @@ export default definePlugin({
           return candidates;
         }
 
-        const spacedPy = extractSpacedSyllables(ctx);
+        const enableTypoComment = ctx.pluginSettings?.enableTypoComment !== false;
+        const enableMispronunciation = ctx.pluginSettings?.enableMispronunciation !== false;
+        const enableTypoBadge = ctx.pluginSettings?.enableTypoBadge === true;
+        if (!enableTypoComment && !enableMispronunciation) {
+          return candidates;
+        }
+
+        const spacedPy = enableMispronunciation ? extractSpacedSyllables(ctx) : "";
         let mutated = false;
         const next = candidates.map((cand) => {
           if (cand.rich || cand.source === "raw_fallback") {
             return cand;
           }
 
-          const normative = TYPO_CORRECTIONS[cand.text];
-          if (normative) {
-            mutated = true;
-            return {
-              ...cand,
-              comment: `→ ${normative}`,
-            };
+          if (enableTypoComment) {
+            const normative = TYPO_CORRECTIONS[cand.text];
+            if (normative) {
+              mutated = true;
+              return {
+                ...cand,
+                comment: `→ ${normative}`,
+                badges: enableTypoBadge
+                  ? [...(cand.badges ?? []), { text: "正字", tone: "warn" as const }]
+                  : cand.badges,
+              };
+            }
           }
 
-          if (spacedPy) {
+          if (enableMispronunciation && spacedPy) {
             const pronHint = MISPRONUNCIATION_REMINDERS[`${spacedPy}|${cand.text}`];
             if (pronHint) {
               mutated = true;

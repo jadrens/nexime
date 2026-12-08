@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability Report / 安全漏洞私密报告
+    url: ../../security/advisories/new
+    about: Please report security or privacy vulnerabilities privately rather than in public issues.

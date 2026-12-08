@@ -26,6 +26,9 @@ ParsedPinyin parse_py_input(const std::string &py_raw);
 std::vector<std::string> segment_pinyin(const std::string &py_raw,
                                         const std::set<std::string> &syl_set);
 
+/// Lossless letter-level keystroke tokenizer for Chiboard (`全拼音2汉字`) continuous mode.
+std::vector<std::string> segment_chiboard_keys(const std::string &py_raw);
+
 /// Canonicalize flat/retroflex & -n/-ng fuzzy string for lexicon lookup.
 std::string fuzzy_canonical_str(const std::string &py_clean);
 

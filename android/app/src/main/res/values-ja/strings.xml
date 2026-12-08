@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexime</string>
+    <string name="ime_name">Nexime</string>
+    <string name="settings_title">Nexime</string>
+    <string name="subtype_zh_shuangpin">中国語</string>
+    <string name="subtype_en_us">English</string>
+
+    <!-- Accessibility descriptions: core keyboard keys -->
+    <string name="cd_key_shift">大文字・小文字切替</string>
+    <string name="cd_key_shift_locked">Caps Lock</string>
+    <string name="cd_key_backspace">削除</string>
+    <string name="cd_key_space">スペース</string>
+    <string name="cd_key_globe">言語または入力方式を切替</string>
+    <string name="cd_key_symbols">記号と数字</string>
+    <string name="cd_key_letters">文字キーボードに戻る</string>
+    <string name="cd_key_emoji">絵文字</string>
+    <string name="cd_key_voice">音声入力</string>
+    <string name="cd_key_t9">テンキーモード</string>
+    <string name="cd_key_hide_keyboard">キーボードを閉じる</string>
+
+    <!-- Accessibility descriptions: editor actions -->
+    <string name="cd_action_enter">改行</string>
+    <string name="cd_action_search">検索</string>
+    <string name="cd_action_send">送信</string>
+    <string name="cd_action_go">移動</string>
+    <string name="cd_action_next">次へ</string>
+    <string name="cd_action_previous">前へ</string>
+    <string name="cd_action_done">完了</string>
+
+    <!-- Accessibility descriptions: toolbar actions -->
+    <string name="cd_toolbar_apps">その他のツール</string>
+    <string name="cd_toolbar_clipboard">クリップボード</string>
+    <string name="cd_toolbar_cursor_edit">テキスト編集</string>
+    <string name="cd_toolbar_one_handed">片手モード</string>
+    <string name="cd_toolbar_floating">フローティングキーボード</string>
+    <string name="cd_toolbar_resize">サイズ調整</string>
+    <string name="cd_toolbar_theme">テーマ設定</string>
+    <string name="cd_toolbar_settings">キーボード設定</string>
+    <string name="cd_toolbar_undo">元に戻す</string>
+    <string name="cd_toolbar_redo">やり直す</string>
+    <string name="cd_toolbar_restore">復元</string>
+    <string name="cd_toolbar_expand_candidates">候補を展開</string>
+    <string name="cd_toolbar_collapse_candidates">候補を折りたたむ</string>
+    <string name="cd_toolbar_single_char_filter">単漢字のみ</string>
+    <string name="cd_toolbar_voice_stop">音声入力を停止</string>
+
+    <!-- Accessibility descriptions: incognito & privacy -->
+    <string name="cd_incognito_active">シークレットモード有効</string>
+    <string name="cd_incognito_banner">シークレットモード：学習とクリップボード履歴を一時停止中</string>
+    <string name="cd_forget_word_confirm">この単語を忘れる</string>
+
+    <!-- Accessibility descriptions: panels & symbol categories -->
+    <string name="cd_panel_back">キーボードに戻る</string>
+    <string name="cd_panel_close">パネルを閉じる</string>
+    <string name="cd_panel_clipboard_multiselect">クリップボード項目を複数選択</string>
+    <string name="cd_panel_clipboard_pin">クリップボード項目を固定</string>
+    <string name="cd_panel_clipboard_delete">クリップボード項目を削除</string>
+    <string name="kb_clipboard_add">クリップボードに追加</string>
+    <string name="cd_panel_emoji_search">絵文字を検索</string>
+    <string name="cd_symbol_cat_recent">よく使う記号</string>
+    <string name="cd_symbol_cat_chinese">中国語記号</string>
+    <string name="cd_symbol_cat_english">英語記号</string>
+    <string name="cd_symbol_cat_math">数学記号</string>
+    <string name="cd_symbol_cat_arrows">矢印と番号</string>
+    <string name="cd_symbol_cat_kaomoji">顔文字</string>
+    <string name="cd_symbol_lock">記号パネルを固定</string>
+
+    <!-- Accessibility descriptions: emoji, clipboard, candidates, resize, toolbox & settings -->
+    <string name="cd_emoji_search_space">スペース</string>
+    <string name="cd_clip_read_system">システムクリップボードを読み込む</string>
+    <string name="cd_clip_clear_draft">下書きをクリア</string>
+    <string name="cd_clip_save_phrase">定型文を保存</string>
+    <string name="cd_clip_close_builder">定型文編集を閉じる</string>
+    <string name="cd_paste_image">画像を貼り付け</string>
+    <string name="cd_paste_text">テキストを貼り付け</string>
+    <string name="cd_no_candidates">一致する候補がありません</string>
+    <string name="cd_scroll_up">前のページ</string>
+    <string name="cd_scroll_down">次のページ</string>
+    <string name="cd_drag_keyboard_pos">ドラッグしてキーボードを移動</string>
+    <string name="cd_nav_bar_clearance">下部ジェスチャーバーの余白</string>
+    <string name="cd_reset_dimensions">キーボードサイズをリセット</string>
+    <string name="cd_done">完了</string>
+    <string name="cd_decrease">小さくする</string>
+    <string name="cd_increase">大きくする</string>
+    <string name="cd_close">閉じる</string>
+    <string name="cd_reset_order">ツールバー順序をリセット</string>
+    <string name="cd_done_reordering">並び替え完了</string>
+    <string name="cd_reorder_toolbar">ツールバーを並び替え</string>
+    <string name="cd_close_toolbox">ツールボックスを閉じる</string>
+    <string name="cd_move_left">左へ移動</string>
+    <string name="cd_move_right">右へ移動</string>
+    <string name="cd_selected">選択済み</string>
+    <string name="cd_clear_external_dict">外部辞書をクリア</string>
+    <string name="cd_clear_user_dict">個人辞書をクリア</string>
+    <string name="cd_dismiss_smart_chips">スマート提案を閉じる</string>
+
+    <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
+    <string name="cd_tool_handwriting">手書き・画数入力</string>
+    <string name="cd_tool_quick_phrases">定型文</string>
+    <string name="cd_tool_translate">クイック翻訳</string>
+    <string name="cd_tool_fancy_text">装飾文字</string>
+    <string name="cd_tool_theme_picker">クイックテーマ</string>
+    <string name="cd_clip_big_bang">テキストを単語分割</string>
+    <string name="cd_clip_expand_preview">全文プレビューを展開</string>
+    <string name="cd_big_bang_paste">選択した語句を貼り付け</string>
+    <string name="cd_big_bang_select_all">すべて選択</string>
+    <string name="cd_big_bang_invert">選択を反転</string>
+    <string name="cd_preedit_insert_split">音節区切りを挿入</string>
+    <string name="cd_preedit_clear">入力をクリア</string>
+    <string name="cd_translate_swap">翻訳方向を切替</string>
+    <string name="cd_translate_commit">翻訳結果を確定</string>
+    <string name="cd_translate_clear">翻訳内容をクリア</string>
+    <string name="cd_translate_close">翻訳バーを閉じる</string>
+    <string name="translate_bar_placeholder">入力してリアルタイム翻訳</string>
+    <string name="translate_bar_loading">翻訳中…</string>
+    <string name="cd_handwriting_clear">手書きキャンバスをクリア</string>
+    <string name="cd_handwriting_tab">手書き入力</string>
+    <string name="cd_stroke_tab">五筆画入力</string>
+    <string name="cd_quick_phrase_add">定型文を追加</string>
+    <string name="cd_fancy_text_clear">装飾文字をオフ</string>
+    <string name="cd_subchar_commit">単漢字を確定</string>
+
+    <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
+    <string name="kb_tool_latex">LaTeX数式</string>
+    <string name="kb_tool_two_row">2行候補</string>
+    <string name="kb_tool_en_mode_word">英語・単語</string>
+    <string name="kb_tool_en_mode_letter">英語・直接</string>
+    <string name="cd_latex_close">キーボードに戻る</string>
+    <string name="cd_en_mode_toggle">英語の単語・直接入力モードを切替</string>
+    <string name="cd_two_row_toggle">2行非同期候補モードを切替</string>
+    <string name="two_row_async_loading">クラウド / AI 推論中…</string>
+    <string name="two_row_async_idle">クラウド / AI 非同期エリア</string>
+</resources>

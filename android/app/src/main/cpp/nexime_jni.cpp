@@ -479,6 +479,7 @@ Java_dev_nexime_ime_NativeEngineBridge_nativePredict(
     jlong enginePtr,
     jstring jCtx,
     jstring jPyRaw,
+    jstring jScheme,
     jint topK,
     jboolean useHybrid,
     jboolean typoTolerant,
@@ -494,8 +495,9 @@ Java_dev_nexime_ime_NativeEngineBridge_nativePredict(
             return nullptr;
         }
 
-        const std::string ctx = qwen_pinyin::utf8_tail(jstring_to_utf8(env, jCtx), 96);
+        const std::string ctx = qwen_pinyin::utf8_tail(jstring_to_utf8(env, jCtx), 140);
         const std::string pyRaw = jstring_to_utf8(env, jPyRaw);
+        const std::string scheme = jstring_to_utf8(env, jScheme);
         if (!env || env->ExceptionCheck()) {
             return nullptr;
         }
@@ -509,6 +511,7 @@ Java_dev_nexime_ime_NativeEngineBridge_nativePredict(
         qwen_pinyin::PredictOptions opts;
         opts.ctx = ctx;
         opts.py_raw = pyRaw;
+        opts.scheme = scheme.empty() ? "quanpin" : scheme;
         opts.top_k = static_cast<int>(topK);
         opts.use_hybrid = (useHybrid == JNI_TRUE);
         opts.typo_tolerant = (typoTolerant == JNI_TRUE);

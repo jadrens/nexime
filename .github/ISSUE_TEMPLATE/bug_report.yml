@@ -1,0 +1,64 @@
+name: Bug Report / 问题反馈
+description: Report a bug, crash, candidate ranking issue, or platform compatibility problem in NexIME (千韵)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Note**: NexIME (`千韵`) is currently in active early development (**Work in Progress / Alpha**). Thank you for helping us test and improve it!
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / 运行平台
+      options:
+        - Linux Wayland (Fcitx5 + nexime-overlay)
+        - Linux X11 / XWayland (Fcitx5 ClassicUI)
+        - Windows 10 / 11 (TSF + NeximeServer)
+        - Android (Jetpack Compose + NDK IME)
+        - Cross-Platform Plugin SDK / Settings UI
+    validations:
+      required: true
+
+  - type: dropdown
+    id: schema
+    attributes:
+      label: Active Schema / 输入方案
+      options:
+        - microsoft (微软双拼)
+        - xiaohe (小鹤双拼)
+        - ziranma (自然码)
+        - sogou (搜狗双拼)
+        - moqi (墨奇双拼)
+        - quanpin (全拼)
+        - chiboard (全拼整句 - Experimental)
+        - N/A (Not schema-specific)
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps / 复现步骤
+      description: Exact keystrokes, surrounding context (sanitized!), or UI actions to reproduce the issue.
+      placeholder: |
+        1. Switch schema to `microsoft`
+        2. Type `...` in `...`
+        3. Observe candidate panel / commit behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior / 预期与实际表现
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment & Diagnostics / 环境信息
+      description: OS version, compositor/app, model variant (`4scheme_5pct`, `4scheme_20pct`, or Phase-0 only), and output of `bun run cli status` (please redact any personal paths!).
+      render: shell

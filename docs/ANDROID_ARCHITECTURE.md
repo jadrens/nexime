@@ -1,8 +1,21 @@
-# Nexime Android Architecture (`android/`)
+# NexIME Android Architecture (`android/`)
 
-This document specifies the architecture, code-sharing matrix, native JNI lifecycle, and mobile power/thermal budget for the **Nexime Android IME (`dev.nexime.ime`)**.
+> [!NOTE]
+> **Work in Progress (开发中)**: NexIME (`千韵`) Android IME is in active early development. Module boundaries, JNI bridges, and `Qwen3-0.6B` v3 mobile weights (`20%` fat-finger typo tolerance) are under active iteration.
 
-Nexime is engineered from day one so Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `qwen-pinyin-daemon` + `nexime-overlay`) and Android (`NeximeInputMethodService` + Jetpack Compose + NDK `libnexime_jni.so` + QuickJS/WebView) share the **exact same neural weights, SQLite lexicon, Shuangpin spelling algebra, and `@nexime/sdk` plugin contract**.
+This document specifies the architecture, modular package structure, code-sharing matrix, native JNI lifecycle, and mobile power/thermal budget for the **NexIME Android IME (`dev.nexime.ime`)**.
+
+NexIME is engineered so Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `qwen-pinyin-daemon` + `nexime-overlay`), Windows 10/11 (`windows/`), and Android (`NeximeInputMethodService` + Jetpack Compose + NDK `libnexime_jni.so` + QuickJS/WebView) share the **same C++20 inference & SQLite lexicon core, Shuangpin spelling algebra, shared `settings.html` UI, and `@nexime/sdk` `.nexplugin.js` plugin contract**.
+
+### Modular Kotlin Package Layout (`dev.nexime.ime`)
+To maintain strict file-size modularity (`<= 1,200` lines per file), the Android Kotlin layer is organized into focused subpackages:
+- `service/` — InputConnection lifecycle, key dispatch, candidate pipeline, partial commit/undo, voice & clipboard coordination
+- `settings/` — Compose & shared WebView (`assets/ui/settings.html`) settings screens, live keyboard preview, and Plugin Center
+- `ui/` — Jetpack Compose `keyboard/` (26-key, T9, numeric, dual-row), `candidate/` strips, `panels/` (clipboard, symbols, handwriting/stroke, LaTeX, toolbox), and `theme/`
+- `engine/` — Phase-0 SQLite lexicon & sentence decoder, Wubi/stroke, U-mode radical chaizi, V-mode calculator/date, phonetic autocorrect, and next-word prediction
+- `data/` — User learning dictionary, clipboard history & smart entity extraction, quick phrases, external dictionary importers, and asset installer
+- `voice/` — Android SpeechRecognizer & custom streaming/HTTP ASR controllers
+- `plugin/` — `PortablePluginStore` & `QuickJsEvaluatorsAndMath` for `.nexplugin.js` bundles
 
 ---
 
@@ -114,7 +127,8 @@ Run the Android JVM JUnit suite to verify 100% keystroke decoding parity against
 
 ```bash
 cd android
-./gradlew testDebugUnitTest
+systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% \
+  ./gradlew testDebugUnitTest --no-daemon --max-workers=12
 ```
 
 ### 4.2 Provisioning Shared Qwen3 & SQLite Assets onto an Android Device

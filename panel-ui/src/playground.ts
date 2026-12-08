@@ -28,6 +28,54 @@ function svgDataUri(svg: string): string {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
+function ensurePlaygroundBrandHead(): void {
+  if (typeof document === "undefined" || !document.head) return;
+
+  if (!document.getElementById("pg-brand-wip-styles")) {
+    const styleEl = document.createElement("style");
+    styleEl.id = "pg-brand-wip-styles";
+    styleEl.textContent = `
+      .pg-logo.pg-logo-svg {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        background: transparent !important;
+        border-radius: 10px;
+        box-shadow: 0 4px 16px rgba(79, 70, 229, 0.36);
+      }
+      .pg-title-row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        flex-wrap: wrap;
+      }
+      .pg-wip-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        color: #E0F2FE;
+        background: linear-gradient(135deg, rgba(30, 58, 138, 0.52), rgba(79, 70, 229, 0.34), rgba(6, 182, 212, 0.26));
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        white-space: nowrap;
+      }
+      .pg-wip-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #22D3EE;
+        box-shadow: 0 0 8px rgba(34, 211, 238, 0.85);
+        flex-shrink: 0;
+      }
+    `;
+    document.head.appendChild(styleEl);
+  }
+}
+
 const DEMO_PRESETS: DemoPreset[] = [
   {
     label: "/calc 1024*768",
@@ -370,6 +418,7 @@ const DEMO_PRESETS: DemoPreset[] = [
 
 function bootPlayground(): void {
   document.documentElement.classList.add("nx-playground");
+  ensurePlaygroundBrandHead();
 
   const app = document.getElementById("playground-app");
   if (!app) return;
@@ -378,10 +427,16 @@ function bootPlayground(): void {
     <div class="pg-shell">
       <header class="pg-topbar">
         <div class="pg-brand">
-          <div class="pg-logo">N</div>
+          <div class="pg-logo">千</div>
           <div>
-            <h1 class="pg-title">Nexime Rich Panel &amp; Plugin Workbench</h1>
-            <p class="pg-subtitle">Wayland Layer-Shell WebView Mirror · Async Rime-Style Pipeline Inspector</p>
+            <div class="pg-title-row">
+              <h1 class="pg-title">NexIME 千韵 · Rich Panel &amp; Plugin Workbench</h1>
+              <span class="pg-wip-pill" title="Early Preview · 开源早期预览版">
+                <span class="pg-wip-dot" aria-hidden="true"></span>
+                <span>WIP · 开发中</span>
+              </span>
+            </div>
+            <p class="pg-subtitle">Wayland Layer-Shell WebView Mirror · Async Rime-Style Pipeline Inspector · Open-Source Early Preview</p>
           </div>
         </div>
         <div class="pg-conn-row">

@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   definePlugin,
   type KeyInputEvent,
+  type PluginSettingValue,
   type ProcessResult,
   type RichCandidate,
   type SessionView,
@@ -174,12 +175,37 @@ function parseRimeKeyValueConfigFile(filePath: string): CloudLlmConfig | null {
   }
 }
 
-export function resolveCloudLlmConfig(): CloudLlmConfig | null {
+export function resolveCloudLlmConfig(
+  pluginSettings?: Record<string, PluginSettingValue>
+): CloudLlmConfig | null {
   const overridePath = process.env.NEXIME_CLOUD_LLM_CONFIG?.trim();
   if (overridePath && existsSync(overridePath)) {
     return overridePath.endsWith(".json")
       ? parseJsonConfigFile(overridePath)
       : parseRimeKeyValueConfigFile(overridePath) ?? parseJsonConfigFile(overridePath);
+  }
+
+  if (pluginSettings) {
+    const psEndpoint =
+      typeof pluginSettings.endpoint === "string" ? pluginSettings.endpoint.trim() : "";
+    const psApiKey = typeof pluginSettings.apiKey === "string" ? pluginSettings.apiKey.trim() : "";
+    const psModel = typeof pluginSettings.model === "string" ? pluginSettings.model.trim() : "";
+    if (isValidCloudEndpointAndKey(psEndpoint, psApiKey, psModel)) {
+      const timeoutMs = normalizeTimeoutMs(Number(pluginSettings.timeoutMs));
+      const hint =
+        typeof pluginSettings.hint === "string" && pluginSettings.hint.trim().length > 0
+          ? pluginSettings.hint.trim()
+          : undefined;
+      return {
+        endpoint: psEndpoint,
+        apiKey: psApiKey,
+        model: psModel,
+        timeoutMs,
+        maxTokens: 64,
+        hint,
+        extraBody: { thinking: { type: "disabled" } },
+      };
+    }
   }
 
   const home = os.homedir();
@@ -331,7 +357,7 @@ async function translateCloudLlmOnDemand(
     return [];
   }
 
-  const conf = resolveCloudLlmConfig();
+  const conf = resolveCloudLlmConfig(ctx.pluginSettings);
   if (!conf || ctx.signal.aborted) {
     return [];
   }
@@ -435,9 +461,59 @@ async function translateCloudLlmOnDemand(
 export default definePlugin({
   id: "cloud_llm",
   name: "Alt+Return 云端大模型按需重排",
-  version: "1.0.0",
+  version: "1.1.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["Alt+Return"],
   description:
     "对标 Rime lua/llm (Alt+Return)：日常打字 100% 离线零流量，按下 Alt+Return 时非阻塞异步请求云端 LLM 生成高阶候选",
+  settings: [
+    {
+      key: "endpoint",
+      label: "OpenAI 兼容接口地址 (Endpoint)",
+      description: "留空时自动读取 ~/.config/nexime/cloud_llm.json 或 ~/.config/rime-llm/config",
+      group: "云端模型配置",
+      type: "string",
+      default: "",
+      placeholder: "https://api.deepseek.com/v1/chat/completions",
+    },
+    {
+      key: "model",
+      label: "模型名称 (Model)",
+      group: "云端模型配置",
+      type: "string",
+      default: "deepseek-chat",
+      placeholder: "deepseek-chat / gpt-4o-mini / qwen-plus",
+    },
+    {
+      key: "apiKey",
+      label: "API 密钥 (API Key)",
+      description: "掩码存储，仅在手动按下 Alt+Return 时发送请求",
+      group: "云端模型配置",
+      type: "secret",
+      default: "",
+      placeholder: "sk-...",
+    },
+    {
+      key: "timeoutMs",
+      label: "请求超时 (ms)",
+      group: "推理参数",
+      type: "number",
+      default: 3500,
+      min: 500,
+      max: 5000,
+      step: 250,
+    },
+    {
+      key: "hint",
+      label: "领域背景提示词 (Domain Hint)",
+      description: "帮助云端模型优先输出特定领域词汇（如代码开发、ACG、学术论文）",
+      group: "推理参数",
+      type: "textarea",
+      default: "",
+      placeholder: "例如：TypeScript 系统编程、轻小说与日常对话",
+    },
+  ],
   onUnload() {
     pendingCloudTriggers.clear();
   },

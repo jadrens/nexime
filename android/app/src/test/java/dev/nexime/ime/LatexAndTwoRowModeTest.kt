@@ -1,0 +1,711 @@
+package dev.nexime.ime
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
+class LatexAndTwoRowModeTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private class FeatureCallbacks : NeximeKeyboardCallbacks {
+        var englishModeToggles = 0
+        var twoRowToggles = 0
+        val asyncCandidateClicks = mutableListOf<Int>()
+        val candidateTaps = mutableListOf<Pair<Int, RichCandidate>>()
+        val latexCommits = mutableListOf<Triple<String, String, String>>()
+        val overlayChanges = mutableListOf<NeximeOverlayPanel>()
+        val cursorMoves = mutableListOf<Int>()
+        val glidePaths = mutableListOf<List<GlideTypingEngine.GlidePoint>>()
+        val typedChars = mutableListOf<Char>()
+        val symbolCommits = mutableListOf<String>()
+        var spaceTaps = 0
+        var backspaceTaps = 0
+        var enterTaps = 0
+
+        fun reset() {
+            englishModeToggles = 0
+            twoRowToggles = 0
+            asyncCandidateClicks.clear()
+            candidateTaps.clear()
+            latexCommits.clear()
+            overlayChanges.clear()
+            cursorMoves.clear()
+            glidePaths.clear()
+            typedChars.clear()
+            symbolCommits.clear()
+            spaceTaps = 0
+            backspaceTaps = 0
+            enterTaps = 0
+        }
+
+        override fun onKeyPressHaptic() {}
+        override fun onKeyHaptic(kind: KeyHapticKind) {}
+        override fun onPrimaryChar(ch: Char) { typedChars.add(ch) }
+        override fun onSecondarySymbol(text: String) {}
+        override fun onCommitSymbolText(text: String) { symbolCommits.add(text) }
+        override fun onBackspaceTap() { backspaceTaps++ }
+        override fun onClearComposing() {}
+        override fun onSpaceTap() { spaceTaps++ }
+        override fun onSpaceCursorMove(deltaSteps: Int) { cursorMoves.add(deltaSteps) }
+        override fun onSpaceCursorMoveResult(deltaSteps: Int): Boolean {
+            cursorMoves.add(deltaSteps)
+            return true
+        }
+        override fun onEnterTap() { enterTaps++ }
+        override fun onShiftTap() {}
+        override fun onToggleLanguage() {}
+        override fun onLongPressLanguagePicker() {}
+        override fun onSwitchLayer(layer: NeximeLayer) {}
+        override fun onCandidateTap(index: Int, candidate: RichCandidate) {
+            candidateTaps.add(index to candidate)
+        }
+        override fun onCandidateLongPress(index: Int, candidate: RichCandidate) {}
+        override fun onToggleMoreCandidates() {}
+        override fun onToggleSingleCharFilter() {}
+        override fun onOpenSettings() {}
+        override fun onToggleNumberRow() {}
+        override fun onToggleShuangpinHints() {}
+        override fun onCycleThemeMode() {}
+        override fun onTriggerAuxOrSlash() {}
+        override fun onHideKeyboard() {}
+        override fun onSetOverlayPanel(panel: NeximeOverlayPanel) { overlayChanges.add(panel) }
+        override fun onUpdateBottomPaddingDp(dp: Int) {}
+        override fun onToggleRespectNavBarInset() {}
+        override fun onUpdateKeyboardHeightPercent(percent: Int) {}
+        override fun onUpdateKeyboardWidthPercent(percent: Int) {}
+        override fun onUpdateKeyboardOffsetXDp(offsetDp: Int) {}
+        override fun onResetKeyboardDimensions() {}
+        override fun onSetOneHandedMode(mode: String) {}
+        override fun onSelectSchemaId(schemaId: String) {}
+        override fun onCommitClipboardClip(clip: ClipboardClipItem) {}
+        override fun onAddPinnedClip(text: String) {}
+        override fun onDismissClipboardSuggestion(clipId: String) {}
+        override fun onTogglePinClipboardClip(clipId: String) {}
+        override fun onDeleteClipboardClip(clipId: String) {}
+        override fun onClearUnpinnedClips() {}
+        override fun onRequestMediaPermission() {}
+        override fun onUpdateToolbarOrder(order: List<String>) {}
+        override fun onToggleSelectionLock() {}
+        override fun onCursorDpad(keyCode: Int) {}
+        override fun onTextContextAction(action: String) {}
+        override fun onVoiceMicTap() {}
+        override fun onVoiceToggleListening() {}
+        override fun onVoiceToggleLanguage() {}
+        override fun onVoiceSelectAlternative(text: String) {}
+        override fun onVoiceClose() {}
+        override fun onVoiceOpenSystemSettings() {}
+        override fun onVoiceOpenAppPermissionSettings() {}
+        override fun onVoiceSwitchSystemVoiceIme() {}
+        override fun onGlideFinished(points: List<GlideTypingEngine.GlidePoint>) {
+            glidePaths.add(points)
+        }
+        override fun onBackspaceSwipeUpdate(steps: Int) {}
+        override fun onBackspaceSwipeCommit() {}
+        override fun onBackspaceDeleteWord() {}
+        override fun onT9DigitTap(digit: Char) {}
+        override fun onT9SyllableSelect(option: T9PinyinEngine.T9SyllableOption) {}
+        override fun onUndoChipTap() {}
+        override fun onUndoChipDismiss() {}
+        override fun onSmartClipEntityTap(entity: SmartClipEntity) {}
+        override fun onForgetWordConfirm(word: String) {}
+        override fun onForgetWordCancel() {}
+        override fun onTextEditUndo() {}
+        override fun onTextEditRedo() {}
+        override fun onEmojiSearchCommit(query: String) {}
+        override fun onToggleFloatingMode() {}
+        override fun onFloatingDrag(dxDp: Int, dyDp: Int) {}
+        override fun onToggleClipboardMultiSelect() {}
+        override fun onToggleClipboardSelection(clipId: String) {}
+        override fun onBatchDeleteClipboard() {}
+        override fun onBatchPinClipboard(pin: Boolean) {}
+        override fun onVoiceUndoLastUtterance() {}
+        override fun onVoiceToggleContinuous() {}
+        override fun onToggleT9Layout() {}
+        override fun onFloatingBoundsChanged(bounds: android.graphics.Rect?) {}
+        override fun onSelectColorPreset(presetId: String) {}
+        override fun onToggleShowKeyBorders() {}
+        override fun onSetThemeMode(mode: String) {}
+        override fun onCandidateSubCharCommit(ch: String) {}
+        override fun onInsertSyllableSplitAt(rawIndex: Int) {}
+        override fun onTruncateToSyllable(rawEndIndex: Int) {}
+        override fun onSetSingleCharToneFilter(tone: Int) {}
+        override fun onSetCandidateLengthFilter(lenFilter: Int) {}
+        override fun onSelectFancyTextStyle(style: FancyTextStyle) {}
+        override fun onCommitQuickPhrase(item: QuickPhraseItem) {}
+        override fun onAddQuickPhrase(category: QuickPhraseCategory, title: String, content: String) {}
+        override fun onDeleteQuickPhrase(id: String) {}
+        override fun onTogglePinQuickPhrase(id: String) {}
+        override fun onToggleInlineTranslate() {}
+        override fun onCycleTranslateDirection() {}
+        override fun onCommitInlineTranslation() {}
+        override fun onClearInlineTranslation() {}
+        override fun onHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {}
+        override fun onStrokeKeyTap(strokeChar: Char) {}
+        override fun onStrokeBackspace() {}
+        override fun onStrokeClear() {}
+        override fun onCommitHandwritingCandidate(candidate: RichCandidate) {}
+        override fun onCommitKaomoji(kaomoji: String) {}
+        override fun onCommitBigBangText(text: String) {}
+        override fun onSetKeyboardThemeModeAndPreset(mode: String, preset: String) {}
+        override fun onToggleEnglishInputMode() { englishModeToggles++ }
+        override fun onToggleTwoRowCandidateMode() { twoRowToggles++ }
+        override fun onAsyncCandidateClick(index: Int) { asyncCandidateClicks.add(index) }
+        override fun onCommitLatexSnippet(beforeCursor: String, afterCursor: String, snippetId: String) {
+            latexCommits.add(Triple(beforeCursor, afterCursor, snippetId))
+        }
+    }
+
+    private fun baseState(
+        englishMode: Boolean = false,
+        englishLetterMode: Boolean = false,
+        twoRowCandidateMode: Boolean = false,
+        overlayPanel: NeximeOverlayPanel = NeximeOverlayPanel.NONE
+    ): NeximeUiState = NeximeUiState(
+        schema = ShuangpinDecoder.getSchema("quanpin"),
+        englishMode = englishMode,
+        englishLetterMode = englishLetterMode,
+        twoRowCandidateMode = twoRowCandidateMode,
+        overlayPanel = overlayPanel,
+        themeMode = "light",
+        colorPreset = NeximeColorPreset.DEFAULT_BLUE.id,
+        respectNavBarInset = false,
+        bottomPaddingDp = 0,
+        flickUpEnabled = true,
+        glideTypingEnabled = true,
+        keyPreviewPopupEnabled = true
+    )
+
+    @Test
+    fun latexCatalog_hasRichCategoriesAndValidCursorSplits() {
+        val all = LatexCatalog.allSnippets
+        assertTrue("Expected >= 100 LaTeX snippets, got ${all.size}", all.size >= 100)
+        assertEquals("Expected all snippet IDs to be unique", all.size, all.map { it.id }.toSet().size)
+
+        val coreCategories = listOf(
+            LatexCategory.COMMON,
+            LatexCategory.GREEK,
+            LatexCategory.OPERATORS,
+            LatexCategory.STRUCTURES,
+            LatexCategory.CALCULUS
+        )
+        for (cat in coreCategories) {
+            val items = LatexCatalog.snippetsForCategory(cat, emptyList())
+            assertTrue("Category $cat should have >= 20 snippets, got ${items.size}", items.size >= 20)
+        }
+
+        val cursorSplitExpectations = listOf(
+            "common_frac" to ("\\frac{" to "}{}"),
+            "common_sqrt" to ("\\sqrt{" to "}"),
+            "common_sup" to ("^{" to "}"),
+            "common_sub" to ("_{" to "}"),
+            "common_sum" to ("\\sum_{" to "}^{}"),
+            "common_display_math" to ("\$\$\n" to "\n\$\$"),
+            "struct_align" to ("\\begin{align}\n" to "\n\\end{align}")
+        )
+        for ((id, expectedPair) in cursorSplitExpectations) {
+            val snippet = LatexCatalog.findById(id)
+            assertNotNull("Missing LaTeX snippet '$id'", snippet)
+            assertEquals("Unexpected beforeCursor for '$id'", expectedPair.first, snippet!!.beforeCursor)
+            assertEquals("Unexpected afterCursor for '$id'", expectedPair.second, snippet.afterCursor)
+            assertTrue("beforeCursor must be non-empty for '$id'", snippet.beforeCursor.isNotEmpty())
+            assertTrue("afterCursor must be non-empty for '$id'", snippet.afterCursor.isNotEmpty())
+        }
+
+        // Verify RECENT category preserves LRU order, deduplicates, and ignores unknown IDs
+        val recent = LatexCatalog.snippetsForCategory(
+            LatexCategory.RECENT,
+            listOf("greek_alpha", "common_frac", "unknown_id", "greek_alpha", "calc_expect")
+        )
+        assertEquals(
+            listOf("greek_alpha", "common_frac", "calc_expect"),
+            recent.map { it.id }
+        )
+    }
+
+    @Test
+    fun latexPanel_rendersUnclippedInPortraitAndCompactLandscapeAndDispatchesSnippets() {
+        val callbacks = FeatureCallbacks()
+        var panelHeightDp by mutableStateOf(248)
+        var panelWidthDp by mutableStateOf(360)
+        var useFullRoot by mutableStateOf(true)
+        var uiState by mutableStateOf(baseState(overlayPanel = NeximeOverlayPanel.LATEX))
+
+        composeRule.setContent {
+            val colors = rememberNeximePalette(
+                themeMode = uiState.themeMode,
+                colorPreset = uiState.colorPreset,
+                showKeyBorders = uiState.showKeyBorders,
+                isIncognito = false
+            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                if (useFullRoot) {
+                    NeximeImeRoot(state = uiState, callbacks = callbacks)
+                } else {
+                    CompositionLocalProvider(LocalNeximeColors provides colors) {
+                        NeximeLatexPanel(
+                            state = uiState,
+                            callbacks = callbacks,
+                            bodyHeight = panelHeightDp.dp,
+                            colors = colors,
+                            modifier = Modifier.width(panelWidthDp.dp)
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Portrait 248dp full root audit: zero clipping + 100% TalkBack labels on clickable nodes
+        fun auditPanelBoundsAndTalkBack(label: String) {
+            val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+            val nodes = composeRule.onAllNodes(SemanticsMatcher("any") { true }).fetchSemanticsNodes()
+            assertTrue("$label: expected rendered semantics nodes", nodes.isNotEmpty())
+            for (node in nodes) {
+                val b = node.boundsInRoot
+                if (b.width <= 0f || b.height <= 0f) continue
+                val clipped = b.left < rootBounds.left - 2f ||
+                    b.right > rootBounds.right + 2f ||
+                    b.top < rootBounds.top - 2f ||
+                    b.bottom > rootBounds.bottom + 2f
+                assertFalse("$label: node clipped outside root: bounds=$b root=$rootBounds config=${node.config}", clipped)
+                val hasClick = node.config.getOrNull(SemanticsActions.OnClick) != null
+                if (hasClick) {
+                    val cd = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("") ?: ""
+                    assertTrue("$label: clickable node missing TalkBack contentDescription: ${node.config}", cd.isNotBlank())
+                }
+            }
+        }
+
+        auditPanelBoundsAndTalkBack("Portrait 248dp NeximeImeRoot(LATEX)")
+
+        // Switch tabs: 希腊 -> verify α, 微积分 -> verify ∂/∂, back to 常用
+        composeRule.onNodeWithContentDescription("希腊").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected α visible in Greek tab",
+            composeRule.onAllNodesWithText("α").fetchSemanticsNodes().isNotEmpty()
+        )
+
+        composeRule.onNodeWithContentDescription("微积分").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected ∂/∂ visible in Calculus tab",
+            composeRule.onAllNodesWithText("∂/∂").fetchSemanticsNodes().isNotEmpty()
+        )
+
+        composeRule.onNodeWithContentDescription("常用").performClick()
+        composeRule.waitForIdle()
+
+        // Tap \frac snippet cell -> verify smart cursor split callback
+        composeRule.onNodeWithContentDescription("a/b \\frac").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(Triple("\\frac{", "}{}", "common_frac")),
+            callbacks.latexCommits
+        )
+
+        // Tap bottom ←, → repeatable cursor keys and ABC close key
+        composeRule.onNodeWithContentDescription("光标左移").performTouchInput {
+            down(center)
+            advanceEventTime(30L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("光标右移").performTouchInput {
+            down(center)
+            advanceEventTime(30L)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected cursor left (-1) callback", callbacks.cursorMoves.contains(-1))
+        assertTrue("Expected cursor right (+1) callback", callbacks.cursorMoves.contains(1))
+
+        // Verify pinned quick math variable strip (`x`, `y`) commits directly WITHOUT closing LaTeX
+        composeRule.onNodeWithContentDescription("公式字符 x").performClick()
+        composeRule.onNodeWithContentDescription("公式字符 y").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("x", "y"), callbacks.symbolCommits)
+        assertTrue("Quick x/y must not close LATEX panel", callbacks.overlayChanges.isEmpty())
+
+        // Tap bottom `abc` -> toggles in-panel Math QWERTY (unclipped) and 1-tap `∑公式` returns to formulas!
+        composeRule.onNodeWithContentDescription("返回字母键盘").performClick()
+        composeRule.waitForIdle()
+        auditPanelBoundsAndTalkBack("Portrait 248dp NeximeImeRoot(LATEX in-panel abc QWERTY)")
+        assertTrue("In-panel abc toggle must keep LATEX open", callbacks.overlayChanges.isEmpty())
+
+        composeRule.onNodeWithContentDescription("z").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("x", "y", "z"), callbacks.symbolCommits)
+
+        composeRule.onNodeWithContentDescription("返回 LaTeX 公式面板").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected formula snippet grid restored in 1 tap",
+            composeRule.onAllNodesWithContentDescription("a/b \\frac").fetchSemanticsNodes().isNotEmpty()
+        )
+
+        // Top-left back arrow closes LATEX overlay to main keyboard
+        composeRule.onNodeWithContentDescription("返回键盘").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected top-left back arrow to close LATEX overlay",
+            callbacks.overlayChanges.contains(NeximeOverlayPanel.NONE)
+        )
+
+        // 2. Compact landscape 156dp body height audit: zero clipping + 100% TalkBack labels
+        callbacks.reset()
+        panelHeightDp = 156
+        panelWidthDp = 360
+        useFullRoot = false
+        composeRule.waitForIdle()
+        auditPanelBoundsAndTalkBack("Compact Landscape 156dp NeximeLatexPanel")
+
+        composeRule.onNodeWithContentDescription("a/b \\frac").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            listOf(Triple("\\frac{", "}{}", "common_frac")),
+            callbacks.latexCommits
+        )
+    }
+
+    @Test
+    fun englishWordAndLetterMode_toolbarPillTogglesAndLetterModeDisablesGlide() {
+        val callbacks = FeatureCallbacks()
+        var uiState by mutableStateOf(
+            baseState(englishMode = true, englishLetterMode = false)
+        )
+
+        composeRule.setContent {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                NeximeImeRoot(state = uiState, callbacks = callbacks)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Word mode (`englishLetterMode = false`): "词汇" pill visible & tapping fires callback
+        assertTrue(
+            "Expected '词汇' pill visible in English Word Mode",
+            composeRule.onAllNodesWithText("词汇").fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithContentDescription("切换英文词汇与字母模式").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, callbacks.englishModeToggles)
+
+        // Helper to drag a multi-key swipe across h -> e -> l -> o on NeximePrimeLayer
+        fun swipeAcrossHello() {
+            val origin = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+            val letters = listOf('h', 'e', 'l', 'o')
+            val pts = letters.map { ch ->
+                val r = composeRule.onNode(hasContentDescription(ch.toString()))
+                    .fetchSemanticsNode("Missing key '$ch'")
+                    .boundsInRoot
+                Offset(r.center.x - origin.left, r.center.y - origin.top)
+            }
+            composeRule.onRoot().performTouchInput {
+                down(0, pts.first())
+                for (i in 1 until pts.size) {
+                    val prev = pts[i - 1]
+                    val next = pts[i]
+                    for (step in 1..4) {
+                        val t = step / 4f
+                        val x = prev.x + (next.x - prev.x) * t
+                        val y = prev.y + (next.y - prev.y) * t
+                        moveTo(0, Offset(x, y), delayMillis = 16L)
+                    }
+                }
+                advanceEventTime(20L)
+                up(0)
+            }
+            composeRule.waitForIdle()
+        }
+
+        // Baseline: Word mode DOES fire onGlideFinished
+        callbacks.reset()
+        swipeAcrossHello()
+        assertTrue(
+            "Expected Glide typing to fire in English Word Mode",
+            callbacks.glidePaths.isNotEmpty()
+        )
+
+        // 2. Letter mode (`englishLetterMode = true`): "字母" pill visible & Glide is completely disabled
+        callbacks.reset()
+        uiState = uiState.copy(englishLetterMode = true)
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "Expected '字母' pill visible in English Letter Mode",
+            composeRule.onAllNodesWithText("字母").fetchSemanticsNodes().isNotEmpty()
+        )
+        swipeAcrossHello()
+        assertTrue(
+            "Expected Glide typing to be DISABLED in English Letter Mode, got ${callbacks.glidePaths.size} paths",
+            callbacks.glidePaths.isEmpty()
+        )
+    }
+
+    @Test
+    fun twoRowCandidateMode_isolatesLocalRow1FromAsyncRow2WithZeroVerticalJump() {
+        val callbacks = FeatureCallbacks()
+        val localRow1 = listOf(
+            RichCandidate(id = "loc1", text = "你好", score = 100.0, source = "lexicon"),
+            RichCandidate(id = "loc2", text = "拟好", score = 80.0, source = "lexicon")
+        )
+        var uiState by mutableStateOf(
+            baseState(englishMode = false, twoRowCandidateMode = true).copy(
+                rawInput = "nihao",
+                composingPreedit = "ni hao",
+                candidates = localRow1,
+                asyncCandidates = emptyList(),
+                asyncCloudLoading = true,
+                asyncLlmLoading = false
+            )
+        )
+
+        composeRule.setContent {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Box(modifier = Modifier.testTag("ime_two_row_root")) {
+                    NeximeImeRoot(state = uiState, callbacks = callbacks)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify loading placeholder & measure exact Row 1 "你好" bounds and header geometry before async arrives
+        assertTrue(
+            "Expected async loading placeholder in Row 2",
+            composeRule.onAllNodesWithText("云拼音 / AI 推理中…").fetchSemanticsNodes().isNotEmpty()
+        )
+        val imeBefore = composeRule.onNodeWithTag("ime_two_row_root").fetchSemanticsNode().boundsInRoot
+        val row1Before = composeRule.onNodeWithText("你好").fetchSemanticsNode().boundsInRoot
+        val loadingNodeBounds = composeRule.onNodeWithText("云拼音 / AI 推理中…").fetchSemanticsNode().boundsInRoot
+        // Verify Row 1 is strictly above Row 2 and both fit cleanly inside the fixed 67dp two-row header
+        assertTrue("Row 1 should be strictly above Row 2", row1Before.bottom <= loadingNodeBounds.bottom)
+        val expectedHeaderPx = with(composeRule.density) { 67.dp.toPx() }
+        val twoRowVerticalSpan = loadingNodeBounds.bottom - row1Before.top
+        assertTrue(
+            "Expected two-row header content span to fit within fixed 67dp (~$expectedHeaderPx px), got $twoRowVerticalSpan",
+            twoRowVerticalSpan in (expectedHeaderPx * 0.5f)..(expectedHeaderPx + 4f)
+        )
+
+        // Now populate asyncCandidates with Qwen3 LLM + Cloud Pinyin (simulating delayed arrival)
+        uiState = uiState.copy(
+            asyncCandidates = listOf(
+                RichCandidate(id = "llm1", text = "你好世界", score = 120.0, source = "neural"),
+                RichCandidate(id = "cloud1", text = "你好啊", score = 110.0, source = "cloud_pinyin")
+            ),
+            asyncCloudLoading = false,
+            asyncLlmLoading = false
+        )
+        composeRule.waitForIdle()
+
+        val imeAfter = composeRule.onNodeWithTag("ime_two_row_root").fetchSemanticsNode().boundsInRoot
+        val row1After = composeRule.onNodeWithText("你好").fetchSemanticsNode().boundsInRoot
+
+        // ZERO-JUMP ASSERTION: Row 1 "你好" AND keyboard container moved by EXACTLY 0.0 px!
+        assertEquals("IME height must not change when async candidates arrive", imeBefore.height, imeAfter.height, 0.0f)
+        assertEquals("IME top must not change when async candidates arrive", imeBefore.top, imeAfter.top, 0.0f)
+        assertEquals("Row 1 '你好' left must move by 0.0 px", row1Before.left, row1After.left, 0.0f)
+        assertEquals("Row 1 '你好' top must move by 0.0 px", row1Before.top, row1After.top, 0.0f)
+        assertEquals("Row 1 '你好' right must move by 0.0 px", row1Before.right, row1After.right, 0.0f)
+        assertEquals("Row 1 '你好' bottom must move by 0.0 px", row1Before.bottom, row1After.bottom, 0.0f)
+
+        // Verify Row 2 displays both AI & 云 async candidates and dispatches onAsyncCandidateClick(0) ONLY
+        assertTrue(
+            "Expected AI async candidate '你好世界'",
+            composeRule.onAllNodesWithContentDescription("AI 你好世界").fetchSemanticsNodes().isNotEmpty()
+        )
+        assertTrue(
+            "Expected Cloud async candidate '你好啊'",
+            composeRule.onAllNodesWithContentDescription("云 你好啊").fetchSemanticsNodes().isNotEmpty()
+        )
+
+        composeRule.onNodeWithContentDescription("AI 你好世界").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(0), callbacks.asyncCandidateClicks)
+        assertTrue(
+            "Tapping Row 2 async candidate must NOT fire Row 1 onCandidateTap",
+            callbacks.candidateTaps.isEmpty()
+        )
+    }
+
+    @Test
+    fun twoRowCandidateMode_interleavesCloudAndAiInRow2AndKeepsBothTopPredictionsVisible() {
+        val cloud = listOf(
+            RichCandidate(id = "c1", text = "左炔诺孕酮雌醚片", score = 150.0, source = "cloud_pinyin"),
+            RichCandidate(id = "c2", text = "左炔诺孕酮", score = 140.0, source = "cloud_pinyin"),
+            RichCandidate(id = "c3", text = "左炔诺孕酮炔雌醚片", score = 130.0, source = "cloud_pinyin"),
+            RichCandidate(id = "c4", text = "雌醚片", score = 120.0, source = "cloud_pinyin")
+        )
+        val llm = listOf(
+            RichCandidate(id = "a1", text = "左炔诺孕酮炔雌醚", score = 148.0, source = "neural"),
+            RichCandidate(id = "a2", text = "左炔诺孕酮片", score = 142.0, source = "neural"),
+            RichCandidate(id = "a3", text = "戊酸雌二醇", score = 136.0, source = "neural"),
+            RichCandidate(id = "a4", text = "醋酸环丙孕酮", score = 128.0, source = "neural")
+        )
+
+        // Interleaving contract: [云 #1, AI #1, AI #2, 云 #2, AI #3, 云 #3, AI #4, 云 #4]
+        val interleaved = interleaveAsyncCandidates(cloudList = cloud, llmList = llm, maxItems = 12)
+        assertEquals(
+            listOf("c1", "a1", "a2", "c2", "a3", "c3", "a4", "c4"),
+            interleaved.map { it.id }
+        )
+
+        // Deduplication by text + maxItems cap (12)
+        val dupCloud = listOf(
+            RichCandidate(id = "dc1", text = "左炔诺孕酮雌醚片", source = "cloud_pinyin"),
+            RichCandidate(id = "dc2", text = "云独有", source = "cloud_pinyin")
+        )
+        val dupLlm = listOf(
+            RichCandidate(id = "da1", text = "左炔诺孕酮雌醚片", source = "neural"),
+            RichCandidate(id = "da2", text = "AI独有1", source = "neural"),
+            RichCandidate(id = "da3", text = "AI独有2", source = "neural")
+        )
+        val deduped = interleaveAsyncCandidates(dupCloud, dupLlm, maxItems = 12)
+        assertEquals(
+            listOf("dc1", "da2", "da3", "dc2"),
+            deduped.map { it.id }
+        )
+
+        // Offline fallback (cloud empty): AI starts naturally at index 0
+        val offlineOnly = interleaveAsyncCandidates(emptyList(), llm, maxItems = 12)
+        assertEquals(listOf("a1", "a2", "a3", "a4"), offlineOnly.map { it.id })
+
+        // Cap at 12 when combined sources exceed 12
+        val manyCloud = (1..10).map { RichCandidate("mc$it", "云词$it", source = "cloud_pinyin") }
+        val manyLlm = (1..10).map { RichCandidate("ma$it", "AI词$it", source = "neural") }
+        val capped = interleaveAsyncCandidates(manyCloud, manyLlm, maxItems = 12)
+        assertEquals(12, capped.size)
+        assertEquals(listOf("mc1", "ma1", "ma2", "mc2", "ma3", "mc3"), capped.take(6).map { it.id })
+
+        // Render interleaved Row 2 on 360dp phone: BOTH 云 #1 and AI #1 are visible side-by-side at index 0 & 1
+        val callbacks = FeatureCallbacks()
+        val uiState = baseState(englishMode = false, twoRowCandidateMode = true).copy(
+            rawInput = "zuoquenuoyuntongcimipian",
+            composingPreedit = "zuo que nuo yun tong ci mi pian",
+            candidates = listOf(
+                RichCandidate(id = "loc1", text = "左炔诺孕酮雌醚片", score = 200.0, source = "lexicon_exact")
+            ),
+            asyncCandidates = interleaved
+        )
+
+        composeRule.setContent {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                NeximeImeRoot(state = uiState, callbacks = callbacks)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cloud1Node = composeRule.onNodeWithContentDescription("云 左炔诺孕酮雌醚片").fetchSemanticsNode()
+        val ai1Node = composeRule.onNodeWithContentDescription("AI 左炔诺孕酮炔雌醚").fetchSemanticsNode()
+        assertTrue(
+            "Expected 云 #1 (${cloud1Node.boundsInRoot.left}) strictly left of AI #1 (${ai1Node.boundsInRoot.left})",
+            cloud1Node.boundsInRoot.left < ai1Node.boundsInRoot.left
+        )
+        composeRule.onNodeWithContentDescription("云 左炔诺孕酮雌醚片").performClick()
+        composeRule.onNodeWithContentDescription("AI 左炔诺孕酮炔雌醚").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(0, 1), callbacks.asyncCandidateClicks)
+    }
+
+    @Test
+    fun toolbox_rendersAll19ToolsIncludingLatexTwoRowAndEnglishMode() {
+        val callbacks = FeatureCallbacks()
+        val uiState = baseState(overlayPanel = NeximeOverlayPanel.TOOLBOX)
+
+        composeRule.setContent {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                NeximeImeRoot(state = uiState, callbacks = callbacks)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedAll19Labels = listOf(
+            "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
+            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "英文·词汇", "九键", "悬浮", "方案", "单手", "设置"
+        )
+        assertEquals(19, expectedAll19Labels.size)
+
+        for (label in expectedAll19Labels) {
+            runCatching { composeRule.onAllNodesWithText(label).onFirst().performScrollTo() }
+            composeRule.waitForIdle()
+            val nodes = composeRule.onAllNodesWithText(label).fetchSemanticsNodes()
+            assertTrue(
+                "Expected Toolbox tile '$label' to render with positive bounds",
+                nodes.any { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+            )
+        }
+
+        // Trigger LaTeX tool
+        composeRule.onAllNodesWithContentDescription("LaTeX公式").onFirst().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected LaTeX tile to open NeximeOverlayPanel.LATEX",
+            callbacks.overlayChanges.contains(NeximeOverlayPanel.LATEX)
+        )
+
+        // Trigger Two-Row Candidate tool
+        composeRule.onAllNodesWithContentDescription("双行候选").onFirst().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, callbacks.twoRowToggles)
+
+        // Trigger English Word/Letter Mode tool
+        composeRule.onAllNodesWithContentDescription("切换英文词汇与字母模式").onFirst().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, callbacks.englishModeToggles)
+    }
+}

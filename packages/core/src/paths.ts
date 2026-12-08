@@ -36,6 +36,13 @@ export function getUserPluginsDir(): string {
   return process.env.NEXIME_USER_PLUGINS_DIR || path.join(getNeximeConfigDir(), "plugins");
 }
 
+export function getPluginSettingsPath(): string {
+  return (
+    process.env.NEXIME_PLUGIN_SETTINGS_PATH ||
+    path.join(getNeximeConfigDir(), "plugin_settings.json")
+  );
+}
+
 export function getNeximeDataDir(): string {
   return process.env.NEXIME_DATA_DIR || path.join(getXdgDataHome(), "nexime");
 }
@@ -74,7 +81,18 @@ export function getDefaultTypoGraphPath(): string {
 }
 
 export function getDefaultModelPath(): string {
-  return resolveDataAsset("qwen3-0.6b-pinyin-v3-q4_k_m.gguf", "NEXIME_MODEL_PATH");
+  for (const cand of [
+    "qwen3-0.6b-v3-4scheme-5pct-q8_0.gguf",
+    "qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf",
+    "qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
+    "qwen3-0.6b-pinyin-v3-q4_k_m.gguf",
+  ]) {
+    const resolved = resolveDataAsset(cand, "NEXIME_MODEL_PATH");
+    if (existsSync(resolved)) {
+      return resolved;
+    }
+  }
+  return resolveDataAsset("qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf", "NEXIME_MODEL_PATH");
 }
 
 export function getDefaultSingleCharsPath(): string {

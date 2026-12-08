@@ -3,7 +3,6 @@ import {
   getActivePluginDiagnostics,
   getTotalHotReloadCount,
 } from "../plugin_host";
-import { SCHEMAS } from "../schemas";
 import { applySessionPreference, getGlobalSessionManager } from "../session";
 
 function escapeHtml(s: string): string {
@@ -14,6 +13,33 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function getSettingsUrl(): string {
+  const origin = (process.env.NEXIME_PUBLIC_ORIGIN || "http://127.0.0.1:18990")
+    .trim()
+    .replace(/\/+$/, "");
+  return `${origin}/settings`;
+}
+
+function tryOpenBrowserNonBlocking(url: string): void {
+  try {
+    if (process.platform === "win32") {
+      const p = Bun.spawn(["cmd", "/c", "start", "", url], {
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      p.unref?.();
+    } else if (process.platform === "darwin") {
+      const p = Bun.spawn(["open", url], { stdout: "ignore", stderr: "ignore" });
+      p.unref?.();
+    } else if (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) {
+      const p = Bun.spawn(["xdg-open", url], { stdout: "ignore", stderr: "ignore" });
+      p.unref?.();
+    }
+  } catch {
+    // Headless or browser launcher absent — safe no-op
+  }
+}
+
 const SCHEMA_CSS = `
 .nx-sys-panel {
   font-family: system-ui, -apple-system, sans-serif;
@@ -22,7 +48,7 @@ const SCHEMA_CSS = `
   border-radius: 8px;
   padding: 8px 10px;
   color: #f8fafc;
-  min-width: 210px;
+  min-width: 240px;
 }
 .nx-plg-row {
   display: flex;
@@ -46,13 +72,21 @@ const SCHEMA_CSS = `
   background: rgba(16, 185, 129, 0.22);
   color: #6ee7b7;
 }
+.nx-pill-off {
+  background: rgba(148, 163, 184, 0.18);
+  color: #94a3b8;
+}
 `;
 
 export default definePlugin({
   id: "schema_cmd",
   name: "输入方案与插件控制台",
-  version: "1.1.0",
-  description: "提供 F4 / /schema 切换双拼与全拼方案、/ui 缩放调节及 /plugins 热重载面板",
+  version: "1.2.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/schema", "/ui", "/plugins", "/settings"],
+  description:
+    "提供 F4 / /schema 切换双拼与全拼方案、/ui 缩放调节及 /settings / /plugins 跨平台设置与插件中心入口",
   translators: [
     {
       name: "schema_and_plugins_translator",
@@ -74,6 +108,7 @@ export default definePlugin({
             { id: "sogou", label: "搜狗双拼" },
             { id: "moqi", label: "墨奇双拼" },
             { id: "quanpin", label: "全拼" },
+            { id: "chiboard", label: "全拼整句 (驰笔实验)" },
           ];
 
           const out: RichCandidate[] = schemaItems.map((item, idx) => {
@@ -136,27 +171,28 @@ export default definePlugin({
           });
         }
 
-        if (seg.commandName === "plugins") {
+        if (seg.commandName === "settings" || seg.commandName === "plugins") {
           const plugins = getActivePluginDiagnostics();
+          const enabledCount = plugins.filter((p) => p.enabled !== false).length;
           const totalReloads = getTotalHotReloadCount();
+          const settingsUrl = getSettingsUrl();
 
           const rowsHtml = plugins
             .map(
               (p) => `
               <div class="nx-plg-row">
                 <div>
-                  <span style="font-weight:600;color:#f1f5f9;">${escapeHtml(p.name)}</span>
+                  <span style="font-weight:600;color:${p.enabled !== false ? "#f1f5f9" : "#64748b"};">${escapeHtml(p.name)}</span>
                   <span style="font-size:10px;color:#8e95a2;margin-left:4px;">v${escapeHtml(p.version)}</span>
                 </div>
                 <div style="display:flex;gap:4px;align-items:center;">
-                  <span class="nx-pill ${p.origin === "user" ? "nx-pill-user" : ""}">
-                    ${p.origin === "user" ? "用户热加载" : "内置"}
+                  <span class="nx-pill ${p.enabled !== false ? "" : "nx-pill-off"}">
+                    ${p.enabled !== false ? "已启用" : "已停用"}
                   </span>
-                  ${
-                    p.reloadCount > 0
-                      ? `<span class="nx-pill">↻${p.reloadCount}</span>`
-                      : ""
-                  }
+                  <span class="nx-pill ${p.origin === "user" ? "nx-pill-user" : ""}">
+                    ${p.origin === "user" ? "跨端用户" : "内置"}
+                  </span>
+                  ${p.reloadCount > 0 ? `<span class="nx-pill">↻${p.reloadCount}</span>` : ""}
                 </div>
               </div>
             `
@@ -165,33 +201,69 @@ export default definePlugin({
 
           const html = `
             <div class="nx-sys-panel">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="font-size:12px;font-weight:700;color:#93c5fd;">TS 插件引擎 (${plugins.length})</span>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                <span style="font-size:12px;font-weight:700;color:#93c5fd;">跨平台设置与插件中心 (${enabledCount}/${plugins.length} 启用)</span>
                 <span class="nx-pill">热重载 ${totalReloads}</span>
               </div>
+              <div style="font-size:11px;color:#a5b4fc;margin-bottom:6px;font-family:monospace;">${escapeHtml(settingsUrl)}</div>
               <div>${rowsHtml}</div>
             </div>
           `;
 
-          return plugins.map((p, idx) => ({
-            id: `plg_info_${p.id}`,
-            text: `${p.name} (${p.id}@${p.version})`,
-            displayText: `${p.name}`,
-            comment: p.origin === "user" ? "USER" : "CORE",
-            score: 200 - idx,
+          const openCand: RichCandidate = {
+            id: "open_settings_center",
+            text: settingsUrl,
+            displayText: `打开设置与插件中心 (${settingsUrl})`,
+            comment: `${enabledCount}/${plugins.length} 插件已启用`,
+            badges: [{ text: "设置中心", tone: "accent" }],
+            score: 220,
             source: "schema_cmd",
-            action: { type: "noop" },
-            rich:
-              idx === 0
-                ? {
-                    kind: "html",
-                    placement: "preview",
-                    pinned: true,
-                    html,
-                    css: SCHEMA_CSS,
-                  }
-                : undefined,
-          }));
+            action: {
+              type: "plugin_action",
+              pluginId: "schema_cmd",
+              actionId: "open_settings",
+              payload: { url: settingsUrl },
+            },
+            rich: {
+              kind: "html",
+              placement: "preview",
+              pinned: true,
+              html,
+              css: SCHEMA_CSS,
+            },
+          };
+
+          if (seg.commandName === "settings") {
+            return [
+              openCand,
+              {
+                id: "copy_settings_url",
+                text: settingsUrl,
+                displayText: `上屏地址: ${settingsUrl}`,
+                comment: "回车直接上屏 URL",
+                score: 210,
+                source: "schema_cmd",
+              },
+            ];
+          }
+
+          return [
+            openCand,
+            ...plugins.map((p, idx) => ({
+              id: `plg_info_${p.id}`,
+              text: `${p.name} (${p.id}@${p.version})`,
+              displayText: `${p.enabled !== false ? "●" : "○"} ${p.name}`,
+              comment: `${p.origin === "user" ? "USER" : "CORE"}${p.settingsSchema?.length ? ` · ${p.settingsSchema.length}项配置` : ""}`,
+              score: 205 - idx,
+              source: "schema_cmd",
+              action: {
+                type: "plugin_action" as const,
+                pluginId: "schema_cmd",
+                actionId: "open_settings",
+                payload: { url: `${settingsUrl}#plugin-${encodeURIComponent(p.id)}` },
+              },
+            })),
+          ];
         }
 
         return [];
@@ -209,6 +281,13 @@ export default definePlugin({
     } else if (ctx.actionId === "set_ui_scale") {
       const uiScale = Number(ctx.payload?.uiScale || 1.0);
       applySessionPreference(ctx.ic, { uiScale });
+      ctx.replaceInput("");
+    } else if (ctx.actionId === "open_settings") {
+      const url =
+        typeof ctx.payload?.url === "string" && ctx.payload.url.startsWith("http")
+          ? ctx.payload.url
+          : getSettingsUrl();
+      tryOpenBrowserNonBlocking(url);
       ctx.replaceInput("");
     }
   },

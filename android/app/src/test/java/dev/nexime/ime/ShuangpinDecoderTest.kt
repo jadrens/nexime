@@ -112,6 +112,14 @@ class ShuangpinDecoderTest {
         assertEquals("ing", ShuangpinDecoder.keycapHint(';', "microsoft"))
         assertEquals("ing", ShuangpinDecoder.keycapHint(';', "sogou"))
         assertEquals("zh·ü/ui", ShuangpinDecoder.keycapHint('v', "xiaohe"))
+
+        val chiboard = ShuangpinDecoder.getSchema("chiboard")
+        assertEquals("chiboard", chiboard.id)
+        assertEquals(SchemaType.QUANPIN, chiboard.type)
+        assertEquals("整句", chiboard.shortName)
+        val cbExp = ShuangpinDecoder.expandInputBySchema("woxiangchifan, api 2026.", "chiboard")
+        assertEquals("woxiangchifan, api 2026.", cbExp.expandedPinyin)
+        assertEquals("woxiangchifan, api 2026.", cbExp.displayPreedit)
     }
 
     @Test

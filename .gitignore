@@ -3,31 +3,70 @@ node_modules/
 third_party/
 dist/
 android/app/src/main/assets/dict/
+android/app/src/main/assets/models/
 android/app/src/bundledModel/
 
 # Native & Frontend Build Outputs
 **/build/
+windows/build/
+windows/build-*/
 cmake-build-*/
 panel-ui/dist/
 compile_commands.json
 
-# Large Models & Databases
+# Model Weights, Quantization & Databases
+models/
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.onnx
+*.dat
+*.bin
 *.sqlite
 *.sqlite-*
 *.sqlite3
 *.db
-*.gguf
-*.bin
+
+# Training Corpora, Calibration & Evaluation Raw Datasets
+*.jsonl.gz
+*.tsv.gz
+*.parquet
+scripts/**/tg_corpus*
+scripts/**/calib_*.txt
+scripts/train_v2/open_dicts_cache/
 
 # Android / Gradle
 .gradle/
-**/build/
 local.properties
 *.apk
 *.aab
 *.iml
 .idea/
 .cxx/
+
+# Python, Backup & Temporary Artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+*.bak
+*.bak*
+*.tmp
+*~
+*.swp
+
+# Local IDE & Agent Scratch Directories
+.vscode/
+.cursor/
+.claude/
+.codex/
+.opencode/
+.gemini/
 
 # Runtime & OS Artifacts
 *.sock

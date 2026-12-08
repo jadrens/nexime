@@ -47,35 +47,43 @@ const MATH_CONSTANTS: Record<string, number> = {
   SQRT1_2: Math.SQRT1_2,
 };
 
-const MATH_FUNCS: Record<string, { minArgs: number; maxArgs: number; fn: (...args: number[]) => number }> = {
-  sin: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sin(x) },
-  cos: { minArgs: 1, maxArgs: 1, fn: (x) => Math.cos(x) },
-  tan: { minArgs: 1, maxArgs: 1, fn: (x) => Math.tan(x) },
-  asin: { minArgs: 1, maxArgs: 1, fn: (x) => Math.asin(x) },
-  acos: { minArgs: 1, maxArgs: 1, fn: (x) => Math.acos(x) },
-  atan: { minArgs: 1, maxArgs: 1, fn: (x) => Math.atan(x) },
-  atan2: { minArgs: 2, maxArgs: 2, fn: (y, x) => Math.atan2(y, x) },
-  sinh: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sinh(x) },
-  cosh: { minArgs: 1, maxArgs: 1, fn: (x) => Math.cosh(x) },
-  tanh: { minArgs: 1, maxArgs: 1, fn: (x) => Math.tanh(x) },
-  sqrt: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sqrt(x) },
-  cbrt: { minArgs: 1, maxArgs: 1, fn: (x) => Math.cbrt(x) },
-  abs: { minArgs: 1, maxArgs: 1, fn: (x) => Math.abs(x) },
-  sign: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sign(x) },
-  log: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log10(x) },
-  log10: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log10(x) },
-  ln: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log(x) },
-  log2: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log2(x) },
-  exp: { minArgs: 1, maxArgs: 1, fn: (x) => Math.exp(x) },
-  pow: { minArgs: 2, maxArgs: 2, fn: (x, y) => Math.pow(x, y) },
-  round: { minArgs: 1, maxArgs: 1, fn: (x) => Math.round(x) },
-  floor: { minArgs: 1, maxArgs: 1, fn: (x) => Math.floor(x) },
-  ceil: { minArgs: 1, maxArgs: 1, fn: (x) => Math.ceil(x) },
-  trunc: { minArgs: 1, maxArgs: 1, fn: (x) => Math.trunc(x) },
-  min: { minArgs: 1, maxArgs: 64, fn: (...xs) => Math.min(...xs) },
-  max: { minArgs: 1, maxArgs: 64, fn: (...xs) => Math.max(...xs) },
-  hypot: { minArgs: 1, maxArgs: 64, fn: (...xs) => Math.hypot(...xs) },
-};
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+
+function buildMathFuncs(
+  angleUnit: "rad" | "deg" = "rad"
+): Record<string, { minArgs: number; maxArgs: number; fn: (...args: number[]) => number }> {
+  const isDeg = angleUnit === "deg";
+  return {
+    sin: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sin(isDeg ? x * DEG_TO_RAD : x) },
+    cos: { minArgs: 1, maxArgs: 1, fn: (x) => Math.cos(isDeg ? x * DEG_TO_RAD : x) },
+    tan: { minArgs: 1, maxArgs: 1, fn: (x) => Math.tan(isDeg ? x * DEG_TO_RAD : x) },
+    asin: { minArgs: 1, maxArgs: 1, fn: (x) => (isDeg ? Math.asin(x) * RAD_TO_DEG : Math.asin(x)) },
+    acos: { minArgs: 1, maxArgs: 1, fn: (x) => (isDeg ? Math.acos(x) * RAD_TO_DEG : Math.acos(x)) },
+    atan: { minArgs: 1, maxArgs: 1, fn: (x) => (isDeg ? Math.atan(x) * RAD_TO_DEG : Math.atan(x)) },
+    atan2: { minArgs: 2, maxArgs: 2, fn: (y, x) => (isDeg ? Math.atan2(y, x) * RAD_TO_DEG : Math.atan2(y, x)) },
+    sinh: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sinh(x) },
+    cosh: { minArgs: 1, maxArgs: 1, fn: (x) => Math.cosh(x) },
+    tanh: { minArgs: 1, maxArgs: 1, fn: (x) => Math.tanh(x) },
+    sqrt: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sqrt(x) },
+    cbrt: { minArgs: 1, maxArgs: 1, fn: (x) => Math.cbrt(x) },
+    abs: { minArgs: 1, maxArgs: 1, fn: (x) => Math.abs(x) },
+    sign: { minArgs: 1, maxArgs: 1, fn: (x) => Math.sign(x) },
+    log: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log10(x) },
+    log10: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log10(x) },
+    ln: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log(x) },
+    log2: { minArgs: 1, maxArgs: 1, fn: (x) => Math.log2(x) },
+    exp: { minArgs: 1, maxArgs: 1, fn: (x) => Math.exp(x) },
+    pow: { minArgs: 2, maxArgs: 2, fn: (x, y) => Math.pow(x, y) },
+    round: { minArgs: 1, maxArgs: 1, fn: (x) => Math.round(x) },
+    floor: { minArgs: 1, maxArgs: 1, fn: (x) => Math.floor(x) },
+    ceil: { minArgs: 1, maxArgs: 1, fn: (x) => Math.ceil(x) },
+    trunc: { minArgs: 1, maxArgs: 1, fn: (x) => Math.trunc(x) },
+    min: { minArgs: 1, maxArgs: 64, fn: (...xs) => Math.min(...xs) },
+    max: { minArgs: 1, maxArgs: 64, fn: (...xs) => Math.max(...xs) },
+    hypot: { minArgs: 1, maxArgs: 64, fn: (...xs) => Math.hypot(...xs) },
+  };
+}
 
 type MathToken =
   | { kind: "num"; value: number }
@@ -183,9 +191,10 @@ function tokenizeMathExpr(src: string): MathToken[] | null {
   return tokens;
 }
 
-function parseMathTokens(tokens: MathToken[]): number | null {
+function parseMathTokens(tokens: MathToken[], angleUnit: "rad" | "deg" = "rad"): number | null {
   if (tokens.length === 0) return null;
   let pos = 0;
+  const mathFuncs = buildMathFuncs(angleUnit);
 
   const peek = (): MathToken | undefined => tokens[pos];
   const consume = (): MathToken | undefined => tokens[pos++];
@@ -313,8 +322,8 @@ function parseMathTokens(tokens: MathToken[]): number | null {
 
     if (t.kind === "id") {
       if (peek()?.kind === "lparen") {
-        const spec = Object.prototype.hasOwnProperty.call(MATH_FUNCS, t.name)
-          ? MATH_FUNCS[t.name]
+        const spec = Object.prototype.hasOwnProperty.call(mathFuncs, t.name)
+          ? mathFuncs[t.name]
           : undefined;
         if (!spec) return null;
         consume(); // '('
@@ -354,7 +363,10 @@ function parseMathTokens(tokens: MathToken[]): number | null {
   return val === 0 ? 0 : val;
 }
 
-export function evaluateSafeMath(rawExpr: string): CalcResult | null {
+export function evaluateSafeMath(
+  rawExpr: string,
+  angleUnit: "rad" | "deg" = "rad"
+): CalcResult | null {
   const trimmed = rawExpr.trim();
   if (!trimmed || trimmed.length > 512) return null;
 
@@ -374,14 +386,15 @@ export function evaluateSafeMath(rawExpr: string): CalcResult | null {
   const normalizedOps = trimmed.replace(/×/g, "*").replace(/÷/g, "/");
   const tokens = tokenizeMathExpr(normalizedOps);
   if (!tokens) return null;
-  const val = parseMathTokens(tokens);
+  const val = parseMathTokens(tokens, angleUnit);
   if (val === null) return null;
   return { exprDisplay: trimmed, value: val };
 }
 
-function formatNumberClean(val: number): string {
+function formatNumberClean(val: number, precision = 12): string {
   if (Number.isInteger(val)) return String(val);
-  return Number(val.toPrecision(12)).toString();
+  const safeDigits = Math.min(15, Math.max(2, Math.round(precision)));
+  return Number(val.toPrecision(safeDigits)).toString();
 }
 
 const CALC_CSS = `
@@ -442,8 +455,44 @@ const CALC_CSS = `
 export default definePlugin({
   id: "calc",
   name: "科学计算与进制转换",
-  version: "1.0.0",
-  description: "支持 /calc <表达式> 或 =<表达式>，提供 DEC/HEX/BIN 实时交互卡片",
+  version: "1.1.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/calc", "="],
+  description: "支持 /calc <表达式> 或 =<表达式>，提供 DEC/HEX/BIN 实时交互卡片与角度/精度设置",
+  settings: [
+    {
+      key: "precision",
+      label: "小数有效数字精度 (Precision)",
+      description: "十进制浮点计算结果保留的有效数字位数 (2 - 15)",
+      group: "计算引擎",
+      type: "number",
+      default: 12,
+      min: 2,
+      max: 15,
+      step: 1,
+    },
+    {
+      key: "angleUnit",
+      label: "三角函数角度单位 (Angle Unit)",
+      description: "控制 sin / cos / tan 等三角函数的输入与反三角输出单位",
+      group: "计算引擎",
+      type: "select",
+      default: "rad",
+      options: [
+        { label: "弧度制 (Radians)", value: "rad" },
+        { label: "角度制 (Degrees)", value: "deg" },
+      ],
+    },
+    {
+      key: "showRadix",
+      label: "显示 HEX / BIN 进制转换候选",
+      description: "当结果为安全整数时同时提供十六进制与二进制候选项",
+      group: "显示样式",
+      type: "boolean",
+      default: true,
+    },
+  ],
   translators: [
     {
       name: "calc_translator",
@@ -488,7 +537,12 @@ export default definePlugin({
           ];
         }
 
-        const res = evaluateSafeMath(expr);
+        const angleUnit = ctx.pluginSettings?.angleUnit === "deg" ? "deg" : "rad";
+        const precision =
+          typeof ctx.pluginSettings?.precision === "number" ? ctx.pluginSettings.precision : 12;
+        const enableRadix = ctx.pluginSettings?.showRadix !== false;
+
+        const res = evaluateSafeMath(expr, angleUnit);
         if (!res) {
           return [
             {
@@ -503,9 +557,12 @@ export default definePlugin({
           ];
         }
 
-        const cleanStr = formatNumberClean(res.value) + (res.unitSuffix ?? "");
+        const cleanStr = formatNumberClean(res.value, precision) + (res.unitSuffix ?? "");
         const showRadix =
-          !res.unitSuffix && Number.isInteger(res.value) && Number.isSafeInteger(res.value);
+          enableRadix &&
+          !res.unitSuffix &&
+          Number.isInteger(res.value) &&
+          Number.isSafeInteger(res.value);
         const intVal = showRadix ? BigInt(res.value) : 0n;
         const hexStr = showRadix
           ? (intVal < 0n ? "-0x" + (-intVal).toString(16).toUpperCase() : "0x" + intVal.toString(16).toUpperCase())

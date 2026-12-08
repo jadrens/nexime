@@ -1,18 +1,54 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { LayoutMode } from "@nexime/sdk";
+import { normalizeOutputScript, type OutputScript } from "./chinese_script";
+import {
+  DEFAULT_LLM_SUGGEST_CONFIG,
+  normalizeLlmSuggestConfig,
+  type LlmSuggestConfig,
+} from "./llm_next_suggest";
 import { getNeximeConfigDir } from "./paths";
 import { SCHEMAS } from "./schemas";
+
+export type { OutputScript } from "./chinese_script";
+export { normalizeOutputScript } from "./chinese_script";
+export type { LlmSuggestConfig } from "./llm_next_suggest";
 
 export interface NeximeUserConfig {
   schemaId: string;
   typoTolerant: boolean;
+  outputScript?: OutputScript;
   uiScale: number;
+  pageSize?: number;
+  layout?: LayoutMode;
+  llmSuggest: LlmSuggestConfig;
+}
+
+const VALID_LAYOUTS = new Set<LayoutMode>(["horizontal", "vertical", "grid"]);
+
+export function normalizePageSize(raw: unknown, fallback = 6): number {
+  const n = Number(raw);
+  if (Number.isFinite(n) && n >= 3 && n <= 10) {
+    return Math.round(n);
+  }
+  return fallback;
+}
+
+export function normalizeLayoutMode(raw: unknown, fallback: LayoutMode = "horizontal"): LayoutMode {
+  if (typeof raw === "string" && VALID_LAYOUTS.has(raw as LayoutMode)) {
+    return raw as LayoutMode;
+  }
+  return fallback;
 }
 
 const DEFAULT_CONFIG: NeximeUserConfig = {
   schemaId: "microsoft",
   typoTolerant: true,
+  outputScript: "simplified",
   uiScale: 1.0,
+  pageSize: 6,
+  layout: "horizontal",
+  llmSuggest: { ...DEFAULT_LLM_SUGGEST_CONFIG },
 };
 
 export function getConfigPath(): string {
@@ -26,7 +62,9 @@ export function loadUserConfig(): NeximeUserConfig {
   const cfgPath = getConfigPath();
   try {
     if (existsSync(cfgPath)) {
-      const parsed = JSON.parse(readFileSync(cfgPath, "utf8")) as Partial<NeximeUserConfig>;
+      const parsed = JSON.parse(readFileSync(cfgPath, "utf8")) as Partial<NeximeUserConfig> & {
+        llm_suggest?: Record<string, unknown>;
+      };
       const schemaId =
         typeof parsed.schemaId === "string" && SCHEMAS[parsed.schemaId]
           ? parsed.schemaId
@@ -40,21 +78,43 @@ export function loadUserConfig(): NeximeUserConfig {
         Number.isFinite(rawScale) && rawScale >= 0.75 && rawScale <= 1.5
           ? rawScale
           : DEFAULT_CONFIG.uiScale;
-      return { schemaId, typoTolerant, uiScale };
+      const pageSize = normalizePageSize(parsed.pageSize, DEFAULT_CONFIG.pageSize ?? 6);
+      const layout = normalizeLayoutMode(parsed.layout, DEFAULT_CONFIG.layout ?? "horizontal");
+      const outputScript = normalizeOutputScript(parsed.outputScript, "simplified");
+      const rawLlm = (parsed.llmSuggest ?? parsed.llm_suggest) as
+        | (Partial<LlmSuggestConfig> & Record<string, unknown>)
+        | undefined;
+      const llmSuggest = normalizeLlmSuggestConfig(rawLlm, { applyEnvApiKey: true });
+      return { schemaId, typoTolerant, outputScript, uiScale, pageSize, layout, llmSuggest };
     }
   } catch {
     // Fallback to defaults
   }
-  const initial = { ...DEFAULT_CONFIG };
-  saveUserConfig(initial);
-  return initial;
+  const persistedInitial: NeximeUserConfig = {
+    ...DEFAULT_CONFIG,
+    llmSuggest: { ...DEFAULT_LLM_SUGGEST_CONFIG },
+  };
+  saveUserConfig(persistedInitial);
+  return {
+    ...persistedInitial,
+    llmSuggest: normalizeLlmSuggestConfig(persistedInitial.llmSuggest, { applyEnvApiKey: true }),
+  };
 }
 
 export function saveUserConfig(cfg: NeximeUserConfig): void {
   const cfgPath = getConfigPath();
   try {
     mkdirSync(path.dirname(cfgPath), { recursive: true });
-    writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+    const sanitized: NeximeUserConfig = {
+      schemaId: cfg.schemaId,
+      typoTolerant: cfg.typoTolerant,
+      outputScript: normalizeOutputScript(cfg.outputScript, "simplified"),
+      uiScale: cfg.uiScale,
+      pageSize: normalizePageSize(cfg.pageSize, 6),
+      layout: normalizeLayoutMode(cfg.layout, "horizontal"),
+      llmSuggest: normalizeLlmSuggestConfig(cfg.llmSuggest, { applyEnvApiKey: false }),
+    };
+    writeFileSync(cfgPath, JSON.stringify(sanitized, null, 2) + "\n", "utf8");
   } catch (err) {
     console.error("[NeximeConfig] Failed to save config:", err);
   }

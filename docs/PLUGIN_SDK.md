@@ -1,6 +1,9 @@
-# Nexime Plugin SDK (`@nexime/sdk`) Developer Guide
+# NexIME Plugin SDK (`@nexime/sdk`) Developer Guide
 
-Nexime (`千韵`) features a first-class, hot-reloading TypeScript Plugin SDK (`@nexime/sdk`) inspired by Rime's classic **Processor → Segmentor → Translator → Filter** architecture—reimagined for sub-millisecond synchronous composition, non-blocking `AbortSignal`-aware async streaming, and interactive HTML/CSS Rich Candidate Overlays.
+> [!NOTE]
+> **Work in Progress (开发中)**: NexIME (`千韵`) is in active early development. `@nexime/sdk` interfaces, declarative `PluginSettingField` schemas, and the portable `.nexplugin.js` bundle format are actively evolving alongside the Linux, Windows, and Android hosts.
+
+NexIME (`千韵`) features a write-once, hot-reloading TypeScript Plugin SDK (`@nexime/sdk`) inspired by Rime's classic **Processor → Segmentor → Translator → Filter** architecture—reimagined for sub-millisecond synchronous composition, non-blocking `AbortSignal`-aware async streaming, declarative cross-platform plugin settings (`panel-ui/dist/settings.html`), and portable `.nexplugin.js` execution across Linux (Bun), Windows (`NeximeEngine`), and Android (QuickJS / WebView).
 
 ---
 
@@ -19,10 +22,15 @@ cp examples/plugins/github_shortcode.ts ~/.config/nexime/plugins/
 cp examples/plugins/translate_async.ts ~/.config/nexime/plugins/
 ```
 
-Inspect active plugins and reload counts via:
+Inspect active plugins, configure plugin settings, and check reload counts via:
+- Opening the shared Cross-Platform Settings & Plugin Center at `http://127.0.0.1:18990/settings` (`bun run cli settings`)
 - Typing `/plugins` directly in any input box
 - Opening the live browser workbench at `http://127.0.0.1:18990/playground`
-- Querying `curl -s http://127.0.0.1:18990/api/plugins | jq`
+- Listing or bundling portable `.nexplugin.js` artifacts via CLI:
+  ```bash
+  bun run cli plugin list
+  bun run cli plugin bundle examples/plugins/github_shortcode.ts -o dist/github_shortcode.nexplugin.js
+  ```
 
 ---
 

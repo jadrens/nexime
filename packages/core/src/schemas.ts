@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { convertRomajiToKana } from "./japanese_romaji";
 import { getDefaultTypoGraphPath } from "./paths";
 
 export type SchemaId =
@@ -7,13 +8,17 @@ export type SchemaId =
   | "moqi"
   | "ziranma"
   | "sogou"
-  | "quanpin";
+  | "quanpin"
+  | "chiboard"
+  | "wubi86"
+  | "wubi_pinyin"
+  | "japanese";
 
 export interface SchemaDefinition {
   id: SchemaId;
   name: string;
   shortName: string;
-  type: "quanpin" | "shuangpin";
+  type: "quanpin" | "shuangpin" | "chiboard" | "wubi" | "japanese";
   usesSemicolon: boolean;
   description: string;
 }
@@ -66,6 +71,38 @@ export const SCHEMAS: Record<string, SchemaDefinition> = {
     type: "quanpin",
     usesSemicolon: false,
     description: "标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）",
+  },
+  chiboard: {
+    id: "chiboard",
+    name: "全拼整句 (驰笔实验)",
+    shortName: "整句",
+    type: "chiboard",
+    usesSemicolon: false,
+    description: "实验性全拼音2汉字整句连续流式转换模式（支持中英数标点混输与动态整句纠错）",
+  },
+  wubi86: {
+    id: "wubi86",
+    name: "五笔86 (极点)",
+    shortName: "五笔",
+    type: "wubi",
+    usesSemicolon: false,
+    description: "内核默认内置王码/极点五笔86字词方案（纯本地高速查表，支持 z 键拼音反查）",
+  },
+  wubi_pinyin: {
+    id: "wubi_pinyin",
+    name: "五笔拼音混输",
+    shortName: "五拼",
+    type: "wubi",
+    usesSemicolon: false,
+    description: "内核默认内置五笔86优先 + 全拼自动混输候选",
+  },
+  japanese: {
+    id: "japanese",
+    name: "日本語 (ローマ字)",
+    shortName: "日",
+    type: "japanese",
+    usesSemicolon: false,
+    description: "日本語ローマ字入力（ひらがな・カタカナ・常用漢字変換対応）",
   },
 };
 
@@ -128,9 +165,9 @@ const SHUANGPIN_INITIALS: Record<string, string> = {
   v: "zh", i: "ch", u: "sh",
 };
 
-// Only Mandarin initials capable of taking `-ing` in Microsoft / Sogou Shuangpin (`;`)
+// Only Mandarin initials (plus zero-initial 'o' -> o; = ying) capable of taking `-ing` in Microsoft / Sogou Shuangpin (`;`)
 const ING_VALID_INITIALS = new Set([
-  "b", "p", "m", "d", "t", "n", "l", "j", "q", "x", "y",
+  "b", "p", "m", "d", "t", "n", "l", "j", "q", "x", "y", "o",
 ]);
 
 /**
@@ -179,6 +216,7 @@ const MICROSOFT_ZERO_INITIALS: Record<string, string> = {
   or: "er", er: "er",
   oo: "o",
   ob: "ou", ou: "ou",
+  "o;": "ying", "y;": "ying",
 };
 
 /**
@@ -540,6 +578,53 @@ function expandShuangpinChunkWithSpans(
 export function expandInputBySchema(rawInput: string, schemaId: string): ExpandedInput {
   const normalizedFull = rawInput.replace(/ü/gi, "v");
   const schema = getSchema(schemaId);
+
+  if (schema.type === "wubi") {
+    const clean = normalizedFull.toLowerCase().replace(/[^a-z]/g, "");
+    const spans: SyllableSpan[] =
+      rawInput.length > 0
+        ? [{ syllable: clean || rawInput, rawStart: 0, rawEnd: rawInput.length }]
+        : [];
+    return {
+      syllables: clean ? [clean] : [],
+      spans,
+      expandedPinyin: clean,
+      cleanPinyin: clean,
+      displayPreedit: rawInput,
+      inlinePreedit: rawInput,
+    };
+  }
+
+  if (schema.type === "japanese") {
+    const conv = convertRomajiToKana(rawInput);
+    const spans: SyllableSpan[] =
+      rawInput.length > 0
+        ? [{ syllable: conv.finalizedHiragana, rawStart: 0, rawEnd: rawInput.length }]
+        : [];
+    return {
+      syllables: rawInput.length > 0 ? [conv.finalizedHiragana] : [],
+      spans,
+      expandedPinyin: conv.finalizedHiragana,
+      cleanPinyin: conv.finalizedHiragana,
+      displayPreedit: conv.preedit || rawInput,
+      inlinePreedit: conv.preedit || rawInput,
+    };
+  }
+
+  if (schema.type === "chiboard") {
+    const spans: SyllableSpan[] =
+      rawInput.length > 0
+        ? [{ syllable: rawInput, rawStart: 0, rawEnd: rawInput.length }]
+        : [];
+    return {
+      syllables: rawInput.length > 0 ? [rawInput] : [],
+      spans,
+      expandedPinyin: normalizedFull,
+      cleanPinyin: normalizedFull.toLowerCase().replace(/\s+/g, ""),
+      displayPreedit: rawInput,
+      inlinePreedit: rawInput,
+    };
+  }
 
   // Support both `[` and `` ` `` auxiliary delimiters at ANY input length
   // (only when input does not start with `[`/`` ` `` and prefix has non-apostrophe chars)

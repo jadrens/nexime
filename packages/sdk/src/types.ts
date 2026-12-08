@@ -153,7 +153,7 @@ export interface KeyInputEvent {
 }
 
 export interface Segment {
-  tag: "pinyin" | "shuangpin" | "command" | "raw" | "punct";
+  tag: "pinyin" | "shuangpin" | "chiboard" | "wubi" | "japanese" | "command" | "raw" | "punct";
   raw: string;
   /** Expanded standard quanpin (identical to `raw` in quanpin mode; expanded in shuangpin mode) */
   expandedPinyin: string;
@@ -166,6 +166,44 @@ export interface Segment {
   commandArgs?: string;
 }
 
+export type NeximePlatform = "linux" | "windows" | "android";
+
+export type PluginSettingValue = boolean | string | number;
+export type PluginSettingType =
+  | "boolean"
+  | "string"
+  | "secret"
+  | "number"
+  | "select"
+  | "textarea"
+  | "color";
+
+export interface PluginSettingOption {
+  label: string;
+  value: string;
+}
+
+export interface PluginSettingField {
+  key: string;
+  label: string;
+  description?: string;
+  group?: string;
+  type: PluginSettingType;
+  default: PluginSettingValue;
+  options?: PluginSettingOption[];
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+}
+
+export interface PluginSettingsPanel {
+  title?: string;
+  /** Custom HTML snippet rendered inside the shared cross-platform settings window; can read/write settings via `data-setting-key` or `window.NeximePluginSettingsApi` */
+  html: string;
+  css?: string;
+}
+
 export interface TranslationContext {
   ic: string;
   program: string;
@@ -175,6 +213,8 @@ export interface TranslationContext {
   schemaId: string;
   typoTolerant: boolean;
   signal: AbortSignal;
+  platform?: "linux" | "windows" | "android";
+  pluginSettings?: Record<string, PluginSettingValue>;
 }
 
 export interface NeximeProcessor {
@@ -227,6 +267,8 @@ export interface PluginActionContext {
   ic: string;
   actionId: string;
   payload?: Record<string, unknown>;
+  platform?: "linux" | "windows" | "android";
+  pluginSettings?: Record<string, PluginSettingValue>;
   commit(text: string): void;
   replaceInput(newInput: string): void;
   copyImageToClipboard(imagePathOrDataUrl: string): Promise<boolean>;
@@ -237,6 +279,13 @@ export interface NeximePlugin {
   name: string;
   version?: string;
   description?: string;
+  author?: string;
+  platforms?: Array<"linux" | "windows" | "android">;
+  defaultEnabled?: boolean;
+  triggers?: string[];
+  settings?: PluginSettingField[];
+  settingsPanel?: PluginSettingsPanel;
+  onSettingsChange?: (settings: Record<string, PluginSettingValue>) => void | Promise<void>;
   processors?: NeximeProcessor[];
   segmentors?: NeximeSegmentor[];
   translators?: NeximeTranslator[];
@@ -245,8 +294,4 @@ export interface NeximePlugin {
   onAction?: (ctx: PluginActionContext) => void | Promise<void>;
   onLoad?: () => void | Promise<void>;
   onUnload?: () => void | Promise<void>;
-}
-
-export function definePlugin(plugin: NeximePlugin): NeximePlugin {
-  return plugin;
 }

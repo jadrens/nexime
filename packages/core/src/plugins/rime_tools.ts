@@ -443,6 +443,9 @@ export default definePlugin({
   id: "rime_tools",
   name: "Rime 快捷工具箱 (日期/金额/Unicode)",
   version: "1.0.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/rmb", "/u", "R", "U", "date", "time", "week", "timestamp"],
   description:
     "对标 Rime date_translator / number_translator / unicode：支持 date/rq、time/sj、week/xq、timestamp/ts、R金额大写(/rmb)与 U十六进制码位(/u)",
   processors: [

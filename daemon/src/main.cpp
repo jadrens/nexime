@@ -175,7 +175,10 @@ bool send_all(int fd, const std::string &data) {
     return true;
 }
 
-void handle_client_connection(int cfd, qwen_pinyin::LlamaPinyinEngine &engine) {
+void handle_client_connection(
+    int cfd,
+    qwen_pinyin::LlamaPinyinEngine &engine,
+    qwen_pinyin::LlamaPinyinEngine *chiboard_engine) {
     try {
         std::string buf;
         char tmp[4096];
@@ -213,47 +216,76 @@ void handle_client_connection(int cfd, qwen_pinyin::LlamaPinyinEngine &engine) {
                         throw std::invalid_argument("Request must be a JSON object");
                     }
                     std::string op = json_string_or(req, "op", "predict");
+                    std::string req_scheme = json_string_or(req, "scheme", "quanpin");
+                    qwen_pinyin::LlamaPinyinEngine &active_engine =
+                        (req_scheme == "chiboard" && chiboard_engine != nullptr)
+                            ? *chiboard_engine
+                            : engine;
                     if (req.contains("req_id")) {
                         resp["req_id"] = req["req_id"];
                     }
                     if (op == "ping" || op == "status") {
                         resp["ok"] = true;
-                        resp["sleeping"] = engine.is_sleeping();
+                        resp["sleeping"] = active_engine.is_sleeping();
+                        resp["chiboard_loaded"] =
+                            chiboard_engine != nullptr && !chiboard_engine->is_sleeping();
                         resp["rss_mb"] = read_rss_mb();
                     } else if (op == "warmup") {
-                        bool ok = engine.wakeup();
+                        bool ok = active_engine.wakeup();
                         resp["ok"] = ok;
-                        resp["sleeping"] = engine.is_sleeping();
+                        resp["sleeping"] = active_engine.is_sleeping();
                         resp["rss_mb"] = read_rss_mb();
                         if (!ok) {
                             resp["error"] = "Failed to wake model";
                         }
                     } else if (op == "sleep") {
                         engine.sleep_now();
+                        if (chiboard_engine) {
+                            chiboard_engine->sleep_now();
+                        }
                         resp["ok"] = true;
                         resp["sleeping"] = engine.is_sleeping();
                         resp["rss_mb"] = read_rss_mb();
                     } else if (op == "clear_cache") {
                         engine.clear_caches();
+                        if (chiboard_engine) {
+                            chiboard_engine->clear_caches();
+                        }
                         resp["ok"] = true;
                     } else if (op == "predict") {
                         const uint64_t my_gen =
                             g_latest_predict_gen.fetch_add(1, std::memory_order_relaxed) + 1;
                         qwen_pinyin::PredictOptions opts;
                         opts.ctx = qwen_pinyin::utf8_tail(
-                            json_string_or(req, "ctx", ""), 96);
+                            json_string_or(req, "ctx", ""), 140);
                         opts.py_raw = json_string_or(req, "py", "");
+                        opts.scheme = req_scheme;
                         opts.top_k = json_int_or(req, "top_k", 5);
                         opts.use_hybrid = json_bool_or(req, "hybrid", true);
                         opts.typo_tolerant = json_bool_or(req, "typo_tolerant", true);
                         opts.typo_penalty_scale = json_double_or(req, "typo_penalty", 1.0);
+                        if (auto hit = req.find("hint_candidates");
+                            hit != req.end() && !hit->is_null()) {
+                            if (!hit->is_array()) {
+                                throw std::invalid_argument(
+                                    "Field 'hint_candidates' must be an array of strings");
+                            }
+                            for (const auto &el : *hit) {
+                                if (el.is_string()) {
+                                    std::string s = el.get<std::string>();
+                                    if (!s.empty() && opts.hint_candidates.size() < 8) {
+                                        opts.hint_candidates.push_back(std::move(s));
+                                    }
+                                }
+                            }
+                        }
                         opts.should_cancel = [cfd, my_gen]() {
                             return g_stop != 0 ||
                                    g_latest_predict_gen.load(std::memory_order_relaxed) != my_gen ||
                                    !is_client_alive(cfd);
                         };
 
-                        auto r = engine.predict(opts);
+                        auto r = active_engine.predict(opts);
                         if (!r.ok && r.error == "cancelled" &&
                             (g_stop != 0 || !is_client_alive(cfd))) {
                             return;
@@ -341,7 +373,29 @@ void run_benchmark(qwen_pinyin::LlamaPinyinEngine &engine) {
 
 int main(int argc, char **argv) {
     qwen_pinyin::EngineConfig cfg;
-    cfg.model_path = resolve_data_asset("qwen3-0.6b-pinyin-v3-q4_k_m.gguf", "NEXIME_MODEL_PATH");
+    // Prefer v3 Desktop 5% 4-scheme GGUF (Q8_0 or Q4_K_M), falling back to v2/legacy GGUFs
+    cfg.model_path = resolve_data_asset("qwen3-0.6b-v3-4scheme-5pct-q8_0.gguf", "NEXIME_MODEL_PATH");
+    if (!std::filesystem::exists(cfg.model_path)) {
+        for (const char *cand : {
+                 "qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf",
+                 "qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
+                 "qwen3-0.6b-pinyin-v3-q4_k_m.gguf"}) {
+            const std::string p = resolve_data_asset(cand, nullptr);
+            if (std::filesystem::exists(p)) {
+                cfg.model_path = p;
+                break;
+            }
+        }
+    }
+    std::string chiboard_model_path =
+        resolve_data_asset("qwen3-0.6b-v3-chiboard-5pct-q8_0.gguf", "NEXIME_CHIBOARD_MODEL_PATH");
+    if (!std::filesystem::exists(chiboard_model_path)) {
+        const std::string cb_q4 =
+            resolve_data_asset("qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf", nullptr);
+        if (std::filesystem::exists(cb_q4)) {
+            chiboard_model_path = cb_q4;
+        }
+    }
     cfg.lexicon_path = resolve_data_asset("pinyin_lexicon.sqlite", "NEXIME_LEXICON_PATH");
     cfg.typo_graph_path = resolve_data_asset("typo_graph.json", "NEXIME_TYPO_GRAPH_PATH");
     std::string socket_path = default_socket_path();
@@ -361,6 +415,7 @@ int main(int argc, char **argv) {
                 return argv[++i];
             };
             if (a == "--model") cfg.model_path = next();
+            else if (a == "--chiboard-model") chiboard_model_path = next();
             else if (a == "--lexicon") cfg.lexicon_path = next();
             else if (a == "--typo-graph") cfg.typo_graph_path = next();
             else if (a == "--socket") socket_path = next();
@@ -374,10 +429,12 @@ int main(int argc, char **argv) {
             else if (a == "--bench") bench = true;
             else if (a == "--ctx") shot_opts.ctx = next();
             else if (a == "--py") shot_opts.py_raw = next();
+            else if (a == "--scheme") shot_opts.scheme = next();
             else if (a == "--top-k") shot_opts.top_k = std::stoi(next());
             else if (a == "--no-hybrid") shot_opts.use_hybrid = false;
             else if (a == "--no-typo") shot_opts.typo_tolerant = false;
             else if (a == "--typo-penalty") shot_opts.typo_penalty_scale = std::stod(next());
+            else if (a == "--hint") shot_opts.hint_candidates.push_back(next());
             else {
                 std::cerr << "Unknown flag: " << a << "\n";
                 return 2;
@@ -393,9 +450,27 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    std::unique_ptr<qwen_pinyin::LlamaPinyinEngine> chiboard_engine;
+    if (!chiboard_model_path.empty() && std::filesystem::exists(chiboard_model_path) &&
+        chiboard_model_path != cfg.model_path) {
+        qwen_pinyin::EngineConfig cb_cfg = cfg;
+        cb_cfg.model_path = chiboard_model_path;
+        cb_cfg.lazy_load = true;
+        cb_cfg.max_new_tokens = std::max(56, cfg.max_new_tokens);
+        auto cb = std::make_unique<qwen_pinyin::LlamaPinyinEngine>();
+        if (cb->init(cb_cfg)) {
+            chiboard_engine = std::move(cb);
+            std::cerr << "[qwen-pinyin-daemon] Registered lazy Chiboard v3 model: "
+                      << chiboard_model_path << "\n";
+        }
+    }
+
     if (oneshot) {
-        shot_opts.ctx = qwen_pinyin::utf8_tail(shot_opts.ctx, 96);
-        auto r = engine.predict(shot_opts);
+        shot_opts.ctx = qwen_pinyin::utf8_tail(shot_opts.ctx, 140);
+        auto &shot_eng = (shot_opts.scheme == "chiboard" && chiboard_engine)
+                             ? *chiboard_engine
+                             : engine;
+        auto r = shot_eng.predict(shot_opts);
         nlohmann::json j{
             {"ok", r.ok},
             {"candidates", r.candidates},
@@ -508,6 +583,9 @@ int main(int argc, char **argv) {
         if (++idle_ticks >= 20) {
             idle_ticks = 0;
             engine.maybe_hibernate_idle();
+            if (chiboard_engine) {
+                chiboard_engine->maybe_hibernate_idle();
+            }
         }
         if (rc <= 0 || g_stop) continue;
 
@@ -530,15 +608,16 @@ int main(int argc, char **argv) {
 
         std::lock_guard<std::mutex> lk(clients_mu);
         try {
-            slot->worker = std::thread([cfd, slot_ptr, &clients_mu, &engine]() {
-                handle_client_connection(cfd, engine);
-                std::lock_guard<std::mutex> clk(clients_mu);
-                if (slot_ptr->fd >= 0) {
-                    close(slot_ptr->fd);
-                    slot_ptr->fd = -1;
-                }
-                slot_ptr->done.store(true, std::memory_order_release);
-            });
+            slot->worker = std::thread(
+                [cfd, slot_ptr, &clients_mu, &engine, cb_ptr = chiboard_engine.get()]() {
+                    handle_client_connection(cfd, engine, cb_ptr);
+                    std::lock_guard<std::mutex> clk(clients_mu);
+                    if (slot_ptr->fd >= 0) {
+                        close(slot_ptr->fd);
+                        slot_ptr->fd = -1;
+                    }
+                    slot_ptr->done.store(true, std::memory_order_release);
+                });
             clients.push_back(std::move(slot));
         } catch (const std::exception &) {
             close(cfd);

@@ -200,6 +200,9 @@ export default definePlugin({
   id: "widgets",
   name: "富媒体桌面小组件",
   version: "1.0.0",
+  author: "Nexime Team",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/color", "/time", "/sys", "/html"],
   description: "提供 /color 色卡、/time 时钟日历、/sys 实时系统监控与 /html 实时沙盒",
   translators: [
     {

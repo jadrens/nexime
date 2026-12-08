@@ -48,12 +48,20 @@ public:
     double lookup_exact_boost(const std::string &cand,
                               const std::string &py_clean) const;
 
+    double lookup_subspan_boost(const std::string &cand,
+                                const std::vector<std::string> &seg_tokens) const;
+
     PhoneticMatch match_pinyin_to_hanzi(const std::string &cand,
                                         const std::string &py_raw) const;
 
     PhoneticMatch match_pinyin_to_hanzi_typo(const std::string &cand,
                                              const std::string &py_raw,
-                                             int max_typos = 2) const;
+                                             int max_typos = 2,
+                                             const std::string &scheme = "quanpin") const;
+
+    bool match_pinyin_to_hanzi_fuzzy(const std::string &cand,
+                                     const std::string &py_raw,
+                                     double &out_fuzzy_pen) const;
 
     std::vector<RecallItem> recall(const std::string &py_raw,
                                    const std::vector<std::string> &seg_tokens,
@@ -73,6 +81,17 @@ private:
     std::vector<RawLexEntry> query_table(sqlite3_stmt *stmt,
                                          const std::string &key) const;
 
+    bool query_exact_word(const std::string &py_key,
+                          const std::string &word,
+                          RawLexEntry &out_entry) const;
+
+    std::vector<RecallItem> compose_long_text_dag(
+        const std::vector<std::string> &syls,
+        int max_results) const;
+
+    void load_single_chars_fallback(const std::string &sqlite_path);
+    void build_shuangpin_typo_maps();
+
     sqlite3 *db_ = nullptr;
     sqlite3_stmt *stmt_exact_ = nullptr;
     sqlite3_stmt *stmt_exact_word_ = nullptr;
@@ -81,8 +100,15 @@ private:
 
     std::set<std::string> syl_set_;
     std::unordered_map<std::string, std::vector<std::string>> char_pinyin_;
+    std::unordered_map<std::string, std::vector<std::string>> top_single_chars_;
     std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>
         reverse_typo_by_true_;
+    std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>
+        sp_typo_microsoft_;
+    std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>
+        sp_typo_xiaohe_;
+    std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>
+        sp_typo_ziranma_;
 };
 
 } // namespace qwen_pinyin

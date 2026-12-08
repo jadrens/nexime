@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { getConfigPath, loadUserConfig, saveUserConfig } from "../packages/core/src/config";
@@ -48,12 +48,16 @@ interface CoreStatusResponse {
 
 interface CorePluginsResponse {
   ok: boolean;
+  platform?: string;
   totalHotReloads: number;
   plugins: Array<{
     id: string;
     name: string;
     version: string;
     origin: "builtin" | "user";
+    enabled?: boolean;
+    triggers?: string[];
+    platforms?: string[];
     reloadCount: number;
     error?: string;
   }>;
@@ -534,6 +538,162 @@ async function cmdDoctor(): Promise<void> {
   );
 }
 
+export async function bundlePortablePlugin(
+  entryFile: string,
+  explicitOutFile?: string
+): Promise<{ outPath: string; code: string; bytes: number }> {
+  const resolvedEntry = path.resolve(entryFile);
+  if (!existsSync(resolvedEntry) || !statSync(resolvedEntry).isFile()) {
+    throw new Error(`Plugin entry file not found: ${resolvedEntry}`);
+  }
+
+  const defaultOutName =
+    path.basename(resolvedEntry).replace(/\.(?:ts|mts|js|mjs)$/i, "") + ".nexplugin.js";
+  const resolvedOut = explicitOutFile
+    ? path.resolve(explicitOutFile)
+    : path.join(path.dirname(resolvedEntry), defaultOutName);
+
+  const sdkIndexPath = path.resolve(import.meta.dir, "../packages/sdk/src/index.ts");
+  const virtualEntryNamespace = "nexime-portable-entry";
+
+  const buildRes = await Bun.build({
+    entrypoints: ["virtual:nexime-plugin-entry.ts"],
+    target: "browser",
+    format: "iife",
+    minify: false,
+    plugins: [
+      {
+        name: "nexime-portable-plugin-bundler",
+        setup(build) {
+          build.onResolve({ filter: /^virtual:nexime-plugin-entry\.ts$/ }, () => ({
+            path: "entry.ts",
+            namespace: virtualEntryNamespace,
+          }));
+          build.onLoad({ filter: /.*/, namespace: virtualEntryNamespace }, () => ({
+            loader: "ts",
+            resolveDir: path.dirname(resolvedEntry),
+            contents: `
+              const __g = globalThis as { __neximeRegisterPlugin?: (p: unknown) => void };
+              const __origRegister = __g.__neximeRegisterPlugin;
+              let __didRegister = false;
+              __g.__neximeRegisterPlugin = (plugin: unknown) => {
+                __didRegister = true;
+                if (typeof __origRegister === "function") {
+                  __origRegister(plugin);
+                }
+              };
+              import * as __pluginMod from ${JSON.stringify(resolvedEntry)};
+              if (__origRegister === undefined) {
+                delete __g.__neximeRegisterPlugin;
+              } else {
+                __g.__neximeRegisterPlugin = __origRegister;
+              }
+              const __exported = (__pluginMod as { default?: unknown; plugin?: unknown }).default ??
+                (__pluginMod as { plugin?: unknown }).plugin;
+              if (!__didRegister && __exported && typeof __origRegister === "function") {
+                __origRegister(__exported);
+              }
+            `,
+          }));
+          build.onResolve({ filter: /^@nexime\/sdk$/ }, () => ({
+            path: sdkIndexPath,
+          }));
+        },
+      },
+    ],
+  });
+
+  if (!buildRes.success || buildRes.outputs.length === 0) {
+    const logs = buildRes.logs.map((l) => l.message).join("\n");
+    throw new Error(`Failed to bundle plugin ${resolvedEntry}:\n${logs}`);
+  }
+
+  const rawJs = await buildRes.outputs[0].text();
+  const banner = `// Nexime Portable Cross-Platform Plugin Bundle (.nexplugin.js)\n// Targets: Linux Desktop | Windows Desktop | Android QuickJS/WebView\n`;
+  const finalCode = banner + rawJs;
+
+  mkdirSync(path.dirname(resolvedOut), { recursive: true });
+  writeFileSync(resolvedOut, finalCode, "utf8");
+  const bytes = Buffer.byteLength(finalCode, "utf8");
+  return { outPath: resolvedOut, code: finalCode, bytes };
+}
+
+async function cmdPlugin(subArgs: string[]): Promise<void> {
+  const action = subArgs[0] || "list";
+  if (action === "bundle") {
+    let entry: string | undefined;
+    let outFile: string | undefined;
+    for (let i = 1; i < subArgs.length; i++) {
+      const arg = subArgs[i];
+      if (arg === "-o" || arg === "--out" || arg === "--outfile") {
+        outFile = subArgs[++i];
+      } else if (!arg.startsWith("-") && !entry) {
+        entry = arg;
+      }
+    }
+    if (!entry) {
+      console.error(
+        "Usage: bun run cli plugin bundle <entry.ts> [-o <out.nexplugin.js>]"
+      );
+      process.exit(1);
+    }
+    const res = await bundlePortablePlugin(entry, outFile);
+    console.log(
+      `[nexime-cli] Bundled portable cross-platform plugin -> ${res.outPath} (${formatBytes(res.bytes)})`
+    );
+    return;
+  }
+
+  if (action === "list") {
+    const resp = await fetchJsonWithTimeout<CorePluginsResponse>(
+      `${getCoreOrigin()}/api/plugins`
+    );
+    if (!resp?.ok) {
+      console.log(
+        `Core daemon offline. User plugins directory: ${getUserPluginsDir()}`
+      );
+      return;
+    }
+    console.log(`Loaded Plugins (${resp.plugins.length}, platform=${resp.platform || "linux"}):`);
+    for (const p of resp.plugins) {
+      const state = p.enabled === false ? "[OFF]" : "[ON ]";
+      const tag = p.origin === "user" ? "user" : "core";
+      console.log(`  ${state} ${p.id.padEnd(14)} v${p.version.padEnd(6)} (${tag}) ${p.name}`);
+    }
+    return;
+  }
+
+  console.error(`[nexime-cli] Unknown plugin subcommand '${action}'. Use 'bundle' or 'list'.`);
+  process.exit(1);
+}
+
+async function cmdSettings(noOpen = false): Promise<void> {
+  const core = await fetchJsonWithTimeout<CoreStatusResponse>(`${getCoreOrigin()}/api/status`, 800);
+  const origin = core?.httpOrigin || getCoreOrigin();
+  const settingsUrl = `${origin.replace(/\/+$/, "")}/settings`;
+  console.log(`Nexime Shared Cross-Platform Settings & Plugin Center:`);
+  console.log(`  ${settingsUrl}`);
+
+  if (noOpen) return;
+  try {
+    if (process.platform === "win32") {
+      const p = Bun.spawn(["cmd", "/c", "start", "", settingsUrl], {
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      p.unref?.();
+    } else if (process.platform === "darwin") {
+      const p = Bun.spawn(["open", settingsUrl], { stdout: "ignore", stderr: "ignore" });
+      p.unref?.();
+    } else if (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) {
+      const p = Bun.spawn(["xdg-open", settingsUrl], { stdout: "ignore", stderr: "ignore" });
+      p.unref?.();
+    }
+  } catch {
+    // URL already printed to stdout
+  }
+}
+
 function printUsage(): void {
   console.log(`Nexime CLI
 
@@ -542,12 +702,15 @@ Usage:
   bun run cli <command>
 
 Commands:
-  status [--json]          Show live Nexime Core, plugins, overlay, and Qwen3 LLM RSS/sleep state
-  schema [id]              List schemas or switch active schema (microsoft|xiaohe|ziranma|sogou|moqi|quanpin)
-  sleep                    Hibernate Qwen3 LLM daemon immediately to free RAM/VRAM
-  wakeup                   Warm up Qwen3 LLM daemon into memory
-  doctor                   Check Bun, fcitx5 libnexime.so, Wayland, dictionaries, GGUF, and systemd units
-  help                     Show this help message
+  status [--json]                         Show live Nexime Core, plugins, overlay, and Qwen3 LLM state
+  schema [id]                             List schemas or switch active schema (microsoft|xiaohe|ziranma|sogou|moqi|quanpin|chiboard)
+  settings [--no-open]                    Print and open the shared cross-platform Settings & Plugin Center (/settings)
+  plugin list                             List built-in and user plugins with enabled status
+  plugin bundle <entry.ts> [-o <out.js>]  Bundle a @nexime/sdk plugin into a zero-import portable .nexplugin.js
+  sleep                                   Hibernate Qwen3 LLM daemon immediately to free RAM/VRAM
+  wakeup                                  Warm up Qwen3 LLM daemon into memory
+  doctor                                  Check Bun, fcitx5 libnexime.so, Wayland, dictionaries, GGUF, and systemd units
+  help                                    Show this help message
 `);
 }
 
@@ -561,6 +724,13 @@ async function main(): Promise<void> {
       break;
     case "schema":
       await cmdSchema(args[1]);
+      break;
+    case "settings":
+      await cmdSettings(args.includes("--no-open") || args.includes("--print"));
+      break;
+    case "plugin":
+    case "plugins":
+      await cmdPlugin(args.slice(1));
       break;
     case "sleep":
       await cmdPower("sleep");

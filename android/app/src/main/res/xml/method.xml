@@ -5,15 +5,23 @@
     android:supportsSwitchingToNextInputMethod="true">
 
     <subtype
+        android:imeSubtypeExtraValue="KeyboardLayoutSet=qwerty,AsciiCapable,EmojiCapable"
         android:imeSubtypeLocale="zh_CN"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
-        android:label="@string/subtype_zh_shuangpin" />
+        android:label="@string/subtype_zh_shuangpin"
+        android:languageTag="zh-CN"
+        android:overridesImplicitlyEnabledSubtype="false"
+        android:subtypeId="0x1001" />
 
     <subtype
+        android:imeSubtypeExtraValue="KeyboardLayoutSet=qwerty,AsciiCapable,EmojiCapable"
         android:imeSubtypeLocale="en_US"
         android:imeSubtypeMode="keyboard"
         android:isAsciiCapable="true"
-        android:label="@string/subtype_en_us" />
+        android:label="@string/subtype_en_us"
+        android:languageTag="en-US"
+        android:overridesImplicitlyEnabledSubtype="false"
+        android:subtypeId="0x1002" />
 
 </input-method>

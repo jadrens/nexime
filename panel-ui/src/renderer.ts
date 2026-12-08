@@ -5,6 +5,26 @@ import type {
   RichAttachment,
   RichCandidate,
 } from "@nexime/sdk";
+import {
+  ALLOWED_ATTRIBUTES,
+  ALLOWED_HTML_AND_SVG_TAGS,
+  BLOCKED_HTML_TAGS,
+  buildBadgeView,
+  buildGridTileView,
+  buildListCandidateView,
+  buildRichCardView,
+  computePanelMaxWidth,
+  escapeHtml,
+  estimateHorizontalCandidatesWidth,
+  HORIZONTAL_COMFORT_MAX_W,
+  isSafeSvgDataUri,
+  renderHeaderView,
+  shouldShowPreview,
+  SVG_DEF_ID_TAGS,
+  type ViewBuilderContext,
+} from "./renderer_views";
+
+export { computePanelMaxWidth, escapeHtml, estimateHorizontalCandidatesWidth };
 
 export type PanelClientEvent =
   | { type: "select_on_page"; ic: string; index: number }
@@ -23,322 +43,6 @@ export interface PanelRendererOptions {
   assetOrigin?: string;
   onEvent?: (event: PanelClientEvent) => void;
   onAfterRender?: (state: RenderState) => void;
-}
-
-const SCHEMA_SHORT_MAP: Record<string, string> = {
-  微软双拼: "微拼",
-  小鹤双拼: "小鹤",
-  自然码双拼: "自然",
-  搜狗双拼: "搜狗",
-  墨奇双拼: "墨奇",
-};
-
-const BLOCKED_HTML_TAGS = new Set<string>([
-  "script",
-  "iframe",
-  "frame",
-  "frameset",
-  "object",
-  "embed",
-  "applet",
-  "base",
-  "link",
-  "meta",
-  "title",
-  "style",
-  "noscript",
-  "template",
-  "form",
-  "input",
-  "textarea",
-  "select",
-  "option",
-  "optgroup",
-  "datalist",
-  "output",
-  "portal",
-  "fencedframe",
-  "audio",
-  "video",
-  "source",
-  "track",
-  "canvas",
-  "math",
-  "foreignobject",
-  "animate",
-  "animatemotion",
-  "animatetransform",
-  "set",
-  "mpath",
-  "use",
-  "feimage",
-  "handler",
-  "listener",
-]);
-
-const ALLOWED_HTML_AND_SVG_TAGS = new Set<string>([
-  "div",
-  "span",
-  "p",
-  "br",
-  "hr",
-  "b",
-  "strong",
-  "i",
-  "em",
-  "u",
-  "s",
-  "del",
-  "ins",
-  "mark",
-  "small",
-  "sub",
-  "sup",
-  "code",
-  "pre",
-  "kbd",
-  "samp",
-  "var",
-  "blockquote",
-  "ul",
-  "ol",
-  "li",
-  "dl",
-  "dt",
-  "dd",
-  "table",
-  "thead",
-  "tbody",
-  "tfoot",
-  "tr",
-  "th",
-  "td",
-  "caption",
-  "colgroup",
-  "col",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "button",
-  "img",
-  "a",
-  "abbr",
-  "cite",
-  "q",
-  "time",
-  "dfn",
-  "ruby",
-  "rt",
-  "rp",
-  "bdi",
-  "bdo",
-  "wbr",
-  "details",
-  "summary",
-  "figure",
-  "figcaption",
-  "meter",
-  "progress",
-  "section",
-  "article",
-  "header",
-  "footer",
-  "aside",
-  "main",
-  "nav",
-  // Safe inline SVG vector elements
-  "svg",
-  "g",
-  "path",
-  "rect",
-  "circle",
-  "ellipse",
-  "line",
-  "polyline",
-  "polygon",
-  "text",
-  "tspan",
-  "defs",
-  "lineargradient",
-  "radialgradient",
-  "stop",
-  "clippath",
-  "mask",
-  "pattern",
-  "symbol",
-]);
-
-const SVG_DEF_ID_TAGS = new Set<string>([
-  "lineargradient",
-  "radialgradient",
-  "clippath",
-  "mask",
-  "pattern",
-  "symbol",
-]);
-
-const ALLOWED_ATTRIBUTES = new Set<string>([
-  "class",
-  "title",
-  "role",
-  "aria-label",
-  "aria-hidden",
-  "dir",
-  "lang",
-  "align",
-  "valign",
-  "width",
-  "height",
-  "colspan",
-  "rowspan",
-  "span",
-  "alt",
-  "disabled",
-  "value",
-  "max",
-  "min",
-  "low",
-  "high",
-  "optimum",
-  "open",
-  // SVG presentation attributes
-  "xmlns",
-  "viewbox",
-  "preserveaspectratio",
-  "d",
-  "fill",
-  "fill-opacity",
-  "fill-rule",
-  "stroke",
-  "stroke-width",
-  "stroke-opacity",
-  "stroke-linecap",
-  "stroke-linejoin",
-  "stroke-dasharray",
-  "stroke-dashoffset",
-  "opacity",
-  "transform",
-  "cx",
-  "cy",
-  "r",
-  "rx",
-  "ry",
-  "x",
-  "y",
-  "x1",
-  "y1",
-  "x2",
-  "y2",
-  "points",
-  "offset",
-  "stop-color",
-  "stop-opacity",
-  "gradientunits",
-  "gradienttransform",
-  "patternunits",
-  "clippathunits",
-  "text-anchor",
-  "dominant-baseline",
-  "font-size",
-  "font-weight",
-  "font-family",
-  "letter-spacing",
-]);
-
-export function escapeHtml(raw: string): string {
-  return String(raw)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function isSafeSvgDataUri(uri: string): boolean {
-  const commaIdx = uri.indexOf(",");
-  if (commaIdx < 0) return false;
-  const meta = uri.slice(0, commaIdx).toLowerCase();
-  const payload = uri.slice(commaIdx + 1);
-  let decoded = payload;
-  try {
-    if (meta.includes(";base64")) {
-      decoded = typeof atob === "function" ? atob(payload) : payload;
-    } else {
-      decoded = decodeURIComponent(payload);
-    }
-  } catch {
-    return false;
-  }
-  return !/<\s*(?:script|foreignobject|iframe|object|embed)\b|javascript\s*:|vbscript\s*:|\bon[a-z]+\s*=/i.test(
-    decoded
-  );
-}
-
-function formatSchemaLabel(state: RenderState): string {
-  const raw = (state.schemaShortName || state.schemaName || state.schemaId || "").trim();
-  if (!raw) return "";
-  return SCHEMA_SHORT_MAP[raw] ?? raw;
-}
-
-function clamp(n: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, n));
-}
-
-function getDisplayPage(state: RenderState): { current: number; total: number } {
-  const total = Math.max(1, state.totalPages || 1);
-  if (state.page <= 0) {
-    return { current: 1, total };
-  }
-  if (state.pageSize > 0 && typeof state.globalCursor === "number") {
-    const zeroBasedFromCursor = Math.floor(state.globalCursor / state.pageSize);
-    if (state.page === zeroBasedFromCursor) {
-      return { current: clamp(state.page + 1, 1, total), total };
-    }
-    if (state.page === zeroBasedFromCursor + 1) {
-      return { current: clamp(state.page, 1, total), total };
-    }
-  }
-  // Default: `page` in RenderState is 0-indexed alongside cursorInPage & globalCursor
-  return { current: clamp(state.page + 1, 1, total), total };
-}
-
-function shouldShowInline(rich: RichAttachment | undefined, layout: RenderState["layout"]): boolean {
-  if (!rich || layout === "grid") return false;
-  if (rich.placement === "inline") return true;
-  if (rich.placement === "grid-tile") return false;
-  if (rich.placement === "preview") {
-    // Still show compact color dot on the candidate row if colorHex is present
-    return Boolean(rich.colorHex);
-  }
-  if (rich.kind === "color" || Boolean(rich.colorHex)) return true;
-  if (
-    rich.kind === "image" &&
-    !rich.title &&
-    !rich.subtitle &&
-    !rich.html &&
-    (rich.width ?? 32) <= 48
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function shouldShowPreview(rich: RichAttachment | undefined, layout: RenderState["layout"]): boolean {
-  if (!rich) return false;
-  if (rich.placement === "preview") return true;
-  if (rich.placement === "inline" || rich.placement === "grid-tile") return false;
-  if (layout === "grid") return Boolean(rich.pinned && (rich.html || rich.title));
-  if (rich.kind === "card" || rich.kind === "html") return true;
-  if (rich.kind === "color") {
-    return Boolean(rich.html || rich.title || rich.subtitle || rich.footer);
-  }
-  if (rich.kind === "image") {
-    return Boolean(rich.title || rich.subtitle || rich.html || (rich.width ?? 120) > 48);
-  }
-  return false;
 }
 
 export class PanelRenderer {
@@ -427,6 +131,14 @@ export class PanelRenderer {
     this.root.append(this.scopedStyleEl, this.cardEl);
 
     this.bindInteractions();
+  }
+
+  private viewCtx(): ViewBuilderContext {
+    return {
+      resolveUrl: (url, allowImageData) => this.resolveUrl(url, allowImageData),
+      sanitizeHtmlFragment: (html) => this.sanitizeHtmlFragment(html),
+      gridImgCache: this.gridImgCache,
+    };
   }
 
   public getState(): RenderState | null {
@@ -556,10 +268,7 @@ export class PanelRenderer {
         }
 
         if (attrName.startsWith("data-")) {
-          if (
-            attrName === "data-nexime-index" ||
-            attrName === "data-nexime-page"
-          ) {
+          if (attrName === "data-nexime-index" || attrName === "data-nexime-page") {
             el.removeAttribute(attr.name);
           }
           continue;
@@ -669,7 +378,6 @@ export class PanelRenderer {
       const target = e.target instanceof Element ? e.target : null;
       if (!target) return false;
 
-      // 1. Custom HTML [data-nexime-commit="..."]
       const commitEl = target.closest<HTMLElement>("[data-nexime-commit]");
       if (commitEl && this.root.contains(commitEl)) {
         e.preventDefault();
@@ -682,7 +390,6 @@ export class PanelRenderer {
         return true;
       }
 
-      // 2. Custom HTML [data-nexime-plugin="..."]
       const pluginEl = target.closest<HTMLElement>("[data-nexime-plugin]");
       if (pluginEl && this.root.contains(pluginEl)) {
         e.preventDefault();
@@ -724,7 +431,6 @@ export class PanelRenderer {
         return true;
       }
 
-      // 3. Paging buttons [data-nexime-page="-1" | "1"]
       const pageBtn = target.closest<HTMLButtonElement>("[data-nexime-page]");
       if (pageBtn && this.root.contains(pageBtn)) {
         e.preventDefault();
@@ -740,7 +446,6 @@ export class PanelRenderer {
         return true;
       }
 
-      // 4. Candidate item [data-nexime-index="i"]
       const candEl = target.closest<HTMLElement>("[data-nexime-index]");
       if (candEl && this.root.contains(candEl)) {
         e.preventDefault();
@@ -759,8 +464,6 @@ export class PanelRenderer {
       return false;
     };
 
-    // Handle primary-button press immediately on mousedown inside Layer-Shell overlay
-    // while preventing focus steal / text selection.
     this.root.addEventListener("mousedown", (e: MouseEvent) => {
       e.preventDefault();
       if (e.button !== 0) return;
@@ -769,7 +472,6 @@ export class PanelRenderer {
       }
     });
 
-    // Fallback for synthetic .click() calls when no preceding mousedown fired
     this.root.addEventListener("click", (e: MouseEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       const anchorEl = target?.closest("a[href]");
@@ -796,7 +498,7 @@ export class PanelRenderer {
     (this.cardEl.style as any).zoom = scale !== 1 ? String(scale) : "";
 
     const screenW = state.anchor?.screenW > 0 ? state.anchor.screenW : 1920;
-    const maxW = Math.max(240, Math.min(760, screenW - 16));
+    const maxW = computePanelMaxWidth(screenW);
     this.root.style.setProperty("--nx-max-w", `${maxW}px`);
 
     if (!state.visible) {
@@ -805,7 +507,8 @@ export class PanelRenderer {
       return;
     }
 
-    const effectiveLayout = state.layout || "horizontal";
+    const requestedLayout = state.layout || "horizontal";
+    let effectiveLayout: RenderState["layout"] = requestedLayout;
     const candidates = state.candidates ?? [];
 
     this.root.dataset.visible = "true";
@@ -813,13 +516,13 @@ export class PanelRenderer {
     this.cardEl.dataset.layout = effectiveLayout;
 
     this.updateScopedCss(state);
-    this.renderHeader(state);
+    renderHeaderView(this.preeditEl, this.metaBarEl, state);
     this.renderWidgetSlot(
       this.slotHeaderEl,
       (state.widgets ?? []).filter((w) => w.slot === "header"),
       "header"
     );
-    this.renderCandidates(state);
+    this.renderCandidates(state, effectiveLayout);
     this.renderAsideAndPreviews(state);
     this.renderWidgetSlot(
       this.slotFooterEl,
@@ -833,7 +536,65 @@ export class PanelRenderer {
     this.candidatesWrapEl.style.display =
       candidates.length === 0 && hasAside ? "none" : "";
 
+    if (
+      requestedLayout === "horizontal" &&
+      this.shouldAutoSwitchToVertical(candidates, maxW, scale)
+    ) {
+      effectiveLayout = "vertical";
+      this.cardEl.dataset.layout = "vertical";
+      this.candidatesEl.dataset.layout = "vertical";
+      this.bodyEl.dataset.stackAside = "false";
+    }
+
+    if (
+      hasAside &&
+      this.bodyEl.dataset.stackAside === "false" &&
+      this.bodyEl.clientWidth > 0 &&
+      this.bodyEl.scrollWidth > this.bodyEl.clientWidth + 1
+    ) {
+      this.bodyEl.dataset.stackAside = "true";
+    }
+
     this.onAfterRender?.(state);
+  }
+
+  private shouldAutoSwitchToVertical(
+    candidates: readonly RichCandidate[],
+    maxW: number,
+    scale: number
+  ): boolean {
+    if (candidates.length <= 1) {
+      return false;
+    }
+
+    const horizontalBudget = Math.min(maxW, HORIZONTAL_COMFORT_MAX_W);
+
+    const candScrollW = this.candidatesEl.scrollWidth;
+    const candClientW = this.candidatesEl.clientWidth;
+    const cardScrollW = this.cardEl.scrollWidth;
+    const cardClientW = this.cardEl.clientWidth;
+
+    if (candScrollW > 0 || candClientW > 0) {
+      if (candClientW > 0 && candScrollW > candClientW + 1) {
+        return true;
+      }
+      if (cardClientW > 0 && cardScrollW > cardClientW + 1) {
+        return true;
+      }
+      const visualRowW = candScrollW * scale + 10 * scale + 6;
+      if (visualRowW > horizontalBudget) {
+        return true;
+      }
+      const texts = this.candidatesEl.querySelectorAll<HTMLElement>(".nx-cand-text");
+      for (const el of texts) {
+        if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    return estimateHorizontalCandidatesWidth(candidates, scale) > horizontalBudget;
   }
 
   private updateScopedCss(state: RenderState): void {
@@ -855,126 +616,6 @@ export class PanelRenderer {
     if (merged !== this.lastScopedCss) {
       this.lastScopedCss = merged;
       this.scopedStyleEl.textContent = merged;
-    }
-  }
-
-  private renderHeader(state: RenderState): void {
-    // 1. Segmented preedit + cursor caret
-    this.preeditEl.replaceChildren();
-    const displayPreedit = state.preedit || state.rawInput || "";
-
-    if (displayPreedit.startsWith("/")) {
-      const spaceIdx = displayPreedit.indexOf(" ");
-      const cmdPart = spaceIdx === -1 ? displayPreedit : displayPreedit.slice(0, spaceIdx);
-      const argPart = spaceIdx === -1 ? "" : displayPreedit.slice(spaceIdx + 1);
-
-      const cmdSpan = document.createElement("span");
-      cmdSpan.className = "nx-syl nx-syl-cmd";
-      cmdSpan.textContent = cmdPart;
-      this.preeditEl.appendChild(cmdSpan);
-
-      if (spaceIdx !== -1) {
-        const sp = document.createElement("span");
-        sp.className = "nx-syl-sep";
-        sp.textContent = " ";
-        this.preeditEl.appendChild(sp);
-      }
-
-      if (argPart) {
-        const argSpan = document.createElement("span");
-        argSpan.className = "nx-syl";
-        argSpan.textContent = argPart;
-        this.preeditEl.appendChild(argSpan);
-      }
-    } else if (displayPreedit.length > 0) {
-      const tokens = displayPreedit.split(/('|\s+)/);
-      for (const tok of tokens) {
-        if (!tok) continue;
-        if (tok === "'") {
-          const sep = document.createElement("span");
-          sep.className = "nx-syl-sep";
-          sep.textContent = "'";
-          this.preeditEl.appendChild(sep);
-        } else if (/^\s+$/.test(tok)) {
-          const sp = document.createElement("span");
-          sp.className = "nx-syl-sep";
-          sp.textContent = " ";
-          this.preeditEl.appendChild(sp);
-        } else {
-          const syl = document.createElement("span");
-          syl.className = "nx-syl";
-          syl.textContent = tok;
-          this.preeditEl.appendChild(syl);
-        }
-      }
-    } else if (state.auxUp) {
-      const aux = document.createElement("span");
-      aux.className = "nx-syl";
-      aux.textContent = state.auxUp;
-      this.preeditEl.appendChild(aux);
-    }
-
-    const caret = document.createElement("span");
-    caret.className = "nx-caret";
-    caret.setAttribute("aria-hidden", "true");
-    this.preeditEl.appendChild(caret);
-
-    // 2. Compact meta bar + pager (only when totalPages > 1)
-    this.metaBarEl.replaceChildren();
-
-    if (state.subMode === "En") {
-      const subPill = document.createElement("span");
-      subPill.className = "nx-pill nx-pill-submode";
-      subPill.textContent = "En";
-      this.metaBarEl.appendChild(subPill);
-    }
-
-    const schemaLabel = formatSchemaLabel(state);
-    if (schemaLabel) {
-      const schemaPill = document.createElement("span");
-      schemaPill.className = "nx-pill nx-pill-schema";
-      schemaPill.textContent = schemaLabel;
-      this.metaBarEl.appendChild(schemaPill);
-    }
-
-    if (state.phase === "async_done") {
-      const aiDot = document.createElement("span");
-      aiDot.className = "nx-ai-dot";
-      aiDot.textContent = "✦";
-      aiDot.title =
-        typeof state.latencyMs === "number" && Number.isFinite(state.latencyMs)
-          ? `AI ${Math.round(state.latencyMs)}ms`
-          : "AI";
-      this.metaBarEl.appendChild(aiDot);
-    }
-
-    if (state.totalPages > 1) {
-      const { current, total } = getDisplayPage(state);
-      const pager = document.createElement("div");
-      pager.className = "nx-pager";
-
-      const prevBtn = document.createElement("button");
-      prevBtn.type = "button";
-      prevBtn.className = "nx-page-btn";
-      prevBtn.dataset.neximePage = "-1";
-      prevBtn.disabled = current <= 1;
-      prevBtn.title = "上一页";
-      prevBtn.textContent = "‹";
-
-      const pageText = document.createElement("span");
-      pageText.className = "nx-page-text";
-      pageText.textContent = `${current}/${total}`;
-
-      const nextBtn = document.createElement("button");
-      nextBtn.type = "button";
-      nextBtn.className = "nx-page-btn";
-      nextBtn.dataset.neximePage = "1";
-      nextBtn.disabled = current >= total;
-      nextBtn.title = "下一页";
-      nextBtn.textContent = "›";
-
-      pager.append(prevBtn, pageText, nextBtn);
-      this.metaBarEl.appendChild(pager);
     }
   }
 
@@ -1003,16 +644,19 @@ export class PanelRenderer {
     }
   }
 
-  private renderCandidates(state: RenderState): void {
-    const layout = state.layout || "horizontal";
+  private renderCandidates(
+    state: RenderState,
+    layout: RenderState["layout"] = state.layout || "horizontal"
+  ): void {
     this.candidatesEl.dataset.layout = layout;
     this.candidatesEl.replaceChildren();
 
     const list = state.candidates ?? [];
+    const vCtx = this.viewCtx();
     if (layout === "grid") {
       for (let i = 0; i < list.length; i++) {
         this.candidatesEl.appendChild(
-          this.buildGridTile(list[i], i, i === state.cursorInPage)
+          buildGridTileView(vCtx, list[i], i, i === state.cursorInPage)
         );
       }
       return;
@@ -1020,148 +664,13 @@ export class PanelRenderer {
 
     for (let i = 0; i < list.length; i++) {
       this.candidatesEl.appendChild(
-        this.buildListCandidate(list[i], i, i === state.cursorInPage, layout)
+        buildListCandidateView(vCtx, list[i], i, i === state.cursorInPage, layout)
       );
     }
   }
 
-  private buildListCandidate(
-    cand: RichCandidate,
-    index: number,
-    active: boolean,
-    layout: RenderState["layout"]
-  ): HTMLDivElement {
-    const row = document.createElement("div");
-    row.className = "nx-cand";
-    row.dataset.neximeIndex = String(index);
-    row.dataset.active = active ? "true" : "false";
-    if (cand.source) {
-      row.dataset.source = cand.source;
-    }
-
-    const main = document.createElement("div");
-    main.className = "nx-cand-main";
-
-    const idxSpan = document.createElement("span");
-    idxSpan.className = "nx-cand-idx";
-    idxSpan.textContent = String(index + 1);
-    main.appendChild(idxSpan);
-
-    // Inline rich attachment before or alongside text (e.g. /color swatch)
-    if (shouldShowInline(cand.rich, layout) && cand.rich) {
-      const rich = cand.rich;
-      if (rich.colorHex) {
-        const swatch = document.createElement("span");
-        swatch.className = "nx-inline-swatch";
-        swatch.style.backgroundColor = rich.colorHex;
-        main.appendChild(swatch);
-      }
-      if (rich.imageUrl && rich.placement !== "preview") {
-        const safeSrc = this.resolveUrl(rich.imageUrl, true);
-        if (safeSrc) {
-          const img = document.createElement("img");
-          img.className = "nx-inline-thumb";
-          img.src = safeSrc;
-          img.alt = String(rich.imageAlt || cand.displayText || cand.text || "");
-          const w = clamp(rich.width ?? 18, 14, 22);
-          const h = clamp(rich.height ?? 18, 14, 22);
-          img.style.width = `${w}px`;
-          img.style.height = `${h}px`;
-          main.appendChild(img);
-        }
-      }
-      if (rich.html && rich.placement === "inline") {
-        const inlineHtml = document.createElement("span");
-        inlineHtml.className = "nx-inline-html";
-        inlineHtml.replaceChildren(this.sanitizeHtmlFragment(rich.html));
-        main.appendChild(inlineHtml);
-      }
-    }
-
-    const textSpan = document.createElement("span");
-    textSpan.className = "nx-cand-text";
-    textSpan.textContent = String(cand.displayText || cand.text || "");
-    main.appendChild(textSpan);
-
-    row.appendChild(main);
-
-    if (cand.comment) {
-      const commentSpan = document.createElement("span");
-      commentSpan.className = "nx-cand-comment";
-      commentSpan.textContent = String(cand.comment);
-      row.appendChild(commentSpan);
-    }
-
-    return row;
-  }
-
-  private buildGridTile(
-    cand: RichCandidate,
-    index: number,
-    active: boolean
-  ): HTMLDivElement {
-    const tile = document.createElement("div");
-    tile.className = "nx-grid-tile";
-    tile.dataset.neximeIndex = String(index);
-    tile.dataset.active = active ? "true" : "false";
-
-    const idxBadge = document.createElement("span");
-    idxBadge.className = "nx-grid-idx";
-    idxBadge.textContent = String(index + 1);
-    tile.appendChild(idxBadge);
-
-    const media = document.createElement("div");
-    media.className = "nx-grid-media";
-
-    const imgUrl = cand.rich?.imageUrl ? this.resolveUrl(cand.rich.imageUrl, true) : "";
-    if (imgUrl) {
-      let img = this.gridImgCache.get(imgUrl);
-      if (!img || img.isConnected) {
-        img = document.createElement("img");
-        img.className = "nx-grid-img";
-        img.src = imgUrl;
-        this.gridImgCache.set(imgUrl, img);
-        if (this.gridImgCache.size > 64) {
-          const oldest = this.gridImgCache.keys().next().value;
-          if (oldest) this.gridImgCache.delete(oldest);
-        }
-      }
-      img.alt = String(cand.rich?.imageAlt || cand.displayText || cand.text || "");
-      media.appendChild(img);
-    } else if (cand.rich?.html) {
-      media.replaceChildren(this.sanitizeHtmlFragment(cand.rich.html));
-    } else if (cand.rich?.colorHex) {
-      const swatch = document.createElement("div");
-      swatch.style.width = "44px";
-      swatch.style.height = "44px";
-      swatch.style.borderRadius = "8px";
-      swatch.style.backgroundColor = cand.rich.colorHex;
-      media.appendChild(swatch);
-    } else {
-      const fallback = document.createElement("span");
-      fallback.style.fontSize = "20px";
-      fallback.textContent = String(cand.displayText || cand.text || "");
-      media.appendChild(fallback);
-    }
-
-    tile.appendChild(media);
-
-    const caption = document.createElement("div");
-    caption.className = "nx-grid-caption";
-    caption.textContent = String(
-      cand.rich?.title || cand.displayText || cand.comment || cand.text || ""
-    );
-    tile.appendChild(caption);
-
-    return tile;
-  }
-
   private buildBadge(badge: CandidateBadge): HTMLSpanElement {
-    const el = document.createElement("span");
-    el.className = "nx-badge";
-    el.dataset.tone = badge.tone || "muted";
-    el.textContent = badge.text;
-    return el;
+    return buildBadgeView(badge);
   }
 
   private renderAsideAndPreviews(state: RenderState): void {
@@ -1172,7 +681,6 @@ export class PanelRenderer {
 
     const candidates = state.candidates ?? [];
 
-    // 1. Pinned preview attachments across current page
     for (let i = 0; i < candidates.length; i++) {
       const c = candidates[i];
       if (c.rich?.pinned && shouldShowPreview(c.rich, state.layout)) {
@@ -1181,7 +689,6 @@ export class PanelRenderer {
       }
     }
 
-    // 2. Highlighted candidate preview attachment
     const activeIdx = state.cursorInPage;
     if (
       activeIdx >= 0 &&
@@ -1235,83 +742,9 @@ export class PanelRenderer {
       this.asideEl.appendChild(box);
     }
 
+    const vCtx = this.viewCtx();
     for (const { rich, cand } of previewAttachments) {
-      this.asideEl.appendChild(this.buildRichCard(rich, cand));
+      this.asideEl.appendChild(buildRichCardView(vCtx, rich, cand));
     }
-  }
-
-  private buildRichCard(rich: RichAttachment, cand: RichCandidate): HTMLDivElement {
-    const card = document.createElement("div");
-    card.className = "nx-rich-card";
-    card.dataset.richKind = rich.kind;
-
-    if (rich.title || rich.subtitle || rich.colorHex) {
-      const head = document.createElement("div");
-      head.className = "nx-rich-head";
-
-      const titles = document.createElement("div");
-      titles.className = "nx-rich-titles";
-
-      if (rich.title) {
-        const t = document.createElement("div");
-        t.className = "nx-rich-title";
-        t.textContent = String(rich.title);
-        titles.appendChild(t);
-      }
-      if (rich.subtitle) {
-        const sub = document.createElement("div");
-        sub.className = "nx-rich-subtitle";
-        sub.textContent = String(rich.subtitle);
-        titles.appendChild(sub);
-      }
-      head.appendChild(titles);
-
-      if (rich.colorHex) {
-        const swatch = document.createElement("div");
-        swatch.className = "nx-rich-swatch-lg";
-        swatch.style.backgroundColor = rich.colorHex;
-        head.appendChild(swatch);
-      }
-
-      card.appendChild(head);
-    }
-
-    if (rich.imageUrl) {
-      const safeSrc = this.resolveUrl(rich.imageUrl, true);
-      if (safeSrc) {
-        const wrap = document.createElement("div");
-        wrap.className = "nx-rich-img-wrap";
-        const img = document.createElement("img");
-        img.className = "nx-rich-img";
-        img.src = safeSrc;
-        img.alt = String(
-          rich.imageAlt || rich.title || cand.displayText || cand.text || ""
-        );
-        if (rich.width) {
-          img.style.maxWidth = `${clamp(rich.width, 32, 180)}px`;
-        }
-        if (rich.height) {
-          img.style.maxHeight = `${clamp(rich.height, 32, 120)}px`;
-        }
-        wrap.appendChild(img);
-        card.appendChild(wrap);
-      }
-    }
-
-    if (rich.html) {
-      const htmlBox = document.createElement("div");
-      htmlBox.className = "nx-rich-html";
-      htmlBox.replaceChildren(this.sanitizeHtmlFragment(rich.html));
-      card.appendChild(htmlBox);
-    }
-
-    if (rich.footer) {
-      const foot = document.createElement("div");
-      foot.className = "nx-rich-footer";
-      foot.textContent = String(rich.footer);
-      card.appendChild(foot);
-    }
-
-    return card;
   }
 }

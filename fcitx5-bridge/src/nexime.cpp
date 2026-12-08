@@ -1,28 +1,18 @@
 #include "nexime.h"
 
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <chrono>
-#include <climits>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <poll.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
-#include <sys/time.h>
-#include <sys/un.h>
 #include <unistd.h>
 #include <utility>
 #include <vector>
 
 #include <fcitx-utils/capabilityflags.h>
-#include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/keysym.h>
-#include <fcitx-utils/textformatflags.h>
 #include <fcitx/inputcontextmanager.h>
-#include <fcitx/inputpanel.h>
 
 #include "input-method-unstable-v2-client-protocol.h"
 #include "viewporter-client-protocol.h"
@@ -33,34 +23,9 @@ namespace fcitx {
 namespace {
 
 constexpr size_t kMaxContextChars = 96;
-constexpr size_t kMaxFrameBytes = 1u << 20;
-constexpr int kCmdTotalTimeoutMs = 60;
 constexpr int kProbeSurfaceWidth = 4096;
 constexpr const char kHexDigits[] = "0123456789abcdef";
 constexpr const char kUtf8Replacement[] = "\xEF\xBF\xBD";
-
-int hexVal(char c) {
-    if (c >= '0' && c <= '9') return c - '0';
-    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
-    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
-    return -1;
-}
-
-std::optional<ICUUID> hexToIcUuid(const std::string &hex) {
-    if (hex.size() != 32) {
-        return std::nullopt;
-    }
-    ICUUID uuid{};
-    for (size_t i = 0; i < 16; ++i) {
-        int hi = hexVal(hex[2 * i]);
-        int lo = hexVal(hex[2 * i + 1]);
-        if (hi < 0 || lo < 0) {
-            return std::nullopt;
-        }
-        uuid[i] = static_cast<uint8_t>((hi << 4) | lo);
-    }
-    return uuid;
-}
 
 bool isContByte(unsigned char b) { return (b & 0xC0) == 0x80; }
 
@@ -176,61 +141,6 @@ void utf8PopBack(std::string &s) {
     s.erase(pos);
 }
 
-std::string jsonStringOr(const nlohmann::json &obj, const char *key,
-                         const std::string &fallback = {}) {
-    auto it = obj.find(key);
-    if (it != obj.end() && it->is_string()) {
-        return it->get<std::string>();
-    }
-    return fallback;
-}
-
-int jsonIntOr(const nlohmann::json &obj, const char *key, int fallback = 0) {
-    auto it = obj.find(key);
-    if (it == obj.end()) {
-        return fallback;
-    }
-    if (it->is_number_unsigned()) {
-        const uint64_t v = it->get<uint64_t>();
-        return v > static_cast<uint64_t>(INT_MAX) ? INT_MAX
-                                                  : static_cast<int>(v);
-    }
-    if (it->is_number_integer()) {
-        const int64_t v = it->get<int64_t>();
-        return static_cast<int>(
-            std::clamp<int64_t>(v, INT_MIN, INT_MAX));
-    }
-    return fallback;
-}
-
-bool jsonBoolOr(const nlohmann::json &obj, const char *key,
-                bool fallback = false) {
-    auto it = obj.find(key);
-    if (it != obj.end() && it->is_boolean()) {
-        return it->get<bool>();
-    }
-    return fallback;
-}
-
-std::optional<uint64_t> extractSeq(const nlohmann::json &obj) {
-    auto it = obj.find("seq");
-    if (it == obj.end()) {
-        return std::nullopt;
-    }
-    constexpr uint64_t kMaxSafeSeq = UINT64_MAX - 2;
-    if (it->is_number_unsigned()) {
-        return std::min<uint64_t>(it->get<uint64_t>(), kMaxSafeSeq);
-    }
-    if (it->is_number_integer()) {
-        const int64_t signedSeq = it->get<int64_t>();
-        if (signedSeq >= 0) {
-            return std::min<uint64_t>(static_cast<uint64_t>(signedSeq),
-                                      kMaxSafeSeq);
-        }
-    }
-    return std::nullopt;
-}
-
 std::string mergeSurroundingAndRolling(const std::vector<std::string> &beforeChars,
                                        const std::vector<std::string> &rollingChars,
                                        size_t maxChars) {
@@ -241,22 +151,18 @@ std::string mergeSurroundingAndRolling(const std::vector<std::string> &beforeCha
         return joinUtf8Tail(beforeChars, maxChars);
     }
 
-    // 1. If rolling ends with before (e.g. surrounding only reports current line),
-    //    rolling preserves earlier sentences ending at the exact same cursor.
     if (rollingChars.size() >= beforeChars.size() &&
         std::equal(beforeChars.begin(), beforeChars.end(),
                    rollingChars.end() - static_cast<std::ptrdiff_t>(beforeChars.size()))) {
         return joinUtf8Tail(rollingChars, maxChars);
     }
 
-    // 2. If before ends with rolling, surrounding already contains rolling + earlier doc text.
     if (beforeChars.size() >= rollingChars.size() &&
         std::equal(rollingChars.begin(), rollingChars.end(),
                    beforeChars.end() - static_cast<std::ptrdiff_t>(rollingChars.size()))) {
         return joinUtf8Tail(beforeChars, maxChars);
     }
 
-    // 3. Find longest non-trivial suffix of rolling matching a prefix of before.
     const size_t maxOverlap = std::min(rollingChars.size(), beforeChars.size());
     for (size_t overlap = maxOverlap; overlap >= 2; --overlap) {
         if (std::equal(rollingChars.end() - static_cast<std::ptrdiff_t>(overlap),
@@ -273,73 +179,10 @@ std::string mergeSurroundingAndRolling(const std::vector<std::string> &beforeCha
     return joinUtf8Tail(beforeChars, maxChars);
 }
 
-int connectUnixSocket(const std::string &sockPath, int sndTimeoutMs,
-                      int rcvTimeoutMs) {
-    if (sockPath.empty()) {
-        return -1;
-    }
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    if (sockPath.size() >= sizeof(addr.sun_path)) {
-        return -1;
-    }
-    std::strncpy(addr.sun_path, sockPath.c_str(), sizeof(addr.sun_path) - 1);
-
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) {
-        return -1;
-    }
-
-    if (sndTimeoutMs > 0) {
-        timeval tv{};
-        tv.tv_sec = sndTimeoutMs / 1000;
-        tv.tv_usec = (sndTimeoutMs % 1000) * 1000;
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    }
-    if (rcvTimeoutMs > 0) {
-        timeval tv{};
-        tv.tv_sec = rcvTimeoutMs / 1000;
-        tv.tv_usec = (rcvTimeoutMs % 1000) * 1000;
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    }
-
-    if (connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
-        close(fd);
-        return -1;
-    }
-    return fd;
-}
-
-bool sendAll(int fd, const std::string &payload, bool &timedOut) {
-    timedOut = false;
-    size_t sent = 0;
-    while (sent < payload.size()) {
-        ssize_t n = send(fd, payload.data() + sent, payload.size() - sent,
-                         MSG_NOSIGNAL);
-        if (n < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                timedOut = true;
-            }
-            return false;
-        }
-        if (n == 0) {
-            return false;
-        }
-        sent += static_cast<size_t>(n);
-    }
-    return true;
-}
-
 wl_proxy *extractValidatedImV2Proxy(wayland::ZwpInputMethodV2 *imV2) {
     if (!imV2) {
         return nullptr;
     }
-    // Verified via libclassicui.so & libwaylandim.so disassembly:
-    // fcitx::wayland::ZwpInputMethodV2 stores its raw zwp_input_method_v2* (wl_proxy*)
-    // at byte offset +0x80, with wl_proxy user_data pointing back to `imV2`.
     wl_proxy *rawPtr = nullptr;
     std::memcpy(&rawPtr, reinterpret_cast<const unsigned char *>(imV2) + 0x80,
                 sizeof(rawPtr));
@@ -593,7 +436,7 @@ struct WaylandConnProbe {
         }
         void *ptr = mmap(nullptr, 4, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
         if (ptr != MAP_FAILED) {
-            std::memset(ptr, 0, 4); // 1x1 fully transparent ARGB8888 (0x00000000)
+            std::memset(ptr, 0, 4);
             munmap(ptr, 4);
         }
         wl_shm_pool *pool = wl_shm_create_pool(shm, fd, 4);
@@ -719,9 +562,6 @@ struct WaylandConnProbe {
         }
         int probeW = std::max(kProbeSurfaceWidth, maxKnownMonW + 64);
 
-        // Initial 1-roundtrip probe at (probeW, 1): maps the 1x1 transparent surface,
-        // triggers wl_surface.enter(wl_output) for the active monitor AND yields
-        // exact (rect_x, rect_y, rect_w, rect_h) even on 5K / 32:9 ultrawide monitors.
         if (!probeOnce(probeW, 1, true)) {
             destroyPopupObjects();
             return std::nullopt;
@@ -750,7 +590,6 @@ struct WaylandConnProbe {
             bool searchOk = true;
             int lo = 1;
             if (rect_y > 0) {
-                // Already flipped even with popH = 1 -> cursor is at very bottom edge
                 lo = 1;
             } else {
                 lo = 2;
@@ -812,7 +651,6 @@ struct WaylandConnProbe {
 };
 
 const wl_registry_listener WaylandConnProbe::kRegistryListener = {
-    // global
     [](void *data, wl_registry *reg, uint32_t name, const char *interface,
        uint32_t version) {
         auto *self = static_cast<WaylandConnProbe *>(data);
@@ -859,7 +697,6 @@ const wl_registry_listener WaylandConnProbe::kRegistryListener = {
             }
         }
     },
-    // global_remove
     [](void *data, wl_registry *, uint32_t name) {
         auto *self = static_cast<WaylandConnProbe *>(data);
         auto it = self->outputs.find(name);
@@ -884,10 +721,8 @@ const wl_registry_listener WaylandConnProbe::kRegistryListener = {
 };
 
 const wl_output_listener WaylandConnProbe::kOutputListener = {
-    // geometry
     [](void *, wl_output *, int32_t, int32_t, int32_t, int32_t, int32_t,
        const char *, const char *, int32_t) {},
-    // mode
     [](void *data, wl_output *, uint32_t flags, int32_t width, int32_t height,
        int32_t) {
         if (flags & WL_OUTPUT_MODE_CURRENT) {
@@ -896,30 +731,24 @@ const wl_output_listener WaylandConnProbe::kOutputListener = {
             info->mode_h = height;
         }
     },
-    // done
     [](void *, wl_output *) {},
-    // scale
     [](void *data, wl_output *, int32_t factor) {
         auto *info = static_cast<WaylandOutputInfo *>(data);
         if (factor > 0) {
             info->scale = factor;
         }
     },
-    // name
     [](void *data, wl_output *, const char *name) {
         auto *info = static_cast<WaylandOutputInfo *>(data);
         if (name && *name) {
             info->name = name;
         }
     },
-    // description
     [](void *, wl_output *, const char *) {},
 };
 
 const zxdg_output_v1_listener WaylandConnProbe::kXdgOutputListener = {
-    // logical_position
     [](void *, zxdg_output_v1 *, int32_t, int32_t) {},
-    // logical_size
     [](void *data, zxdg_output_v1 *, int32_t width, int32_t height) {
         auto *info = static_cast<WaylandOutputInfo *>(data);
         if (width > 0 && height > 0) {
@@ -927,21 +756,17 @@ const zxdg_output_v1_listener WaylandConnProbe::kXdgOutputListener = {
             info->logical_h = height;
         }
     },
-    // done
     [](void *, zxdg_output_v1 *) {},
-    // name
     [](void *data, zxdg_output_v1 *, const char *name) {
         auto *info = static_cast<WaylandOutputInfo *>(data);
         if (info->name.empty() && name && *name) {
             info->name = name;
         }
     },
-    // description
     [](void *, zxdg_output_v1 *, const char *) {},
 };
 
 const wl_surface_listener WaylandConnProbe::kSurfaceListener = {
-    // enter
     [](void *data, wl_surface *, wl_output *output) {
         auto *self = static_cast<WaylandConnProbe *>(data);
         for (const auto &[_, info] : self->outputs) {
@@ -951,16 +776,13 @@ const wl_surface_listener WaylandConnProbe::kSurfaceListener = {
             }
         }
     },
-    // leave
     [](void *data, wl_surface *, wl_output *output) {
         auto *self = static_cast<WaylandConnProbe *>(data);
         if (self->entered_output == output) {
             self->entered_output = nullptr;
         }
     },
-    // preferred_buffer_scale
     [](void *, wl_surface *, int32_t) {},
-    // preferred_buffer_transform
     [](void *, wl_surface *, uint32_t) {},
 };
 
@@ -1077,45 +899,6 @@ void NeximeEngine::save() {
     safeSaveAsIni(config_, StandardPathsType::PkgConfig, "conf/nexime.conf");
 }
 
-void NeximeEngine::notifySocketConfigChanged() {
-    const std::string target = resolvedSocketPath();
-    {
-        std::lock_guard<std::mutex> lk(cmd_mu_);
-        cmd_target_sock_path_ = target;
-        if (cmd_fd_ >= 0 && cmd_sock_path_ != target) {
-            close(cmd_fd_);
-            cmd_fd_ = -1;
-            cmd_rx_buf_.clear();
-        }
-    }
-    bool changedEvtTarget = false;
-    {
-        std::lock_guard<std::mutex> lk(evt_mu_);
-        if (evt_target_sock_path_ != target) {
-            evt_target_sock_path_ = target;
-            ++evt_config_gen_;
-            changedEvtTarget = true;
-        }
-        if (evt_fd_ >= 0 && evt_sock_path_ != target) {
-            shutdown(evt_fd_, SHUT_RDWR);
-        }
-    }
-    if (changedEvtTarget) {
-        stop_cv_.notify_all();
-    }
-}
-
-std::string NeximeEngine::resolvedSocketPath() const {
-    if (!config_.socketPath.value().empty()) {
-        return config_.socketPath.value();
-    }
-    const char *xdg = std::getenv("XDG_RUNTIME_DIR");
-    if (xdg && std::strlen(xdg) > 0) {
-        return std::string(xdg) + "/nexime.sock";
-    }
-    return "/tmp/nexime-" + std::to_string(getuid()) + ".sock";
-}
-
 std::string NeximeEngine::extractContext(InputContext *ic,
                                          NeximeState *state) const {
     if (ic && ic->capabilityFlags().test(CapabilityFlag::Password)) {
@@ -1181,8 +964,6 @@ NeximeEngine::probeWaylandV2Cursor(InputContext *ic, NeximeState *state,
         return std::nullopt;
     }
 
-    // Key releases and pure modifier presses never open a new candidate panel;
-    // reuse last probed cursor if available to avoid unnecessary Wayland roundtrips.
     if ((event.isRelease() || event.key().isModifier()) &&
         state->last_wayland_cursor_.has_value()) {
         return state->last_wayland_cursor_;
@@ -1235,54 +1016,6 @@ NeximeEngine::probeWaylandV2Cursor(InputContext *ic, NeximeState *state,
     return state->last_wayland_cursor_;
 }
 
-void NeximeEngine::trackIC(InputContext *ic, NeximeState *state) {
-    if (!ic || !state || state->uuid_hex_.empty()) {
-        return;
-    }
-    if (active_ics_.size() > 64) {
-        for (auto it = active_ics_.begin(); it != active_ics_.end();) {
-            if (!it->second.isValid()) {
-                it = active_ics_.erase(it);
-            } else {
-                ++it;
-            }
-        }
-    }
-    active_ics_[state->uuid_hex_] = ic->watch();
-}
-
-InputContext *NeximeEngine::lookupIC(const std::string &uuidHex) {
-    if (uuidHex.empty()) {
-        return nullptr;
-    }
-    auto it = active_ics_.find(uuidHex);
-    if (it != active_ics_.end()) {
-        if (auto *ic = it->second.get()) {
-            return ic;
-        }
-        active_ics_.erase(it);
-    }
-    if (auto parsed = hexToIcUuid(uuidHex)) {
-        if (auto *ic = instance_->inputContextManager().findByUUID(*parsed)) {
-            active_ics_[uuidHex] = ic->watch();
-            return ic;
-        }
-    }
-    return nullptr;
-}
-
-bool NeximeEngine::isIcActiveForNexime(InputContext *ic,
-                                       const NeximeState *state) const {
-    if (!ic || !state || !ic->hasFocus() || !state->active_) {
-        return false;
-    }
-    const std::string activeIm = instance_->inputMethod(ic);
-    if (!activeIm.empty() && activeIm != "nexime") {
-        return false;
-    }
-    return true;
-}
-
 std::string NeximeEngine::subModeLabelImpl(const InputMethodEntry &,
                                            InputContext &ic) {
     auto *state = ic.propertyFor(&factory_);
@@ -1290,708 +1023,6 @@ std::string NeximeEngine::subModeLabelImpl(const InputMethodEntry &,
         return state->sub_mode_;
     }
     return "中";
-}
-
-void NeximeEngine::clearPanelUI(InputContext *ic) {
-    if (!ic) {
-        return;
-    }
-    auto &panel = ic->inputPanel();
-    panel.reset();
-    panel.setCustomInputPanelCallback(nullptr);
-    ic->updatePreedit();
-    ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-}
-
-void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
-                                      const nlohmann::json &msg) {
-    if (!ic || !state) {
-        return;
-    }
-
-    std::string newSubMode = jsonStringOr(msg, "subMode");
-    if (!newSubMode.empty() && newSubMode != state->sub_mode_) {
-        state->sub_mode_ = std::move(newSubMode);
-        ic->updateUserInterface(UserInterfaceComponent::StatusArea);
-    }
-
-    const std::string preedit = jsonStringOr(msg, "preedit");
-    const std::string auxUp = jsonStringOr(msg, "auxUp");
-    const bool useOverlay = jsonBoolOr(msg, "useOverlay", false);
-    const int pageSize = std::max(1, jsonIntOr(msg, "pageSize", 5));
-    const int page = std::max(0, jsonIntOr(msg, "page", 0));
-    const int cursorInPage = std::max(0, jsonIntOr(msg, "cursorInPage", 0));
-
-    struct CandItem {
-        std::string text;
-        std::string comment;
-        int globalIndex;
-    };
-    std::vector<CandItem> candidates;
-    auto candsIt = msg.find("candidates");
-    if (candsIt != msg.end() && candsIt->is_array()) {
-        const auto &arr = *candsIt;
-        candidates.reserve(arr.size());
-        for (size_t i = 0; i < arr.size(); ++i) {
-            const auto &item = arr[i];
-            const int defaultGlobalIdx =
-                page * pageSize + static_cast<int>(i);
-            if (item.is_object()) {
-                CandItem c;
-                c.text = jsonStringOr(item, "text");
-                c.comment = jsonStringOr(item, "comment");
-                c.globalIndex = std::max(
-                    0, jsonIntOr(item, "globalIndex", defaultGlobalIdx));
-                candidates.push_back(std::move(c));
-            } else if (item.is_string()) {
-                candidates.push_back(
-                    CandItem{item.get<std::string>(), "", defaultGlobalIdx});
-            }
-        }
-    }
-
-    auto &panel = ic->inputPanel();
-    if (preedit.empty() && candidates.empty()) {
-        state->composing_ = false;
-        state->has_cached_bottom_y_ = false;
-        panel.reset();
-        panel.setCustomInputPanelCallback(nullptr);
-        ic->updatePreedit();
-        ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-        return;
-    }
-
-    state->composing_ = true;
-    panel.reset();
-
-    const bool effectiveOverlay =
-        useOverlay && !config_.forceClassicUI.value();
-
-    Text preeditText(preedit, TextFormatFlag::Underline);
-    preeditText.setCursor(static_cast<int>(preedit.size()));
-
-    if (ic->capabilityFlags().test(CapabilityFlag::Preedit)) {
-        panel.setClientPreedit(preeditText);
-    } else if (!effectiveOverlay) {
-        panel.setPreedit(preeditText);
-    }
-
-    if (effectiveOverlay) {
-        // Hide ClassicUI popup completely while inline clientPreedit stays active,
-        // allowing nexime-overlay (Wayland layer-shell WebView) to draw Rich HTML UI.
-        panel.setCustomInputPanelCallback([](InputContext *) {});
-    } else {
-        panel.setCustomInputPanelCallback(nullptr);
-        if (!auxUp.empty()) {
-            panel.setAuxUp(Text(auxUp));
-        }
-        if (!candidates.empty()) {
-            auto candList = std::make_unique<CommonCandidateList>();
-            candList->setPageSize(pageSize);
-            candList->setLayoutHint(CandidateLayoutHint::Horizontal);
-
-            static constexpr std::array<KeySym, 9> kSelectionSyms = {
-                FcitxKey_1, FcitxKey_2, FcitxKey_3, FcitxKey_4, FcitxKey_5,
-                FcitxKey_6, FcitxKey_7, FcitxKey_8, FcitxKey_9,
-            };
-            const int selCount = std::min<int>(pageSize, 9);
-            KeyList selKeys;
-            selKeys.reserve(static_cast<size_t>(selCount));
-            for (int i = 0; i < selCount; ++i) {
-                selKeys.emplace_back(kSelectionSyms[static_cast<size_t>(i)]);
-            }
-            candList->setSelectionKey(selKeys);
-
-            for (const auto &c : candidates) {
-                candList->append<NeximeCandidateWord>(this, c.text, c.comment,
-                                                      c.globalIndex);
-            }
-            if (candList->size() > 0) {
-                const int clampedCursor =
-                    std::min(cursorInPage, candList->size() - 1);
-                candList->setCursorIndex(clampedCursor);
-            }
-            panel.setCandidateList(std::move(candList));
-        }
-    }
-
-    ic->updatePreedit();
-    ic->updateUserInterface(UserInterfaceComponent::InputPanel);
-}
-
-void NeximeEngine::applyKeyReply(InputContext *ic, NeximeState *state,
-                                 const nlohmann::json &reply) {
-    if (!ic || !state) {
-        return;
-    }
-
-    if (auto rseq = extractSeq(reply)) {
-        state->last_seq_ = std::max(state->last_seq_, *rseq);
-        state->req_seq_ = std::max(state->req_seq_, *rseq);
-    }
-
-    std::string newSubMode = jsonStringOr(reply, "subMode");
-    if (!newSubMode.empty() && newSubMode != state->sub_mode_) {
-        state->sub_mode_ = std::move(newSubMode);
-        ic->updateUserInterface(UserInterfaceComponent::StatusArea);
-    }
-
-    const std::string commit = jsonStringOr(reply, "commit");
-    if (!commit.empty()) {
-        state->composing_ = false;
-        state->has_cached_bottom_y_ = false;
-        clearPanelUI(ic);
-        ic->commitString(commit);
-        appendRollingCtx(state, commit);
-    }
-
-    applyRenderSummary(ic, state, reply);
-}
-
-std::optional<nlohmann::json>
-NeximeEngine::sendCommand(const nlohmann::json &req) {
-    std::string payload;
-    try {
-        payload =
-            req.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) +
-            "\n";
-    } catch (...) {
-        return std::nullopt;
-    }
-
-    std::lock_guard<std::mutex> lk(cmd_mu_);
-    const std::string sockPath = cmd_target_sock_path_;
-    if (sockPath.empty()) {
-        return std::nullopt;
-    }
-
-    if (cmd_fd_ >= 0 && cmd_sock_path_ != sockPath) {
-        close(cmd_fd_);
-        cmd_fd_ = -1;
-        cmd_rx_buf_.clear();
-    }
-
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        if (cmd_fd_ < 0) {
-            // SO_SNDTIMEO = 30ms, SO_RCVTIMEO = 60ms
-            cmd_fd_ = connectUnixSocket(sockPath, 30, kCmdTotalTimeoutMs);
-            if (cmd_fd_ < 0) {
-                return std::nullopt;
-            }
-            cmd_sock_path_ = sockPath;
-            cmd_rx_buf_.clear();
-        }
-
-        bool timedOut = false;
-        if (!sendAll(cmd_fd_, payload, timedOut)) {
-            close(cmd_fd_);
-            cmd_fd_ = -1;
-            cmd_rx_buf_.clear();
-            if (timedOut) {
-                return std::nullopt;
-            }
-            continue;
-        }
-
-        const auto deadline =
-            std::chrono::steady_clock::now() +
-            std::chrono::milliseconds(kCmdTotalTimeoutMs);
-        char buf[4096];
-        bool readOk = true;
-        std::string line;
-        while (true) {
-            auto nl = cmd_rx_buf_.find('\n');
-            if (nl != std::string::npos) {
-                line = cmd_rx_buf_.substr(0, nl);
-                cmd_rx_buf_.erase(0, nl + 1);
-                if (!line.empty() && line.back() == '\r') {
-                    line.pop_back();
-                }
-                break;
-            }
-            if (cmd_rx_buf_.size() > kMaxFrameBytes) {
-                timedOut = true;
-                readOk = false;
-                break;
-            }
-            const auto nowTp = std::chrono::steady_clock::now();
-            if (nowTp >= deadline) {
-                timedOut = true;
-                readOk = false;
-                break;
-            }
-            const int remMs = std::max(
-                1,
-                static_cast<int>(
-                    std::chrono::duration_cast<std::chrono::milliseconds>(
-                        deadline - nowTp)
-                        .count()));
-
-            pollfd pfd{};
-            pfd.fd = cmd_fd_;
-            pfd.events = POLLIN;
-            int prc = poll(&pfd, 1, remMs);
-            if (prc == 0) {
-                timedOut = true;
-                readOk = false;
-                break;
-            }
-            if (prc < 0) {
-                if (errno == EINTR) {
-                    continue;
-                }
-                readOk = false;
-                break;
-            }
-
-            ssize_t n = recv(cmd_fd_, buf, sizeof(buf), MSG_DONTWAIT);
-            if (n < 0) {
-                if (errno == EINTR || errno == EAGAIN ||
-                    errno == EWOULDBLOCK) {
-                    continue;
-                }
-                readOk = false;
-                break;
-            }
-            if (n == 0) {
-                readOk = false;
-                break;
-            }
-            cmd_rx_buf_.append(buf, static_cast<size_t>(n));
-            if (cmd_rx_buf_.size() > kMaxFrameBytes) {
-                timedOut = true;
-                readOk = false;
-                break;
-            }
-        }
-
-        if (!readOk) {
-            close(cmd_fd_);
-            cmd_fd_ = -1;
-            cmd_rx_buf_.clear();
-            if (timedOut) {
-                return std::nullopt;
-            }
-            continue;
-        }
-
-        auto parsed = nlohmann::json::parse(line, nullptr, false);
-        if (parsed.is_discarded() || !parsed.is_object()) {
-            close(cmd_fd_);
-            cmd_fd_ = -1;
-            cmd_rx_buf_.clear();
-            return std::nullopt;
-        }
-        return parsed;
-    }
-
-    return std::nullopt;
-}
-
-void NeximeEngine::activate(const InputMethodEntry &,
-                            InputContextEvent &event) {
-    auto *ic = event.inputContext();
-    if (!ic) {
-        return;
-    }
-    auto *state = ic->propertyFor(&factory_);
-    if (state) {
-        state->active_ = true;
-    }
-    trackIC(ic, state);
-    ic->updateUserInterface(UserInterfaceComponent::StatusArea);
-}
-
-void NeximeEngine::deactivate(const InputMethodEntry &,
-                              InputContextEvent &event) {
-    auto *ic = event.inputContext();
-    if (!ic) {
-        return;
-    }
-    auto *state = ic->propertyFor(&factory_);
-    const std::string uuidHex = state ? state->uuid_hex_ : icUuidHex(ic);
-    if (state) {
-        state->active_ = false;
-        state->composing_ = false;
-        state->has_cached_bottom_y_ = false;
-        state->last_wayland_cursor_.reset();
-        const uint64_t topSeq = std::max(state->last_seq_, state->req_seq_);
-        state->last_seq_ = (topSeq < UINT64_MAX) ? (topSeq + 1) : UINT64_MAX;
-        state->req_seq_ = state->last_seq_;
-    }
-
-    const char *reason =
-        (event.type() == EventType::InputContextSwitchInputMethod)
-            ? "switch_im"
-            : "focus_out";
-
-    auto replyOpt = sendCommand(nlohmann::json{
-        {"type", "reset"},
-        {"ic", uuidHex},
-        {"reason", reason},
-    });
-
-    clearPanelUI(ic);
-
-    if (replyOpt.has_value()) {
-        const std::string commit = jsonStringOr(*replyOpt, "commit");
-        if (!commit.empty()) {
-            ic->commitString(commit);
-            appendRollingCtx(state, commit);
-        }
-    }
-}
-
-void NeximeEngine::reset(const InputMethodEntry &, InputContextEvent &event) {
-    auto *ic = event.inputContext();
-    if (!ic) {
-        return;
-    }
-    auto *state = ic->propertyFor(&factory_);
-    const std::string uuidHex = state ? state->uuid_hex_ : icUuidHex(ic);
-    if (state) {
-        state->composing_ = false;
-        state->has_cached_bottom_y_ = false;
-        state->last_wayland_cursor_.reset();
-        const uint64_t topSeq = std::max(state->last_seq_, state->req_seq_);
-        state->last_seq_ = (topSeq < UINT64_MAX) ? (topSeq + 1) : UINT64_MAX;
-        state->req_seq_ = state->last_seq_;
-    }
-
-    (void)sendCommand(nlohmann::json{
-        {"type", "reset"},
-        {"ic", uuidHex},
-        {"reason", "reset"},
-    });
-
-    clearPanelUI(ic);
-}
-
-void NeximeEngine::selectCandidate(InputContext *ic, int globalIdx) {
-    if (!ic) {
-        return;
-    }
-    auto *state = ic->propertyFor(&factory_);
-    if (!state) {
-        return;
-    }
-    state->active_ = true;
-    trackIC(ic, state);
-
-    auto replyOpt = sendCommand(nlohmann::json{
-        {"type", "select_candidate"},
-        {"ic", state->uuid_hex_},
-        {"globalIndex", globalIdx},
-    });
-    if (replyOpt.has_value()) {
-        applyKeyReply(ic, state, *replyOpt);
-    }
-}
-
-void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
-    auto *ic = event.inputContext();
-    if (!ic) {
-        return;
-    }
-    auto *state = ic->propertyFor(&factory_);
-    if (!state) {
-        return;
-    }
-    state->active_ = true;
-    trackIC(ic, state);
-
-    const std::string frontend(ic->frontendName());
-    const bool relativeRect =
-        ic->capabilityFlags().test(CapabilityFlag::RelativeRect);
-
-    nlohmann::json cursorJson;
-    if (frontend == "wayland_v2") {
-        if (auto probed = probeWaylandV2Cursor(ic, state, event)) {
-            cursorJson = nlohmann::json{
-                {"x", probed->x},
-                {"y", probed->y},
-                {"w", probed->w},
-                {"h", probed->h},
-                {"scale", 1.0},
-                {"display", ic->display()},
-                {"frontend", "wayland_v2"},
-                {"relativeRect", false},
-                {"monitorRelative", true},
-                {"monitor", probed->monitor},
-            };
-        }
-    }
-
-    if (cursorJson.is_null()) {
-        const auto &rect = ic->cursorRect();
-        const double scale = ic->scaleFactor() > 0.0 ? ic->scaleFactor() : 1.0;
-        cursorJson = nlohmann::json{
-            {"x", rect.left()},
-            {"y", rect.top()},
-            {"w", rect.width()},
-            {"h", rect.height()},
-            {"scale", scale},
-            {"display", ic->display()},
-            {"frontend", frontend},
-            {"relativeRect", relativeRect},
-        };
-    }
-
-    const uint64_t topSeq = std::max(state->req_seq_, state->last_seq_);
-    state->req_seq_ = (topSeq < UINT64_MAX) ? (topSeq + 1) : UINT64_MAX;
-    const uint64_t seq = state->req_seq_;
-
-    nlohmann::json req{
-        {"type", "key_event"},
-        {"ic", state->uuid_hex_},
-        {"program", ic->program()},
-        {"seq", seq},
-        {"sym", static_cast<uint32_t>(event.key().sym())},
-        {"key", event.key().toString()},
-        {"states", static_cast<uint32_t>(event.key().states())},
-        {"isRelease", event.isRelease()},
-        {"ctx", extractContext(ic, state)},
-        {"forceClassicUI", config_.forceClassicUI.value()},
-        {"cursor", std::move(cursorJson)},
-    };
-
-    auto replyOpt = sendCommand(req);
-    if (!replyOpt.has_value()) {
-        // Daemon unreachable: clear any stale composing state so normal ASCII keys pass through cleanly
-        if (state->composing_) {
-            state->composing_ = false;
-            clearPanelUI(ic);
-        }
-        state->has_cached_bottom_y_ = false;
-        trackPassthroughKey(state, event);
-        return;
-    }
-
-    applyKeyReply(ic, state, *replyOpt);
-    if (!state->composing_) {
-        state->has_cached_bottom_y_ = false;
-    }
-
-    if (jsonBoolOr(*replyOpt, "handled", false)) {
-        event.filterAndAccept();
-    } else {
-        trackPassthroughKey(state, event);
-    }
-}
-
-void NeximeEngine::eventStreamLoop() {
-    auto waitReconnect = [this](uint64_t prevGen) {
-        std::unique_lock<std::mutex> lk(evt_mu_);
-        stop_cv_.wait_for(lk, std::chrono::milliseconds(500),
-                          [this, prevGen]() {
-                              return stop_.load() ||
-                                     evt_config_gen_ != prevGen;
-                          });
-    };
-
-    while (!stop_.load()) {
-        std::string sockPath;
-        uint64_t gen = 0;
-        {
-            std::lock_guard<std::mutex> lk(evt_mu_);
-            sockPath = evt_target_sock_path_;
-            gen = evt_config_gen_;
-        }
-        if (sockPath.empty()) {
-            waitReconnect(gen);
-            continue;
-        }
-
-        int fd = connectUnixSocket(sockPath, 200, 0);
-        if (fd < 0) {
-            waitReconnect(gen);
-            continue;
-        }
-
-        bool timedOut = false;
-        const std::string subMsg = "{\"type\":\"subscribe_events\"}\n";
-        if (!sendAll(fd, subMsg, timedOut)) {
-            close(fd);
-            waitReconnect(gen);
-            continue;
-        }
-
-        bool targetChanged = false;
-        {
-            std::lock_guard<std::mutex> lk(evt_mu_);
-            if (stop_.load()) {
-                close(fd);
-                break;
-            }
-            if (evt_target_sock_path_ != sockPath || evt_config_gen_ != gen) {
-                targetChanged = true;
-            } else {
-                evt_fd_ = fd;
-                evt_sock_path_ = sockPath;
-            }
-        }
-        if (targetChanged) {
-            close(fd);
-            continue;
-        }
-
-        std::string rxBuf;
-        char buf[4096];
-
-        while (!stop_.load()) {
-            pollfd pfd{};
-            pfd.fd = fd;
-            pfd.events = POLLIN;
-
-            int rc = poll(&pfd, 1, 250);
-            if (stop_.load()) {
-                break;
-            }
-            {
-                std::lock_guard<std::mutex> lk(evt_mu_);
-                if (evt_target_sock_path_ != sockPath ||
-                    evt_config_gen_ != gen) {
-                    targetChanged = true;
-                    break;
-                }
-            }
-            if (rc == 0) {
-                continue;
-            }
-            if (rc < 0) {
-                if (errno == EINTR) {
-                    continue;
-                }
-                break;
-            }
-
-            if (pfd.revents & (POLLIN | POLLHUP | POLLERR)) {
-                ssize_t n = recv(fd, buf, sizeof(buf), MSG_DONTWAIT);
-                if (n > 0) {
-                    rxBuf.append(buf, static_cast<size_t>(n));
-                    while (true) {
-                        auto nl = rxBuf.find('\n');
-                        if (nl == std::string::npos) {
-                            break;
-                        }
-                        std::string line = rxBuf.substr(0, nl);
-                        rxBuf.erase(0, nl + 1);
-                        if (!line.empty() && line.back() == '\r') {
-                            line.pop_back();
-                        }
-                        if (!line.empty()) {
-                            handleAsyncEventLine(line);
-                        }
-                    }
-                    if (rxBuf.size() > kMaxFrameBytes) {
-                        // Guard against unbounded malformed frame
-                        break;
-                    }
-                } else if (n == 0) {
-                    break;
-                } else {
-                    if (errno == EINTR || errno == EAGAIN ||
-                        errno == EWOULDBLOCK) {
-                        continue;
-                    }
-                    break;
-                }
-            }
-        }
-
-        {
-            std::lock_guard<std::mutex> lk(evt_mu_);
-            evt_fd_ = -1;
-            evt_sock_path_.clear();
-        }
-        close(fd);
-
-        if (!stop_.load() && !targetChanged) {
-            waitReconnect(gen);
-        }
-    }
-}
-
-void NeximeEngine::handleAsyncEventLine(const std::string &line) {
-    auto msg = nlohmann::json::parse(line, nullptr, false);
-    if (msg.is_discarded() || !msg.is_object()) {
-        return;
-    }
-
-    const std::string type = jsonStringOr(msg, "type");
-    if (type == "subscribed") {
-        return;
-    }
-
-    if (type == "state_update") {
-        instance_->eventDispatcher().schedule(
-            [this, alive = alive_, msg = std::move(msg)]() {
-                if (!*alive) {
-                    return;
-                }
-                const std::string icHex = jsonStringOr(msg, "ic");
-                if (icHex.empty()) {
-                    return;
-                }
-                InputContext *ic = lookupIC(icHex);
-                if (!ic) {
-                    return;
-                }
-                auto *state = ic->propertyFor(&factory_);
-                if (!isIcActiveForNexime(ic, state)) {
-                    return;
-                }
-                if (auto seq = extractSeq(msg)) {
-                    if (*seq < state->last_seq_) {
-                        return;
-                    }
-                    state->last_seq_ = *seq;
-                    state->req_seq_ = std::max(state->req_seq_, *seq);
-                }
-                applyRenderSummary(ic, state, msg);
-            });
-    } else if (type == "commit") {
-        instance_->eventDispatcher().schedule(
-            [this, alive = alive_, msg = std::move(msg)]() {
-                if (!*alive) {
-                    return;
-                }
-                const std::string icHex = jsonStringOr(msg, "ic");
-                if (icHex.empty()) {
-                    return;
-                }
-                InputContext *ic = lookupIC(icHex);
-                if (!ic) {
-                    return;
-                }
-                auto *state = ic->propertyFor(&factory_);
-                if (!isIcActiveForNexime(ic, state)) {
-                    return;
-                }
-                const std::string text = jsonStringOr(msg, "text");
-                state->composing_ = false;
-                state->has_cached_bottom_y_ = false;
-                if (auto seq = extractSeq(msg)) {
-                    state->last_seq_ = std::max(state->last_seq_, *seq);
-                    state->req_seq_ = std::max(state->req_seq_, *seq);
-                } else {
-                    // WebView click increments session.seq by 1 in core and immediately
-                    // follows `commit` with a `state_update` carrying that new `seq`
-                    // (needed for partial candidate selection!). Keep `last_seq_`
-                    // monotonic without overshooting that `state_update`, while advancing
-                    // `req_seq_` so the next key_event stays strictly above it.
-                    const uint64_t nextReq = (state->last_seq_ < UINT64_MAX)
-                                                 ? (state->last_seq_ + 1)
-                                                 : UINT64_MAX;
-                    state->req_seq_ = std::max(state->req_seq_, nextReq);
-                }
-                clearPanelUI(ic);
-                if (!text.empty()) {
-                    ic->commitString(text);
-                    appendRollingCtx(state, text);
-                }
-            });
-    }
 }
 
 } // namespace fcitx

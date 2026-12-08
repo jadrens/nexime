@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="nx-settings">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nexime 跨平台设置与插件中心</title>
+  <style>:root {
+  --nx-bg: #f4f6fb;
+  --nx-surface: #ffffff;
+  --nx-surface-alt: #f8fafc;
+  --nx-border: rgba(15, 23, 42, 0.09);
+  --nx-border-strong: rgba(59, 130, 246, 0.45);
+  --nx-text: #0f172a;
+  --nx-text-muted: #64748b;
+  --nx-primary: #2563eb;
+  --nx-primary-soft: rgba(37, 99, 235, 0.1);
+  --nx-success: #10b981;
+  --nx-success-soft: rgba(16, 185, 129, 0.14);
+  --nx-danger: #ef4444;
+  --nx-danger-soft: rgba(239, 68, 68, 0.12);
+  --nx-warn: #f59e0b;
+  --nx-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  --nx-radius: 16px;
+  --nx-radius-sm: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --nx-bg: #0b1120;
+    --nx-surface: #131c31;
+    --nx-surface-alt: #1a2642;
+    --nx-border: rgba(148, 163, 184, 0.16);
+    --nx-border-strong: rgba(96, 165, 250, 0.55);
+    --nx-text: #f1f5f9;
+    --nx-text-muted: #94a3b8;
+    --nx-primary: #3b82f6;
+    --nx-primary-soft: rgba(59, 130, 246, 0.18);
+    --nx-success: #34d399;
+    --nx-success-soft: rgba(52, 211, 153, 0.16);
+    --nx-danger: #f87171;
+    --nx-danger-soft: rgba(248, 113, 113, 0.16);
+    --nx-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+}
+
+:root[data-theme="dark"] {
+  --nx-bg: #0b1120;
+  --nx-surface: #131c31;
+  --nx-surface-alt: #1a2642;
+  --nx-border: rgba(148, 163, 184, 0.16);
+  --nx-border-strong: rgba(96, 165, 250, 0.55);
+  --nx-text: #f1f5f9;
+  --nx-text-muted: #94a3b8;
+  --nx-primary: #3b82f6;
+  --nx-primary-soft: rgba(59, 130, 246, 0.18);
+  --nx-success: #34d399;
+  --nx-success-soft: rgba(52, 211, 153, 0.16);
+  --nx-danger: #f87171;
+  --nx-danger-soft: rgba(248, 113, 113, 0.16);
+  --nx-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--nx-bg);
+  color: var(--nx-text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nx-shell {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 16px 56px;
+}
+
+.nx-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--nx-bg) 86%, transparent);
+  padding: 12px 0;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--nx-border);
+}
+
+.nx-topbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.nx-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nx-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+  font-weight: 800;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nx-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.nx-subtitle {
+  margin: 0;
+  font-size: 12px;
+  color: var(--nx-text-muted);
+}
+
+.nx-header-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.nx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--nx-primary-soft);
+  color: var(--nx-primary);
+  border: 1px solid color-mix(in srgb, var(--nx-primary) 28%, transparent);
+}
+
+.nx-badge.success {
+  background: var(--nx-success-soft);
+  color: var(--nx-success);
+  border-color: color-mix(in srgb, var(--nx-success) 30%, transparent);
+}
+
+.nx-badge.muted {
+  background: var(--nx-surface-alt);
+  color: var(--nx-text-muted);
+  border-color: var(--nx-border);
+}
+
+.nx-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+  background: var(--nx-surface);
+  padding: 5px;
+  border-radius: 13px;
+  border: 1px solid var(--nx-border);
+}
+
+.nx-tab-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--nx-text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nx-tab-btn.active {
+  background: var(--nx-primary);
+  color: #ffffff;
+}
+
+.nx-section {
+  display: none;
+}
+
+.nx-section.active {
+  display: block;
+}
+
+.nx-card {
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  padding: 18px;
+  box-shadow: var(--nx-shadow);
+  margin-bottom: 16px;
+}
+
+.nx-card-title {
+  margin: 0 0 4px;
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.nx-card-desc {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--nx-text-muted);
+}
+
+.nx-schema-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.nx-schema-item {
+  text-align: left;
+  background: var(--nx-surface-alt);
+  border: 1.5px solid var(--nx-border);
+  border-radius: 12px;
+  padding: 12px;
+  cursor: pointer;
+  color: var(--nx-text);
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.nx-schema-item.active {
+  border-color: var(--nx-primary);
+  background: var(--nx-primary-soft);
+}
+
+.nx-schema-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.nx-schema-desc {
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--nx-text-muted);
+  line-height: 1.4;
+}
+
+.nx-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--nx-border);
+}
+
+.nx-setting-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.nx-setting-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.nx-setting-hint {
+  font-size: 12px;
+  color: var(--nx-text-muted);
+  margin-top: 2px;
+}
+
+.nx-control-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.nx-switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 26px;
+  flex-shrink: 0;
+}
+
+.nx-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.nx-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: rgba(148, 163, 184, 0.42);
+  border-radius: 999px;
+  transition: 0.18s;
+}
+
+.nx-slider::before {
+  content: "";
+  position: absolute;
+  height: 20px;
+  width: 20px;
+  left: 3px;
+  bottom: 3px;
+  background: #ffffff;
+  border-radius: 50%;
+  transition: 0.18s;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.nx-switch input:checked + .nx-slider {
+  background: var(--nx-primary);
+}
+
+.nx-switch input:checked + .nx-slider::before {
+  transform: translateX(20px);
+}
+
+.nx-input, .nx-select, .nx-textarea {
+  background: var(--nx-surface-alt);
+  color: var(--nx-text);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius-sm);
+  padding: 8px 11px;
+  font-size: 13.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.nx-input:focus, .nx-select:focus, .nx-textarea:focus {
+  border-color: var(--nx-primary);
+}
+
+.nx-textarea {
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+}
+
+.nx-code-editor {
+  width: 100%;
+  min-height: 300px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+
+.nx-btn {
+  appearance: none;
+  border: 1px solid var(--nx-border);
+  background: var(--nx-surface-alt);
+  color: var(--nx-text);
+  border-radius: var(--nx-radius-sm);
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.nx-btn.primary {
+  background: var(--nx-primary);
+  border-color: var(--nx-primary);
+  color: #ffffff;
+}
+
+.nx-btn.danger {
+  background: var(--nx-danger-soft);
+  border-color: color-mix(in srgb, var(--nx-danger) 35%, transparent);
+  color: var(--nx-danger);
+}
+
+.nx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.nx-plugin-card {
+  background: var(--nx-surface);
+  border: 1px solid var(--nx-border);
+  border-radius: var(--nx-radius);
+  padding: 15px 16px;
+  margin-bottom: 12px;
+  box-shadow: var(--nx-shadow);
+}
+
+.nx-plugin-card.disabled {
+  opacity: 0.72;
+}
+
+.nx-plugin-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.nx-plugin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.nx-chip {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--nx-surface-alt);
+  border: 1px solid var(--nx-border);
+  color: var(--nx-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.nx-chip.trigger {
+  background: var(--nx-primary-soft);
+  color: var(--nx-primary);
+  border-color: color-mix(in srgb, var(--nx-primary) 25%, transparent);
+}
+
+.nx-drawer {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--nx-border);
+}
+
+.nx-group-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--nx-primary);
+  margin: 12px 0 6px;
+}
+
+.nx-field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--nx-border);
+}
+
+.nx-custom-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--nx-surface-alt);
+  border: 1px solid var(--nx-border);
+}
+
+.nx-toast {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  z-index: 99;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.nx-toast.visible {
+  opacity: 1;
+}
+
+@media (max-width: 560px) {
+  .nx-shell {
+    padding: 10px 10px 48px;
+  }
+  .nx-card, .nx-plugin-card {
+    padding: 13px;
+  }
+  .nx-setting-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .nx-control-inline {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .nx-schema-grid {
+    grid-template-columns: 1fr;
+  }
+  .nx-tab-btn {
+    font-size: 12px;
+    padding: 8px 4px;
+  }
+}
+</style>
+</head>
+<body>
+  <div id="settings-app"></div>
+  <script>(()=>{var v=[{id:"microsoft",name:"微软双拼",shortName:"微拼",type:"shuangpin",description:"微软双拼方案（; 键为 ing，y=ü/uai，o 引导零声母）"},{id:"xiaohe",name:"小鹤双拼",shortName:"小鹤",type:"shuangpin",description:"小鹤双拼方案（双字母零声母 aa/ah/ai/an/ao/ee/ei/en/er/oo/ou）"},{id:"ziranma",name:"自然码双拼",shortName:"自然",type:"shuangpin",description:"经典自然码双拼方案（兼容双写与 o 引导零声母）"},{id:"sogou",name:"搜狗双拼",shortName:"搜狗",type:"shuangpin",description:"搜狗双拼方案（; 键为 ing，y=ü/uai，o 引导零声母）"},{id:"moqi",name:"墨奇双拼",shortName:"墨奇",type:"shuangpin",description:"墨奇音形双拼（鹤形声韵布局 + [ / ` 辅助码筛选）"},{id:"quanpin",name:"全拼",shortName:"全拼",type:"quanpin",description:"标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）"},{id:"chiboard",name:"全拼整句 (驰笔实验)",shortName:"整句",type:"chiboard",description:"连续整句流式拼音转换模式（支持中英数混输与整句语境纠错）"},{id:"wubi86",name:"五笔86 (极点)",shortName:"五笔",type:"wubi",description:"内核默认内置王码/极点五笔86字词方案（纯本地高速查表，支持 z 键拼音反查）"},{id:"wubi_pinyin",name:"五笔拼音混输",shortName:"五拼",type:"wubi",description:"内核默认内置五笔86优先 + 全拼自动混输候选"}],f=`// 跨平台便携插件模板 (.nexplugin.js) — 零外部依赖，Linux / Windows / Android 通用！
+(function () {
+  function definePlugin(plugin) {
+    if (typeof globalThis.__neximeRegisterPlugin === "function") {
+      globalThis.__neximeRegisterPlugin(plugin);
+    }
+    return plugin;
+  }
+
+  definePlugin({
+    id: "quick_memo",
+    name: "跨端快捷便签 (Quick Memo)",
+    version: "1.0.0",
+    author: "Nexime User",
+    platforms: ["linux", "windows", "android"],
+    triggers: ["/memo"],
+    description: "输入 /memo 快速输出跨平台同步的自定义签名与常用语芯片",
+    settings: [
+      {
+        key: "signature",
+        label: "常用签名文本",
+        description: "输入 /memo 时出现在第 1 顺位的候选内容",
+        group: "便签内容",
+        type: "string",
+        default: "Best regards from Nexime!",
+        placeholder: "输入你的常用邮箱、地址或回复语…",
+      },
+      {
+        key: "prefix",
+        label: "前缀装饰",
+        group: "便签内容",
+        type: "select",
+        default: "✨ ",
+        options: [
+          { label: "星光 ✨", value: "✨ " },
+          { label: "火箭 \uD83D\uDE80", value: "\uD83D\uDE80 " },
+          { label: "便签 \uD83D\uDCCC", value: "\uD83D\uDCCC " },
+          { label: "无前缀", value: "" },
+        ],
+      },
+      {
+        key: "bangCount",
+        label: "末尾感叹号数量",
+        group: "便签内容",
+        type: "number",
+        default: 1,
+        min: 0,
+        max: 5,
+        step: 1,
+      },
+      {
+        key: "upperCase",
+        label: "自动转为大写字母",
+        group: "便签内容",
+        type: "boolean",
+        default: false,
+      },
+    ],
+    translators: [
+      {
+        name: "quick_memo_translator",
+        mode: "sync",
+        priority: 92,
+        translate(ctx) {
+          if (!ctx.rawInput || !ctx.rawInput.startsWith("/memo")) return [];
+          const cfg = ctx.pluginSettings || {};
+          const prefix = typeof cfg.prefix === "string" ? cfg.prefix : "✨ ";
+          const rawSig = typeof cfg.signature === "string" ? cfg.signature : "Hello Nexime";
+          const body = cfg.upperCase ? rawSig.toUpperCase() : rawSig;
+          const bangs = "!".repeat(Math.max(0, Math.min(5, Number(cfg.bangCount ?? 1))));
+          return [
+            {
+              id: "quick_memo_primary",
+              text: prefix + body + bangs,
+              comment: "跨端便签 · " + (ctx.platform || "universal"),
+              badges: [{ text: "MEMO", tone: "accent" }],
+              score: 215,
+              source: "quick_memo",
+            },
+          ];
+        },
+      },
+    ],
+  });
+})();
+`;function u(){if(typeof window<"u"&&window.NeximeNativeSettingsBridge)return window.NeximeNativeSettingsBridge;return null}function L(){if(typeof window<"u"){let t=new URLSearchParams(window.location.search).get("origin");if(t&&/^https?:\/\//i.test(t))return t.replace(/\/+$/,"");if((window.location.protocol==="http:"||window.location.protocol==="https:")&&window.location.host)return window.location.origin.replace(/\/+$/,"")}return"http://127.0.0.1:18990"}function g(t){if(!t||!t.trim())return{ok:!0};let e=JSON.parse(t);if(Array.isArray(e))return{ok:!0,plugins:e};if(!e||typeof e!=="object")return{ok:!0};let i=e;if(i.ok===!1)throw Error(typeof i.error==="string"?i.error:"Native bridge call failed");return i}function h(t,e){if(t==="android"||t==="windows"||t==="linux")return t;return e}function p(t,e){let i=Array.isArray(t.schemas)?t.schemas:[],n=i.length>0?i.map((w)=>{let c=w;return{id:String(c.id||"microsoft"),name:String(c.name||c.id||"微软双拼"),shortName:String(c.shortName||c.name||"双拼"),type:c.type==="quanpin"||c.type==="chiboard"||c.type==="wubi"?c.type:"shuangpin",description:String(c.description||"")}}):v,s=String(t.layout||"horizontal"),a=s==="vertical"||s==="grid"?s:"horizontal",l=Number(t.pageSize),o=Number(t.uiScale),d=t.outputScript==="traditional"?"traditional":"simplified";return{platform:h(t.platform,e),schemaId:typeof t.schemaId==="string"&&t.schemaId?t.schemaId:"microsoft",schemas:n,typoTolerant:typeof t.typoTolerant==="boolean"?t.typoTolerant:!0,outputScript:d,pageSize:Number.isFinite(l)?Math.min(10,Math.max(3,Math.round(l))):6,layout:a,uiScale:Number.isFinite(o)?Math.min(1.5,Math.max(0.75,o)):1}}function m(t){let i=Array.isArray(t.settingsSchema)?t.settingsSchema:Array.isArray(t.settings)?t.settings:[],n=t.settingsValues&&typeof t.settingsValues==="object"&&!Array.isArray(t.settingsValues)?t.settingsValues:{},s={};for(let o of i)if(o?.key)s[o.key]=n[o.key]!==void 0?n[o.key]:o.default;for(let[o,d]of Object.entries(n))if(s[o]===void 0)s[o]=d;let a=Array.isArray(t.platforms)?t.platforms:[],l=a.length>0?a.filter((o)=>o==="linux"||o==="windows"||o==="android"):["linux","windows","android"];return{id:String(t.id||""),name:String(t.name||t.id||"Unnamed Plugin"),version:String(t.version||"1.0.0"),description:String(t.description||""),author:typeof t.author==="string"?t.author:void 0,filePath:typeof t.filePath==="string"?t.filePath:void 0,origin:t.origin==="user"?"user":"builtin",enabled:t.enabled!==!1,platforms:l,triggers:Array.isArray(t.triggers)?t.triggers.map(String):[],settingsSchema:i,settingsValues:s,settingsPanel:t.settingsPanel&&typeof t.settingsPanel==="object"&&typeof t.settingsPanel.html==="string"?t.settingsPanel:void 0,reloadCount:Number(t.reloadCount)||0,hooks:Array.isArray(t.hooks)?t.hooks.map(String):[],error:typeof t.error==="string"&&t.error?t.error:void 0}}class x{isNativeBridge(){return u()!==null}async httpJson(t,e="GET",i){let n=await fetch(`${L()}${t}`,{method:e,headers:i?{"Content-Type":"application/json"}:void 0,body:i?JSON.stringify(i):void 0}),s=await n.json().catch(()=>({}));if(!n.ok||s.ok===!1)throw Error(typeof s.error==="string"?s.error:`HTTP ${n.status} on ${t}`);return s}async getCoreSettings(){let t=u();if(t){let i=g(t.getCoreSettingsJson());return p(i,"android")}let e=await this.httpJson("/api/settings","GET");return p(e,"linux")}async saveCoreSettings(t){let e=u();if(e){let n=g(e.saveCoreSettingsJson(JSON.stringify(t)));if(typeof n.schemaId==="string")return p(n,"android");return this.getCoreSettings()}let i=await this.httpJson("/api/settings","POST",t);return p(i,"linux")}async getPlugins(){let t=u();if(t){let n=g(t.getPluginsJson()),s=Array.isArray(n.plugins)?n.plugins:[];return{platform:h(n.platform,"android"),totalHotReloads:Number(n.totalHotReloads)||0,plugins:s.filter((a)=>Boolean(a&&typeof a==="object")).map(m)}}let e=await this.httpJson("/api/plugins","GET"),i=Array.isArray(e.plugins)?e.plugins:[];return{platform:h(e.platform,"linux"),totalHotReloads:Number(e.totalHotReloads)||0,plugins:i.filter((n)=>Boolean(n&&typeof n==="object")).map(m)}}async setPluginEnabled(t,e){let i=u();if(i){g(i.setPluginEnabled(t,e));return}await this.httpJson("/api/plugins/toggle","POST",{id:t,enabled:e})}async savePluginSettings(t,e){let i=u();if(i){let s=g(i.savePluginSettingsJson(t,JSON.stringify(e)));if(s.values&&typeof s.values==="object"&&!Array.isArray(s.values))return s.values;return e}return(await this.httpJson("/api/plugins/settings","POST",{id:t,values:e})).values??e}async installPlugin(t,e){let i=u();if(i){let s=g(i.installPluginJs(t,e));return s.plugin&&typeof s.plugin==="object"?m(s.plugin):null}let n=await this.httpJson("/api/plugins/install","POST",{fileName:t,code:e});return n.plugin&&typeof n.plugin==="object"?m(n.plugin):null}async removePlugin(t){let e=u();if(e){g(e.removePlugin(t));return}await this.httpJson("/api/plugins/remove","POST",{id:t})}}function k(){if(typeof navigator>"u")return"zh";let t=String(navigator.language||"").toLowerCase();if(!t||t.startsWith("zh"))return"zh";if(t.startsWith("ja"))return"ja";return"en"}function I(t,e,i=e){let n=k();if(n==="zh")return t;if(n==="ja")return i;return e}function y(){if(typeof document>"u"||!document.head)return;let t=document.querySelector(".nx-topbar .nx-brand");if(t&&t.dataset.nxBrandHydrated!=="1"){t.dataset.nxBrandHydrated="1";let e=t.querySelector(".nx-title");if(e)e.textContent=I("NexIME 千韵 · 设置与跨端插件中心","NexIME · Settings & Cross-Platform Plugins","NexIME · 設定とクロスプラットフォーム拡張")}}if(typeof document<"u")if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",()=>queueMicrotask(y),{once:!0});else queueMicrotask(y);function S(t){y();let e=t.schemas.map((n)=>{let s=n.id===t.schemaId;return`
+        <button type="button" class="nx-schema-item ${s?"active":""}" data-schema-id="${r(n.id)}">
+          <div class="nx-schema-head">
+            <span>${r(n.name)}</span>
+            <span class="nx-chip">${s?"✓ 当前":r(n.shortName)}</span>
+          </div>
+          <div class="nx-schema-desc">${r(n.description)}</div>
+        </button>
+      `}).join(""),i=Math.round(t.uiScale*100);return`
+    <div class="nx-card">
+      <h2 class="nx-card-title">拼音与双拼输入方案 (Input Schemas)</h2>
+      <p class="nx-card-desc">点击即刻切换并持久化，全拼、五种主流双拼与驰笔整句跨端一致。</p>
+      <div class="nx-schema-grid">${e}</div>
+    </div>
+
+    <div class="nx-card">
+      <h2 class="nx-card-title">候选栏与纠错偏好 (Engine & Candidate Panel)</h2>
+      <p class="nx-card-desc">调整邻键纠错、候选排列方向、每页候选个数与界面缩放倍率。</p>
+
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">邻键纠错与模糊音容错 (Typo-Tolerant)</div>
+          <div class="nx-setting-hint">开启后自动纠正 QWERTY 邻键误触并联动 Qwen3 语境重排</div>
+        </div>
+        <label class="nx-switch">
+          <input type="checkbox" id="nx-core-typo" ${t.typoTolerant?"checked":""} />
+          <span class="nx-slider"></span>
+        </label>
+      </div>
+
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">中文输出字形集中转换 (Chinese Output Script)</div>
+          <div class="nx-setting-hint">在候选与上屏出口基于 OpenCC 统一归一化，防止端侧/云端模型自由混出简繁体</div>
+        </div>
+        <div class="nx-control-inline">
+          <select id="nx-core-output-script" class="nx-select">
+            <option value="simplified" ${t.outputScript!=="traditional"?"selected":""}>简体中文 (Simplified)</option>
+            <option value="traditional" ${t.outputScript==="traditional"?"selected":""}>繁體中文 (Traditional)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">默认候选面板布局 (Candidate Layout)</div>
+          <div class="nx-setting-hint">桌面端推荐横排紧凑，触屏与大屏可选竖排或宫格</div>
+        </div>
+        <div class="nx-control-inline">
+          <select id="nx-core-layout" class="nx-select">
+            <option value="horizontal" ${t.layout==="horizontal"?"selected":""}>横排紧凑 (Horizontal)</option>
+            <option value="vertical" ${t.layout==="vertical"?"selected":""}>竖排列表 (Vertical)</option>
+            <option value="grid" ${t.layout==="grid"?"selected":""}>多列宫格 (Grid)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">每页候选词数量 (Page Size: <span id="nx-pagesize-val">${t.pageSize}</span>)</div>
+          <div class="nx-setting-hint">支持 3 - 10 个数字快捷键选词</div>
+        </div>
+        <div class="nx-control-inline">
+          <input type="range" id="nx-core-pagesize" min="3" max="10" step="1" value="${t.pageSize}" />
+        </div>
+      </div>
+
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">界面缩放比例 (UI Scale: <span id="nx-uiscale-val">${i}%</span>)</div>
+          <div class="nx-setting-hint">范围 75% – 150%，适配高分屏与移动端可读性</div>
+        </div>
+        <div class="nx-control-inline">
+          <input type="range" id="nx-core-uiscale" min="0.75" max="1.5" step="0.05" value="${t.uiScale}" />
+        </div>
+      </div>
+    </div>
+  `}var P=`import { definePlugin } from "@nexime/sdk";
+
+// 开发态 TypeScript 插件源码 (.ts)
+// 桌面端可直接热加载；运行 \`bun run cli plugin bundle my_plugin.ts\` 可打包为三端通用 .nexplugin.js！
+export default definePlugin({
+  id: "quick_memo_ts",
+  name: "跨端快捷便签 (TS SDK)",
+  version: "1.0.0",
+  platforms: ["linux", "windows", "android"],
+  triggers: ["/memo"],
+  settings: [
+    { key: "signature", label: "签名内容", type: "string", default: "Sent via Nexime SDK" },
+  ],
+  translators: [
+    {
+      name: "memo_ts_translator",
+      mode: "sync",
+      translate(ctx) {
+        if (!ctx.rawInput.startsWith("/memo")) return [];
+        const text = String(ctx.pluginSettings?.signature || "Sent via Nexime SDK");
+        return [{ id: "m1", text, comment: "TS SDK", score: 210, source: "quick_memo_ts" }];
+      },
+    },
+  ],
+});
+`;function r(t){return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}function b(t){if(t==="android")return"Android";if(t==="windows")return"Windows";return"Linux"}function M(t,e,i){let n=`data-pfield-plugin="${r(t)}" data-pfield-key="${r(e.key)}" data-pfield-type="${r(e.type)}"`;if(e.type==="boolean")return`
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">${r(e.label)}</div>
+          ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+        </div>
+        <label class="nx-switch">
+          <input type="checkbox" ${n} ${i===!0?"checked":""} />
+          <span class="nx-slider"></span>
+        </label>
+      </div>
+    `;if(e.type==="select"){let s=(e.options??[]).map((a)=>`<option value="${r(a.value)}" ${String(i)===a.value?"selected":""}>${r(a.label)}</option>`).join("");return`
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">${r(e.label)}</div>
+          ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+        </div>
+        <select class="nx-select" ${n}>${s}</select>
+      </div>
+    `}if(e.type==="number"){let s=typeof i==="number"?i:Number(e.default)||0,a=e.min!==void 0?`min="${e.min}"`:"",l=e.max!==void 0?`max="${e.max}"`:"",o=e.step!==void 0?`step="${e.step}"`:"";return`
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">${r(e.label)}</div>
+          ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+        </div>
+        <div class="nx-control-inline">
+          ${e.min!==void 0&&e.max!==void 0?`<input type="range" ${a} ${l} ${o} value="${s}" data-range-sync="${r(t)}:${r(e.key)}" />`:""}
+          <input type="number" class="nx-input" style="width:88px;" ${a} ${l} ${o} value="${s}" ${n} />
+        </div>
+      </div>
+    `}if(e.type==="color"){let s=typeof i==="string"&&i.startsWith("#")?i:"#3b82f6";return`
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">${r(e.label)}</div>
+          ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+        </div>
+        <div class="nx-control-inline">
+          <input type="color" value="${r(s.slice(0,7))}" data-color-picker="${r(t)}:${r(e.key)}" style="width:38px;height:34px;border:none;background:none;cursor:pointer;" />
+          <input type="text" class="nx-input" style="width:108px;font-family:monospace;" value="${r(s)}" ${n} />
+        </div>
+      </div>
+    `}if(e.type==="secret")return`
+      <div class="nx-field-stack">
+        <div>
+          <div class="nx-setting-label">${r(e.label)}</div>
+          ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="password" class="nx-input" style="flex:1;" value="${r(String(i??""))}" placeholder="${r(e.placeholder||"")}" ${n} />
+          <button type="button" class="nx-btn" data-toggle-secret="${r(t)}:${r(e.key)}">显示</button>
+        </div>
+      </div>
+    `;if(e.type==="textarea")return`
+      <div class="nx-field-stack">
+        <div>
+          <div class="nx-setting-label">${r(e.label)}</div>
+          ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+        </div>
+        <textarea class="nx-textarea" placeholder="${r(e.placeholder||"")}" ${n}>${r(String(i??""))}</textarea>
+      </div>
+    `;return`
+    <div class="nx-field-stack">
+      <div>
+        <div class="nx-setting-label">${r(e.label)}</div>
+        ${e.description?`<div class="nx-setting-hint">${r(e.description)}</div>`:""}
+      </div>
+      <input type="text" class="nx-input" value="${r(String(i??""))}" placeholder="${r(e.placeholder||"")}" ${n} />
+    </div>
+  `}function N(t,e){let i=new Map;for(let l of t.settingsSchema){let o=l.group||"插件参数设置",d=i.get(o)??[];d.push(l),i.set(o,d)}let n="";if(t.settingsSchema.length===0&&!t.settingsPanel)n=`<div class="nx-setting-hint">该插件无需额外参数配置，开箱即用。Hooks: ${r(t.hooks.join(", ")||"none")}</div>`;else for(let[l,o]of i.entries()){n+=`<div class="nx-group-title">${r(l)}</div>`;for(let d of o)n+=M(t.id,d,e[d.key]??d.default)}let s=t.settingsPanel?`
+      <div class="nx-custom-panel" data-custom-panel-for="${r(t.id)}">
+        ${t.settingsPanel.css?`<style>${t.settingsPanel.css}</style>`:""}
+        ${t.settingsPanel.title?`<div class="nx-group-title" style="margin-top:0;">${r(t.settingsPanel.title)}</div>`:""}
+        <div>${t.settingsPanel.html}</div>
+      </div>
+    `:"",a=t.settingsSchema.length>0||t.settingsPanel?`
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+          <button type="button" class="nx-btn" data-reset-plugin="${r(t.id)}">恢复默认</button>
+          <button type="button" class="nx-btn primary" data-save-plugin="${r(t.id)}">保存插件设置</button>
+        </div>
+      `:"";return`
+    <div class="nx-drawer" data-drawer-plugin="${r(t.id)}">
+      ${n}
+      ${s}
+      ${a}
+    </div>
+  `}function E(t,e,i){let n=t.settingsSchema.length>0||Boolean(t.settingsPanel),s=t.platforms.map((l)=>`<span class="nx-chip">${r(b(l))}</span>`).join(""),a=t.triggers.map((l)=>`<span class="nx-chip trigger">${r(l)}</span>`).join("");return`
+    <div class="nx-plugin-card ${t.enabled?"":"disabled"}" id="plugin-${r(t.id)}">
+      <div class="nx-plugin-top">
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:15px;">${r(t.name)}</strong>
+            <span class="nx-chip">v${r(t.version)}</span>
+            <span class="nx-badge ${t.origin==="user"?"success":"muted"}" style="padding:2px 8px;font-size:11px;">
+              ${t.origin==="user"?"跨端用户插件":"内置"}
+            </span>
+            ${t.reloadCount>0?`<span class="nx-chip">热重载 ×${t.reloadCount}</span>`:""}
+          </div>
+          <div style="font-size:12.5px;color:var(--nx-text-muted);margin-top:4px;">${r(t.description||t.id)}</div>
+          <div class="nx-plugin-chips">
+            <span class="nx-chip">id: ${r(t.id)}</span>
+            ${s}
+            ${a}
+          </div>
+          ${t.error?`<div style="color:var(--nx-danger);font-size:12px;margin-top:6px;">加载错误: ${r(t.error)}</div>`:""}
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          ${n?`<button type="button" class="nx-btn ${e?"primary":""}" data-open-settings="${r(t.id)}">
+                   插件设置 (${t.settingsSchema.length})
+                 </button>`:`<button type="button" class="nx-btn ${e?"primary":""}" data-open-settings="${r(t.id)}">详情</button>`}
+          ${t.origin==="user"?`<button type="button" class="nx-btn danger" data-remove-plugin="${r(t.id)}">卸载</button>`:""}
+          <label class="nx-switch" title="启用或停用该插件">
+            <input type="checkbox" data-toggle-plugin="${r(t.id)}" ${t.enabled?"checked":""} />
+            <span class="nx-slider"></span>
+          </label>
+        </div>
+      </div>
+      ${e?N(t,i):""}
+    </div>
+  `}class T{client=new x;root;activeTab="general";pluginFilter="all";searchQuery="";openPluginId=null;drafts=new Map;themeMode="auto";toastTimer=null;coreState={platform:"linux",schemaId:"microsoft",schemas:v,typoTolerant:!0,outputScript:"simplified",pageSize:6,layout:"horizontal",uiScale:1};plugins=[];offlineError=null;editorFileName="quick_memo.nexplugin.js";editorCode=f;constructor(t){this.root=t,this.parseInitialHash()}parseInitialHash(){let t=window.location.hash||"";if(t.startsWith("#plugin-"))this.activeTab="plugins",this.openPluginId=decodeURIComponent(t.slice(8));else if(t==="#plugins")this.activeTab="plugins";else if(t==="#install")this.activeTab="install"}async init(){this.renderShell(),await this.refreshAll()}showToast(t){let e=document.getElementById("nx-toast");if(!e)return;if(e.textContent=t,e.classList.add("visible"),this.toastTimer)clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>e.classList.remove("visible"),2200)}toggleTheme(){let t=["auto","light","dark"];if(this.themeMode=t[(t.indexOf(this.themeMode)+1)%t.length],this.themeMode==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",this.themeMode);let e=document.getElementById("nx-theme-btn");if(e)e.textContent=this.themeMode==="auto"?"主题: 自动":this.themeMode==="dark"?"主题: 深色":"主题: 浅色"}async refreshAll(){try{let[t,e]=await Promise.all([this.client.getCoreSettings(),this.client.getPlugins()]);this.coreState=t,this.plugins=e.plugins,this.offlineError=null;for(let i of this.plugins)if(!this.drafts.has(i.id))this.drafts.set(i.id,{...i.settingsValues})}catch(t){this.offlineError=t instanceof Error?t.message:String(t)}this.updateHeaderBadges(),this.renderGeneralSection(),this.renderPluginsSection()}renderShell(){this.root.innerHTML=`
+      <div class="nx-shell">
+        <header class="nx-topbar">
+          <div class="nx-topbar-row">
+            <div class="nx-brand">
+              <div class="nx-logo">N</div>
+              <div>
+                <h1 class="nx-title">Nexime 设置与跨端插件中心</h1>
+                <p class="nx-subtitle">一次编写插件 · Linux / Windows / Android 共享配置窗口</p>
+              </div>
+            </div>
+            <div class="nx-header-badges" id="nx-header-badges"></div>
+          </div>
+          <nav class="nx-tabs" role="tablist">
+            <button type="button" class="nx-tab-btn ${this.activeTab==="general"?"active":""}" data-tab="general">通用输入设置</button>
+            <button type="button" class="nx-tab-btn ${this.activeTab==="plugins"?"active":""}" data-tab="plugins">插件中心与配置</button>
+            <button type="button" class="nx-tab-btn ${this.activeTab==="install"?"active":""}" data-tab="install">安装 / 跨端模板</button>
+          </nav>
+        </header>
+
+        <div id="nx-offline-banner"></div>
+
+        <section id="nx-sec-general" class="nx-section ${this.activeTab==="general"?"active":""}"></section>
+        <section id="nx-sec-plugins" class="nx-section ${this.activeTab==="plugins"?"active":""}"></section>
+        <section id="nx-sec-install" class="nx-section ${this.activeTab==="install"?"active":""}"></section>
+      </div>
+      <div id="nx-toast" class="nx-toast"></div>
+    `,this.root.querySelectorAll("[data-tab]").forEach((t)=>{t.addEventListener("click",()=>{let e=t.dataset.tab;this.switchTab(e)})}),this.renderInstallSection()}switchTab(t){this.activeTab=t,this.root.querySelectorAll("[data-tab]").forEach((e)=>{e.classList.toggle("active",e.dataset.tab===t)}),document.getElementById("nx-sec-general")?.classList.toggle("active",t==="general"),document.getElementById("nx-sec-plugins")?.classList.toggle("active",t==="plugins"),document.getElementById("nx-sec-install")?.classList.toggle("active",t==="install")}updateHeaderBadges(){let t=document.getElementById("nx-header-badges"),e=document.getElementById("nx-offline-banner");if(t){let i=this.plugins.filter((s)=>s.enabled).length,n=this.client.isNativeBridge()?"Native Bridge":"HTTP API";t.innerHTML=`
+        <span class="nx-badge">${r(b(this.coreState.platform))} · ${n}</span>
+        <span class="nx-badge success">${i}/${this.plugins.length} 插件已启用</span>
+        <button type="button" id="nx-theme-btn" class="nx-btn" style="padding:4px 10px;font-size:12px;">主题: 自动</button>
+      `,document.getElementById("nx-theme-btn")?.addEventListener("click",()=>this.toggleTheme())}if(e)e.innerHTML=this.offlineError?`<div class="nx-card" style="border-color:var(--nx-danger);background:var(--nx-danger-soft);">
+             <div style="font-weight:700;color:var(--nx-danger);">未连接到守护进程 / Native Bridge</div>
+             <div style="font-size:12.5px;margin-top:4px;">${r(this.offlineError)}</div>
+           </div>`:""}renderGeneralSection(){let t=document.getElementById("nx-sec-general");if(!t)return;t.innerHTML=S(this.coreState),t.querySelectorAll("[data-schema-id]").forEach((n)=>{n.addEventListener("click",async()=>{let s=n.dataset.schemaId;if(!s)return;await this.applyCorePatch({schemaId:s},`已切换方案: ${s}`)})}),document.getElementById("nx-core-typo")?.addEventListener("change",async(n)=>{let s=n.target.checked;await this.applyCorePatch({typoTolerant:s},`纠错容错已${s?"开启":"关闭"}`)}),document.getElementById("nx-core-output-script")?.addEventListener("change",async(n)=>{let a=n.target.value==="traditional"?"traditional":"simplified";await this.applyCorePatch({outputScript:a},`中文输出已切换为: ${a==="traditional"?"繁體中文":"简体中文"}`)}),document.getElementById("nx-core-layout")?.addEventListener("change",async(n)=>{let s=n.target.value;await this.applyCorePatch({layout:s},`候选布局已更新: ${s}`)});let e=document.getElementById("nx-core-pagesize");e?.addEventListener("input",()=>{let n=document.getElementById("nx-pagesize-val");if(n)n.textContent=e.value}),e?.addEventListener("change",async()=>{await this.applyCorePatch({pageSize:Number(e.value)},"已更新每页候选数")});let i=document.getElementById("nx-core-uiscale");i?.addEventListener("input",()=>{let n=document.getElementById("nx-uiscale-val");if(n)n.textContent=`${Math.round(Number(i.value)*100)}%`}),i?.addEventListener("change",async()=>{await this.applyCorePatch({uiScale:Number(i.value)},"已更新界面缩放")})}async applyCorePatch(t,e){try{this.coreState=await this.client.saveCoreSettings(t),this.renderGeneralSection(),this.updateHeaderBadges(),this.showToast(e)}catch(i){this.showToast(`保存失败: ${i instanceof Error?i.message:String(i)}`)}}renderPluginsSection(){let t=document.getElementById("nx-sec-plugins");if(!t)return;let e=this.searchQuery.trim().toLowerCase(),i=this.plugins.filter((a)=>{if(this.pluginFilter==="enabled"&&!a.enabled)return!1;if(this.pluginFilter==="user"&&a.origin!=="user")return!1;if(this.pluginFilter==="builtin"&&a.origin!=="builtin")return!1;if(!e)return!0;return a.id.toLowerCase().includes(e)||a.name.toLowerCase().includes(e)||a.description.toLowerCase().includes(e)||a.triggers.some((l)=>l.toLowerCase().includes(e))}),n=i.length===0?'<div class="nx-card"><p class="nx-card-desc" style="margin:0;">没有匹配的插件。</p></div>':i.map((a)=>{let l=this.drafts.get(a.id)??{...a.settingsValues};return this.drafts.set(a.id,l),E(a,this.openPluginId===a.id,l)}).join("");t.innerHTML=`
+      <div class="nx-toolbar">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="nx-btn ${this.pluginFilter==="all"?"primary":""}" data-pfilter="all">全部 (${this.plugins.length})</button>
+          <button type="button" class="nx-btn ${this.pluginFilter==="enabled"?"primary":""}" data-pfilter="enabled">已启用</button>
+          <button type="button" class="nx-btn ${this.pluginFilter==="user"?"primary":""}" data-pfilter="user">跨端用户插件</button>
+          <button type="button" class="nx-btn ${this.pluginFilter==="builtin"?"primary":""}" data-pfilter="builtin">内置核心</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex:1;justify-content:flex-end;min-width:200px;">
+          <input type="search" id="nx-plugin-search" class="nx-input" style="max-width:240px;width:100%;" placeholder="搜索插件 / 触发指令…" value="${r(this.searchQuery)}" />
+          <button type="button" id="nx-refresh-plugins" class="nx-btn">刷新</button>
+        </div>
+      </div>
+      <div id="nx-plugin-list">${n}</div>
+    `,t.querySelectorAll("[data-pfilter]").forEach((a)=>{a.addEventListener("click",()=>{this.pluginFilter=a.dataset.pfilter,this.renderPluginsSection()})});let s=document.getElementById("nx-plugin-search");if(s?.addEventListener("input",()=>{this.searchQuery=s.value;let a=s.selectionStart??this.searchQuery.length;this.renderPluginsSection();let l=document.getElementById("nx-plugin-search");l?.focus(),l?.setSelectionRange(a,a)}),document.getElementById("nx-refresh-plugins")?.addEventListener("click",()=>{this.refreshAll().then(()=>this.showToast("已同步最新插件状态"))}),this.bindPluginCardEvents(t),this.openPluginId){let a=this.plugins.find((l)=>l.id===this.openPluginId);if(a)this.bindActivePluginSettingsApi(a)}}bindPluginCardEvents(t){t.querySelectorAll("[data-toggle-plugin]").forEach((e)=>{e.addEventListener("change",async()=>{let i=e.dataset.togglePlugin;try{await this.client.setPluginEnabled(i,e.checked),await this.refreshAll(),this.showToast(`插件 ${i} 已${e.checked?"启用":"停用"}`)}catch(n){this.showToast(`操作失败: ${n instanceof Error?n.message:String(n)}`)}})}),t.querySelectorAll("[data-open-settings]").forEach((e)=>{e.addEventListener("click",()=>{let i=e.dataset.openSettings;this.openPluginId=this.openPluginId===i?null:i,this.renderPluginsSection()})}),t.querySelectorAll("[data-remove-plugin]").forEach((e)=>{e.addEventListener("click",async()=>{let i=e.dataset.removePlugin;try{if(await this.client.removePlugin(i),this.drafts.delete(i),this.openPluginId===i)this.openPluginId=null;await this.refreshAll(),this.showToast(`已卸载用户插件: ${i}`)}catch(n){this.showToast(`卸载失败: ${n instanceof Error?n.message:String(n)}`)}})}),t.querySelectorAll("[data-pfield-key]").forEach((e)=>{let i=()=>{let n=e.dataset.pfieldPlugin,s=e.dataset.pfieldKey,a=e.dataset.pfieldType,l=this.drafts.get(n)??{};if(a==="boolean")l[s]=e.checked;else if(a==="number"){l[s]=Number(e.value);let o=t.querySelector(`[data-range-sync="${n}:${s}"]`);if(o)o.value=String(l[s])}else if(l[s]=e.value,a==="color"&&/^#[0-9a-fA-F]{6}$/.test(String(l[s]))){let o=t.querySelector(`[data-color-picker="${n}:${s}"]`);if(o)o.value=String(l[s])}this.drafts.set(n,l)};e.addEventListener("input",i),e.addEventListener("change",i)}),t.querySelectorAll("[data-range-sync]").forEach((e)=>{e.addEventListener("input",()=>{let[i,n]=e.dataset.rangeSync.split(":"),s=t.querySelector(`[data-pfield-plugin="${i}"][data-pfield-key="${n}"]`);if(s)s.value=e.value,s.dispatchEvent(new Event("input"))})}),t.querySelectorAll("[data-color-picker]").forEach((e)=>{e.addEventListener("input",()=>{let[i,n]=e.dataset.colorPicker.split(":"),s=t.querySelector(`[data-pfield-plugin="${i}"][data-pfield-key="${n}"]`);if(s)s.value=e.value,s.dispatchEvent(new Event("input"))})}),t.querySelectorAll("[data-toggle-secret]").forEach((e)=>{e.addEventListener("click",()=>{let[i,n]=e.dataset.toggleSecret.split(":"),s=t.querySelector(`[data-pfield-plugin="${i}"][data-pfield-key="${n}"]`);if(!s)return;let a=s.type==="password";s.type=a?"text":"password",e.textContent=a?"隐藏":"显示"})}),t.querySelectorAll("[data-reset-plugin]").forEach((e)=>{e.addEventListener("click",()=>{let i=e.dataset.resetPlugin,n=this.plugins.find((a)=>a.id===i);if(!n)return;let s={};for(let a of n.settingsSchema)s[a.key]=a.default;this.drafts.set(i,s),this.renderPluginsSection(),this.showToast("已恢复默认值，点击『保存插件设置』生效")})}),t.querySelectorAll("[data-save-plugin]").forEach((e)=>{e.addEventListener("click",async()=>{let i=e.dataset.savePlugin;await this.persistPluginDraft(i)})})}async persistPluginDraft(t){let e=this.drafts.get(t)??{};try{let i=await this.client.savePluginSettings(t,e);this.drafts.set(t,{...i}),await this.refreshAll(),this.showToast(`已保存插件设置: ${t}`)}catch(i){this.showToast(`保存失败: ${i instanceof Error?i.message:String(i)}`)}}bindActivePluginSettingsApi(t){let e=t.id,i=this.root.querySelector(`[data-custom-panel-for="${e}"]`);if(i)i.querySelectorAll("[data-setting-key]").forEach((n)=>{let s=n.getAttribute("data-setting-key")||"";if(!s)return;let a=(this.drafts.get(e)??t.settingsValues)[s];if(n instanceof HTMLInputElement&&n.type==="checkbox")n.checked=Boolean(a),n.addEventListener("change",()=>window.NeximePluginSettingsApi?.set(s,n.checked));else if(n instanceof HTMLInputElement||n instanceof HTMLSelectElement||n instanceof HTMLTextAreaElement){if(a!==void 0)n.value=String(a);n.addEventListener("input",()=>{let l=n instanceof HTMLInputElement&&n.type==="number"?Number(n.value):n.value;window.NeximePluginSettingsApi?.set(s,l)})}});window.NeximePluginSettingsApi={pluginId:e,get:(n)=>(this.drafts.get(e)??{})[n],set:(n,s)=>{let a=this.drafts.get(e)??{};a[n]=s,this.drafts.set(e,a);let l=this.root.querySelector(`[data-pfield-plugin="${e}"][data-pfield-key="${n}"]`);if(l)if(l.type==="checkbox")l.checked=Boolean(s);else l.value=String(s);let o=this.root.querySelector(`[data-color-picker="${e}:${n}"]`);if(o&&typeof s==="string"&&/^#[0-9a-fA-F]{6}$/.test(s))o.value=s},getAll:()=>({...this.drafts.get(e)??{}}),save:async()=>{await this.persistPluginDraft(e)}}}renderInstallSection(){let t=document.getElementById("nx-sec-install");if(!t)return;t.innerHTML=`
+      <div class="nx-card">
+        <h2 class="nx-card-title">安装与在线编写跨平台插件 (Portable .nexplugin.js)</h2>
+        <p class="nx-card-desc">
+          上传或直接编写零外部依赖的 <code>.nexplugin.js</code> 插件脚本，无需重编译即可在
+          <strong>Linux Desktop</strong>、<strong>Windows Desktop</strong> 与 <strong>Android QuickJS</strong> 热加载运行，并在『插件中心』自动生成设置界面！
+        </p>
+
+        <div class="nx-toolbar" style="margin-bottom:10px;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;">
+            <input type="text" id="nx-install-filename" class="nx-input" style="width:240px;" value="${r(this.editorFileName)}" placeholder="my_plugin.nexplugin.js" />
+            <label class="nx-btn" style="cursor:pointer;">
+              选择本地文件 (.js / .ts)
+              <input type="file" id="nx-install-file" accept=".js,.mjs,.ts" style="display:none;" />
+            </label>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" id="nx-tpl-portable" class="nx-btn">便携三端模板 (.nexplugin.js)</button>
+            <button type="button" id="nx-tpl-ts" class="nx-btn">TS SDK 模板 (.ts)</button>
+          </div>
+        </div>
+
+        <textarea id="nx-install-code" class="nx-textarea nx-code-editor" spellcheck="false"></textarea>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:12px;">
+          <span class="nx-setting-hint">CLI 打包命令: <code>bun run cli plugin bundle my_plugin.ts -o my_plugin.nexplugin.js</code></span>
+          <button type="button" id="nx-install-submit" class="nx-btn primary">安装并热加载 (Install & Hot-Reload)</button>
+        </div>
+      </div>
+    `;let e=document.getElementById("nx-install-file"),i=document.getElementById("nx-install-filename"),n=document.getElementById("nx-install-code");if(n)n.value=this.editorCode,n.addEventListener("input",()=>{this.editorCode=n.value});i?.addEventListener("input",()=>{this.editorFileName=i.value}),e?.addEventListener("change",async()=>{let s=e.files?.[0];if(!s)return;let a=await s.text();if(this.editorFileName=s.name,this.editorCode=a,i)i.value=s.name;if(n)n.value=a;this.showToast(`已载入文件: ${s.name}`)}),document.getElementById("nx-tpl-portable")?.addEventListener("click",()=>{if(this.editorFileName="quick_memo.nexplugin.js",this.editorCode=f,i)i.value=this.editorFileName;if(n)n.value=this.editorCode}),document.getElementById("nx-tpl-ts")?.addEventListener("click",()=>{if(this.editorFileName="quick_memo_ts.ts",this.editorCode=P,i)i.value=this.editorFileName;if(n)n.value=this.editorCode}),document.getElementById("nx-install-submit")?.addEventListener("click",async()=>{let s=(i?.value||this.editorFileName).trim(),a=n?.value||this.editorCode;try{let l=await this.client.installPlugin(s,a);if(await this.refreshAll(),l?.id)this.openPluginId=l.id;this.switchTab("plugins"),this.renderPluginsSection(),this.showToast(`安装并热加载成功: ${l?.name||s}`)}catch(l){this.showToast(`安装失败: ${l instanceof Error?l.message:String(l)}`)}})}}var H=document.getElementById("settings-app")??document.body,A=new T(H);A.init();})();
+</script>
+</body>
+</html>

@@ -27,12 +27,15 @@ function escapeInlineScript(js: string): string {
 async function main(): Promise<void> {
   await mkdir(distDir, { recursive: true });
 
-  const [panelJs, playgroundJs, panelCss, playgroundExtraCss] = await Promise.all([
-    bundleEntry("src/panel.ts"),
-    bundleEntry("src/playground.ts"),
-    readFile(join(rootDir, "src/styles/panel.css"), "utf8"),
-    readFile(join(rootDir, "src/styles/playground.css"), "utf8"),
-  ]);
+  const [panelJs, playgroundJs, settingsJs, panelCss, playgroundExtraCss, settingsCss] =
+    await Promise.all([
+      bundleEntry("src/panel.ts"),
+      bundleEntry("src/playground.ts"),
+      bundleEntry("src/settings.ts"),
+      readFile(join(rootDir, "src/styles/panel.css"), "utf8"),
+      readFile(join(rootDir, "src/styles/playground.css"), "utf8"),
+      readFile(join(rootDir, "src/styles/settings.css"), "utf8"),
+    ]);
 
   const playgroundCss = `${panelCss}\n${playgroundExtraCss}`;
 
@@ -66,6 +69,21 @@ async function main(): Promise<void> {
 </html>
 `;
 
+  const settingsHtml = `<!DOCTYPE html>
+<html lang="zh-CN" class="nx-settings">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nexime 跨平台设置与插件中心</title>
+  <style>${settingsCss}</style>
+</head>
+<body>
+  <div id="settings-app"></div>
+  <script>${escapeInlineScript(settingsJs)}</script>
+</body>
+</html>
+`;
+
   await Promise.all([
     writeFile(join(distDir, "panel.js"), panelJs, "utf8"),
     writeFile(join(distDir, "panel.css"), panelCss, "utf8"),
@@ -73,10 +91,13 @@ async function main(): Promise<void> {
     writeFile(join(distDir, "playground.js"), playgroundJs, "utf8"),
     writeFile(join(distDir, "playground.css"), playgroundCss, "utf8"),
     writeFile(join(distDir, "playground.html"), playgroundHtml, "utf8"),
+    writeFile(join(distDir, "settings.js"), settingsJs, "utf8"),
+    writeFile(join(distDir, "settings.css"), settingsCss, "utf8"),
+    writeFile(join(distDir, "settings.html"), settingsHtml, "utf8"),
   ]);
 
   console.log(
-    `[panel-ui] Built dist/panel.html (${Buffer.byteLength(panelHtml)} B) & dist/playground.html (${Buffer.byteLength(playgroundHtml)} B)`
+    `[panel-ui] Built dist/panel.html (${Buffer.byteLength(panelHtml)} B), dist/playground.html (${Buffer.byteLength(playgroundHtml)} B) & dist/settings.html (${Buffer.byteLength(settingsHtml)} B)`
   );
 }
 

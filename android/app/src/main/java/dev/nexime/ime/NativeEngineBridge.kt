@@ -7,6 +7,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -26,7 +27,7 @@ data class NativeEngineConfig(
     val nThreads: Int = 3,
     val nGpuLayers: Int = 0,
     val numBeams: Int = 4,
-    val nCtx: Int = 320,
+    val nCtx: Int = 384,
     val idleSleepSec: Int = 90,
     val lazyLoad: Boolean = true,
     val debounceMs: Long = 220L
@@ -189,6 +190,10 @@ class NativeEngineBridge(
      * 220ms pause-debounce, supporting complete Pinyin/Shuangpin, odd-keystroke incomplete
      * trailing initials (`zhi'yu'ru'h`, `zhi'yu'ru'z`), Quanpin Jianpin (`c'q'm'y'g`),
      * and Shuangpin Jianpin fallback.
+     *
+     * Returns `true` iff a background prediction job was actually scheduled (so callers never
+     * set `asyncLlmLoading = true` when pre-checks skip inference), and guarantees [onResult]
+     * is invoked on `Dispatchers.Main` along every terminal path of a scheduled job.
      */
     fun schedulePrediction(
         composeGeneration: Long,
@@ -197,12 +202,13 @@ class NativeEngineBridge(
         schema: SchemaDefinition,
         typoTolerant: Boolean,
         onResult: (composeGen: Long, candidates: List<RichCandidate>, latencyMs: Int?) -> Unit
-    ) {
+    ): Boolean {
         val requestEpoch = cancelPendingInternal()
-        if (closed.get()) return
+        if (closed.get()) return false
 
-        if (expanded.auxFilter != null || expanded.syllables.isEmpty() || schema.type == SchemaType.WUBI) {
-            return
+        val isChiboard = schema.id == "chiboard"
+        if ((!isChiboard && expanded.auxFilter != null) || expanded.syllables.isEmpty() || schema.type == SchemaType.WUBI || schema.type == SchemaType.JAPANESE) {
+            return false
         }
 
         val syllableCount = expanded.syllables.size
@@ -217,7 +223,11 @@ class NativeEngineBridge(
         var effectiveExpectedChars = syllableCount
         var jianpinFallbackMode = false
 
-        if (isShuangpin) {
+        if (isChiboard) {
+            queryPy = expanded.expandedPinyin.trim()
+            if (queryPy.isEmpty()) return false
+            effectiveExpectedChars = (rawCompact.length / 3).coerceAtLeast(2)
+        } else if (isShuangpin) {
             if (syllableCount == 1) {
                 if (rawCompact.length == 2 && allInitials) {
                     // e.g. user paused on 2-letter Jianpin `nh` / `wm` / `jt` inside Shuangpin
@@ -228,12 +238,12 @@ class NativeEngineBridge(
                     // Single incomplete initial after strong context (e.g. `床前明月` + `g` -> `光`, `人工智能` + `u` -> `s`)
                     val normInit = normalizeQuerySyllable(expanded.syllables[0])
                     if (normInit.isEmpty() || !normInit.all { it in 'a'..'z' }) {
-                        return
+                        return false
                     }
                     queryPy = normInit
                     effectiveExpectedChars = 1
                 } else {
-                    return
+                    return false
                 }
             } else {
                 val nonTailInvalid = expanded.syllables.dropLast(1).any { !isValidCompleteSyllable(it) }
@@ -253,12 +263,12 @@ class NativeEngineBridge(
                 (rawCompact.length == 1 || !isValidCompleteSyllable(expanded.syllables[0])) &&
                 !hasStrongContext
             ) {
-                return
+                return false
             }
             queryPy = expanded.syllables.joinToString("'") { normalizeQuerySyllable(it) }
         }
 
-        if (queryPy.isEmpty()) return
+        if (queryPy.isEmpty()) return false
 
         val singleValidShuangpin = isShuangpin &&
             syllableCount == 1 &&
@@ -269,20 +279,20 @@ class NativeEngineBridge(
 
         val ptr = engineHandle.get()
         if (ptr == 0L || !isNativeLibraryLoaded) {
-            return
+            return false
         }
         val configSnapshot = activeConfig
         if (configSnapshot.modelPath.isEmpty()) {
-            return
+            return false
         }
 
         val spansSnapshot = expanded.spans
-        val shouldWarmup = effectiveExpectedChars >= 2 || hasStrongContext
-        val debounceMs = configSnapshot.debounceMs
+        val shouldWarmup = isChiboard || effectiveExpectedChars >= 2 || hasStrongContext
+        val debounceMs = if (isChiboard) minOf(configSnapshot.debounceMs, 140L) else configSnapshot.debounceMs
 
         synchronized(stateLock) {
             if (closed.get() || epochCounter.get() != requestEpoch) {
-                return
+                return false
             }
             hibernated.set(false)
             sleepJob?.cancel()
@@ -293,65 +303,80 @@ class NativeEngineBridge(
             }
 
             predictJob = scope.launch(engineDispatcher) {
-                if (debounceMs > 0L) {
-                    delay(debounceMs)
-                }
-                ensureActive()
-                if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
-                    return@launch
-                }
-                if (engineHandle.get() != ptr || !isModelFileReady(configSnapshot.modelPath)) {
-                    return@launch
-                }
+                var resultDelivered = false
+                try {
+                    if (debounceMs > 0L) {
+                        delay(debounceMs)
+                    }
+                    ensureActive()
+                    if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
+                        return@launch
+                    }
+                    if (engineHandle.get() != ptr || !isModelFileReady(configSnapshot.modelPath)) {
+                        return@launch
+                    }
 
-                val response = try {
-                    nativePredict(
-                        enginePtr = ptr,
-                        ctx = surroundingCtx,
-                        pyRaw = queryPy,
-                        topK = 5,
-                        useHybrid = true,
-                        typoTolerant = typoTolerant,
-                        expectedEpoch = requestEpoch
+                    val response = try {
+                        nativePredict(
+                            enginePtr = ptr,
+                            ctx = surroundingCtx,
+                            pyRaw = queryPy,
+                            scheme = schema.id,
+                            topK = if (isChiboard) 4 else 5,
+                            useHybrid = !isChiboard,
+                            typoTolerant = typoTolerant,
+                            expectedEpoch = requestEpoch
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "nativePredict failed", t)
+                        null
+                    }
+
+                    ensureActive()
+                    if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
+                        return@launch
+                    }
+                    if (response == null || !response.ok || response.candidates.isEmpty()) {
+                        return@launch
+                    }
+
+                    val latency = response.latencyMs.toInt().coerceAtLeast(0)
+                    lastLatencyMs = latency
+
+                    val ranked = mapDaemonCandidates(
+                        rawWords = response.candidates,
+                        expectedChars = effectiveExpectedChars,
+                        rawSpanCount = rawSpanCount,
+                        spans = spansSnapshot,
+                        isShuangpin = isShuangpin,
+                        singleValidShuangpin = singleValidShuangpin,
+                        hasStrongContext = hasStrongContext,
+                        hasIncompleteSyllable = hasIncompleteSyllable,
+                        jianpinFallbackMode = jianpinFallbackMode,
+                        isChiboard = isChiboard
                     )
-                } catch (ce: CancellationException) {
-                    throw ce
-                } catch (t: Throwable) {
-                    Log.e(TAG, "nativePredict failed", t)
-                    null
-                }
 
-                ensureActive()
-                if (closed.get() || hibernated.get() || epochCounter.get() != requestEpoch) {
-                    return@launch
-                }
-                if (response == null || !response.ok || response.candidates.isEmpty()) {
-                    return@launch
-                }
-
-                val latency = response.latencyMs.toInt().coerceAtLeast(0)
-                lastLatencyMs = latency
-
-                val ranked = mapDaemonCandidates(
-                    rawWords = response.candidates,
-                    expectedChars = effectiveExpectedChars,
-                    rawSpanCount = rawSpanCount,
-                    spans = spansSnapshot,
-                    isShuangpin = isShuangpin,
-                    singleValidShuangpin = singleValidShuangpin,
-                    hasStrongContext = hasStrongContext,
-                    hasIncompleteSyllable = hasIncompleteSyllable,
-                    jianpinFallbackMode = jianpinFallbackMode
-                )
-
-                if (ranked.isNotEmpty()) {
-                    withContext(Dispatchers.Main.immediate) {
-                        if (!closed.get() && !hibernated.get() && epochCounter.get() == requestEpoch) {
-                            onResult(composeGeneration, ranked, latency)
+                    if (ranked.isNotEmpty()) {
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!closed.get() && !hibernated.get() && epochCounter.get() == requestEpoch) {
+                                resultDelivered = true
+                                onResult(composeGeneration, ranked, latency)
+                            }
+                        }
+                    }
+                } finally {
+                    if (!resultDelivered && !closed.get()) {
+                        withContext(NonCancellable + Dispatchers.Main.immediate) {
+                            if (!closed.get()) {
+                                onResult(composeGeneration, emptyList(), null)
+                            }
                         }
                     }
                 }
             }
+            return true
         }
     }
 
@@ -394,18 +419,32 @@ class NativeEngineBridge(
         singleValidShuangpin: Boolean,
         hasStrongContext: Boolean,
         hasIncompleteSyllable: Boolean,
-        jianpinFallbackMode: Boolean
+        jianpinFallbackMode: Boolean,
+        isChiboard: Boolean = false
     ): List<RichCandidate> {
         val out = ArrayList<RichCandidate>(rawWords.size)
         val seenWords = HashSet<String>(rawWords.size)
         for (i in rawWords.indices) {
             val word = rawWords[i].trim()
-            if (word.isEmpty()) continue
-            // Reject stray leaked ASCII letters (e.g. `已经训练完l`) or U+FFFD replacement chars
-            if (word.any { it in 'a'..'z' || it in 'A'..'Z' || it == '\uFFFD' }) continue
+            if (word.isEmpty() || word.any { it == '\uFFFD' }) continue
+            if (!isChiboard && word.any { it in 'a'..'z' || it in 'A'..'Z' }) continue
             val charLen = word.codePointCount(0, word.length)
             if (charLen == 0) continue
             if (!seenWords.add(word)) continue
+
+            if (isChiboard) {
+                out.add(
+                    RichCandidate(
+                        id = "chiboard_${i}_$word",
+                        text = word,
+                        comment = if (i == 0) "整句" else "",
+                        score = 265.0 - i * 8.0,
+                        source = "qwen_daemon",
+                        consumedSyllables = rawSpanCount
+                    )
+                )
+                continue
+            }
 
             val score: Double
             val consumedSyllables: Int?
@@ -446,14 +485,13 @@ class NativeEngineBridge(
                     }
                     charLen < expectedChars -> {
                         if (isShuangpin && jianpinFallbackMode) {
-                            val partialSpans = resolveShuangpinJianpinPartialSpans(spans, rawSpanCount, charLen)
+                            resolveShuangpinJianpinPartialSpans(spans, rawSpanCount, charLen)
                                 ?: continue
-                            score = baseScore - 55.0
-                            consumedSyllables = partialSpans
-                        } else {
-                            score = baseScore - 55.0
-                            consumedSyllables = charLen.coerceIn(1, rawSpanCount)
                         }
+                        // Neural (Qwen3) candidates decode the full current composing sequence;
+                        // always consume all spans so committing an AI candidate never leaves stray pinyin.
+                        score = baseScore - 55.0
+                        consumedSyllables = rawSpanCount
                     }
                     charLen <= expectedChars + 3 -> {
                         // Keep unverified over-long continuations below exact-syllable-count candidates (<= 184.0)
@@ -585,6 +623,7 @@ class NativeEngineBridge(
         enginePtr: Long,
         ctx: String,
         pyRaw: String,
+        scheme: String,
         topK: Int,
         useHybrid: Boolean,
         typoTolerant: Boolean,
