@@ -295,8 +295,8 @@ std::optional<proto::KeyReply> NeximeEngine::handle_cloud_keys_locked(
     } else if ((states & proto::MOD_SHIFT) == 0 &&
                (is_space_key(sym, bare, ch) || is_return_key(sym, bare) || (ch >= '0' && ch <= '9'))) {
         const int index = ch >= '0' && ch <= '9' ? ch - '1' : s.async_cursor;
-        auto commit = index >= 0 && index < count ?
-            execute_candidate_locked(s, s.async_candidates[static_cast<size_t>(index)]) : std::string{};
+        if (index < 0 || index >= count) return std::nullopt;
+        auto commit = execute_candidate_locked(s, s.async_candidates[static_cast<size_t>(index)]);
         return make_reply_locked(s, true, commit);
     } else {
         return std::nullopt;
