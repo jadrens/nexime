@@ -107,6 +107,21 @@ test("punctuation commits the highlighted cloud candidate before the punctuation
   expect(pipeline.sessions.getActive().rawInput).toBe("");
 });
 
+test("digits outside the cloud row use the same behavior as primary focus", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  for (const key of ["0", "2", "9"]) {
+    await startCloud(pipeline);
+    const expected = send(pipeline, key);
+    if (key === "0" || key === "9") expect(expected.commit.endsWith(key)).toBe(true);
+    send(pipeline, "Escape");
+    await startCloud(pipeline);
+    send(pipeline, "Down");
+    expect(send(pipeline, key).commit).toBe(expected.commit);
+    send(pipeline, "Escape");
+  }
+});
+
 test("debounced cloud lookup ignores late responses after edits and skips private or inactive contexts", async () => {
   const started = Promise.withResolvers<void>();
   const deferred = Promise.withResolvers<Response>();
