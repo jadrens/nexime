@@ -62,6 +62,7 @@ export function tryHandleComposingChordKey(
     isDeleteKey(sym, key);
 
   if (shiftDelete) {
+    if (session.asyncCursor >= 0) return ops.buildKeyReply(session, true);
     deleteHighlightedUserWordFromDict(session, ops.userDict);
     ops.runPipeline(session);
     ops.broadcastRender(session);
@@ -124,6 +125,7 @@ export function tryHandleComposingChordKey(
   }
 
   if (ctrlCh === "k") {
+    if (session.asyncCursor >= 0) return ops.buildKeyReply(session, true);
     deleteHighlightedUserWordFromDict(session, ops.userDict);
     ops.runPipeline(session);
     ops.broadcastRender(session);

@@ -81,6 +81,22 @@ test("cloud row never renumbers main candidates and supports focused keyboard an
   expect(pipeline.handleSelectCandidateClassic("editor", 0, next.asyncCandidates[0].id).commit).toBe("拟蒿");
 });
 
+test("delete chords do not delete the primary candidate while the cloud row has focus", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const deleted: string[] = [];
+  pipeline.userDict.deleteWord = (_pinyin, text) => { deleted.push(text); };
+  await startCloud(pipeline);
+  send(pipeline, "Down");
+  expect(send(pipeline, "Delete", { states: 1 }).asyncCursor).toBe(0);
+  expect(send(pipeline, "k", { states: 4 }).asyncCursor).toBe(0);
+  expect(deleted).toEqual([]);
+  send(pipeline, "Up");
+  send(pipeline, "Delete", { states: 1 });
+  expect(deleted).toHaveLength(1);
+  send(pipeline, "Escape");
+});
+
 test("debounced cloud lookup ignores late responses after edits and skips private or inactive contexts", async () => {
   const started = Promise.withResolvers<void>();
   const deferred = Promise.withResolvers<Response>();
