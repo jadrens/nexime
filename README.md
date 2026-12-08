@@ -10,7 +10,7 @@
 
   <p>
     <img src="https://img.shields.io/badge/Status-Work%20in%20Progress%20%2F%20Alpha%20(%E5%BC%80%E5%8F%91%E4%B8%AD)-f59e0b?style=flat-square" alt="Status: Work in Progress / Alpha" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-3b82f6?style=flat-square" alt="License: MIT" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-3b82f6?style=flat-square" alt="License: GPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Platforms-Linux%20Wayland%20%C2%B7%20Windows%20TSF%20%C2%B7%20Android-4f46e5?style=flat-square" alt="Platforms: Linux Wayland · Windows TSF · Android" />
     <img src="https://img.shields.io/badge/Engine-C%2B%2B20%20llama.cpp%20%2B%20Qwen3--0.6B-06b6d4?style=flat-square" alt="Engine: C++20 llama.cpp + Qwen3-0.6B" />
   </p>
@@ -263,4 +263,4 @@ Explore full reference plugins in [`examples/plugins/`](examples/plugins/):
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [GNU General Public License v3](LICENSE) (GPL-3.0-or-later).

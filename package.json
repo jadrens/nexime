@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Nexime — Extensible Async Rime-like Input Engine, Rich Wayland Overlay & Local Qwen3 Pinyin Monorepo",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "workspaces": [
     "packages/*"
   ],
