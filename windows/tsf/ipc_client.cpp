@@ -52,9 +52,11 @@ void parse_reply_object(const json &j, proto::KeyReply &out) {
                                                     : j.value("cursor_in_page", 0);
     out.total_candidates = j.contains("totalCandidates") ? j.value("totalCandidates", 0)
                                                          : j.value("total_candidates", 0);
-    out.page_candidates.clear();
-    if (j.contains("candidates") && j["candidates"].is_array()) {
-        for (const auto &c : j["candidates"]) {
+    auto read_candidates = [&](const char *key, std::vector<proto::CandidateItem> &items) {
+        items.clear();
+        const auto found = j.find(key);
+        if (found == j.end() || !found->is_array()) return;
+        for (const auto &c : *found) {
             if (!c.is_object()) continue;
             proto::CandidateItem item;
             item.id = c.value("id", std::string());
@@ -67,9 +69,12 @@ void parse_reply_object(const json &j, proto::KeyReply &out) {
                 ? c.value("consumedSyllables", 0)
                 : c.value("consumed_syllables", 0);
             item.action = c.value("action", std::string());
-            out.page_candidates.push_back(std::move(item));
+            items.push_back(std::move(item));
         }
-    }
+    };
+    read_candidates("candidates", out.page_candidates);
+    read_candidates("asyncCandidates", out.async_candidates);
+    out.async_cursor = j.value("asyncCursor", -1);
 }
 
 } // namespace
@@ -306,6 +311,8 @@ bool IpcClient::send_key_event(const proto::KeyEventRequest &req, proto::KeyRepl
         {"key", req.key},
         {"states", req.states},
         {"isRelease", req.is_release},
+        {"password", req.password},
+        {"privateMode", req.private_mode},
         {"ctx", req.ctx},
     };
     if (req.cursor.valid) {

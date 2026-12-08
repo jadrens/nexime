@@ -134,6 +134,7 @@ if(NEXIME_BUILD_SERVER OR NEXIME_BUILD_TESTS)
 
     add_library(nexime_engine STATIC
         engine/chinese_script.cpp
+        engine/cloud_pinyin.cpp
         engine/config.cpp
         engine/schemas.cpp
         engine/user_dict.cpp

@@ -3,6 +3,8 @@
 #include <filesystem>
 #include <string>
 
+#include "engine/cloud_pinyin.hpp"
+
 namespace nexime::engine {
 
 struct LlmSuggestConfig {
@@ -29,6 +31,7 @@ struct UserConfig {
     std::string model_path;              // optional override path to GGUF
     std::string data_dir;                // optional override data dir
     LlmSuggestConfig llm_suggest;        // OpenAI-compatible post-commit next-word LLM auto-suggestions
+    CloudPinyinConfig cloud_pinyin;
 };
 
 UserConfig load_config(const std::filesystem::path &config_path);

@@ -144,9 +144,10 @@ private:
     void destroy_message_window();
 
     void set_active_context(ITfContext *ctx);
+    void reset_focused_context();
     ITfContext *get_focused_context_addref();
 
-    bool query_context(ITfContext *pic, std::string &out_ctx, proto::CursorRect &out_cursor);
+    bool query_context(ITfContext *pic, std::string &out_ctx, proto::CursorRect &out_cursor, bool *out_private = nullptr);
     void apply_reply(ITfContext *pic, const proto::KeyReply &reply, bool async_session);
     void update_sub_mode(const std::string &sub_mode);
     void clear_pending_caches();

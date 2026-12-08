@@ -7,6 +7,11 @@
 
 #include "common/utf8_win.hpp"
 
+#ifdef _WIN32
+#undef MOD_ALT
+#undef MOD_SHIFT
+#endif
+
 namespace nexime::engine {
 
 namespace {
@@ -187,10 +192,23 @@ bool NeximeEngine::init(const std::filesystem::path &data_dir, const std::filesy
         pending_ai_task_.reset();
     }
     ai_thread_ = std::thread(&NeximeEngine::ai_worker_loop, this);
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        cloud_stop_ = false;
+    }
+    cloud_thread_ = std::thread(&NeximeEngine::cloud_worker_loop, this);
     return true;
 }
 
 void NeximeEngine::shutdown() {
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        cloud_stop_ = true;
+        cloud_epoch_.fetch_add(1);
+        pending_cloud_task_.reset();
+    }
+    cloud_cv_.notify_one();
+    if (cloud_thread_.joinable()) cloud_thread_.join();
     post_commit_gen_.fetch_add(1, std::memory_order_acq_rel);
     llm_suggester_.Shutdown();
 
@@ -247,6 +265,11 @@ void NeximeEngine::save_config_locked() {
 
 NeximeEngine::Session &NeximeEngine::get_or_create_session_locked(const std::string &ic) {
     std::string id = ic.empty() ? "default" : ic;
+    if (active_ic_ != id) {
+        if (auto previous = sessions_.find(active_ic_); previous != sessions_.end()) {
+            cancel_cloud_locked(previous->second);
+        }
+    }
     active_ic_ = id;
     auto it = sessions_.find(id);
     if (it != sessions_.end()) {
@@ -283,11 +306,12 @@ std::string NeximeEngine::handle_reset(const std::string &ic, const std::string 
     }
     cancel_ai_locked();
     cancel_post_commit_locked(&s);
+    cancel_cloud_locked(s);
     s.clear_compose();
     return commit;
 }
 
-proto::KeyReply NeximeEngine::handle_select_candidate(const std::string &ic, int global_index) {
+proto::KeyReply NeximeEngine::handle_select_candidate(const std::string &ic, int global_index, std::string_view async_id) {
     ConfigChangedCallback cfg_cb;
     OpenSettingsCallback open_cb;
     UserConfig cfg_snap;
@@ -296,7 +320,17 @@ proto::KeyReply NeximeEngine::handle_select_candidate(const std::string &ic, int
     proto::KeyReply reply;
     {
         std::lock_guard<std::mutex> lock(mu_);
+        if (!async_id.empty() && active_ic_ != ic) return {};
         Session &s = get_or_create_session_locked(ic);
+        if (!async_id.empty()) {
+            if (global_index < 0 || global_index >= static_cast<int>(s.async_candidates.size()) ||
+                s.async_candidates[static_cast<size_t>(global_index)].id != async_id) {
+                return make_reply_locked(s, false);
+            }
+            ++s.seq;
+            const auto commit = execute_candidate_locked(s, s.async_candidates[static_cast<size_t>(global_index)]);
+            return make_reply_locked(s, true, commit);
+        }
         if (global_index < 0 || global_index >= static_cast<int>(s.all_candidates.size())) {
             return make_reply_locked(s, false);
         }
@@ -314,6 +348,14 @@ proto::KeyReply NeximeEngine::handle_select_candidate(const std::string &ic, int
     if (notify_cfg && cfg_cb) cfg_cb(cfg_snap);
     if (open_settings && open_cb) open_cb();
     return reply;
+}
+
+std::optional<proto::KeyReply> NeximeEngine::active_state(std::string_view ic) const {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (ic != active_ic_) return std::nullopt;
+    const auto active = sessions_.find(active_ic_);
+    if (active == sessions_.end()) return std::nullopt;
+    return make_reply_locked(active->second, true);
 }
 
 proto::KeyReply NeximeEngine::handle_select_on_page(const std::string &ic, int page_index) {
@@ -380,9 +422,14 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
         if (!req.program.empty()) s.program = req.program;
         if (req.seq > s.seq) s.seq = req.seq;
         if (req.cursor.valid) s.cursor = req.cursor;
+        s.private_mode = req.password || req.private_mode;
+        if (s.private_mode) {
+            cancel_cloud_locked(s);
+            cancel_post_commit_locked(&s);
+        }
 
         // Fuse surrounding context
-        if (!req.ctx.empty()) {
+        if (!s.private_mode && !req.ctx.empty()) {
             std::string trimmed_ev = util::utf8_tail_codepoints(req.ctx, kMaxCtxChars);
             std::string base_rolling = !s.rolling_ctx.empty() ? s.rolling_ctx : global_rolling_ctx_;
             std::string norm_base = strip_whitespace(base_rolling);
@@ -430,6 +477,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                         global_rolling_ctx_ = util::utf8_tail_codepoints(global_rolling_ctx_ + commit_on_toggle, kMaxCtxChars);
                     }
                     cancel_ai_locked();
+                    cancel_cloud_locked(s);
                     s.clear_compose();
                     return make_reply_locked(s, true, commit_on_toggle);
                 }
@@ -457,6 +505,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
             english_mode_ = false;
             if (s.raw_input == "/schema") {
                 cancel_ai_locked();
+                cancel_cloud_locked(s);
                 s.clear_compose();
             } else {
                 s.raw_input = "/schema";
@@ -488,6 +537,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                     s.raw_input = delete_previous_syllable(s.raw_input, cfg_.schema_id);
                     if (s.raw_input.empty()) {
                         cancel_ai_locked();
+                        cancel_cloud_locked(s);
                         s.clear_compose();
                     } else {
                         run_phase0_locked(s);
@@ -496,6 +546,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                 }
                 if (ctrl_ch == 'u' || ctrl_ch == 'g') {
                     cancel_ai_locked();
+                    cancel_cloud_locked(s);
                     s.clear_compose();
                     return make_reply_locked(s, true);
                 }
@@ -503,6 +554,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                     s.raw_input = util::utf8_pop_back(s.raw_input);
                     if (s.raw_input.empty()) {
                         cancel_ai_locked();
+                        cancel_cloud_locked(s);
                         s.clear_compose();
                     } else {
                         run_phase0_locked(s);
@@ -701,8 +753,10 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
 
         // 5. Normal Pinyin / Shuangpin composing navigation & selection
         if (composing) {
+            if (auto reply = handle_cloud_keys_locked(s, sym, bare, ch, states)) return *reply;
             if (is_escape_key(sym, bare)) {
                 cancel_ai_locked();
+                cancel_cloud_locked(s);
                 s.clear_compose();
                 return make_reply_locked(s, true);
             }
@@ -710,6 +764,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                 s.raw_input = util::utf8_pop_back(s.raw_input);
                 if (s.raw_input.empty()) {
                     cancel_ai_locked();
+                    cancel_cloud_locked(s);
                     s.clear_compose();
                 } else {
                     run_phase0_locked(s);

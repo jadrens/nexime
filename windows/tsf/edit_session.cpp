@@ -1,5 +1,7 @@
 #include "tsf/edit_session.hpp"
 
+#include <inputscope.h>
+
 #include <oleauto.h>
 
 #include <algorithm>
@@ -85,6 +87,45 @@ bool rect_is_meaningful(const RECT &rc) {
            (rc.right >= rc.left) && (rc.bottom >= rc.top);
 }
 
+bool is_private_input(ITfContext *context, TfEditCookie ec, ITfRange *range, HWND hwnd) {
+    GUITHREADINFO gui{sizeof(GUITHREADINFO)};
+    if (GetGUIThreadInfo(GetCurrentThreadId(), &gui) && gui.hwndFocus) hwnd = gui.hwndFocus;
+    if (hwnd) {
+        wchar_t class_name[32]{};
+        GetClassNameW(hwnd, class_name, static_cast<int>(std::size(class_name)));
+        if ((_wcsicmp(class_name, L"Edit") == 0 || _wcsnicmp(class_name, L"RichEdit", 8) == 0) &&
+            (GetWindowLongPtrW(hwnd, GWL_STYLE) & ES_PASSWORD)) return true;
+    }
+    constexpr GUID input_scope_guid{0x1713dd5a, 0x68e7, 0x4a5b, {0x9a, 0xf6, 0x59, 0x2a, 0x59, 0x5c, 0x77, 0x8d}};
+    ComPtr<ITfReadOnlyProperty> property;
+    if (!range || FAILED(context->GetAppProperty(input_scope_guid, property.put())) || !property) return false;
+    VARIANT value{};
+    if (FAILED(property->GetValue(ec, range, &value))) {
+        VariantClear(&value);
+        return true;
+    }
+    ComPtr<ITfInputScope> input_scope;
+    if (value.vt == VT_UNKNOWN && value.punkVal) {
+        value.punkVal->QueryInterface(__uuidof(ITfInputScope), reinterpret_cast<void **>(input_scope.put()));
+    }
+    VariantClear(&value);
+    if (!input_scope) return false;
+    InputScope *scopes = nullptr;
+    UINT count = 0;
+    if (FAILED(input_scope->GetInputScopes(&scopes, &count))) return true;
+    bool private_input = false;
+    for (UINT i = 0; scopes && i < count; ++i) {
+        if (scopes[i] == IS_PASSWORD || scopes[i] == IS_PRIVATE || scopes[i] == IS_NUMERIC_PASSWORD ||
+            scopes[i] == IS_NUMERIC_PIN || scopes[i] == IS_ALPHANUMERIC_PIN ||
+            scopes[i] == IS_ALPHANUMERIC_PIN_SET) {
+            private_input = true;
+            break;
+        }
+    }
+    CoTaskMemFree(scopes);
+    return private_input;
+}
+
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -94,8 +135,9 @@ bool rect_is_meaningful(const RECT &rc) {
 QueryContextSession::QueryContextSession(
     ITfContext *context,
     std::string *out_ctx_utf8,
-    proto::CursorRect *out_cursor)
-    : context_(context), out_ctx_utf8_(out_ctx_utf8), out_cursor_(out_cursor) {
+    proto::CursorRect *out_cursor,
+    bool *out_private)
+    : context_(context), out_ctx_utf8_(out_ctx_utf8), out_cursor_(out_cursor), out_private_(out_private) {
     dll_add_ref();
     if (context_) {
         context_->AddRef();
@@ -150,8 +192,9 @@ STDMETHODIMP QueryContextSession::DoEditSession(TfEditCookie ec) {
     }
 
     if (SUCCEEDED(hr) && fetched > 0 && sel_range) {
+        if (out_private_) *out_private_ = is_private_input(context_, ec, sel_range.get(), view_hwnd);
         // 1. Read up to 96 code points preceding the caret.
-        if (out_ctx_utf8_) {
+        if (out_ctx_utf8_ && (!out_private_ || !*out_private_)) {
             ComPtr<ITfRange> ctx_range;
             if (SUCCEEDED(sel_range->Clone(ctx_range.put())) && ctx_range) {
                 ctx_range->Collapse(ec, TF_ANCHOR_START);
