@@ -669,6 +669,18 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     }, [] { return false; }, "auto", {"bei", "jing"}, true);
     EXPECT_TRUE((hosts == std::vector<std::string>{"www.baidu.com", "api.bing.com", "inputtools.google.com"}));
     EXPECT_EQ(providers.size(), size_t(1));
+    const auto matches = lookup_cloud_pinyin([](std::string_view, const std::string &path, const CloudCancelled &) ->
+        std::optional<std::string> {
+        EXPECT_TRUE(path.find("xi%27an") != std::string::npos);
+        return R"(["SUCCESS",[["xi'an",["先","西","希"],[],{"matched_length":[5,2]}]]])";
+    }, [] { return false; }, "google", {"xi", "an"}, true);
+    EXPECT_EQ(matches.size(), size_t(3));
+    if (matches.size() == 3) {
+        EXPECT_EQ(matches[0].text, std::string("先"));
+        EXPECT_EQ(matches[0].consumed_syllables, 2);
+        EXPECT_EQ(matches[1].consumed_syllables, 1);
+        EXPECT_EQ(matches[2].consumed_syllables, 1);
+    }
     EXPECT_EQ(lookup_cloud_pinyin([&](std::string_view, const std::string &, const CloudCancelled &) {
         return std::optional<std::string>(cloud_words);
     }, [] { return false; }, "baidu", {"bei", "jing"}, false).size(), size_t(5));
@@ -766,7 +778,7 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     eng.apply_settings_patch({{"cloudPinyin", {{"provider", "google"}}}});
     eng.set_cloud_transport_for_testing([](std::string_view, const std::string &, const CloudCancelled &) ->
         std::optional<std::string> {
-        return R"(["SUCCESS",[["beijing",["蓓","呗"],[],{"matched_length":[7,3]}]]])";
+        return R"(["SUCCESS",[["beijing",["蓓","呗"],[],{"matched_length":[3,3]}]]])";
     });
     type_ascii(eng, "beijing", ic);
     const auto short_row = wait_for_row();

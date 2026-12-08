@@ -115,9 +115,10 @@ std::vector<proto::CandidateItem> parse_cloud(
         }
         if (!valid || !han) continue;
         size_t consumed = syllables.size();
-        const auto matched = i < lengths.size() && lengths[i].is_number_unsigned()
-            ? lengths[i].get<size_t>() : query.size();
-        if (matched > 0 && matched < query.size()) {
+        if (i < lengths.size() && !lengths[i].is_null()) {
+            if (!lengths[i].is_number_unsigned()) continue;
+            const auto matched = lengths[i].get<size_t>();
+            if (matched == 0 || matched > query.size()) continue;
             std::string prefix(query.substr(0, matched));
             prefix.erase(std::remove(prefix.begin(), prefix.end(), '\''), prefix.end());
             consumed = 0;
