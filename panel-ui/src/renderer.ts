@@ -27,7 +27,7 @@ import {
 export { computePanelMaxWidth, escapeHtml, estimateHorizontalCandidatesWidth };
 
 export type PanelClientEvent =
-  | { type: "select_on_page"; ic: string; index: number }
+  | { type: "select_on_page"; ic: string; index: number; asyncId?: string }
   | { type: "page"; ic: string; delta: -1 | 1 }
   | { type: "direct_commit"; ic: string; text: string }
   | {
@@ -61,6 +61,7 @@ export class PanelRenderer {
   private bodyEl: HTMLDivElement;
   private candidatesWrapEl: HTMLDivElement;
   private candidatesEl: HTMLDivElement;
+  private asyncRowEl: HTMLDivElement;
   private asideEl: HTMLDivElement;
   private slotFooterEl: HTMLDivElement;
 
@@ -113,6 +114,9 @@ export class PanelRenderer {
     this.candidatesEl.className = "nx-candidates";
     this.candidatesEl.dataset.layout = "horizontal";
     this.candidatesWrapEl.appendChild(this.candidatesEl);
+    this.asyncRowEl = document.createElement("div");
+    this.asyncRowEl.className = "nx-async-row";
+    this.candidatesWrapEl.appendChild(this.asyncRowEl);
 
     this.asideEl = document.createElement("div");
     this.asideEl.className = "nx-aside";
@@ -456,6 +460,7 @@ export class PanelRenderer {
             type: "select_on_page",
             ic: state.ic,
             index,
+            asyncId: candEl.dataset.neximeAsyncId,
           });
         }
         return true;
@@ -523,6 +528,7 @@ export class PanelRenderer {
       "header"
     );
     this.renderCandidates(state, effectiveLayout);
+    this.renderAsyncCandidates(state);
     this.renderAsideAndPreviews(state);
     this.renderWidgetSlot(
       this.slotFooterEl,
@@ -534,7 +540,7 @@ export class PanelRenderer {
     this.bodyEl.dataset.stackAside =
       hasAside && effectiveLayout === "horizontal" ? "true" : "false";
     this.candidatesWrapEl.style.display =
-      candidates.length === 0 && hasAside ? "none" : "";
+      candidates.length === 0 && !state.asyncCandidates?.length && hasAside ? "none" : "";
 
     if (
       requestedLayout === "horizontal" &&
@@ -653,10 +659,11 @@ export class PanelRenderer {
 
     const list = state.candidates ?? [];
     const vCtx = this.viewCtx();
+    const primaryCursor = (state.asyncCursor ?? -1) < 0 ? state.cursorInPage : -1;
     if (layout === "grid") {
       for (let i = 0; i < list.length; i++) {
         this.candidatesEl.appendChild(
-          buildGridTileView(vCtx, list[i], i, i === state.cursorInPage)
+          buildGridTileView(vCtx, list[i], i, i === primaryCursor)
         );
       }
       return;
@@ -664,9 +671,29 @@ export class PanelRenderer {
 
     for (let i = 0; i < list.length; i++) {
       this.candidatesEl.appendChild(
-        buildListCandidateView(vCtx, list[i], i, i === state.cursorInPage, layout)
+        buildListCandidateView(vCtx, list[i], i, i === primaryCursor, layout)
       );
     }
+  }
+
+  private renderAsyncCandidates(state: RenderState): void {
+    const candidates = state.asyncCandidates ?? [];
+    this.asyncRowEl.replaceChildren();
+    this.asyncRowEl.hidden = candidates.length === 0;
+    if (!candidates.length) return;
+    const label = document.createElement("span");
+    label.className = "nx-async-label";
+    label.textContent = "云拼音 ↓";
+    const list = document.createElement("div");
+    list.className = "nx-candidates";
+    list.dataset.layout = "horizontal";
+    const vCtx = this.viewCtx();
+    for (const [index, candidate] of candidates.entries()) {
+      const button = buildListCandidateView(vCtx, candidate, index, index === state.asyncCursor, "horizontal");
+      button.dataset.neximeAsyncId = candidate.id;
+      list.appendChild(button);
+    }
+    this.asyncRowEl.append(label, list);
   }
 
   private buildBadge(badge: CandidateBadge): HTMLSpanElement {

@@ -19,6 +19,8 @@ export interface KeyReplyPayload {
   page: number;
   cursorInPage: number;
   candidates: Array<{ id: string; text: string; comment: string; globalIndex: number }>;
+  asyncCandidates: KeyReplyPayload["candidates"];
+  asyncCursor: number;
 }
 
 export interface StateUpdatePayload {
@@ -33,6 +35,8 @@ export interface StateUpdatePayload {
   page: number;
   cursorInPage: number;
   candidates: Array<{ id: string; text: string; comment: string; globalIndex: number }>;
+  asyncCandidates: KeyReplyPayload["candidates"];
+  asyncCursor: number;
 }
 
 const PHONETIC_LEARNABLE_SOURCES = new Set<string>([
@@ -60,6 +64,15 @@ export function summarizeForBridge(session: Session): Array<{
   }));
 }
 
+function summarizeAsync(session: Session, visible: boolean) {
+  return {
+    asyncCursor: visible ? session.asyncCursor : -1,
+    asyncCandidates: visible ? session.asyncCandidates.map((candidate, index) => ({
+      id: candidate.id, text: candidate.text, comment: candidate.comment ?? "", globalIndex: index,
+    })) : [],
+  };
+}
+
 export function buildKeyReplyPayload(
   session: Session,
   useOverlay: boolean,
@@ -82,6 +95,7 @@ export function buildKeyReplyPayload(
     page: visible ? session.page : 0,
     cursorInPage: visible ? session.cursorInPage : 0,
     candidates: visible ? summarizeForBridge(session) : [],
+    ...summarizeAsync(session, visible),
   };
 }
 
@@ -103,6 +117,7 @@ export function buildStateUpdatePayload(
     page: visible ? session.page : 0,
     cursorInPage: visible ? session.cursorInPage : 0,
     candidates: visible ? summarizeForBridge(session) : [],
+    ...summarizeAsync(session, visible),
   };
 }
 
@@ -256,6 +271,10 @@ export function executeCandidateSelectionSyncHelper(
   env: SelectionEnv
 ): string {
   const cand = session.allCandidates[globalIndex] ?? session.allCandidates[0];
+  return executeCandidateSync(session, cand, env);
+}
+
+export function executeCandidateSync(session: Session, cand: RichCandidate | undefined, env: SelectionEnv): string {
   if (!cand) {
     return commitRawSessionInput(session);
   }
