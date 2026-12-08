@@ -97,6 +97,16 @@ test("delete chords do not delete the primary candidate while the cloud row has 
   send(pipeline, "Escape");
 });
 
+test("punctuation commits the highlighted cloud candidate before the punctuation", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿", "倪蒿"]]]])));
+  await startCloud(pipeline);
+  send(pipeline, "Down");
+  send(pipeline, "Right");
+  expect(send(pipeline, ",").commit).toBe("倪蒿，");
+  expect(pipeline.sessions.getActive().rawInput).toBe("");
+});
+
 test("debounced cloud lookup ignores late responses after edits and skips private or inactive contexts", async () => {
   const started = Promise.withResolvers<void>();
   const deferred = Promise.withResolvers<Response>();

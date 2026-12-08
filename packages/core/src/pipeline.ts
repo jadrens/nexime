@@ -498,7 +498,10 @@ export class NeximePipeline {
     if (ch) {
       const punct = mapChinesePunct(ch, session, composing);
       if (punct) {
-        const prefix = composing ? this.commitEntireCompositionSync(session) : "";
+        const cloud = composing && session.asyncCursor >= 0
+          ? this.executeAsyncSelection(session, session.asyncCursor)
+          : "";
+        const prefix = cloud + (composing ? this.commitEntireCompositionSync(session) : "");
         const fullCommit = prefix + punct;
         session.appendCommittedContext(punct);
         session.clearCompose();
