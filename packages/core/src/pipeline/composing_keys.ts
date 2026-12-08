@@ -174,8 +174,8 @@ export function tryHandleNormalComposingKey(
       (sym === SYM_SPACE || sym === SYM_KP_SPACE || ch === " " ||
        sym === SYM_RETURN || sym === SYM_KP_ENTER || bareKey === "Return" || bareKey === "KP_Enter")) {
       commit = ops.executeAsyncSelection(session, cursor);
-    } else if (cursor >= 0 && ch && /^[1-9]$/.test(ch) && Number(ch) <= count && (states & MOD_SHIFT) === 0) {
-      commit = ops.executeAsyncSelection(session, Number(ch) - 1);
+    } else if (cursor >= 0 && ch && /^[1-9]$/.test(ch) && (states & MOD_SHIFT) === 0) {
+      if (Number(ch) <= count) commit = ops.executeAsyncSelection(session, Number(ch) - 1);
     } else {
       handled = false;
     }
@@ -285,7 +285,8 @@ export function tryHandleNormalComposingKey(
       }
       return ops.buildKeyReply(session, true);
     }
-    const prefix = ops.commitEntireCompositionSync(session);
+    const cloud = session.asyncCursor >= 0 ? ops.executeAsyncSelection(session, session.asyncCursor) : "";
+    const prefix = cloud + ops.commitEntireCompositionSync(session);
     const fullCommit = prefix + ch;
     session.appendCommittedContext(ch);
     session.clearCompose();

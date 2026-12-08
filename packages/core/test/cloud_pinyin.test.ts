@@ -107,19 +107,21 @@ test("punctuation commits the highlighted cloud candidate before the punctuation
   expect(pipeline.sessions.getActive().rawInput).toBe("");
 });
 
-test("digits outside the cloud row use the same behavior as primary focus", async () => {
+test("cloud focus swallows unlisted selection digits and commits the highlighted candidate before 0", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
-    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
-  for (const key of ["0", "2", "9"]) {
-    await startCloud(pipeline);
-    const expected = send(pipeline, key);
-    if (key === "0" || key === "9") expect(expected.commit.endsWith(key)).toBe(true);
-    send(pipeline, "Escape");
-    await startCloud(pipeline);
-    send(pipeline, "Down");
-    expect(send(pipeline, key).commit).toBe(expected.commit);
-    send(pipeline, "Escape");
+    Response.json(["SUCCESS", [["nihao", ["拟蒿", "倪蒿"]]]])));
+  await startCloud(pipeline);
+  send(pipeline, "Down");
+  send(pipeline, "Right");
+  for (const key of ["3", "9"]) {
+    const reply = send(pipeline, key);
+    expect(reply.handled).toBe(true);
+    expect(reply.commit).toBe("");
+    expect(reply.asyncCursor).toBe(1);
+    expect(pipeline.sessions.getActive().rawInput).toBe("nihao");
   }
+  expect(send(pipeline, "0").commit).toBe("倪蒿0");
+  expect(pipeline.sessions.getActive().rawInput).toBe("");
 });
 
 test("debounced cloud lookup ignores late responses after edits and skips private or inactive contexts", async () => {
