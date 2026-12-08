@@ -32,6 +32,25 @@ function send(pipeline: NeximePipeline, key: string, flags = {}, ic = "editor") 
     cursor: { x: 0, y: 0, w: 0, h: 0, scale: 1, display: "wayland:" }, ...flags });
 }
 
+function startCloud(pipeline: NeximePipeline, input = "nihao") {
+  const published = Promise.withResolvers<StateUpdatePayload>();
+  pipeline.onAsyncStateUpdate = (update) => {
+    if (update.asyncCandidates.length) published.resolve(update);
+  };
+  pipeline.simulateInput({ ic: "editor", input });
+  return published.promise;
+}
+
+test("Google full-match metadata does not consume the rest of a short Han candidate", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["乜", "倪"], [], { matched_length: [5, 2] }]]])));
+  const row = await startCloud(pipeline);
+  expect(row.asyncCandidates.map((candidate) => candidate.text)).toEqual(["乜", "倪"]);
+  send(pipeline, "Down");
+  expect(send(pipeline, "Return").commit).toBe("乜");
+  expect(pipeline.sessions.getActive().rawInput).toBe("hao");
+});
+
 test("cloud row never renumbers main candidates and supports focused keyboard and mouse selection", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
     Response.json(["SUCCESS", [["nihao", ["拟蒿", "倪蒿", "霓皓"]]]])));

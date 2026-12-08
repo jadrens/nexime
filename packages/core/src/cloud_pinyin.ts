@@ -37,14 +37,16 @@ function parseCloud(body: string, provider: Provider, syllables: string[], query
     if (typeof value !== "string") continue;
     const text = value.trim();
     if (!/^[\p{Script=Han}A-Za-z0-9]+$/u.test(text) || !/\p{Script=Han}/u.test(text) || seen.has(text)) continue;
+    const han = Array.from(text).filter((char) => /\p{Script=Han}/u.test(char)).length;
     let consumedSyllables = syllables.length;
     const matched = group?.[3]?.matched_length?.[index];
     if (Number.isInteger(matched) && matched > 0 && matched < query.length) {
       const prefix = query.slice(0, matched).replace(/'/g, "");
       consumedSyllables = syllables.findIndex((_, i) => syllables.slice(0, i + 1).join("") === prefix) + 1;
       if (!consumedSyllables) continue;
+    } else if (provider === "google" && !/[A-Za-z0-9]/.test(text)) {
+      consumedSyllables = Math.min(han, syllables.length);
     }
-    const han = Array.from(text).filter((char) => /\p{Script=Han}/u.test(char)).length;
     if (provider !== "google" && han !== consumedSyllables) continue;
     seen.add(text);
     words.push({ text, consumedSyllables });
