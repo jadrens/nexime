@@ -840,7 +840,12 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                     // Short last page: swallow without committing
                     return make_reply_locked(s, true);
                 }
-                std::string prefix = commit_entire_composition_locked(s);
+                std::string prefix;
+                if (s.async_cursor >= 0) {
+                    prefix = execute_candidate_locked(
+                        s, s.async_candidates[static_cast<size_t>(s.async_cursor)]);
+                }
+                prefix += commit_entire_composition_locked(s);
                 std::string full_commit = prefix + ch;
                 std::string one(1, ch);
                 s.append_committed_context(one);

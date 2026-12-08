@@ -747,21 +747,22 @@ void test_cloud_pinyin(NeximeEngine &eng) {
         EXPECT_TRUE(punct_row.async_candidates.size() >= 2);
     }
     eng.handle_reset(ic, "cleanup");
-    for (const char digit : {'0', '6', '9'}) {
-        const std::string key(1, digit);
-        type_ascii(eng, "beijing", ic);
-        wait_for_row();
-        const auto primary = send_key(eng, digit, key, 0, false, ic);
-        if (digit != '6') EXPECT_TRUE(primary.commit.ends_with(digit));
-        eng.handle_reset(ic, "cleanup");
-        type_ascii(eng, "beijing", ic);
-        wait_for_row();
+    type_ascii(eng, "beijing", ic);
+    const auto digit_row = wait_for_row();
+    EXPECT_TRUE(digit_row.async_candidates.size() >= 2);
+    if (digit_row.async_candidates.size() >= 2) {
         send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic);
-        const auto cloud = send_key(eng, digit, key, 0, false, ic);
-        EXPECT_EQ(cloud.commit, primary.commit);
-        EXPECT_EQ(cloud.preedit, primary.preedit);
-        eng.handle_reset(ic, "cleanup");
+        send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic);
+        for (const char digit : {'6', '9'}) {
+            const auto cloud = send_key(eng, digit, std::string(1, digit), 0, false, ic);
+            EXPECT_TRUE(cloud.handled);
+            EXPECT_TRUE(cloud.commit.empty());
+            EXPECT_EQ(cloud.async_cursor, 1);
+            EXPECT_EQ(cloud.preedit, digit_row.preedit);
+        }
+        EXPECT_EQ(send_key(eng, '0', "0", 0, false, ic).commit, digit_row.async_candidates[1].text + "0");
     }
+    eng.handle_reset(ic, "cleanup");
     eng.apply_settings_patch({{"cloudPinyin", {{"provider", "google"}}}});
     eng.set_cloud_transport_for_testing([](std::string_view, const std::string &, const CloudCancelled &) ->
         std::optional<std::string> {
