@@ -41,9 +41,23 @@ function startCloud(pipeline: NeximePipeline, input = "nihao") {
   return published.promise;
 }
 
-test("Google full-match metadata does not consume the rest of a short Han candidate", async () => {
+test("Google trusts full-match metadata for a single Han character across a syllable delimiter", async () => {
+  const client = new CloudPinyin(async (url) => {
+    expect(new URL(url).searchParams.get("text")).toBe("xi'an");
+    return Response.json(["SUCCESS", [["xi'an", ["先", "西", "希"], [], { matched_length: [5, 2] }]]]);
+  });
+  const segment = { tag: "pinyin" as const, raw: "xi'an", expandedPinyin: "xi'an",
+    displayPreedit: "xi an", syllables: ["xi", "an"] };
+  expect(await client.lookup(segment, "google", new AbortController().signal)).toEqual([
+    { text: "先", consumedSyllables: 2 },
+    { text: "西", consumedSyllables: 1 },
+    { text: "希", consumedSyllables: 1 },
+  ]);
+});
+
+test("Google partial-match metadata leaves unmatched pinyin in composition", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
-    Response.json(["SUCCESS", [["nihao", ["乜", "倪"], [], { matched_length: [5, 2] }]]])));
+    Response.json(["SUCCESS", [["nihao", ["乜", "倪"], [], { matched_length: [2, 2] }]]])));
   const row = await startCloud(pipeline);
   expect(row.asyncCandidates.map((candidate) => candidate.text)).toEqual(["乜", "倪"]);
   send(pipeline, "Down");
