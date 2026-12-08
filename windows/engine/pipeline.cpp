@@ -903,7 +903,13 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
         if (ch != 0) {
             auto punct = map_chinese_punct_locked(s, ch, composing);
             if (punct.has_value()) {
-                std::string prefix = composing ? commit_entire_composition_locked(s) : std::string{};
+                std::string prefix;
+                if (composing) {
+                    if (s.async_cursor >= 0) {
+                        prefix = execute_candidate_locked(s, s.async_candidates[static_cast<size_t>(s.async_cursor)]);
+                    }
+                    prefix += commit_entire_composition_locked(s);
+                }
                 std::string full_commit = prefix + *punct;
                 s.append_committed_context(*punct);
                 global_rolling_ctx_ = util::utf8_tail_codepoints(global_rolling_ctx_ + *punct, kMaxCtxChars);

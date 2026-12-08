@@ -737,6 +737,16 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     }
 
     eng.handle_reset(ic, "cleanup");
+    type_ascii(eng, "beijing", ic);
+    const auto punct_row = wait_for_row();
+    if (punct_row.async_candidates.size() >= 2) {
+        send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic);
+        send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic);
+        EXPECT_EQ(send_key(eng, ',', ",", 0, false, ic).commit, punct_row.async_candidates[1].text + "，");
+    } else {
+        EXPECT_TRUE(punct_row.async_candidates.size() >= 2);
+    }
+    eng.handle_reset(ic, "cleanup");
     eng.apply_settings_patch({{"cloudPinyin", {{"provider", "google"}}}});
     eng.set_cloud_transport_for_testing([](std::string_view, const std::string &, const CloudCancelled &) ->
         std::optional<std::string> {
