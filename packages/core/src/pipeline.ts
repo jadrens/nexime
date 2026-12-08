@@ -815,19 +815,23 @@ export class NeximePipeline {
       this.sessions.activeIc === session.ic && session.composeGen === generation && session.rawInput === raw;
     const timer = setTimeout(async () => {
       if (!valid()) return;
-      const words = await this.cloudPinyin.lookup(segment, cfg.provider, signal);
-      if (!valid() || !words.length) return;
-      const seen = new Set(session.allCandidates.filter((candidate) => candidate.source !== "raw_fallback")
-        .map((candidate) => `${candidate.text}:${candidate.consumedSyllables ?? segment.syllables?.length}`));
-      session.asyncCandidates = words.flatMap(({ text, consumedSyllables }, index) => {
-        const converted = convertChineseScript(text, session.outputScript);
-        const key = `${converted}:${consumedSyllables}`;
-        if (seen.has(key)) return [];
-        seen.add(key);
-        return [{ id: `cloud_${generation}_${index}`, text: converted, consumedSyllables,
-          comment: "云", score: 5 - index, source: "cloud_pinyin" }];
+      const words = await this.cloudPinyin.lookup(segment, cfg.provider, signal, (words) => {
+        if (!valid()) return [];
+        const seen = new Set(session.allCandidates.filter((candidate) => candidate.source !== "raw_fallback")
+          .map((candidate) => `${candidate.text}:${candidate.consumedSyllables ?? segment.syllables?.length}`));
+        return words.flatMap(({ text, consumedSyllables }) => {
+          const converted = convertChineseScript(text, session.outputScript);
+          const key = `${converted}:${consumedSyllables}`;
+          if (seen.has(key)) return [];
+          seen.add(key);
+          return [{ text: converted, consumedSyllables }];
+        });
       });
-      if (!session.asyncCandidates.length) return;
+      if (!valid() || !words.length) return;
+      session.asyncCandidates = words.map(({ text, consumedSyllables }, index) => ({
+        id: `cloud_${generation}_${index}`, text, consumedSyllables,
+        comment: "云", score: 5 - index, source: "cloud_pinyin",
+      }));
       const state = this.broadcastSessionRender(session);
       this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
     }, 180);

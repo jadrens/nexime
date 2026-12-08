@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { CloudPinyin } from "../src/cloud_pinyin";
 import { NeximePipeline, type StateUpdatePayload } from "../src/pipeline";
+import { UserDictTranslator } from "../src/translators/user_dict";
 
 test("cloud pinyin tries Baidu, Bing, Google in order and keeps the Google syllable delimiter", async () => {
   const urls: URL[] = [];
@@ -40,6 +41,30 @@ function startCloud(pipeline: NeximePipeline, input = "nihao") {
   pipeline.simulateInput({ ic: "editor", input });
   return published.promise;
 }
+
+test("auto cloud pinyin tries the next provider when results duplicate local candidates", async () => {
+  const hosts: string[] = [];
+  const userDict = new UserDictTranslator(":memory:");
+  userDict.recordCommit(["chang", "ting", "song", "bie"], "changtingsongbie", "长亭送别");
+  const pipeline = new NeximePipeline({
+    userDict, cloudPinyin: { provider: "auto" }, persistConfig: false, defaultSchemaId: "quanpin",
+    cloudPinyinClient: new CloudPinyin(async (url) => {
+      const { hostname } = new URL(url);
+      hosts.push(hostname);
+      if (hostname === "www.baidu.com") return Response.json({ g: [{ q: "长亭送别" }] });
+      if (hostname === "api.bing.com") {
+        return Response.json({ AS: { Results: [{ Suggests: [{ Txt: "长亭送别" }] }] } });
+      }
+      return Response.json(["SUCCESS", [["changtingsongbie", ["畅听"], [], { matched_length: [9] }]]]);
+    }),
+  });
+  const row = await startCloud(pipeline, "changtingsongbie");
+  expect(row.candidates.some(({ text }) => text === "长亭送别")).toBe(true);
+  expect(row.asyncCandidates.map(({ text }) => text)).toEqual(["畅听"]);
+  expect(hosts).toEqual(["www.baidu.com", "api.bing.com", "inputtools.google.com"]);
+  send(pipeline, "Escape");
+  userDict.close();
+});
 
 test("Google trusts full-match metadata for a single Han character across a syllable delimiter", async () => {
   const client = new CloudPinyin(async (url) => {

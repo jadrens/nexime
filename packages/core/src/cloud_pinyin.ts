@@ -51,7 +51,6 @@ function parseCloud(body: string, provider: Provider, syllables: string[], query
     if (provider !== "google" && han !== consumedSyllables) continue;
     seen.add(text);
     words.push({ text, consumedSyllables });
-    if (words.length === maxCandidates) break;
   }
   return words;
 }
@@ -80,7 +79,12 @@ async function readBounded(response: Response): Promise<string> {
 export class CloudPinyin {
   constructor(private fetchCloud: FetchCloud = (url, init) => fetch(url, init)) {}
 
-  async lookup(segment: Segment, provider: CloudPinyinProvider, signal: AbortSignal): Promise<CloudWord[]> {
+  async lookup(
+    segment: Segment,
+    provider: CloudPinyinProvider,
+    signal: AbortSignal,
+    filter?: (words: CloudWord[]) => CloudWord[],
+  ): Promise<CloudWord[]> {
     if (signal.aborted || (segment.tag !== "pinyin" && segment.tag !== "shuangpin") || segment.auxFilter) return [];
     const syllables = segment.syllables ?? [];
     const clean = syllables.join("");
@@ -104,7 +108,9 @@ export class CloudPinyin {
           redirect: "error",
         });
         const words = parseCloud(await readBounded(response), name, syllables, name === "google" ? google : clean);
-        if (!signal.aborted && words.length > 0) return words;
+        if (signal.aborted) return [];
+        const usable = filter && words.length > 0 ? filter(words) : words;
+        if (usable.length > 0) return usable.slice(0, maxCandidates);
       } catch {
         // Try the next provider if this endpoint is unavailable.
       }
