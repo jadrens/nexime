@@ -136,10 +136,8 @@ std::vector<proto::CandidateItem> parse_cloud(
         word.text = std::move(text);
         word.source = "cloud_pinyin";
         word.comment = "\u4E91";
-        word.score = static_cast<double>(kMaxCandidates - words.size());
         word.consumed_syllables = static_cast<int>(consumed);
         words.push_back(std::move(word));
-        if (words.size() == kMaxCandidates) break;
     }
     return words;
 }
@@ -156,7 +154,8 @@ CloudTransport default_cloud_transport() {
 
 std::vector<proto::CandidateItem> lookup_cloud_pinyin(
     const CloudTransport &transport, const CloudCancelled &cancelled,
-    std::string_view provider, const std::vector<std::string> &syllables, bool delimited) {
+    std::string_view provider, const std::vector<std::string> &syllables, bool delimited,
+    const CloudCandidateFilter &filter) {
     if (!transport || syllables.empty() || cancelled()) return {};
     std::string clean, google, google_encoded;
     for (const auto &syllable : syllables) {
@@ -176,7 +175,12 @@ std::vector<proto::CandidateItem> lookup_cloud_pinyin(
             "/request?text=" + google_encoded + "&itc=zh-t-i0-pinyin&num=5&cp=0&cs=1&ie=utf-8&oe=utf-8&app=nexime", cancelled);
         if (!response || cancelled()) continue;
         auto words = parse_cloud(std::move(*response), name, syllables, name == "google" ? google : clean);
-        if (!words.empty()) return words;
+        if (filter && !words.empty()) filter(words);
+        if (!words.empty()) {
+            if (words.size() > kMaxCandidates) words.resize(kMaxCandidates);
+            for (size_t i = 0; i < words.size(); ++i) words[i].score = static_cast<double>(kMaxCandidates - i);
+            return words;
+        }
     }
     return {};
 }
@@ -231,24 +235,36 @@ void NeximeEngine::cloud_worker_loop() {
         const auto start = sessions_.find(task.ic);
         if (start == sessions_.end() || !is_current(start->second)) continue;
         auto transport = cloud_transport_;
+        const auto filter = [&](std::vector<proto::CandidateItem> &words) {
+            lock.lock();
+            const auto current = sessions_.find(task.ic);
+            if (current == sessions_.end() || !is_current(current->second)) {
+                words.clear();
+            } else {
+                std::unordered_set<std::string> seen;
+                const auto key = [&](const proto::CandidateItem &word) {
+                    const auto count = word.consumed_syllables ? word.consumed_syllables : static_cast<int>(task.syllables.size());
+                    return word.text + ":" + std::to_string(count);
+                };
+                for (const auto &local : current->second.all_candidates) {
+                    if (local.source != "raw_fallback") seen.insert(key(local));
+                }
+                for (auto &word : words) normalize_candidate_script(word, cfg_.output_script);
+                std::erase_if(words, [&](const auto &word) {
+                    return !seen.insert(key(word)).second;
+                });
+            }
+            if (words.empty()) lock.unlock();
+        };
         lock.unlock();
         auto words = lookup_cloud_pinyin(transport, [&] { return cloud_epoch_.load() != epoch; },
-            task.provider, task.syllables, task.delimited);
-        lock.lock();
-        const auto result = sessions_.find(task.ic);
-        if (words.empty() || result == sessions_.end() || !is_current(result->second)) continue;
-        auto &s = result->second;
-        std::unordered_set<std::string> seen;
-        const auto key = [&](const proto::CandidateItem &word) {
-            const auto count = word.consumed_syllables ? word.consumed_syllables : static_cast<int>(task.syllables.size());
-            return word.text + ":" + std::to_string(count);
-        };
-        for (const auto &local : s.all_candidates) {
-            if (local.source != "raw_fallback") seen.insert(key(local));
+            task.provider, task.syllables, task.delimited, filter);
+        if (words.empty()) {
+            lock.lock();
+            continue;
         }
+        auto &s = sessions_.at(task.ic);
         for (auto &word : words) {
-            normalize_candidate_script(word, cfg_.output_script);
-            if (!seen.insert(key(word)).second) continue;
             word.id = "cloud_" + std::to_string(epoch) + "_" + std::to_string(s.async_candidates.size());
             s.async_candidates.push_back(std::move(word));
         }

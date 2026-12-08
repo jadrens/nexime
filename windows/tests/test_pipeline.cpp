@@ -753,6 +753,19 @@ void test_cloud_pinyin(NeximeEngine &eng) {
         EXPECT_EQ(partial.preedit, std::string("jing"));
     }
     eng.handle_reset(ic, "cleanup");
+    eng.apply_settings_patch({{"cloudPinyin", {{"provider", "auto"}}}});
+    eng.set_cloud_transport_for_testing([](std::string_view host, const std::string &, const CloudCancelled &) ->
+        std::optional<std::string> {
+        if (host == "www.baidu.com") return R"({"g":[{"q":"北京"}]})";
+        if (host == "api.bing.com") return R"({"AS":{"Results":[{"Suggests":[{"Txt":"备机"}]}]}})";
+        return std::nullopt;
+    });
+    const auto local = type_ascii(eng, "beijing", ic);
+    EXPECT_TRUE(has_candidate(local, "北京"));
+    const auto fallback = wait_for_row();
+    EXPECT_EQ(fallback.async_candidates.size(), size_t(1));
+    if (!fallback.async_candidates.empty()) EXPECT_EQ(fallback.async_candidates[0].text, std::string("备机"));
+    eng.handle_reset(ic, "cleanup");
     eng.apply_settings_patch({{"cloudPinyin", {{"provider", "baidu"}}}});
     eng.set_cloud_transport_for_testing(mock_baidu);
     int waiting_for;
