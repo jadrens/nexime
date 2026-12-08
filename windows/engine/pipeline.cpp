@@ -524,6 +524,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                 is_delete_key(sym, bare);
 
             if (shift_delete) {
+                if (s.async_cursor >= 0) return make_reply_locked(s, true);
                 delete_highlighted_user_word_locked(s);
                 run_phase0_locked(s);
                 return make_reply_locked(s, true);
@@ -584,6 +585,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                     return make_reply_locked(s, true);
                 }
                 if (ctrl_ch == 'k') {
+                    if (s.async_cursor >= 0) return make_reply_locked(s, true);
                     delete_highlighted_user_word_locked(s);
                     run_phase0_locked(s);
                     return make_reply_locked(s, true);

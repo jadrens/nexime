@@ -714,6 +714,8 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     if (row.async_candidates.size() >= 2) {
         auto key = [&](uint32_t sym) { return send_key(eng, sym, "", 0, false, ic); };
         EXPECT_EQ(key(proto::SYM_DOWN).async_cursor, 0);
+        EXPECT_EQ(send_key(eng, proto::SYM_DELETE, "Delete", proto::MOD_SHIFT, false, ic).async_cursor, 0);
+        EXPECT_EQ(send_key(eng, 'k', "k", proto::MOD_CTRL, false, ic).async_cursor, 0);
         EXPECT_EQ(key(proto::SYM_RIGHT).async_cursor, 1);
         EXPECT_EQ(key(proto::SYM_LEFT).async_cursor, 0);
         auto main = key(proto::SYM_UP);
