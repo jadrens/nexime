@@ -9,6 +9,7 @@ Environment="HOME=%h"
 ExecStart=@NEXIME_ROOT@/daemon/build/qwen-pinyin-daemon --threads 3 --ngl 99 --beams 4 --n-ctx 320 --idle-sleep-sec 120 --lazy-load
 Restart=on-failure
 RestartSec=2
+MemoryHigh=768M
 
 [Install]
 WantedBy=default.target
