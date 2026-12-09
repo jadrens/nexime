@@ -301,6 +301,12 @@ export class NeximeServer {
     const type = msg.type;
 
     try {
+      if (type === "get_fcitx_settings") {
+        this.safeWriteUnix(sock, {
+          type: "fcitx_settings_snapshot", fcitxSettings: this.pipeline.getFcitxSettings(),
+        });
+        return;
+      }
       if (msg.fcitxSettings !== undefined || type === "fcitx_settings") {
         this.pipeline.applyFcitxSettings(msg.fcitxSettings);
         if (type === "fcitx_settings") {

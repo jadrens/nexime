@@ -141,6 +141,23 @@ export class NeximePipeline {
     this.sessions.llmSuggest = this.llmNextSuggester.getConfig();
   }
 
+  getFcitxSettings(): ReturnType<typeof parseFcitxSettings> {
+    const s = this.sessions;
+    return {
+      schemaId: s.defaultSchemaId,
+      typoTolerant: s.defaultTypoTolerant,
+      outputScript: s.defaultOutputScript,
+      layout: s.defaultLayout,
+      pageSize: s.defaultPageSize,
+      uiScale: s.defaultUiScale,
+      cloudPinyin: s.cloudPinyin,
+      qwenEnabled: this.fcitxSettings?.qwenEnabled ?? true,
+      qwenDevice: s.qwenDevice,
+      asyncPlugins: this.fcitxSettings?.asyncPlugins ?? true,
+      llmSuggest: s.llmSuggest.enabled,
+    };
+  }
+
   applyFcitxSettings(raw: unknown): void {
     const settings = parseFcitxSettings(raw);
     const { cloudPinyin, ...rest } = settings;

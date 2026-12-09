@@ -38,6 +38,19 @@ BUILD_DIR = ROOT / "build"
 LIB_PATH = BUILD_DIR / "libnexime.so"
 HARNESS_PATH = BUILD_DIR / "test_nexime_headless"
 MOCK_SELECT_REPLY_SEQ = 200
+CORE_SETTINGS = {
+    "schemaId": "xiaohe",
+    "typoTolerant": False,
+    "outputScript": "traditional",
+    "layout": "vertical",
+    "pageSize": 8,
+    "uiScale": 1.15,
+    "cloudPinyin": {"enabled": False, "provider": "auto"},
+    "qwenEnabled": False,
+    "qwenDevice": "gpu",
+    "asyncPlugins": False,
+    "llmSuggest": True,
+}
 
 
 class MockNeximeDaemon:
@@ -144,6 +157,12 @@ class MockNeximeDaemon:
                             self.event_clients.append(conn)
                         self.subscribed_event.set()
                         break
+                    if mtype == "get_fcitx_settings":
+                        with self.lock:
+                            self.cmd_requests.append(msg)
+                        reply = {"type": "fcitx_settings_snapshot", "fcitxSettings": CORE_SETTINGS}
+                        conn.sendall((json.dumps(reply) + "\n").encode("utf-8"))
+                        continue
                     if mtype == "fcitx_settings":
                         with self.lock:
                             self.cmd_requests.append(msg)
@@ -297,14 +316,14 @@ def verify_headless_e2e() -> None:
         assert daemon.subscribed_event.wait(timeout=2.0), "Connection B did not subscribe"
         print("  [Conn B] Subscribed with {'type': 'subscribe_events'}")
 
-        assert daemon.cmd_requests[0]["fcitxSettings"]["cloudPinyin"] == {
-            "enabled": False, "provider": "auto",
-        }
+        assert daemon.cmd_requests[0] == {"type": "get_fcitx_settings"}
+        assert daemon.cmd_requests[1]["fcitxSettings"] == CORE_SETTINGS
+        assert "CloudPinyin=False" in (fcitx_config / "conf" / "nexime.conf").read_text()
         assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": True}
         assert daemon.cmd_requests[-1]["fcitxSettings"]["cloudPinyin"]["enabled"] is True
         assert "CloudPinyin=True" in (fcitx_config / "conf" / "nexime.conf").read_text()
         assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": False}
-        print("  [config] Startup sync, status toggle, IPC and native persistence verified")
+        print("  [config] Imported all Core preferences before startup sync; status toggle persisted")
 
         # 1. Keystroke 'x' with useOverlay=True -> Overlay suppression check
         st1 = send_op({"op": "key", "key": "x"})
@@ -486,6 +505,15 @@ def verify_headless_e2e() -> None:
         proc.stdin.flush()
         rc = proc.wait(timeout=2.0)
         assert rc == 0, f"Harness exited with non-zero code {rc}"
+
+        restart_at = len(daemon.cmd_requests)
+        subprocess.run(
+            [str(HARNESS_PATH)], input='{"op":"quit"}\n', capture_output=True,
+            text=True, env=env, check=True, timeout=3.0,
+        )
+        first_request = daemon.cmd_requests[restart_at]
+        assert first_request == {"type": "fcitx_settings", "fcitxSettings": CORE_SETTINGS}
+        print("  [config] Restart read the native config without reimporting")
         daemon.stop()
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
