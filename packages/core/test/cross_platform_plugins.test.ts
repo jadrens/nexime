@@ -453,6 +453,15 @@ export default definePlugin({
 
       const conn = await JsonLineSocketClient.connect(sockPath);
       try {
+        expect(await conn.request({ type: "get_fcitx_settings" })).toMatchObject({
+          type: "fcitx_settings_snapshot",
+          fcitxSettings: {
+            schemaId: "xiaohe", typoTolerant: false, pageSize: 8,
+            layout: "vertical", uiScale: 1.15, qwenDevice: "gpu",
+            qwenEnabled: true, asyncPlugins: true,
+          },
+        });
+        expect(pipeline.sessions.fcitxManaged).toBe(false);
         const settings = {
           schemaId: "quanpin", typoTolerant: true, outputScript: "traditional",
           pageSize: 7, layout: "horizontal", uiScale: 1.2,
@@ -463,6 +472,8 @@ export default definePlugin({
           .toEqual({ type: "error", error: "invalid_fcitx_settings" });
         expect(await conn.request({ type: "fcitx_settings", fcitxSettings: settings }))
           .toEqual({ type: "fcitx_settings_ack" });
+        expect(await conn.request({ type: "get_fcitx_settings" }))
+          .toEqual({ type: "fcitx_settings_snapshot", fcitxSettings: settings });
         const native = await (await fetch(`${baseUrl}/api/settings`)).json();
         expect(native).toMatchObject({ fcitxManaged: true, cloudPinyin: settings.cloudPinyin, schemaId: "quanpin", qwenDevice: "cpu" });
         const webOverride = await fetch(`${baseUrl}/api/settings`, {

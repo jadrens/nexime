@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <sys/mman.h>
 #include <sys/socket.h>
@@ -12,6 +13,7 @@
 
 #include <fcitx-utils/capabilityflags.h>
 #include <fcitx-utils/keysym.h>
+#include <fcitx-utils/standardpath.h>
 #include <fcitx/inputcontextmanager.h>
 
 #include "input-method-unstable-v2-client-protocol.h"
@@ -26,6 +28,7 @@ constexpr size_t kMaxContextChars = 96;
 constexpr int kProbeSurfaceWidth = 4096;
 constexpr const char kHexDigits[] = "0123456789abcdef";
 constexpr const char kUtf8Replacement[] = "\xEF\xBF\xBD";
+constexpr const char kConfigPath[] = "conf/nexime.conf";
 
 bool isContByte(unsigned char b) { return (b & 0xC0) == 0x80; }
 
@@ -846,6 +849,7 @@ NeximeEngine::NeximeEngine(Instance *instance)
     cloudPinyinAction_.setCheckable(true);
     cloudPinyinAction_.setIcon("network-workgroup");
     cloudPinyinAction_.connect<SimpleAction::Activated>([this](InputContext *) {
+        if (!seedConfigFromCore()) return;
         config_.cloudPinyin.setValue(!config_.cloudPinyin.value());
         save();
         updateCloudPinyinAction();
@@ -907,17 +911,57 @@ NeximeEngine::~NeximeEngine() {
 
 void NeximeEngine::setConfig(const RawConfig &config) {
     config_.load(config, true);
-    safeSaveAsIni(config_, "conf/nexime.conf");
+    config_needs_seed_ = false;
+    save();
     updateCloudPinyinAction();
     notifySocketConfigChanged();
     (void)sendCommand({{"type", "fcitx_settings"}});
 }
 
 void NeximeEngine::reloadConfig() {
-    readAsIni(config_, "conf/nexime.conf");
+    config_needs_seed_ = StandardPath::global().locate(
+        StandardPath::Type::PkgConfig, kConfigPath).empty();
+    readAsIni(config_, kConfigPath);
     updateCloudPinyinAction();
     notifySocketConfigChanged();
     (void)sendCommand({{"type", "fcitx_settings"}});
+}
+
+bool NeximeEngine::seedConfigFromCore() {
+    if (!config_needs_seed_) return true;
+    const auto reply = exchangeCommand({{"type", "get_fcitx_settings"}});
+    if (!reply || reply->value("type", "") != "fcitx_settings_snapshot") return false;
+
+    RawConfig raw;
+    try {
+        const auto &settings = reply->at("fcitxSettings");
+        const auto &cloud = settings.at("cloudPinyin");
+        const auto boolean = [&raw](const char *option, const nlohmann::json &value) {
+            raw.setValueByPath(option, value.get<bool>() ? "True" : "False");
+        };
+        raw.setValueByPath("Schema", settings.at("schemaId").get<std::string>());
+        boolean("TypoTolerant", settings.at("typoTolerant"));
+        raw.setValueByPath("OutputScript", settings.at("outputScript").get<std::string>());
+        raw.setValueByPath("Layout", settings.at("layout").get<std::string>());
+        raw.setValueByPath("PageSize", std::to_string(settings.at("pageSize").get<int>()));
+        const auto scale = settings.at("uiScale").get<double>();
+        if (!(scale >= 0.75 && scale <= 1.5)) return false;
+        raw.setValueByPath("UiScale", std::to_string(std::lround(scale * 100)));
+        boolean("CloudPinyin", cloud.at("enabled"));
+        const auto provider = cloud.at("provider").get<std::string>();
+        raw.setValueByPath("CloudProvider", provider == "auto" ? "auto_" : provider);
+        boolean("QwenEnabled", settings.at("qwenEnabled"));
+        raw.setValueByPath("QwenDevice", settings.at("qwenDevice").get<std::string>());
+        boolean("AsyncPlugins", settings.at("asyncPlugins"));
+        boolean("LlmSuggest", settings.at("llmSuggest"));
+    } catch (const nlohmann::json::exception &) {
+        return false;
+    }
+    config_.load(raw);
+    if (!safeSaveAsIni(config_, kConfigPath)) return false;
+    config_needs_seed_ = false;
+    updateCloudPinyinAction();
+    return true;
 }
 
 void NeximeEngine::updateCloudPinyinAction() {
@@ -950,7 +994,7 @@ nlohmann::json NeximeEngine::coreSettings() const {
 }
 
 void NeximeEngine::save() {
-    safeSaveAsIni(config_, "conf/nexime.conf");
+    if (!config_needs_seed_) safeSaveAsIni(config_, kConfigPath);
 }
 
 std::string NeximeEngine::extractContext(InputContext *ic,

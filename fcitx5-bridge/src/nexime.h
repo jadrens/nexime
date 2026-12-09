@@ -64,7 +64,7 @@ FCITX_CONFIGURATION(
     Option<NeximeLayout> layout{this, "Layout", "候选栏布局（横排 / 竖排 / 宫格）", NeximeLayout::horizontal};
     Option<int, IntConstrain> pageSize{this, "PageSize", "每页候选数量", 6, IntConstrain{3, 10}};
     Option<int, IntConstrain> uiScale{this, "UiScale", "悬浮候选栏缩放比例（%）", 100, IntConstrain{75, 150}};
-    Option<bool> cloudPinyin{this, "CloudPinyin", "启用云拼音（发送拼音，不发送上下文）", false};
+    Option<bool> cloudPinyin{this, "CloudPinyin", "启用云拼音（发送拼音，不发送上下文）", true};
     Option<NeximeCloudProvider> cloudProvider{this, "CloudProvider", "云拼音供应商（自动：百度 → Bing → Google）", NeximeCloudProvider::auto_};
     Option<bool> qwenEnabled{this, "QwenEnabled", "启用本地 Qwen 异步候选", true};
     Option<NeximeDevice> qwenDevice{this, "QwenDevice", "AI 推理设备（CPU：mmap，省显存 / GPU）", NeximeDevice::cpu};
@@ -180,6 +180,8 @@ private:
                        const nlohmann::json &reply);
 
     std::optional<nlohmann::json> sendCommand(const nlohmann::json &req);
+    std::optional<nlohmann::json> exchangeCommand(const nlohmann::json &req);
+    bool seedConfigFromCore();
     nlohmann::json coreSettings() const;
     void eventStreamLoop();
     void handleAsyncEventLine(const std::string &line);
@@ -208,6 +210,7 @@ private:
     std::string cmd_sock_path_;
     std::string cmd_rx_buf_;
     bool cmd_settings_sent_ = false;
+    bool config_needs_seed_ = true;
 
     // Connection B: Background async event stream thread
     std::atomic<bool> stop_{false};

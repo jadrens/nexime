@@ -443,6 +443,14 @@ void NeximeEngine::applyKeyReply(InputContext *ic, NeximeState *state,
 
 std::optional<nlohmann::json>
 NeximeEngine::sendCommand(const nlohmann::json &req) {
+    if (!seedConfigFromCore() && req.value("type", "") == "fcitx_settings") {
+        return std::nullopt;
+    }
+    return exchangeCommand(req);
+}
+
+std::optional<nlohmann::json>
+NeximeEngine::exchangeCommand(const nlohmann::json &req) {
     std::lock_guard<std::mutex> lk(cmd_mu_);
     const std::string sockPath = cmd_target_sock_path_;
     if (sockPath.empty()) {
@@ -467,7 +475,8 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
         }
 
         auto message = req;
-        if (!cmd_settings_sent_ || req.value("type", "") == "fcitx_settings") {
+        if (!config_needs_seed_ &&
+            (!cmd_settings_sent_ || req.value("type", "") == "fcitx_settings")) {
             message["fcitxSettings"] = coreSettings();
         }
         const std::string payload =
@@ -572,7 +581,7 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
             cmd_rx_buf_.clear();
             return std::nullopt;
         }
-        cmd_settings_sent_ = parsed.value("type", "") != "error";
+        cmd_settings_sent_ = !config_needs_seed_ && parsed.value("type", "") != "error";
         return parsed;
     }
 
