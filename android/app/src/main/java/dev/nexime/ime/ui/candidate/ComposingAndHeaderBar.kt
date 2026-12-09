@@ -375,27 +375,6 @@ fun NeximeComposingPreeditStrip(
                 )
             }
 
-            if (state.neuralLatencyMs != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                ) {
-                    Icon(
-                        imageVector = NeximeIcons.SparkleAi,
-                        contentDescription = null,
-                        tint = colors.candidateHighlightText.copy(alpha = 0.85f),
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(
-                        text = "${state.neuralLatencyMs}ms",
-                        color = colors.keyHintLabel,
-                        fontSize = 10.sp,
-                        maxLines = 1
-                    )
-                }
-            }
-
             if (callbacks != null) {
                 if (state.schema.type != SchemaType.WUBI) {
                     // Compact `'` syllable split pill

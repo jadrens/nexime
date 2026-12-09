@@ -884,9 +884,9 @@ internal fun NeximeSettingsScreen(
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(cs.surfaceVariant.copy(alpha = 0.75f))
-                .padding(4.dp),
+                .clip(RoundedCornerShape(8.dp))
+                .background(cs.surfaceContainerLow)
+                .padding(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -895,7 +895,7 @@ internal fun NeximeSettingsScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .background(if (selected) cs.primaryContainer else Color.Transparent)
                         .clickable {
                             if (isSearching) {
@@ -926,7 +926,7 @@ internal fun NeximeSettingsScreen(
             state = lazyListState,
             modifier = modifier,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (visibleSections.isEmpty() && isSearching) {
                 item(key = "empty_search_state") {
@@ -1198,13 +1198,13 @@ internal fun CompactSettingsSearchBar(
         value = query,
         onValueChange = { if (it.length <= 80) onQueryChange(it) },
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(8.dp),
         placeholder = {
             Text(
                 text = tr(
-                    "搜索设置（如：双拼、九宫格、五笔、LLM、语音、常用语、纯黑…）",
-                    "Search settings (Shuangpin, T9, Wubi, LLM, Voice, Theme...)",
-                    "設定を検索（双拼、テンキー、五筆、LLM、音声、テーマ…）"
+                    "搜索设置",
+                    "Search settings",
+                    "設定を検索"
                 ),
                 fontSize = 12.sp,
                 maxLines = 1,
