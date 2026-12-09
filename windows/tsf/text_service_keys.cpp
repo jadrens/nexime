@@ -490,7 +490,7 @@ STDMETHODIMP NeximeTextService::OnTestKeyDown(
     // Request OnKeyDown for idle suggestions even on editor keys, so it can
     // dismiss the row before letting the editor process the key.
     const bool eaten = will_eat_keydown(pic, wParam, lParam);
-    *pfEaten = (eaten || (!composing_ && has_async_candidates_)) ? TRUE : FALSE;
+    *pfEaten = (eaten || (!composing_ && has_async_candidates_ && !is_modifier_vk(wParam))) ? TRUE : FALSE;
     return S_OK;
 }
 
@@ -502,7 +502,8 @@ STDMETHODIMP NeximeTextService::OnKeyDown(
     if (!pic) return S_OK;
     set_active_context(pic);
 
-    if (!composing_ && has_async_candidates_ && !will_eat_keydown(pic, wParam, lParam)) {
+    if (!composing_ && has_async_candidates_ && !is_modifier_vk(wParam) &&
+        !will_eat_keydown(pic, wParam, lParam)) {
         reset_focused_context();
         return S_OK;
     }
