@@ -7,6 +7,10 @@ pub use dispatch::{dispatch_command, serve_commands, subscribe_events};
 mod windows;
 #[cfg(windows)]
 pub use windows::{PipeListener, PipeRole};
+#[cfg(windows)]
+mod server;
+#[cfg(windows)]
+pub use server::PipeServer;
 
 const MAX_LINE_BYTES: usize = 512 * 1024;
 

@@ -182,6 +182,44 @@ impl Transport for Continuation {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn serves_native_command_and_event_pipes_until_quit() {
+    use nexime_windows_engine::pipe::{connect, PipeServer};
+    use serde_json::json;
+
+    let id = std::process::id();
+    let dir = env::temp_dir().join(format!("nexime-windows-server-{id}"));
+    fs::create_dir(&dir).unwrap();
+    let pipeline = Pipeline::new(
+        UserConfig::default(),
+        &LexiconPaths::default(),
+        UserDict::default(),
+        PluginManager::open(&dir, None),
+    );
+    let (engine, updates) = Engine::winhttp(pipeline);
+    let mut server = PipeServer::start(id, engine, updates).unwrap();
+    let mut commands = connect(&cmd_pipe_name(id), 500).unwrap();
+    let mut events = connect(&evt_pipe_name(id), 500).unwrap();
+    commands.write(&json!({"type":"ping"})).unwrap();
+    events.write(&json!({"type":"subscribe_events"})).unwrap();
+    let read = |wire: &mut nexime_windows_engine::pipe::JsonLines<fs::File>| {
+        serde_json::from_str::<serde_json::Value>(&wire.read().unwrap().unwrap()).unwrap()
+    };
+    assert_eq!(read(&mut commands)["type"], "pong");
+    assert_eq!(read(&mut events)["type"], "subscribed");
+    server.broadcast_commit("editor", "你好");
+    assert_eq!(
+        read(&mut events),
+        json!({"type":"commit", "ic":"editor", "text":"你好"})
+    );
+    commands.write(&json!({"type":"quit"})).unwrap();
+    assert_eq!(read(&mut commands)["type"], "ack");
+    server.stop();
+    assert!(!server.is_running());
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
     let dir = env::temp_dir().join(format!("nexime-windows-workers-{}", std::process::id()));

@@ -65,14 +65,18 @@ fn error(code: &str) -> Value {
 }
 
 pub fn subscribe_events<T: Read + Write>(stream: &mut JsonLines<T>) -> io::Result<bool> {
-    let subscribed = stream
-        .read()?
-        .and_then(|line| serde_json::from_str::<Value>(&line).ok())
-        .is_some_and(|value| value["type"] == "subscribe_events");
+    let subscribed = event_request(stream)?;
     if subscribed {
         stream.write(&json!({"type": "subscribed"}))?;
     }
     Ok(subscribed)
+}
+
+pub(super) fn event_request<T: Read + Write>(stream: &mut JsonLines<T>) -> io::Result<bool> {
+    Ok(stream
+        .read()?
+        .and_then(|line| serde_json::from_str::<Value>(&line).ok())
+        .is_some_and(|value| value["type"] == "subscribe_events"))
 }
 
 pub fn serve_commands<T: Read + Write>(
