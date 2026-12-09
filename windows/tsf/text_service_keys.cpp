@@ -166,19 +166,7 @@ STDMETHODIMP NeximeTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumen
     shift_pending_local_ = false;
 
     if (pdimPrevFocus != nullptr || composing_ || composition_ != nullptr) {
-        ++seq_;
-        if (composing_ || composition_ != nullptr) {
-            if (active_context_) {
-                HRESULT hr_ses = S_OK;
-                auto *session = new CompositionUpdateSession(this, active_context_, "", "", true);
-                active_context_->RequestEditSession(
-                    client_id_, session, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &hr_ses);
-                session->Release();
-            }
-            composing_ = false;
-            current_preedit_.clear();
-        }
-        ipc_.send_reset(ic_id_, "focus_out", nullptr);
+        reset_focused_context();
     }
 
     ITfContext *new_ctx = nullptr;
@@ -193,14 +181,41 @@ STDMETHODIMP NeximeTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumen
     return S_OK;
 }
 
+void NeximeTextService::reset_focused_context() {
+    ++seq_;
+    if (composing_ || composition_ != nullptr) {
+        if (active_context_) {
+            HRESULT hr_ses = S_OK;
+            auto *session = new CompositionUpdateSession(this, active_context_, "", "", true);
+            active_context_->RequestEditSession(
+                client_id_, session, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &hr_ses);
+            session->Release();
+        }
+        composing_ = false;
+        current_preedit_.clear();
+    }
+    ipc_.send_reset(ic_id_, "focus_out", nullptr);
+}
+
 STDMETHODIMP NeximeTextService::OnPushContext(ITfContext *pic) {
     if (pic) {
+        if (active_context_ && active_context_ != pic) {
+            clear_pending_caches();
+            shift_pending_local_ = false;
+            reset_focused_context();
+        }
         set_active_context(pic);
     }
     return S_OK;
 }
 
-STDMETHODIMP NeximeTextService::OnPopContext(ITfContext * /*pic*/) {
+STDMETHODIMP NeximeTextService::OnPopContext(ITfContext *pic) {
+    if (pic && active_context_ == pic) {
+        clear_pending_caches();
+        shift_pending_local_ = false;
+        reset_focused_context();
+        set_active_context(nullptr);
+    }
     return S_OK;
 }
 
@@ -230,6 +245,7 @@ STDMETHODIMP NeximeTextService::OnSetFocus(BOOL fForeground) {
     if (!fForeground) {
         clear_pending_caches();
         shift_pending_local_ = false;
+        if (composing_) reset_focused_context();
     }
     return S_OK;
 }
@@ -256,10 +272,10 @@ bool NeximeTextService::should_bypass_shortcut(WPARAM vk, uint32_t states) const
 }
 
 bool NeximeTextService::query_context(
-    ITfContext *pic, std::string &out_ctx, proto::CursorRect &out_cursor) {
+    ITfContext *pic, std::string &out_ctx, proto::CursorRect &out_cursor, bool *out_private) {
     if (!pic) return false;
     HRESULT hr_ses = S_OK;
-    auto *session = new QueryContextSession(pic, &out_ctx, &out_cursor);
+    auto *session = new QueryContextSession(pic, &out_ctx, &out_cursor, out_private);
     HRESULT hr = pic->RequestEditSession(
         client_id_, session, TF_ES_SYNC | TF_ES_READ, &hr_ses);
     session->Release();
@@ -291,7 +307,7 @@ void NeximeTextService::apply_reply(
             ? (TF_ES_ASYNCDONTCARE | TF_ES_READWRITE)
             : (TF_ES_SYNC | TF_ES_READWRITE);
         HRESULT hr = pic->RequestEditSession(client_id_, session, flags, &hr_ses);
-        if (!async_session && hr == TF_E_SYNCHRONOUS) {
+        if (!async_session && hr == TS_E_SYNCHRONOUS) {
             pic->RequestEditSession(
                 client_id_, session, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &hr_ses);
         }
@@ -434,7 +450,8 @@ bool NeximeTextService::evaluate_keydown(
     req.ic = ic_id_;
     req.program = program_name_;
     req.seq = ++seq_;
-    query_context(pic, req.ctx, req.cursor);
+    req.private_mode = true;
+    query_context(pic, req.ctx, req.cursor, &req.private_mode);
 
     if (!ipc_.send_key_event(req, out_reply)) {
         return false;
@@ -530,6 +547,8 @@ STDMETHODIMP NeximeTextService::OnKeyUp(
     down_req.ic = ic_id_;
     down_req.program = program_name_;
     down_req.seq = ++seq_;
+    down_req.private_mode = true;
+    query_context(pic, down_req.ctx, down_req.cursor, &down_req.private_mode);
     proto::KeyReply dummy_down;
     ipc_.send_key_event(down_req, dummy_down);
 
@@ -538,8 +557,9 @@ STDMETHODIMP NeximeTextService::OnKeyUp(
     up_req.ic = ic_id_;
     up_req.program = program_name_;
     up_req.seq = ++seq_;
+    up_req.private_mode = down_req.private_mode;
     if (composing_) {
-        query_context(pic, up_req.ctx, up_req.cursor);
+        query_context(pic, up_req.ctx, up_req.cursor, &up_req.private_mode);
     }
 
     proto::KeyReply reply;
@@ -566,12 +586,11 @@ STDMETHODIMP NeximeTextService::OnPreservedKey(
 void NeximeTextService::handle_async_state_update(proto::KeyReply *update) {
     if (!update) return;
 
-    update_sub_mode(update->sub_mode);
-
     // Reject stale refinements from earlier keystrokes or before focus-out/reset.
     if (update->seq != 0 && update->seq < seq_) {
         return;
     }
+    update_sub_mode(update->sub_mode);
 
     if (!update->preedit.empty()) {
         if (update->preedit == current_preedit_ && composing_ && composition_ != nullptr) {

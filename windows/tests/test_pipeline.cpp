@@ -60,7 +60,8 @@ proto::KeyReply send_key(
     uint32_t states = 0,
     bool is_release = false,
     const std::string &ic = "test_ic",
-    const std::string &ctx = "") {
+    const std::string &ctx = "",
+    bool private_mode = false) {
     static uint64_t seq = 1;
     proto::KeyEventRequest req;
     req.ic = ic;
@@ -71,6 +72,7 @@ proto::KeyReply send_key(
     req.states = states;
     req.is_release = is_release;
     req.ctx = ctx;
+    req.private_mode = private_mode;
     return eng.handle_key_event(req);
 }
 
@@ -653,6 +655,181 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
     eng.set_llm_suggest_config(lcfg);
 }
 
+void test_cloud_pinyin(NeximeEngine &eng) {
+    using namespace std::chrono_literals;
+    const std::string ic = "cloud_ic";
+    const std::string cloud_words = R"({"g":[{"q":"备机"},{"q":"倍净"},{"q":"百景"},{"q":"白晶"},{"q":"北境"},{"q":"北郡"}]})";
+    std::vector<std::string> hosts;
+    auto providers = lookup_cloud_pinyin([&](std::string_view host, const std::string &path, const CloudCancelled &) ->
+        std::optional<std::string> {
+        hosts.emplace_back(host);
+        if (host != "inputtools.google.com") return std::nullopt;
+        EXPECT_TRUE(path.find("bei%27jing") != std::string::npos);
+        return R"(["SUCCESS",[["bei'jing",["备机"]]]])";
+    }, [] { return false; }, "auto", {"bei", "jing"}, true);
+    EXPECT_TRUE((hosts == std::vector<std::string>{"www.baidu.com", "api.bing.com", "inputtools.google.com"}));
+    EXPECT_EQ(providers.size(), size_t(1));
+    const auto matches = lookup_cloud_pinyin([](std::string_view, const std::string &path, const CloudCancelled &) ->
+        std::optional<std::string> {
+        EXPECT_TRUE(path.find("xi%27an") != std::string::npos);
+        return R"(["SUCCESS",[["xi'an",["先","西","希"],[],{"matched_length":[5,2]}]]])";
+    }, [] { return false; }, "google", {"xi", "an"}, true);
+    EXPECT_EQ(matches.size(), size_t(3));
+    if (matches.size() == 3) {
+        EXPECT_EQ(matches[0].text, std::string("先"));
+        EXPECT_EQ(matches[0].consumed_syllables, 2);
+        EXPECT_EQ(matches[1].consumed_syllables, 1);
+        EXPECT_EQ(matches[2].consumed_syllables, 1);
+    }
+    EXPECT_EQ(lookup_cloud_pinyin([&](std::string_view, const std::string &, const CloudCancelled &) {
+        return std::optional<std::string>(cloud_words);
+    }, [] { return false; }, "baidu", {"bei", "jing"}, false).size(), size_t(5));
+
+    eng.apply_settings_patch({{"schemaId", "quanpin"}, {"cloudPinyin", {{"provider", "baidu"}}}});
+    eng.handle_reset(ic, "cleanup");
+    std::mutex mu;
+    std::condition_variable cv;
+    int requests = 0;
+    bool block = false, release = false;
+    std::vector<proto::KeyReply> updates;
+    auto mock_baidu = [&](std::string_view, const std::string &, const CloudCancelled &) {
+        std::unique_lock lock(mu);
+        ++requests;
+        cv.notify_all();
+        if (block) cv.wait_for(lock, 3s, [&]{ return release; });
+        return std::optional<std::string>(cloud_words);
+    };
+    eng.set_cloud_transport_for_testing(mock_baidu);
+    eng.set_async_state_callback([&](const proto::KeyReply &reply) {
+        if (reply.ic != ic || reply.async_candidates.empty()) return;
+        std::lock_guard lock(mu);
+        updates.push_back(reply);
+        cv.notify_all();
+    });
+    auto wait_for_row = [&]() {
+        std::unique_lock lock(mu);
+        EXPECT_TRUE(cv.wait_for(lock, 3s, [&] { return !updates.empty(); }));
+        if (updates.empty()) return proto::KeyReply{};
+        auto r = updates.back();
+        updates.clear();
+        return r;
+    };
+
+    const auto original = type_ascii(eng, "beijing", ic);
+    const auto row = wait_for_row();
+    EXPECT_TRUE(row.async_candidates.size() >= 2);
+    EXPECT_EQ(row.total_candidates, original.total_candidates);
+    EXPECT_EQ(row.cursor_in_page, original.cursor_in_page);
+    EXPECT_EQ(row.page_candidates.size(), original.page_candidates.size());
+    for (size_t i = 0; i < std::min(row.page_candidates.size(), original.page_candidates.size()); ++i) {
+        EXPECT_EQ(row.page_candidates[i].id, original.page_candidates[i].id);
+    }
+    if (row.async_candidates.size() >= 2) {
+        auto key = [&](uint32_t sym) { return send_key(eng, sym, "", 0, false, ic); };
+        EXPECT_EQ(key(proto::SYM_DOWN).async_cursor, 0);
+        EXPECT_EQ(send_key(eng, proto::SYM_DELETE, "Delete", proto::MOD_SHIFT, false, ic).async_cursor, 0);
+        EXPECT_EQ(send_key(eng, 'k', "k", proto::MOD_CTRL, false, ic).async_cursor, 0);
+        EXPECT_EQ(key(proto::SYM_RIGHT).async_cursor, 1);
+        EXPECT_EQ(key(proto::SYM_LEFT).async_cursor, 0);
+        auto main = key(proto::SYM_UP);
+        EXPECT_EQ(main.async_cursor, -1);
+        EXPECT_EQ(main.cursor_in_page, original.cursor_in_page);
+        EXPECT_EQ(key(proto::SYM_DOWN).async_cursor, 0);
+        auto committed = key(proto::SYM_RETURN);
+        EXPECT_EQ(committed.commit, row.async_candidates[0].text);
+        EXPECT_TRUE(committed.async_candidates.empty());
+
+        type_ascii(eng, "beijing", ic);
+        const auto next = wait_for_row();
+        if (next.async_candidates.size() >= 2) {
+            EXPECT_TRUE(!eng.handle_select_candidate(ic, 0, row.async_candidates[0].id).handled);
+            key(proto::SYM_DOWN);
+            EXPECT_EQ(key('2').commit, next.async_candidates[1].text);
+        }
+    }
+
+    eng.handle_reset(ic, "cleanup");
+    type_ascii(eng, "beijing", ic);
+    const auto punct_row = wait_for_row();
+    if (punct_row.async_candidates.size() >= 2) {
+        send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic);
+        send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic);
+        EXPECT_EQ(send_key(eng, ',', ",", 0, false, ic).commit, punct_row.async_candidates[1].text + "，");
+    } else {
+        EXPECT_TRUE(punct_row.async_candidates.size() >= 2);
+    }
+    eng.handle_reset(ic, "cleanup");
+    type_ascii(eng, "beijing", ic);
+    const auto digit_row = wait_for_row();
+    EXPECT_TRUE(digit_row.async_candidates.size() >= 2);
+    if (digit_row.async_candidates.size() >= 2) {
+        send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic);
+        send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic);
+        for (const char digit : {'6', '9'}) {
+            const auto cloud = send_key(eng, digit, std::string(1, digit), 0, false, ic);
+            EXPECT_TRUE(cloud.handled);
+            EXPECT_TRUE(cloud.commit.empty());
+            EXPECT_EQ(cloud.async_cursor, 1);
+            EXPECT_EQ(cloud.preedit, digit_row.preedit);
+        }
+        EXPECT_EQ(send_key(eng, '0', "0", 0, false, ic).commit, digit_row.async_candidates[1].text + "0");
+    }
+    eng.handle_reset(ic, "cleanup");
+    eng.apply_settings_patch({{"cloudPinyin", {{"provider", "google"}}}});
+    eng.set_cloud_transport_for_testing([](std::string_view, const std::string &, const CloudCancelled &) ->
+        std::optional<std::string> {
+        return R"(["SUCCESS",[["beijing",["蓓","呗"],[],{"matched_length":[3,3]}]]])";
+    });
+    type_ascii(eng, "beijing", ic);
+    const auto short_row = wait_for_row();
+    EXPECT_EQ(short_row.async_candidates.size(), size_t(2));
+    if (!short_row.async_candidates.empty()) {
+        EXPECT_EQ(short_row.async_candidates[0].consumed_syllables, 1);
+        send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic);
+        const auto partial = send_key(eng, proto::SYM_RETURN, "Return", 0, false, ic);
+        EXPECT_EQ(partial.commit, std::string("蓓"));
+        EXPECT_EQ(partial.preedit, std::string("jing"));
+    }
+    eng.handle_reset(ic, "cleanup");
+    eng.apply_settings_patch({{"cloudPinyin", {{"provider", "auto"}}}});
+    eng.set_cloud_transport_for_testing([](std::string_view host, const std::string &, const CloudCancelled &) ->
+        std::optional<std::string> {
+        if (host == "www.baidu.com") return R"({"g":[{"q":"北京"}]})";
+        if (host == "api.bing.com") return R"({"AS":{"Results":[{"Suggests":[{"Txt":"备机"}]}]}})";
+        return std::nullopt;
+    });
+    const auto local = type_ascii(eng, "beijing", ic);
+    EXPECT_TRUE(has_candidate(local, "北京"));
+    const auto fallback = wait_for_row();
+    EXPECT_EQ(fallback.async_candidates.size(), size_t(1));
+    if (!fallback.async_candidates.empty()) EXPECT_EQ(fallback.async_candidates[0].text, std::string("备机"));
+    eng.handle_reset(ic, "cleanup");
+    eng.apply_settings_patch({{"cloudPinyin", {{"provider", "baidu"}}}});
+    eng.set_cloud_transport_for_testing(mock_baidu);
+    int waiting_for;
+    {
+        std::lock_guard lock(mu);
+        block = true;
+        waiting_for = requests + 1;
+    }
+    type_ascii(eng, "beijing", ic);
+    {
+        std::unique_lock lock(mu);
+        EXPECT_TRUE(cv.wait_for(lock, 3s, [&] { return requests >= waiting_for; }));
+    }
+    EXPECT_TRUE(send_key(eng, proto::SYM_BACKSPACE, "", 0, false, ic).async_candidates.empty());
+    EXPECT_TRUE(send_key(eng, 'g', "g", 0, false, ic, "", true).async_candidates.empty());
+    {
+        std::unique_lock lock(mu);
+        release = true;
+        cv.notify_all();
+        EXPECT_TRUE(!cv.wait_for(lock, 400ms, [&] { return !updates.empty() || requests > waiting_for; }));
+    }
+    eng.handle_reset(ic, "cleanup");
+    eng.set_async_state_callback(nullptr);
+    eng.set_cloud_transport_for_testing({});
+}
+
 } // namespace
 
 int main() {
@@ -666,6 +843,7 @@ int main() {
     std::cout << "[INFO] Using data_dir: " << util::path_to_utf8(data_dir) << "\n";
 
     NeximeEngine eng;
+    eng.set_cloud_transport_for_testing({});
     EXPECT_TRUE(eng.init(data_dir, cfg_dir));
 
     auto st = eng.status();
@@ -684,6 +862,7 @@ int main() {
     test_aux_code_filtering(eng);
     test_slash_commands(eng);
     test_post_commit_llm_suggestions(eng, cfg_dir);
+    test_cloud_pinyin(eng);
 
     eng.shutdown();
     std::filesystem::remove_all(temp_root, ec);

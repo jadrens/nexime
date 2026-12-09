@@ -356,3 +356,12 @@ document.title = "NEXIME:" + JSON.stringify({
 - **Zero Focus Stealing**: Configured on `LayerShellQt::Window::LayerOverlay` with `KeyboardInteractivityNone`, `exclusiveZone = -1`, `Qt::WindowDoesNotAcceptFocus`, and `WA_ShowWithoutActivating`. Active Wayland/XWayland client windows **never** lose keyboard focus, even when clicking interactive HTML buttons inside the overlay (`mousedown` calls `preventDefault()`).
 - **Multi-Monitor Pinning**: When `screen` matches a `QScreen::name()` (e.g., `"DP-1"`, `"eDP-1"`), `nexime-overlay` binds the `LayerShellQt::Window` directly to that `QScreen` (`ScreenFromQWindow`) and applies monitor-local `(x, y)` margins with automatic bottom/right screen-edge clamping.
 - **Off-Screen Frame-Callback Immunity**: When hidden, `nexime-overlay` shrinks to `1×1` with `WA_TransparentForMouseEvents` and a `(-100, -100, 1, 1)` input mask. Because Wayland compositors throttle `wl_surface.frame` (`requestAnimationFrame`) on masked surfaces, `panel-ui` pairs `queueMicrotask` + `ResizeObserver` with `requestAnimationFrame` so waking the panel measures DOM layout and emits `NEXIME:` on the exact same microtask tick.
+
+## 7. Windows TSF Named Pipes — Cloud Pinyin
+
+The Windows command and event pipes (`nexime-tsf-cmd-<session>` and `nexime-tsf-evt-<session>`) carry newline-delimited UTF-8 JSON.
+
+- `key_event` accepts boolean `password` and `privateMode` (default `false`). Either suppresses cloud lookup and clears outstanding cloud candidates.
+- `key_reply` and asynchronous `state_update` carry `asyncCandidates` (a separate array in the same item format as `candidates`) and `asyncCursor` (zero-based, or `-1` for main-row focus). Missing fields are treated as an empty, unfocused row. Cloud arrivals do not change the main row's indexes, page, or cursor.
+- To select a cloud item with `select_candidate`, send its zero-based row index and `asyncId` (the item's `id`). The engine verifies the ID against the current row. Without `asyncId`, the index is still a global main-list index.
+- The Windows settings API reads and patches `cloudPinyin` with `enabled` (default `true`) and `provider` (`auto`, `baidu`, `bing`, or `google`). Auto tries Baidu, Bing, then Google.

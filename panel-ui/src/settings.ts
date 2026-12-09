@@ -3,6 +3,7 @@ import {
   CrossPlatformSettingsClient,
   DEFAULT_SCHEMAS,
   PORTABLE_PLUGIN_STARTER_JS,
+  type CloudPinyinProvider,
   type CoreSettingsState,
   type PluginItemState,
 } from "./settings_bridge";
@@ -34,7 +35,6 @@ class NeximeSettingsApp {
     pageSize: 6,
     layout: "horizontal",
     uiScale: 1.0,
-    cloudPinyin: { enabled: true, provider: "auto" },
   };
   private plugins: PluginItemState[] = [];
   private offlineError: string | null = null;
@@ -219,11 +219,13 @@ class NeximeSettingsApp {
       await this.applyCorePatch({ layout }, `候选布局已更新: ${layout}`);
     });
     document.getElementById("nx-cloud-pinyin")?.addEventListener("change", async (e) => {
+      if (!this.coreState.cloudPinyin) return;
       const enabled = (e.target as HTMLInputElement).checked;
       await this.applyCorePatch({ cloudPinyin: { ...this.coreState.cloudPinyin, enabled } }, "已更新云拼音");
     });
     document.getElementById("nx-cloud-provider")?.addEventListener("change", async (e) => {
-      const provider = (e.target as HTMLSelectElement).value as CoreSettingsState["cloudPinyin"]["provider"];
+      if (!this.coreState.cloudPinyin) return;
+      const provider = (e.target as HTMLSelectElement).value as CloudPinyinProvider;
       await this.applyCorePatch({ cloudPinyin: { ...this.coreState.cloudPinyin, provider } }, "已更新云拼音供应商");
     });
 

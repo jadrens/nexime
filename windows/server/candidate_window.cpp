@@ -354,7 +354,8 @@ void CandidateWindow::update(const proto::KeyReply &reply) {
     if (!hwnd_) return;
 
     const bool has_content =
-        reply.visible && (!reply.page_candidates.empty() || !reply.preedit.empty() || !reply.aux_up.empty());
+        reply.visible && (!reply.page_candidates.empty() || !reply.async_candidates.empty() ||
+                          !reply.preedit.empty() || !reply.aux_up.empty());
 
     if (!has_content) {
         hide();
@@ -568,6 +569,43 @@ void CandidateWindow::compute_layout() {
         L.dip_h = L.items.empty() ? (pad_y * 2.0f + header_h) : (y - 2.0f * s + pad_y);
     }
 
+    if (!state_.async_candidates.empty()) {
+        constexpr float label_units = 64.0f;
+        const float label_w = label_units * s;
+        const float row_h = 30.0f * s;
+        float total_w = pad_x * 2.0f + label_w;
+        std::vector<MeasuredItem> cloud_items;
+        for (size_t i = 0; i < state_.async_candidates.size(); ++i) {
+            const auto &c = state_.async_candidates[i];
+            MeasuredItem mi;
+            mi.async_index = static_cast<int>(i);
+            mi.index_text = std::to_wstring(i + 1);
+            mi.main_text = util::utf8_to_wide(c.text);
+            float unused = 0.0f;
+            measure_text(mi.index_text, fmt_index_, 30.0f * s, mi.index_w, unused);
+            measure_text(mi.main_text, fmt_cand_, 300.0f * s, mi.main_w, unused);
+            mi.main_w = std::min(mi.main_w, 300.0f * s);
+            total_w += item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w + item_gap;
+            cloud_items.push_back(std::move(mi));
+        }
+        L.dip_w = std::max(L.dip_w, std::min(total_w, (vertical ? 460.0f : 820.0f) * s));
+        float y = L.dip_h;
+        L.async_label_rect = D2D1::RectF(pad_x, y, pad_x + label_w, y + row_h);
+        float x = pad_x + label_w;
+        for (auto &mi : cloud_items) {
+            const float w = item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w;
+            if (x + w > L.dip_w - pad_x && x > pad_x) {
+                y += row_h;
+                x = pad_x;
+            }
+            mi.dip_rect = D2D1::RectF(x, y, std::min(x + w, L.dip_w - pad_x), y + row_h);
+            mi.phys_rect = dip_to_phys_rect(mi.dip_rect, dpi_scale);
+            x += w + item_gap;
+            L.items.push_back(std::move(mi));
+        }
+        L.dip_h = y + row_h + pad_y;
+    }
+
     // Place header rects now that final L.dip_w is known.
     float hdr_top = pad_y;
     float hdr_bot = pad_y + header_h;
@@ -756,10 +794,22 @@ void CandidateWindow::render() {
             1.0f);
     }
 
+    if (!state_.async_candidates.empty() && fmt_comment_) {
+        brush_->SetColor(pal.divider);
+        const float y = layout_.async_label_rect.top - 2.0f * s;
+        rt_->DrawLine(D2D1::Point2F(10.0f * s, y), D2D1::Point2F(layout_.dip_w - 10.0f * s, y), brush_);
+        brush_->SetColor(state_.async_cursor >= 0 ? pal.accent : pal.text_secondary);
+        fmt_comment_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        const wchar_t *label = state_.async_cursor >= 0 ? L"\u4E91\u62FC\u97F3 \u2191" : L"\u4E91\u62FC\u97F3 \u2193";
+        rt_->DrawTextW(label, 5, fmt_comment_, layout_.async_label_rect, brush_);
+    }
+
     // Candidate items
     for (size_t i = 0; i < layout_.items.size(); ++i) {
         const auto &mi = layout_.items[i];
-        const bool active = (static_cast<int>(i) == state_.cursor_in_page);
+        const bool item_vertical = vertical && mi.async_index < 0;
+        const bool active = mi.async_index >= 0 ? mi.async_index == state_.async_cursor :
+            state_.async_cursor < 0 && static_cast<int>(i) == state_.cursor_in_page;
         const bool hovered = (static_cast<int>(i) == hover_index_);
 
         if (active) {
@@ -768,7 +818,7 @@ void CandidateWindow::render() {
 
             // Fluent accent indicator pill (left vertical bar in vertical mode, bottom centered bar in horizontal mode)
             brush_->SetColor(pal.accent);
-            if (vertical) {
+            if (item_vertical) {
                 float bar_h = std::min(16.0f * s, (mi.dip_rect.bottom - mi.dip_rect.top) * 0.55f);
                 float mid_y = (mi.dip_rect.top + mi.dip_rect.bottom) * 0.5f;
                 D2D1_RECT_F bar = D2D1::RectF(
@@ -792,7 +842,7 @@ void CandidateWindow::render() {
             rt_->FillRoundedRectangle(D2D1::RoundedRect(mi.dip_rect, 6.0f * s, 6.0f * s), brush_);
         }
 
-        float cur_x = mi.dip_rect.left + item_pad_x + (vertical && active ? 2.0f * s : 0.0f);
+        float cur_x = mi.dip_rect.left + item_pad_x + (item_vertical && active ? 2.0f * s : 0.0f);
         const float top = mi.dip_rect.top;
         const float bot = mi.dip_rect.bottom;
 
@@ -847,7 +897,7 @@ void CandidateWindow::render() {
         if (fmt_badge_ && !mi.badge_text.empty()) {
             float bh = 16.0f * s;
             float btop = (top + bot - bh) * 0.5f;
-            float bx = vertical
+            float bx = item_vertical
                            ? std::max(cur_x + inner_gap, mi.dip_rect.right - item_pad_x - mi.badge_w)
                            : (cur_x + inner_gap);
             D2D1_RECT_F badge_rc = D2D1::RectF(
@@ -975,7 +1025,16 @@ LRESULT CandidateWindow::handle_message(UINT msg, WPARAM wParam, LPARAM lParam) 
         }
         for (size_t i = 0; i < layout_.items.size(); ++i) {
             if (PtInRect(&layout_.items[i].phys_rect, pt)) {
-                if (select_cb_) select_cb_(static_cast<int>(i));
+                if (select_cb_) {
+                    const int async_index = layout_.items[i].async_index;
+                    const std::string ic = state_.ic;
+                    if (async_index >= 0 && async_index < static_cast<int>(state_.async_candidates.size())) {
+                        const auto id = state_.async_candidates[static_cast<size_t>(async_index)].id;
+                        select_cb_(ic, async_index, id);
+                    } else if (async_index < 0) {
+                        select_cb_(ic, static_cast<int>(i), {});
+                    }
+                }
                 return 0;
             }
         }

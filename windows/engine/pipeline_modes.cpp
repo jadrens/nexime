@@ -421,6 +421,7 @@ void NeximeEngine::toggle_english_mode() {
     cancel_ai_locked();
     cancel_post_commit_locked();
     for (auto &[_, s] : sessions_) {
+        cancel_cloud_locked(s);
         s.clear_compose();
     }
 }
@@ -432,6 +433,7 @@ void NeximeEngine::set_english_mode(bool en) {
         cancel_ai_locked();
         cancel_post_commit_locked();
         for (auto &[_, s] : sessions_) {
+            cancel_cloud_locked(s);
             s.clear_compose();
         }
     }

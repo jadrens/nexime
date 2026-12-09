@@ -82,6 +82,8 @@ proto::KeyReply NeximeEngine::make_reply_locked(
         }
         int pc_len = static_cast<int>(r.page_candidates.size());
         r.cursor_in_page = pc_len > 0 ? std::clamp(s.cursor_in_page, 0, pc_len - 1) : 0;
+        r.async_candidates = s.async_candidates;
+        r.async_cursor = s.async_cursor;
     }
     return r;
 }
@@ -91,6 +93,7 @@ proto::KeyReply NeximeEngine::make_reply_locked(
 // ---------------------------------------------------------------------------
 void NeximeEngine::run_phase0_locked(Session &s) {
     cancel_ai_locked();
+    cancel_cloud_locked(s);
     cancel_post_commit_locked(&s);
     ++s.compose_gen;
     s.ai_refined = false;
@@ -193,6 +196,7 @@ void NeximeEngine::run_phase0_locked(Session &s) {
     s.aux_up = head + " [" + schema.short_name + "]";
 
     schedule_ai_locked(s);
+    schedule_cloud_locked(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +207,7 @@ std::string NeximeEngine::commit_raw_input_locked(Session &s) {
     s.append_committed_context(raw);
     global_rolling_ctx_ = util::utf8_tail_codepoints(global_rolling_ctx_ + raw, kMaxCtxChars);
     cancel_ai_locked();
+    cancel_cloud_locked(s);
     s.clear_compose();
     return raw;
 }
@@ -295,8 +300,11 @@ std::string NeximeEngine::execute_candidate_selection_locked(
         return commit_raw_input_locked(s);
     }
     int idx = (global_idx >= 0 && global_idx < static_cast<int>(s.all_candidates.size())) ? global_idx : 0;
-    proto::CandidateItem cand = s.all_candidates[static_cast<size_t>(idx)];
+    return execute_candidate_locked(s, s.all_candidates[static_cast<size_t>(idx)], did_action, open_settings);
+}
 
+std::string NeximeEngine::execute_candidate_locked(
+    Session &s, proto::CandidateItem cand, bool *did_action, bool *open_settings) {
     if (!cand.action.empty()) {
         if (did_action) *did_action = true;
         if (cand.action == "open_settings") {
@@ -411,6 +419,7 @@ std::string NeximeEngine::execute_candidate_selection_locked(
     s.append_committed_context(commit_text);
     global_rolling_ctx_ = util::utf8_tail_codepoints(global_rolling_ctx_ + commit_text, kMaxCtxChars);
     cancel_ai_locked();
+    cancel_cloud_locked(s);
     s.clear_compose();
     if (!commit_text.empty() && s.raw_input.empty()) {
         schedule_post_commit_locked(s);
@@ -455,7 +464,7 @@ void NeximeEngine::cancel_post_commit_locked(Session *s) {
 }
 
 void NeximeEngine::schedule_post_commit_locked(const Session &s) {
-    if (english_mode_ || !cfg_.llm_suggest.enabled || !s.raw_input.empty()) {
+    if (english_mode_ || s.private_mode || !cfg_.llm_suggest.enabled || !s.raw_input.empty()) {
         return;
     }
     std::string ctx = s.effective_context(global_rolling_ctx_);
@@ -793,6 +802,8 @@ UserConfig NeximeEngine::apply_settings_patch(const nlohmann::json &patch) {
     if (!patch.is_object()) return config();
 
     ConfigChangedCallback cb;
+    AsyncStateCallback async_cb;
+    proto::KeyReply cloud_update;
     UserConfig snap;
     {
         std::lock_guard<std::mutex> lock(mu_);
@@ -862,11 +873,31 @@ UserConfig NeximeEngine::apply_settings_patch(const nlohmann::json &patch) {
                 for (auto &[_, s] : sessions_) s.clear_post_commit();
             }
         }
+        if (const auto *cloud = pick("cloudPinyin", "cloud_pinyin"); cloud && cloud->is_object()) {
+            if (auto v = cloud->find("enabled"); v != cloud->end() && v->is_boolean()) {
+                cfg_.cloud_pinyin.enabled = v->get<bool>();
+            }
+            if (auto v = cloud->find("provider"); v != cloud->end() && v->is_string() &&
+                valid_cloud_provider(v->get_ref<const std::string &>())) {
+                cfg_.cloud_pinyin.provider = v->get<std::string>();
+            }
+            if (auto active = sessions_.find(active_ic_); active != sessions_.end()) {
+                auto &s = active->second;
+                const bool was_visible = !s.async_candidates.empty();
+                cancel_cloud_locked(s);
+                schedule_cloud_locked(s);
+                if (was_visible) {
+                    cloud_update = make_reply_locked(s, true);
+                    async_cb = async_cb_;
+                }
+            }
+        }
         save_config_locked();
         cb = config_cb_;
         snap = cfg_;
     }
     if (cb) cb(snap);
+    if (async_cb) async_cb(cloud_update);
     return snap;
 }
 

@@ -243,6 +243,8 @@ void test_http_server_routes_and_loopback_wire(const std::filesystem::path &temp
     EXPECT_EQ(get_s.value("platform", ""), std::string("windows"));
     EXPECT_EQ(get_s.value("schemaId", ""), std::string("microsoft"));
     EXPECT_TRUE(get_s["schemas"].is_array() && get_s["schemas"].size() >= 6);
+    EXPECT_TRUE(get_s["cloudPinyin"]["enabled"].get<bool>());
+    EXPECT_EQ(get_s["cloudPinyin"]["provider"].get<std::string>(), std::string("auto"));
 
     auto post_s = srv.handle_request({
         "POST",
@@ -253,6 +255,7 @@ void test_http_server_routes_and_loopback_wire(const std::filesystem::path &temp
             {"pageSize", 8},
             {"layout", "vertical"},
             {"uiScale", 1.12},
+            {"cloudPinyin", {{"enabled", false}, {"provider", "google"}}},
         }).dump(),
     });
     EXPECT_EQ(post_s.status, 200);
@@ -262,6 +265,8 @@ void test_http_server_routes_and_loopback_wire(const std::filesystem::path &temp
     EXPECT_EQ(saved_cfg.page_size, 8);
     EXPECT_EQ(saved_cfg.layout, std::string("vertical"));
     EXPECT_TRUE(std::fabs(saved_cfg.ui_scale - 1.12) < 0.01);
+    EXPECT_TRUE(!saved_cfg.cloud_pinyin.enabled);
+    EXPECT_EQ(saved_cfg.cloud_pinyin.provider, std::string("google"));
 
     // 3. GET /api/plugins + toggle + settings + install (with path traversal defense) + remove
     auto get_p = json::parse(srv.handle_request({"GET", "/api/plugins", ""}).body);

@@ -27,7 +27,7 @@ namespace nexime::server {
 
 class CandidateWindow {
 public:
-    using SelectPageIndexCallback = std::function<void(int page_index)>;
+    using SelectPageIndexCallback = std::function<void(const std::string &ic, int row_index, const std::string &async_id)>;
     using FlipPageCallback = std::function<void(int delta)>;
 
     CandidateWindow();
@@ -77,6 +77,7 @@ private:
         float comment_w = 0.0f;
         float badge_w = 0.0f;
         float text_h = 0.0f;
+        int async_index = -1;
         D2D1_RECT_F dip_rect{};
         RECT phys_rect{};
     };
@@ -97,6 +98,7 @@ private:
         D2D1_RECT_F ai_pill_rect{};
         D2D1_RECT_F prev_btn_dip{};
         D2D1_RECT_F page_text_rect{};
+        D2D1_RECT_F async_label_rect{};
         D2D1_RECT_F next_btn_dip{};
         RECT prev_btn_phys{};
         RECT next_btn_phys{};

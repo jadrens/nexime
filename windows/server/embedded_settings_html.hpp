@@ -164,6 +164,19 @@ inline constexpr const char kEmbeddedSettingsHtml[] = R"NEXIME_HTML(<!doctype ht
         <div><div class="lbl">每页候选词数量</div><div class="desc">候选栏单页展示个数 (5 - 9)</div></div>
         <input type="number" id="pageSizeInput" min="5" max="9" />
       </div>
+      <div class="row">
+        <div><div class="lbl">云拼音</div><div class="desc">候选显示在异步区，按 ↓ 进入；密码及隐私输入框不请求云端</div></div>
+        <input type="checkbox" id="cloudCheck" />
+      </div>
+      <div class="row">
+        <div><div class="lbl">云拼音供应商</div></div>
+        <select id="cloudProviderSelect">
+          <option value="auto">自动（百度 → Bing → Google）</option>
+          <option value="baidu">百度</option>
+          <option value="bing">Bing</option>
+          <option value="google">Google</option>
+        </select>
+      </div>
     </div>
   </section>
 
@@ -246,6 +259,8 @@ async function loadSettings() {
   document.getElementById("outputScriptSelect").value = s.outputScript === "traditional" ? "traditional" : "simplified";
   document.getElementById("typoCheck").checked = !!s.typoTolerant;
   document.getElementById("pageSizeInput").value = s.pageSize || 6;
+  document.getElementById("cloudCheck").checked = s.cloudPinyin?.enabled !== false;
+  document.getElementById("cloudProviderSelect").value = s.cloudPinyin?.provider || "auto";
   document.getElementById("layoutSelect").value = s.layout || "horizontal";
   document.getElementById("themeSelect").value = s.theme || "auto";
   document.getElementById("scaleSelect").value = String(s.uiScale || 1);
@@ -265,6 +280,8 @@ document.getElementById("schemaSelect").onchange = e => saveSettingsPatch({ sche
 document.getElementById("outputScriptSelect").onchange = e => saveSettingsPatch({ outputScript: e.target.value });
 document.getElementById("typoCheck").onchange = e => saveSettingsPatch({ typoTolerant: e.target.checked });
 document.getElementById("pageSizeInput").onchange = e => saveSettingsPatch({ pageSize: Number(e.target.value) });
+document.getElementById("cloudCheck").onchange = e => saveSettingsPatch({ cloudPinyin: { enabled: e.target.checked } });
+document.getElementById("cloudProviderSelect").onchange = e => saveSettingsPatch({ cloudPinyin: { provider: e.target.value } });
 document.getElementById("layoutSelect").onchange = e => saveSettingsPatch({ layout: e.target.value });
 document.getElementById("themeSelect").onchange = e => saveSettingsPatch({ theme: e.target.value });
 document.getElementById("scaleSelect").onchange = e => saveSettingsPatch({ uiScale: Number(e.target.value) });

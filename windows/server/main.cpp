@@ -325,12 +325,14 @@ LRESULT CALLBACK msg_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_APP_UPDATE_UI: {
         std::unique_ptr<nexime::proto::KeyReply> reply(
             reinterpret_cast<nexime::proto::KeyReply *>(lParam));
-        if (ctx && reply) {
+        if (ctx && reply && ctx->engine) {
+            const auto current = ctx->engine->active_state(reply->ic);
+            if (!current) return 0;
             if (ctx->candidate_win) {
-                ctx->candidate_win->update(*reply);
+                ctx->candidate_win->update(*current);
             }
-            if (ctx->tray && reply->sub_mode != ctx->last_sub_mode) {
-                ctx->last_sub_mode = reply->sub_mode;
+            if (ctx->tray && current->sub_mode != ctx->last_sub_mode) {
+                ctx->last_sub_mode = current->sub_mode;
                 ctx->tray->refresh();
             }
         }
@@ -509,12 +511,13 @@ int main() {
     candidate_win.create(hinst);
     candidate_win.apply_config(engine.config());
 
-    candidate_win.set_select_callback([&](int page_index) {
-        std::string ic = engine.active_ic();
-        if (ic.empty()) return;
-        auto reply = engine.handle_select_on_page(ic, page_index);
+    candidate_win.set_select_callback([&](const std::string &ic, int index, const std::string &async_id) {
+        if (ic.empty() || ic != engine.active_ic()) return;
+        auto reply = async_id.empty() ? engine.handle_select_on_page(ic, index) :
+            engine.handle_select_candidate(ic, index, async_id);
+        if (!reply.handled) return;
         candidate_win.update(reply);
-        if (!reply.commit.empty()) {
+        if (!async_id.empty() && !reply.commit.empty()) {
             pipe_server.broadcast_commit(reply.ic, reply.commit);
         }
         pipe_server.broadcast_state_update(reply);

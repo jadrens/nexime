@@ -7,7 +7,9 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -67,7 +69,7 @@ public:
 
     proto::KeyReply handle_key_event(const proto::KeyEventRequest &req);
     std::string handle_reset(const std::string &ic, const std::string &reason);
-    proto::KeyReply handle_select_candidate(const std::string &ic, int global_index);
+    proto::KeyReply handle_select_candidate(const std::string &ic, int global_index, std::string_view async_id = {});
     proto::KeyReply handle_select_on_page(const std::string &ic, int page_index);
     proto::KeyReply handle_flip_page(const std::string &ic, int delta);
 
@@ -84,6 +86,7 @@ public:
     UserConfig apply_settings_patch(const nlohmann::json &patch);
     void set_llm_suggest_config(const LlmSuggestConfig &cfg);
     void set_llm_transport_for_testing(LlmNextSuggester::TransportFn fn, int debounce_ms = 220);
+    void set_cloud_transport_for_testing(CloudTransport transport);
     void ai_sleep_now();
 
     PluginManager &plugins() { return plugin_manager_; }
@@ -99,6 +102,7 @@ public:
     EngineStatusSnapshot status() const;
     bool is_english_mode() const;
     std::string active_ic() const;
+    std::optional<proto::KeyReply> active_state(std::string_view ic) const;
 
 private:
     struct Session {
@@ -121,6 +125,9 @@ private:
         double ai_latency_ms = 0.0;
 
         std::vector<proto::CandidateItem> all_candidates;
+        std::vector<proto::CandidateItem> async_candidates;
+        int async_cursor = -1;
+        bool private_mode = false;
         int page = 0;
         int cursor_in_page = 0;
         proto::CursorRect cursor;
@@ -158,11 +165,16 @@ private:
             ai_refined = false;
             ai_latency_ms = 0.0;
             all_candidates.clear();
+            clear_async_candidates();
             page = 0;
             cursor_in_page = 0;
             partial_prefix_text.clear();
             partial_syllables.clear();
             ++compose_gen;
+        }
+        void clear_async_candidates() {
+            async_candidates.clear();
+            async_cursor = -1;
         }
         int global_cursor(int page_size) const {
             return page * page_size + cursor_in_page;
@@ -186,6 +198,17 @@ private:
         std::chrono::steady_clock::time_point due;
     };
 
+    struct CloudTask {
+        std::string ic;
+        std::string raw;
+        std::string provider;
+        std::vector<std::string> syllables;
+        uint64_t generation = 0;
+        uint64_t epoch = 0;
+        bool delimited = false;
+        std::chrono::steady_clock::time_point due;
+    };
+
     Session &get_or_create_session_locked(const std::string &ic);
     void run_phase0_locked(Session &s);
     void run_command_mode_locked(Session &s);
@@ -194,6 +217,8 @@ private:
         int global_idx,
         bool *did_action = nullptr,
         bool *open_settings = nullptr);
+    std::string execute_candidate_locked(
+        Session &s, proto::CandidateItem cand, bool *did_action = nullptr, bool *open_settings = nullptr);
     bool try_apply_partial_commit_locked(Session &s, const proto::CandidateItem &cand, const std::string &commit_text);
     std::string commit_entire_composition_locked(Session &s);
     std::string commit_raw_input_locked(Session &s);
@@ -211,6 +236,11 @@ private:
     void schedule_post_commit_locked(const Session &s);
     void cancel_post_commit_locked(Session *s = nullptr);
     void save_config_locked();
+    void cancel_cloud_locked(Session &s);
+    void schedule_cloud_locked(const Session &s);
+    void cloud_worker_loop();
+    std::optional<proto::KeyReply> handle_cloud_keys_locked(
+        Session &s, uint32_t sym, std::string_view bare, char ch, uint32_t states);
 
     mutable std::mutex mu_;
     std::filesystem::path data_dir_;
@@ -241,6 +271,13 @@ private:
     bool ai_stop_ = false;
     std::optional<AiTask> pending_ai_task_;
     std::thread ai_thread_;
+
+    std::condition_variable cloud_cv_;
+    std::atomic<uint64_t> cloud_epoch_{0};
+    bool cloud_stop_ = false;
+    std::optional<CloudTask> pending_cloud_task_;
+    CloudTransport cloud_transport_ = default_cloud_transport();
+    std::thread cloud_thread_;
 
     AsyncStateCallback async_cb_;
     ExternalCommitCallback commit_cb_;

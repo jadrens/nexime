@@ -481,6 +481,7 @@ json SettingsHttpServer::build_settings_json() const {
         {"typoTolerant", cfg.typo_tolerant},
         {"outputScript", cfg.output_script},
         {"pageSize", cfg.page_size},
+        {"cloudPinyin", {{"enabled", cfg.cloud_pinyin.enabled}, {"provider", cfg.cloud_pinyin.provider}}},
         {"layout", cfg.layout},
         {"uiScale", cfg.ui_scale},
         {"theme", cfg.theme},

@@ -127,6 +127,16 @@ UserConfig load_config(const std::filesystem::path &config_path) {
                         v && v->is_string()) {
                         cfg.data_dir = v->get<std::string>();
                     }
+                    if (const auto *cloud = find_field(j, "cloudPinyin", "cloud_pinyin");
+                        cloud && cloud->is_object()) {
+                        const auto enabled = cloud->find("enabled");
+                        if (enabled != cloud->end() && enabled->is_boolean()) cfg.cloud_pinyin.enabled = enabled->get<bool>();
+                        const auto provider = cloud->find("provider");
+                        if (provider != cloud->end() && provider->is_string() &&
+                            valid_cloud_provider(provider->get_ref<const std::string &>())) {
+                            cfg.cloud_pinyin.provider = provider->get<std::string>();
+                        }
+                    }
                     if (const auto *llm = find_field(j, "llmSuggest", "llm_suggest");
                         llm && llm->is_object()) {
                         if (const auto *v = find_field(*llm, "enabled", "enabled");
@@ -200,6 +210,7 @@ bool save_config(const std::filesystem::path &config_path, const UserConfig &cfg
             {"aiGpuLayers", std::clamp(cfg.ai_gpu_layers, 0, 999)},
             {"modelPath", cfg.model_path},
             {"dataDir", cfg.data_dir},
+            {"cloudPinyin", {{"enabled", cfg.cloud_pinyin.enabled}, {"provider", cfg.cloud_pinyin.provider}}},
             {"llmSuggest", {
                 {"enabled", cfg.llm_suggest.enabled},
                 {"baseUrl", cfg.llm_suggest.base_url.empty() ? std::string("https://api.openai.com/v1") : cfg.llm_suggest.base_url},
