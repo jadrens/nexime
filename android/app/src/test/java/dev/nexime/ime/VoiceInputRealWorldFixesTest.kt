@@ -145,6 +145,7 @@ class VoiceInputRealWorldFixesTest {
             onSystemPromptStarted = { systemPromptStarted = true }
         )
         try {
+            controller.updateAsrConfig(VoiceAsrConfig(backendMode = VoiceAsrConfig.BACKEND_SYSTEM))
             controller.startListening { true }
             assertTrue("Expected VoiceSystemRecognizerActivity cascade to launch", systemPromptStarted)
             assertTrue(controller.isAwaitingSystemPrompt())
