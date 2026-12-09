@@ -45,7 +45,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.abs
+import kotlin.math.sin
+import kotlin.math.PI
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Canvas
 
 @Composable
 internal fun NeximeActionTextKey(
@@ -782,24 +792,7 @@ internal fun NeximeSpacebarKey(
             contentAlignment = Alignment.Center
         ) {
             if (voiceHoldVisualActive) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = NeximeIcons.Mic,
-                        contentDescription = null,
-                        tint = if (voiceCancelArmed) colors.keyLabel else colors.actionKeyContent,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = if (voiceCancelArmed) "松开取消" else "松开识别 · 上滑取消",
-                        color = if (voiceCancelArmed) colors.keyLabel else colors.actionKeyContent,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                }
+                SpaceVoiceHoldIndicator(cancelArmed = voiceCancelArmed)
             } else {
                 if (trackpadVisualActive) {
                     Text(
@@ -899,4 +892,104 @@ internal fun NeximeEnterKey(
         onTap = { callbacks.onEnterTap() },
         modifier = modifier
     )
+}
+
+internal const val SPACE_VOICE_HISTORY_SIZE = 24
+
+/** Exponential smoothing for the hold-to-talk meter: quick attack, slower release. */
+internal fun smoothVoiceLevel(previous: Float, target: Float): Float {
+    val clamped = if (target.isNaN()) 0f else target.coerceIn(0f, 1f)
+    val factor = if (clamped > previous) 0.55f else 0.18f
+    return previous + (clamped - previous) * factor
+}
+
+internal fun spaceVoiceHoldLabel(status: VoiceStatus, cancelArmed: Boolean): String = when {
+    cancelArmed -> "松开取消"
+    status == VoiceStatus.LISTENING -> "正在聆听 · 上滑取消"
+    else -> "准备中 · 上滑取消"
+}
+
+/**
+ * Hold-to-talk feedback drawn inside the spacebar: mic level history scrolls outward
+ * from the centered label on both sides; bars breathe softly while the recognizer is
+ * still starting and flatten once slide-up cancel is armed.
+ */
+@Composable
+private fun SpaceVoiceHoldIndicator(cancelArmed: Boolean) {
+    val colors = LocalNeximeColors.current
+    val meter = LocalVoiceHoldMeter.current
+    val latestCancel = rememberUpdatedState(cancelArmed)
+    val history = remember { FloatArray(SPACE_VOICE_HISTORY_SIZE) }
+    var listening by remember { mutableStateOf(meter.status() == VoiceStatus.LISTENING) }
+    var phase by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(meter) {
+        var level = 0f
+        var lastShiftMs = 0L
+        while (isActive) {
+            withFrameMillis { now ->
+                listening = meter.status() == VoiceStatus.LISTENING
+                val target = if (listening && !latestCancel.value) meter.level() else 0f
+                level = smoothVoiceLevel(level, target)
+                phase = (now % 1600L) / 1600f
+                if (now - lastShiftMs >= 55L) {
+                    lastShiftMs = now
+                    System.arraycopy(history, 0, history, 1, history.size - 1)
+                }
+                history[0] = level
+            }
+        }
+    }
+
+    val content = if (cancelArmed) colors.keyLabel else colors.actionKeyContent
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val drawBars: DrawScope.(Boolean) -> Unit = { leftSide ->
+            val barWidth = 2.5.dp.toPx()
+            val gap = 2.5.dp.toPx()
+            val minH = 2.5.dp.toPx()
+            val maxH = size.height * 0.82f
+            val count = ((size.width + gap) / (barWidth + gap)).toInt().coerceAtMost(history.size)
+            for (i in 0 until count) {
+                val fade = 1f - i / (count + 2f)
+                val idle = if (listening) 0f else {
+                    0.10f + 0.08f * sin((phase * 2f * PI.toFloat()) - i * 0.45f)
+                }
+                val level = if (cancelArmed) 0f else maxOf(history[i], idle)
+                val h = (minH + (maxH - minH) * level * fade).coerceAtLeast(minH)
+                val x = if (leftSide) size.width - barWidth - i * (barWidth + gap) else i * (barWidth + gap)
+                drawRoundRect(
+                    color = content.copy(alpha = if (cancelArmed) 0.35f else 0.35f + 0.65f * fade),
+                    topLeft = Offset(x, (size.height - h) / 2f),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+            }
+        }
+        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) { drawBars(true) }
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = NeximeIcons.Mic,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = spaceVoiceHoldLabel(if (listening) VoiceStatus.LISTENING else VoiceStatus.IDLE, cancelArmed),
+                color = content,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) { drawBars(false) }
+    }
 }

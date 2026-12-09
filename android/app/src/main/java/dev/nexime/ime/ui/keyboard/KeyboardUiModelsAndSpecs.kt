@@ -663,6 +663,11 @@ internal val SYMBOL_2_EN_ROW_3 = listOf(
 
 internal val LocalGestureResetEpoch = compositionLocalOf { 0 }
 
+@Stable
+internal class VoiceHoldMeter(val level: () -> Float, val status: () -> VoiceStatus)
+
+internal val LocalVoiceHoldMeter = compositionLocalOf { VoiceHoldMeter({ 0f }, { VoiceStatus.IDLE }) }
+
 internal val NonTouchableKeyPreviewPopupProperties = PopupProperties(
     flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
         WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or

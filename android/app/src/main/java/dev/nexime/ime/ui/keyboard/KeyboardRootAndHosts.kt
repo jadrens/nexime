@@ -165,10 +165,17 @@ fun NeximeImeRoot(
         }
     }
 
+    val latestVoiceState = rememberUpdatedState(state.voiceState)
+    val latestRmsProvider = rememberUpdatedState(rmsLevelProvider)
+    val voiceHoldMeter = remember {
+        VoiceHoldMeter(level = { latestRmsProvider.value() }, status = { latestVoiceState.value.status })
+    }
+
     CompositionLocalProvider(
         LocalDensity provides clampedDensity,
         LocalNeximeColors provides palette,
-        LocalGestureResetEpoch provides gestureResetEpoch
+        LocalGestureResetEpoch provides gestureResetEpoch,
+        LocalVoiceHoldMeter provides voiceHoldMeter
     ) {
         if (state.floatingMode) {
             NeximeFloatingKeyboardHost(

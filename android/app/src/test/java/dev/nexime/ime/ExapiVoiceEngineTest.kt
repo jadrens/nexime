@@ -16,6 +16,20 @@ import java.io.IOException
 
 class ExapiVoiceEngineTest {
     @Test
+    fun channelLabelsUseDisplayNamesAndKeepUnknownIds() {
+        assertEquals("糖包", ExapiVoiceSettings.channelLabel("doubao"))
+        assertEquals("摆渡", ExapiVoiceSettings.channelLabel("baidu"))
+        assertEquals("搜够", ExapiVoiceSettings.channelLabel("sogou"))
+        assertEquals("迅飞", ExapiVoiceSettings.channelLabel("iflytek"))
+        assertEquals("维信", ExapiVoiceSettings.channelLabel("wetype"))
+        assertEquals("千闻", ExapiVoiceSettings.channelLabel("qwen"))
+        assertEquals("蝴碟", ExapiVoiceSettings.channelLabel("chatterfly"))
+        assertEquals("服务端默认", ExapiVoiceSettings.channelLabel(""))
+        assertEquals("custom-x", ExapiVoiceSettings.channelLabel("custom-x"))
+        assertTrue(ExapiVoiceSettings.fallbackChannels.all { ExapiVoiceSettings.channelLabel(it) != it })
+    }
+
+    @Test
     fun streamsPcmAndOnlyDeliversFinalAfterStop() {
         val fixture = Fixture(channel = "doubao", key = "test-key")
         val stream = fixture.stream

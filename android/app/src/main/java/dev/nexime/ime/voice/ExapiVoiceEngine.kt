@@ -30,6 +30,18 @@ internal object ExapiVoiceSettings {
     const val CHANNEL = "voice_exapi_channel"
     private const val KEY = "voice_exapi_key"
     val fallbackChannels = listOf("baidu", "chatterfly", "doubao", "iflytek", "qwen", "sogou", "wetype")
+    private val channelLabels = mapOf(
+        "doubao" to "糖包",
+        "baidu" to "摆渡",
+        "sogou" to "搜够",
+        "iflytek" to "迅飞",
+        "wetype" to "维信",
+        "qwen" to "千闻",
+        "chatterfly" to "蝴碟"
+    )
+
+    fun channelLabel(id: String): String =
+        if (id.isBlank()) "服务端默认" else channelLabels[id.trim().lowercase()] ?: id
     private val client = OkHttpClient.Builder().followRedirects(false)
         .callTimeout(5, TimeUnit.SECONDS).build()
 

@@ -188,12 +188,12 @@ private fun ExapiSettings() {
     )
     Box {
         TextButton(onClick = { expanded = true }) {
-            Text("识别渠道：${channel.ifBlank { "服务端默认" }}")
+            Text("识别渠道：${ExapiVoiceSettings.channelLabel(channel)}")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (option in (listOf("") + channels + channel).distinct()) {
                 DropdownMenuItem(
-                    text = { Text(option.ifBlank { "服务端默认" }) },
+                    text = { Text(ExapiVoiceSettings.channelLabel(option)) },
                     onClick = {
                         channel = option
                         prefs.edit().putString(ExapiVoiceSettings.CHANNEL, option).apply()
