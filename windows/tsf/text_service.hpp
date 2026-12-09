@@ -190,8 +190,7 @@ private:
     std::string current_preedit_;
     std::string sub_mode_ = "\u4E2D"; // 中
 
-    bool shift_pending_local_ = false;
-    uint32_t pending_alt_tap_ = 0;
+    uint32_t pending_shift_sym_ = 0;
     uint64_t shift_press_ms_ = 0;
     bool last_idle_digit_ = false;
 };

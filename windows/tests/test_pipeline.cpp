@@ -912,6 +912,17 @@ void test_ai_joins_cloud_row(NeximeEngine &eng) {
     EXPECT_TRUE(original.async_candidates.empty());
     EXPECT_TRUE(cloud.reserve_async_row);
     EXPECT_EQ(cloud.async_candidates.size(), size_t(2));
+    const auto shift = [&](uint32_t sym, const std::string &key, bool release) {
+        return send_key(eng, sym, key, release ? proto::MOD_SHIFT : 0, release, ic);
+    };
+    EXPECT_TRUE(!shift(proto::SYM_SHIFT_L, "Shift_L", false).handled);
+    const auto focused = shift(proto::SYM_SHIFT_L, "Shift_L", true);
+    EXPECT_TRUE(focused.handled);
+    EXPECT_TRUE(focused.commit.empty());
+    EXPECT_EQ(focused.preedit, cloud.preedit);
+    EXPECT_EQ(focused.async_cursor, 0);
+    EXPECT_TRUE(!shift(proto::SYM_SHIFT_R, "Shift_R", false).handled);
+    EXPECT_EQ(shift(proto::SYM_SHIFT_R, "Shift_R", true).async_cursor, -1);
     EXPECT_EQ(send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic).async_cursor, 0);
     EXPECT_EQ(send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic).async_cursor, 1);
     {

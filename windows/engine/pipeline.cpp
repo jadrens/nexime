@@ -296,7 +296,7 @@ NeximeEngine::Session &NeximeEngine::get_or_create_session_locked(const std::str
 std::string NeximeEngine::handle_reset(const std::string &ic, const std::string &reason) {
     std::lock_guard<std::mutex> lock(mu_);
     Session &s = get_or_create_session_locked(ic);
-    s.shift_alone_pending = false;
+    s.pending_shift_sym = 0;
     s.shift_press_ms = 0;
     std::string commit;
     if (reason == "switch_im" && !s.raw_input.empty()) {
@@ -455,25 +455,34 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
         const bool has_ctrl_alt_super =
             (states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) != 0;
 
-        // 1. Bare Shift tap processor (<= 300ms toggles English mode)
+        // 1. Bare Shift tap processor (<= 300ms)
         if (is_shift_sym(sym, bare)) {
+            const uint32_t shift_sym = sym == proto::SYM_SHIFT_R || bare == "Shift_R"
+                ? proto::SYM_SHIFT_R : proto::SYM_SHIFT_L;
             if (!req.is_release) {
-                if (!has_ctrl_alt_super) {
-                    if (!s.shift_alone_pending) {
-                        s.shift_alone_pending = true;
+                if (!has_ctrl_alt_super && (s.pending_shift_sym == 0 || s.pending_shift_sym == shift_sym)) {
+                    if (s.pending_shift_sym == 0) {
+                        s.pending_shift_sym = shift_sym;
                         s.shift_press_ms = steady_now_ms();
                     }
                 } else {
-                    s.shift_alone_pending = false;
+                    s.pending_shift_sym = 0;
                     s.shift_press_ms = 0;
                 }
                 return make_reply_locked(s, false);
             } else {
                 int64_t elapsed = s.shift_press_ms > 0 ? (steady_now_ms() - s.shift_press_ms) : (kShiftTapTimeoutMs + 1);
-                bool valid_tap = s.shift_alone_pending && !has_ctrl_alt_super && elapsed <= kShiftTapTimeoutMs;
-                s.shift_alone_pending = false;
+                bool valid_tap = s.pending_shift_sym == shift_sym && !has_ctrl_alt_super && elapsed <= kShiftTapTimeoutMs;
+                s.pending_shift_sym = 0;
                 s.shift_press_ms = 0;
                 if (valid_tap) {
+                    if (!english_mode_ && !s.private_mode && !s.raw_input.empty() &&
+                        !s.async_candidates.empty()) {
+                        const bool to_async = s.async_cursor < 0;
+                        return *handle_async_keys_locked(
+                            s, to_async ? proto::SYM_DOWN : proto::SYM_UP,
+                            to_async ? "Down" : "Up", '\0', 0);
+                    }
                     english_mode_ = !english_mode_;
                     std::string commit_on_toggle;
                     if (english_mode_ && !s.raw_input.empty()) {
@@ -491,7 +500,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
         }
 
         // Any non-Shift key cancels bare-Shift tap tracking
-        s.shift_alone_pending = false;
+        s.pending_shift_sym = 0;
         s.shift_press_ms = 0;
 
         // Ignore non-Shift key releases

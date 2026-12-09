@@ -53,8 +53,7 @@ export class Session implements SessionView {
 
   quoteDoubleOpen = true;
   quoteSingleOpen = true;
-  shiftAlonePending = false;
-  pendingAltTap = 0;
+  pendingShiftSym = 0;
   shiftPressAt = 0;
   rollingCtx = "";
   lastSurroundingCtx = "";
@@ -322,7 +321,6 @@ export class Session implements SessionView {
   }
 
   clearCompose(): void {
-    this.pendingAltTap = 0;
     this.cancelAsync();
     this.cancelPostCommit();
     this.postCommitMode = false;

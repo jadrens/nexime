@@ -174,28 +174,44 @@ test("composing reserves an empty async row until real suggestions arrive", asyn
   expect(send(pipeline, "Escape").reserveAsyncRow).toBe(false);
 });
 
-test("either bare Alt toggles async focus on release, but Alt combos and idle Alt pass through", async () => {
+test("only a short bare Shift tap toggles async focus during composition", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
     Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
-  const press = (key: string) => send(pipeline, key, { states: 8 });
-  const release = (key: string) => send(pipeline, key, { isRelease: true });
-  expect(press("Alt_L").handled).toBe(false);
-  expect(release("Alt_L").handled).toBe(false);
+  const press = (key: string) => send(pipeline, key, { states: 1 });
+  const release = (key: string) => send(pipeline, key, { states: 1, isRelease: true });
+  expect(press("Shift_L").handled).toBe(false);
+  expect(release("Shift_L").subMode).toBe("En");
+  press("Shift_R");
+  expect(release("Shift_R").subMode).toBe("中");
   const row = await startCloud(pipeline);
-  expect(press("Alt_L").asyncCursor).toBe(-1);
-  const focused = release("Alt_L");
+  expect(press("Shift_L").asyncCursor).toBe(-1);
+  const focused = release("Shift_L");
   expect(focused.handled).toBe(true);
   expect(focused.asyncCursor).toBe(0);
   expect(focused.candidates).toEqual(row.candidates);
-  expect(press("Alt_R").handled).toBe(false);
-  expect(release("Alt_R").asyncCursor).toBe(-1);
+  expect(press("Shift_R").handled).toBe(false);
+  expect(release("Shift_R").asyncCursor).toBe(-1);
+  press("Shift_R");
+  await Bun.sleep(320);
+  expect(release("Shift_R").handled).toBe(false);
+  press("Shift_L");
+  press("Shift_R");
+  expect(release("Shift_R").handled).toBe(false);
+  expect(release("Shift_L").handled).toBe(false);
+  const altPress = (key: string) => send(pipeline, key, { states: 8 });
+  expect(altPress("Alt_L").handled).toBe(false);
+  expect(send(pipeline, "Alt_L", { isRelease: true }).asyncCursor).toBe(-1);
   for (const chord of ["Tab", "Return"]) {
-    press("Alt_L");
-    expect(press(chord).handled).toBe(false);
-    const result = release("Alt_L");
+    altPress("Alt_L");
+    expect(altPress(chord).handled).toBe(false);
+    const result = send(pipeline, "Alt_L", { isRelease: true });
     expect(result.handled).toBe(false);
     expect(result.asyncCursor).toBe(-1);
   }
+  press("Shift_L");
+  press("A");
+  expect(release("Shift_L").handled).toBe(false);
+  expect(release("Shift_L").subMode).toBe("中");
   send(pipeline, "Escape");
 });
 

@@ -147,8 +147,9 @@ Cloud pinyin is a separate selection area. Both `key_reply` and `state_update` c
 results, and post-commit suggestions. Results append without changing the order,
 indexes, page, or cursor of primary candidates. When `reserveAsyncRow` is true,
 display an empty row even before any candidates arrive; it has no selectable entries.
-A bare Alt tap during composition toggles focus between the populated async and primary rows;
-Alt shortcuts do not toggle focus.
+A bare left or right Shift tap (within 300 ms) during composition toggles focus between the
+populated async and primary rows. With no populated async row or no composition, a bare Shift tap
+still toggles Chinese/English mode. Shift chords and long holds do not trigger the tap action.
 For an async click, include the candidate's current `id`
 as `asyncId` with that row-relative index. Stale IDs are ignored.
 `key_event` may include boolean `password` and `privateMode` flags. The Fcitx bridge

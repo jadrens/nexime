@@ -387,12 +387,13 @@ def verify_headless_e2e() -> None:
         assert focused["cursorIndex"] == 0
         print("  [Conn B] ClassicUI cloud row label and native async focus OK")
 
-        for is_release in (False, True):
-            send_op({"op": "key", "key": "Alt_L", "isRelease": is_release})
-            request = daemon.cmd_requests[-1]
-            assert request["sym"] == 65513
-            assert request["isRelease"] is is_release
-        print("  [Conn A] Alt press and release both forwarded")
+        for key, sym in (("Shift_L", 65505), ("Shift_R", 65506)):
+            for is_release in (False, True):
+                send_op({"op": "key", "key": key, "isRelease": is_release})
+                request = daemon.cmd_requests[-1]
+                assert request["sym"] == sym
+                assert request["isRelease"] is is_release
+        print("  [Conn A] Both Shift keys forwarded on press and release")
 
         # 4. Verify rolling_ctx_ is sent on next key_event
         _ = send_op({"op": "key", "key": "x"})
