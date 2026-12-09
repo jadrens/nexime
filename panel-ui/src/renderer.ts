@@ -540,7 +540,7 @@ export class PanelRenderer {
     this.bodyEl.dataset.stackAside =
       hasAside && effectiveLayout === "horizontal" ? "true" : "false";
     this.candidatesWrapEl.style.display =
-      candidates.length === 0 && !state.asyncCandidates?.length && hasAside ? "none" : "";
+      candidates.length === 0 && !state.reserveAsyncRow && !state.asyncCandidates?.length && hasAside ? "none" : "";
 
     if (
       requestedLayout === "horizontal" &&
@@ -678,12 +678,18 @@ export class PanelRenderer {
 
   private renderAsyncCandidates(state: RenderState): void {
     const candidates = state.asyncCandidates ?? [];
+    const cursor = state.asyncCursor ?? -1;
     this.asyncRowEl.replaceChildren();
-    this.asyncRowEl.hidden = candidates.length === 0;
-    if (!candidates.length) return;
+    this.asyncRowEl.hidden = !state.reserveAsyncRow && candidates.length === 0;
+    if (this.asyncRowEl.hidden) return;
     const label = document.createElement("span");
     label.className = "nx-async-label";
-    label.textContent = state.asyncCursor >= 0 ? "异步 ↑" : "异步 ↓";
+    label.textContent = candidates.length === 0 ? "…" : cursor >= 0 ? "异步 ↑" : "异步 ↓";
+    if (candidates.length === 0) {
+      label.setAttribute("aria-hidden", "true");
+      this.asyncRowEl.append(label);
+      return;
+    }
     const list = document.createElement("div");
     list.className = "nx-candidates";
     list.dataset.layout = "horizontal";
@@ -694,6 +700,12 @@ export class PanelRenderer {
       list.appendChild(button);
     }
     this.asyncRowEl.append(label, list);
+    if (cursor >= 0) {
+      const active = list.children[cursor];
+      if (active instanceof HTMLElement) {
+        list.scrollLeft = Math.max(0, active.offsetLeft + active.offsetWidth - list.clientWidth);
+      }
+    }
   }
 
   private buildBadge(badge: CandidateBadge): HTMLSpanElement {

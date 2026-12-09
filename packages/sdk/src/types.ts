@@ -107,6 +107,8 @@ export interface RenderState {
   candidates: RichCandidate[];
   /** Independent async candidate area; never changes primary pagination. */
   asyncCandidates?: RichCandidate[];
+  /** Keep a non-selectable async row visible during composition even when empty. */
+  reserveAsyncRow?: boolean;
   /** Index in asyncCandidates, or -1 when the primary area has focus. */
   asyncCursor?: number;
   /** Total candidate count across all pages */

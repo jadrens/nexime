@@ -569,12 +569,12 @@ void CandidateWindow::compute_layout() {
         L.dip_h = L.items.empty() ? (pad_y * 2.0f + header_h) : (y - 2.0f * s + pad_y);
     }
 
-    if (!state_.async_candidates.empty()) {
+    if (state_.reserve_async_row || !state_.async_candidates.empty()) {
         constexpr float label_units = 64.0f;
         const float label_w = label_units * s;
         const float row_h = 30.0f * s;
         float total_w = pad_x * 2.0f + label_w;
-        std::vector<MeasuredItem> cloud_items;
+        std::vector<MeasuredItem> async_items;
         for (size_t i = 0; i < state_.async_candidates.size(); ++i) {
             const auto &c = state_.async_candidates[i];
             MeasuredItem mi;
@@ -586,15 +586,20 @@ void CandidateWindow::compute_layout() {
             measure_text(mi.main_text, fmt_cand_, 300.0f * s, mi.main_w, unused);
             mi.main_w = std::min(mi.main_w, 300.0f * s);
             total_w += item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w + item_gap;
-            cloud_items.push_back(std::move(mi));
+            async_items.push_back(std::move(mi));
         }
-        L.dip_w = std::max(L.dip_w, std::min(total_w, (vertical ? 460.0f : 820.0f) * s));
+        const bool reserve = state_.reserve_async_row;
+        L.dip_w = std::max(L.dip_w, reserve ? 460.0f * s : std::min(total_w, (vertical ? 460.0f : 820.0f) * s));
         float y = L.dip_h;
         L.async_label_rect = D2D1::RectF(pad_x, y, pad_x + label_w, y + row_h);
         float x = pad_x + label_w;
-        for (auto &mi : cloud_items) {
-            const float w = item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w;
-            if (x + w > L.dip_w - pad_x && x > pad_x) {
+        const float slots = static_cast<float>(std::max<size_t>(async_items.size(), 1));
+        const float slot_w = (L.dip_w - x - pad_x + item_gap) / slots;
+        for (auto &mi : async_items) {
+            float w = item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w;
+            if (reserve) {
+                w = std::min(w, slot_w - item_gap);
+            } else if (x + w > L.dip_w - pad_x && x > pad_x) {
                 y += row_h;
                 x = pad_x;
             }
@@ -794,14 +799,15 @@ void CandidateWindow::render() {
             1.0f);
     }
 
-    if (!state_.async_candidates.empty() && fmt_comment_) {
+    if ((state_.reserve_async_row || !state_.async_candidates.empty()) && fmt_comment_) {
         brush_->SetColor(pal.divider);
         const float y = layout_.async_label_rect.top - 2.0f * s;
         rt_->DrawLine(D2D1::Point2F(10.0f * s, y), D2D1::Point2F(layout_.dip_w - 10.0f * s, y), brush_);
         brush_->SetColor(state_.async_cursor >= 0 ? pal.accent : pal.text_secondary);
         fmt_comment_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-        const wchar_t *label = state_.async_cursor >= 0 ? L"\u5F02\u6B65 \u2191" : L"\u5F02\u6B65 \u2193";
-        rt_->DrawTextW(label, 4, fmt_comment_, layout_.async_label_rect, brush_);
+        const wchar_t *label = state_.async_candidates.empty() ? L"\u2026" :
+            state_.async_cursor >= 0 ? L"\u5F02\u6B65 \u2191" : L"\u5F02\u6B65 \u2193";
+        rt_->DrawTextW(label, static_cast<UINT32>(std::wcslen(label)), fmt_comment_, layout_.async_label_rect, brush_);
     }
 
     // Candidate items
@@ -861,7 +867,7 @@ void CandidateWindow::render() {
         }
 
         // Candidate text
-        if (fmt_cand_ && !mi.main_text.empty()) {
+        if (fmt_cand_ && !mi.main_text.empty() && cur_x < mi.dip_rect.right - item_pad_x) {
             fmt_cand_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
             brush_->SetColor(pal.text_primary);
             D2D1_RECT_F main_rc = D2D1::RectF(

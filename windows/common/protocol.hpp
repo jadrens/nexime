@@ -110,6 +110,7 @@ struct KeyReply {
     std::vector<CandidateItem> page_candidates;
     std::vector<CandidateItem> async_candidates;
     int async_cursor = -1;
+    bool reserve_async_row = false;
     CursorRect cursor;
 };
 

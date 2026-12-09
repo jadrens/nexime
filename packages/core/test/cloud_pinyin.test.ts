@@ -124,6 +124,7 @@ test("cloud row never renumbers main candidates and supports focused keyboard an
 test("late Qwen results append to the cloud row without moving its focus or the main row", async () => {
   const prediction = Promise.withResolvers<Awaited<ReturnType<QwenDaemonTranslator["translate"]>>>();
   const qwenDaemon = new QwenDaemonTranslator();
+  qwenDaemon.isSocketPresent = () => true;
   qwenDaemon.translate = () => prediction.promise;
   const userDict = new UserDictTranslator(":memory:");
   userDict.recordCommit(["ni", "hao"], "nihao", "你好");
@@ -155,6 +156,63 @@ test("late Qwen results append to the cloud row without moving its focus or the 
     qwenDaemon.close();
     userDict.close();
   }
+});
+
+test("composing reserves an empty async row until real suggestions arrive", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const pending = startCloud(pipeline);
+  const empty = send(pipeline, "Alt_L", { states: 8 });
+  expect(empty.reserveAsyncRow).toBe(true);
+  expect(empty.asyncCandidates).toEqual([]);
+  expect(send(pipeline, "Alt_L", { isRelease: true }).handled).toBe(false);
+  expect((await pending).reserveAsyncRow).toBe(true);
+  expect(send(pipeline, "Alt_L", { states: 8 }).reserveAsyncRow).toBe(true);
+  expect(send(pipeline, "Alt_L", { isRelease: true, password: true }).reserveAsyncRow).toBe(false);
+  pipeline.updateCloudPinyinConfig({ enabled: false });
+  expect(send(pipeline, "Alt_L", { isRelease: true, password: false }).reserveAsyncRow).toBe(false);
+  expect(send(pipeline, "Escape").reserveAsyncRow).toBe(false);
+});
+
+test("only a short bare Shift tap toggles async focus during composition", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const press = (key: string) => send(pipeline, key, { states: 1 });
+  const release = (key: string) => send(pipeline, key, { states: 1, isRelease: true });
+  expect(press("Shift_L").handled).toBe(false);
+  expect(release("Shift_L").subMode).toBe("En");
+  press("Shift_R");
+  expect(release("Shift_R").subMode).toBe("中");
+  const row = await startCloud(pipeline);
+  expect(press("Shift_L").asyncCursor).toBe(-1);
+  const focused = release("Shift_L");
+  expect(focused.handled).toBe(true);
+  expect(focused.asyncCursor).toBe(0);
+  expect(focused.candidates).toEqual(row.candidates);
+  expect(press("Shift_R").handled).toBe(false);
+  expect(release("Shift_R").asyncCursor).toBe(-1);
+  press("Shift_R");
+  await Bun.sleep(320);
+  expect(release("Shift_R").handled).toBe(false);
+  press("Shift_L");
+  press("Shift_R");
+  expect(release("Shift_R").handled).toBe(false);
+  expect(release("Shift_L").handled).toBe(false);
+  const altPress = (key: string) => send(pipeline, key, { states: 8 });
+  expect(altPress("Alt_L").handled).toBe(false);
+  expect(send(pipeline, "Alt_L", { isRelease: true }).asyncCursor).toBe(-1);
+  for (const chord of ["Tab", "Return"]) {
+    altPress("Alt_L");
+    expect(altPress(chord).handled).toBe(false);
+    const result = send(pipeline, "Alt_L", { isRelease: true });
+    expect(result.handled).toBe(false);
+    expect(result.asyncCursor).toBe(-1);
+  }
+  press("Shift_L");
+  press("A");
+  expect(release("Shift_L").handled).toBe(false);
+  expect(release("Shift_L").subMode).toBe("中");
+  send(pipeline, "Escape");
 });
 
 test("delete chords do not delete the primary candidate while the cloud row has focus", async () => {

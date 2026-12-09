@@ -623,7 +623,7 @@ STDMETHODIMP NeximeTextService::ActivateEx(ITfThreadMgr *ptim, TfClientId tid, D
 
 STDMETHODIMP NeximeTextService::Deactivate() {
     clear_pending_caches();
-    shift_pending_local_ = false;
+    pending_shift_sym_ = 0;
 
     ipc_.stop_event_listener();
 

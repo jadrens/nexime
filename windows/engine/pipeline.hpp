@@ -113,7 +113,7 @@ private:
         uint64_t seq = 0;
         uint64_t compose_gen = 0;
 
-        bool shift_alone_pending = false;
+        uint32_t pending_shift_sym = 0;
         int64_t shift_press_ms = 0;
         bool quote_double_open = true;
         bool quote_single_open = true;
