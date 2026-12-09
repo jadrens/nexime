@@ -96,6 +96,21 @@ export function renderGeneralSectionHtml(coreState: CoreSettingsState): string {
         </div>
       </div>
 
+      ${coreState.platform !== "android" ? `
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">云拼音（异步候选）</div>
+          <div class="nx-setting-hint">将当前拼音发送给选定供应商，不发送上下文；密码和敏感输入时自动停用。</div>
+        </div>
+        <div class="nx-control-inline">
+          <input type="checkbox" id="nx-cloud-pinyin" aria-label="启用云拼音" ${coreState.cloudPinyin.enabled ? "checked" : ""} />
+          <select id="nx-cloud-provider" class="nx-select" aria-label="云拼音供应商" ${!coreState.cloudPinyin.enabled ? "disabled" : ""}>
+            ${Object.entries({ auto: "自动（百度 → Bing → Google）", baidu: "百度", bing: "Bing", google: "Google" }).map(([value, label]) =>
+              `<option value="${value}" ${value === coreState.cloudPinyin.provider ? "selected" : ""}>${label}</option>`).join("")}
+          </select>
+        </div>
+      </div>` : ""}
+
       <div class="nx-setting-row">
         <div>
           <div class="nx-setting-label">默认候选面板布局 (Candidate Layout)</div>

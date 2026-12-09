@@ -15,6 +15,8 @@ export interface SchemaItem {
 }
 
 export type OutputScriptMode = "simplified" | "traditional";
+export const CLOUD_PINYIN_PROVIDERS = ["auto", "baidu", "bing", "google"] as const;
+export type CloudPinyinProvider = typeof CLOUD_PINYIN_PROVIDERS[number];
 
 export interface CoreSettingsState {
   platform: NeximePlatform;
@@ -25,6 +27,7 @@ export interface CoreSettingsState {
   pageSize: number;
   layout: LayoutMode;
   uiScale: number;
+  cloudPinyin: { enabled: boolean; provider: CloudPinyinProvider };
 }
 
 export interface PluginItemState {
@@ -308,6 +311,8 @@ function normalizeCoreSettings(
 
   const outputScript: OutputScriptMode =
     raw.outputScript === "traditional" ? "traditional" : "simplified";
+  const cloud = raw.cloudPinyin as Partial<CoreSettingsState["cloudPinyin"]> | undefined;
+  const provider = CLOUD_PINYIN_PROVIDERS.find((value) => value === cloud?.provider) ?? "auto";
 
   return {
     platform: normalizePlatform(raw.platform, defaultPlatform),
@@ -318,6 +323,7 @@ function normalizeCoreSettings(
     pageSize: Number.isFinite(pageSizeNum) ? Math.min(10, Math.max(3, Math.round(pageSizeNum))) : 6,
     layout,
     uiScale: Number.isFinite(scaleNum) ? Math.min(1.5, Math.max(0.75, scaleNum)) : 1.0,
+    cloudPinyin: { enabled: cloud?.enabled !== false, provider },
   };
 }
 
@@ -413,7 +419,7 @@ export class CrossPlatformSettingsClient {
   }
 
   async saveCoreSettings(
-    patch: Partial<Pick<CoreSettingsState, "schemaId" | "typoTolerant" | "pageSize" | "layout" | "uiScale">>
+    patch: Partial<Omit<CoreSettingsState, "platform" | "schemas">>
   ): Promise<CoreSettingsState> {
     const native = getNativeBridge();
     if (native) {

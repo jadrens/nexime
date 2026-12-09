@@ -4,6 +4,8 @@ import type {
   RichCandidate,
   TranslationContext,
 } from "@nexime/sdk";
+import { convertChineseScript } from "./chinese_script";
+import { CloudPinyin, normalizeCloudPinyin, type CloudPinyinConfig } from "./cloud_pinyin";
 import { HyprlandCursorResolver } from "./hyprland";
 import { LlmNextWordSuggester, type LlmSuggestConfig } from "./llm_next_suggest";
 import {
@@ -15,6 +17,7 @@ import {
   buildKeyReplyPayload,
   buildStateUpdatePayload,
   commitRawSessionInput,
+  executeCandidateSync,
   executeCandidateSelectionAsyncHelper,
   executeCandidateSelectionSyncHelper,
   trackIdlePassthroughContext,
@@ -64,6 +67,7 @@ export class NeximePipeline {
   readonly qwenDaemon: QwenDaemonTranslator;
   readonly hyprland: HyprlandCursorResolver;
   readonly llmNextSuggester: LlmNextWordSuggester;
+  private readonly cloudPinyin: CloudPinyin;
   private postCommitDebounceMs: number;
 
   public getOverlayCount: () => number = () => 0;
@@ -82,6 +86,8 @@ export class NeximePipeline {
     hyprland?: HyprlandCursorResolver;
     llmNextSuggester?: LlmNextWordSuggester;
     llmSuggest?: Partial<LlmSuggestConfig>;
+    cloudPinyin?: Partial<CloudPinyinConfig>;
+    cloudPinyinClient?: CloudPinyin;
     postCommitDebounceMs?: number;
     defaultSchemaId?: string;
     persistConfig?: boolean;
@@ -89,6 +95,7 @@ export class NeximePipeline {
     this.sessions = new SessionManager({
       defaultSchemaId: options?.defaultSchemaId,
       llmSuggest: options?.llmSuggest,
+      cloudPinyin: options?.cloudPinyin,
       persistConfig: options?.persistConfig,
     });
     this.pluginHost =
@@ -100,6 +107,7 @@ export class NeximePipeline {
     this.lexicon = options?.lexicon ?? new SqliteLexiconTranslator();
     this.qwenDaemon = options?.qwenDaemon ?? new QwenDaemonTranslator();
     this.hyprland = options?.hyprland ?? new HyprlandCursorResolver();
+    this.cloudPinyin = options?.cloudPinyinClient ?? new CloudPinyin();
     this.llmNextSuggester =
       options?.llmNextSuggester ??
       new LlmNextWordSuggester({
@@ -125,6 +133,19 @@ export class NeximePipeline {
   updateLlmSuggestConfig(cfg: Partial<LlmSuggestConfig>): void {
     this.llmNextSuggester.updateConfig(cfg);
     this.sessions.llmSuggest = this.llmNextSuggester.getConfig();
+  }
+
+  updateCloudPinyinConfig(cfg: Partial<CloudPinyinConfig>): void {
+    this.sessions.cloudPinyin = normalizeCloudPinyin({ ...this.sessions.cloudPinyin, ...cfg });
+    this.sessions.savePreferences();
+    for (const session of this.sessions.all()) {
+      const visible = session.asyncCandidates.length > 0;
+      session.clearAsyncCandidates();
+      if (visible && this.sessions.activeIc === session.ic) {
+        const state = this.broadcastSessionRender(session);
+        this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
+      }
+    }
   }
 
   private computeUseOverlay(session: Session): boolean {
@@ -160,6 +181,7 @@ export class NeximePipeline {
         this.broadcastSessionRender(s);
       },
       executeCandidateSelectionSync: (s, idx) => this.executeCandidateSelectionSync(s, idx),
+      executeAsyncSelection: (s, idx) => this.executeAsyncSelection(s, idx),
       commitEntireCompositionSync: (s) => this.commitEntireCompositionSync(s),
       buildKeyReply: (s, handled, commit) => this.buildKeyReply(s, handled, commit),
     };
@@ -202,6 +224,12 @@ export class NeximePipeline {
     return executeCandidateSelectionSyncHelper(session, globalIndex, this.selectionEnv());
   }
 
+  private executeAsyncSelection(session: Session, index: number, candidateId?: string): string {
+    const candidate = session.asyncCandidates[index];
+    if (!candidate || (candidateId !== undefined && candidate.id !== candidateId)) return "";
+    return executeCandidateSync(session, candidate, this.selectionEnv());
+  }
+
   private executeCandidateSelectionAsync(session: Session, globalIndex: number): Promise<string> {
     return executeCandidateSelectionAsyncHelper(session, globalIndex, this.selectionEnv());
   }
@@ -235,6 +263,7 @@ export class NeximePipeline {
       session.privateMode = Boolean(event.password || event.privateMode);
       if (session.privateMode) {
         session.clearPostCommitSuggestions();
+        session.clearAsyncCandidates();
       }
     }
     if (
@@ -469,7 +498,10 @@ export class NeximePipeline {
     if (ch) {
       const punct = mapChinesePunct(ch, session, composing);
       if (punct) {
-        const prefix = composing ? this.commitEntireCompositionSync(session) : "";
+        const cloud = composing && session.asyncCursor >= 0
+          ? this.executeAsyncSelection(session, session.asyncCursor)
+          : "";
+        const prefix = cloud + (composing ? this.commitEntireCompositionSync(session) : "");
         const fullCommit = prefix + punct;
         session.appendCommittedContext(punct);
         session.clearCompose();
@@ -486,8 +518,18 @@ export class NeximePipeline {
     return this.buildKeyReply(session, false);
   }
 
-  handleSelectCandidateClassic(ic: string, globalIndex: number): KeyReplyPayload {
+  handleSelectCandidateClassic(ic: string, globalIndex: number, asyncId?: string): KeyReplyPayload {
+    if (asyncId !== undefined && this.sessions.activeIc !== ic) {
+      return this.buildKeyReply(this.sessions.peek(ic) ?? this.sessions.getActive(), false);
+    }
     const session = this.sessions.getOrCreate(ic);
+    if (asyncId !== undefined) {
+      if (session.asyncCandidates[globalIndex]?.id !== asyncId) return this.buildKeyReply(session, false);
+      session.seq += 1;
+      const commit = this.executeAsyncSelection(session, globalIndex, asyncId);
+      this.broadcastSessionRender(session);
+      return this.buildKeyReply(session, true, commit);
+    }
     if (
       !Number.isInteger(globalIndex) ||
       globalIndex < 0 ||
@@ -501,7 +543,16 @@ export class NeximePipeline {
     return this.buildKeyReply(session, true, commit);
   }
 
-  async handleWebSelectOnPage(ic: string, indexOnPage: number): Promise<void> {
+  async handleWebSelectOnPage(ic: string, indexOnPage: number, asyncId?: string): Promise<void> {
+    if (asyncId !== undefined) {
+      if (this.sessions.activeIc !== ic) return;
+      const session = this.sessions.getActive();
+      if (session.asyncCandidates[indexOnPage]?.id !== asyncId) return;
+      const reply = this.handleSelectCandidateClassic(ic, indexOnPage, asyncId);
+      if (reply.commit) this.onExternalCommit?.(ic, reply.commit);
+      this.onAsyncStateUpdate?.(this.buildStateUpdate(session), session.toRenderState(this.hyprland.resolveSync(session.lastCursor)));
+      return;
+    }
     const session = this.sessions.getOrCreate(ic);
     if (
       !Number.isInteger(indexOnPage) ||
@@ -749,6 +800,42 @@ export class NeximePipeline {
     this.applySessionLayoutAndAux(session, ctx, filteredSync, false, undefined);
 
     void this.runPhase1Async(session, ctx, phase0Raw, capturedGen, capturedRaw);
+    this.scheduleCloudPinyin(session, capturedGen, capturedRaw);
+  }
+
+  private scheduleCloudPinyin(session: Session, generation: number, raw: string): void {
+    const cfg = this.sessions.cloudPinyin;
+    const segment = session.segments[0];
+    if (!cfg.enabled || session.privateMode || session.englishMode || !segment ||
+        (segment.tag !== "pinyin" && segment.tag !== "shuangpin")) return;
+    const controller = new AbortController();
+    session.cloudAbortController = controller;
+    const { signal } = controller;
+    const valid = () => !signal.aborted && !session.privateMode &&
+      this.sessions.activeIc === session.ic && session.composeGen === generation && session.rawInput === raw;
+    const timer = setTimeout(async () => {
+      if (!valid()) return;
+      const words = await this.cloudPinyin.lookup(segment, cfg.provider, signal, (words) => {
+        if (!valid()) return [];
+        const seen = new Set(session.allCandidates.filter((candidate) => candidate.source !== "raw_fallback")
+          .map((candidate) => `${candidate.text}:${candidate.consumedSyllables ?? segment.syllables?.length}`));
+        return words.flatMap(({ text, consumedSyllables }) => {
+          const converted = convertChineseScript(text, session.outputScript);
+          const key = `${converted}:${consumedSyllables}`;
+          if (seen.has(key)) return [];
+          seen.add(key);
+          return [{ text: converted, consumedSyllables }];
+        });
+      });
+      if (!valid() || !words.length) return;
+      session.asyncCandidates = words.map(({ text, consumedSyllables }, index) => ({
+        id: `cloud_${generation}_${index}`, text, consumedSyllables,
+        comment: "云", score: 5 - index, source: "cloud_pinyin",
+      }));
+      const state = this.broadcastSessionRender(session);
+      this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
+    }, 180);
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   }
 
   private async runPhase1Async(

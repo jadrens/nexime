@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import type { LayoutMode } from "@nexime/sdk";
+import { CLOUD_PINYIN_PROVIDERS, type CloudPinyinConfig, type CloudPinyinProvider } from "./cloud_pinyin";
 import { normalizeLayoutMode, normalizeOutputScript, normalizePageSize } from "./config";
 import type { NeximePipeline } from "./pipeline";
 import { getRuntimePlatform } from "./plugin_host";
@@ -158,6 +159,7 @@ export function buildCoreSettingsPayload(pipeline: NeximePipeline) {
     pageSize: s.defaultPageSize,
     layout: s.defaultLayout,
     uiScale: s.defaultUiScale,
+    cloudPinyin: s.cloudPinyin,
   };
 }
 
@@ -212,6 +214,15 @@ export async function tryHandleSettingsAndPluginsRoute(params: {
     }
 
     const active = pipeline.sessions.getActive();
+    if (body.cloudPinyin !== undefined) {
+      const cloud = body.cloudPinyin as Partial<CloudPinyinConfig> | null;
+      if (!cloud || typeof cloud !== "object" || Array.isArray(cloud) ||
+          (cloud.enabled !== undefined && typeof cloud.enabled !== "boolean") ||
+          (cloud.provider !== undefined && !CLOUD_PINYIN_PROVIDERS.includes(cloud.provider as CloudPinyinProvider))) {
+        return Response.json({ ok: false, error: "Invalid cloudPinyin settings" }, { status: 400, headers: corsHeaders });
+      }
+      pipeline.updateCloudPinyinConfig(cloud);
+    }
     if (body.schemaId !== undefined) {
       const nextSchema = String(body.schemaId).trim();
       if (!hasSchema(nextSchema)) {

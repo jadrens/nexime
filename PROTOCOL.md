@@ -140,6 +140,14 @@ Used when `useOverlay == false` and the user clicks a candidate in Fcitx5 Classi
 ```json
 { "type": "select_candidate", "ic": "0123456789abcdef0123456789abcdef", "globalIndex": 2 }
 ```
+
+Cloud pinyin is a separate selection area. Both `key_reply` and `state_update` carry
+`asyncCandidates` (same item shape, with row-relative `globalIndex`) and `asyncCursor`
+(-1 for primary focus). For a cloud click, include the candidate's current `id`
+as `asyncId` with that row-relative index. Stale IDs are ignored.
+`key_event` may include boolean `password` and `privateMode` flags. The Fcitx bridge
+sets these from the password and sensitive capabilities; cloud lookup is disabled if
+either is true. Cloud requests contain only the current expanded pinyin.
 Replies with a standard `key_reply` payload.
 
 #### E. Health Check (`ping` → `pong`)
@@ -316,6 +324,9 @@ Endpoint: `ws://127.0.0.1:18990/ws`
 3. **Client → Server Interactive Pointer Events**:
    - Select candidate on current page (`0 .. state.candidates.length - 1`):
      `{ "type": "select_on_page", "ic": "...", "index": 0 }`
+   - Select from the async row: the same message with a row-relative index and
+     `"asyncId": "<candidate.id>"`. The WebSocket render state carries
+     `asyncCandidates` and `asyncCursor` separately from primary candidates.
    - Flip candidate page (`delta`: `-1` or `1`):
      `{ "type": "page", "ic": "...", "delta": 1 }`
    - Direct HTML button commit (`[data-nexime-commit="..."]`):

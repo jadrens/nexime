@@ -78,6 +78,7 @@ int main() {
             {"clientPreedit", panel.clientPreedit().toString()},
             {"preedit", panel.preedit().toString()},
             {"auxUp", panel.auxUp().toString()},
+            {"auxDown", panel.auxDown().toString()},
             {"hasCustomCallback",
              static_cast<bool>(panel.customInputPanelCallback())},
             {"hasCandidateList", static_cast<bool>(panel.candidateList())},
