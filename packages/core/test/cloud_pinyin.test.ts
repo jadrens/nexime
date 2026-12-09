@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { CloudPinyin } from "../src/cloud_pinyin";
 import { NeximePipeline, type StateUpdatePayload } from "../src/pipeline";
+import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { UserDictTranslator } from "../src/translators/user_dict";
 
 test("cloud pinyin tries Baidu, Bing, Google in order and keeps the Google syllable delimiter", async () => {
@@ -118,6 +119,42 @@ test("cloud row never renumbers main candidates and supports focused keyboard an
   const next = await start();
   expect(pipeline.handleSelectCandidateClassic("editor", 0, update.asyncCandidates[0].id).handled).toBe(false);
   expect(pipeline.handleSelectCandidateClassic("editor", 0, next.asyncCandidates[0].id).commit).toBe("拟蒿");
+});
+
+test("late Qwen results append to the cloud row without moving its focus or the main row", async () => {
+  const prediction = Promise.withResolvers<Awaited<ReturnType<QwenDaemonTranslator["translate"]>>>();
+  const qwenDaemon = new QwenDaemonTranslator();
+  qwenDaemon.translate = () => prediction.promise;
+  const userDict = new UserDictTranslator(":memory:");
+  userDict.recordCommit(["ni", "hao"], "nihao", "你好");
+  const pipeline = new NeximePipeline({
+    userDict, qwenDaemon, persistConfig: false, defaultSchemaId: "quanpin",
+    cloudPinyin: { provider: "google" },
+    cloudPinyinClient: new CloudPinyin(async () =>
+      Response.json(["SUCCESS", [["nihao", ["拟蒿", "倪蒿"]]]])),
+  });
+  try {
+    const cloud = await startCloud(pipeline);
+    expect(send(pipeline, "Down").asyncCursor).toBe(0);
+    expect(send(pipeline, "Right").asyncCursor).toBe(1);
+    const mixed = Promise.withResolvers<StateUpdatePayload>();
+    pipeline.onAsyncStateUpdate = mixed.resolve;
+    prediction.resolve(["你好", "拟蒿", "霓皓"].map((word, index) => ({
+      id: `qwen_${index}`, text: word, source: "qwen_daemon", score: 100 - index,
+      consumedSyllables: 2,
+    })));
+    const update = await mixed.promise;
+    expect(update.candidates).toEqual(cloud.candidates);
+    expect(update.asyncCandidates.slice(0, 2)).toEqual(cloud.asyncCandidates);
+    expect(update.asyncCandidates.map((candidate) => candidate.text)).toEqual(["拟蒿", "倪蒿", "霓皓"]);
+    expect(update.asyncCursor).toBe(1);
+    pipeline.updateCloudPinyinConfig({ enabled: false });
+    expect(send(pipeline, "Down").asyncCandidates.map((candidate) => candidate.text)).toEqual(["霓皓"]);
+    expect(send(pipeline, "Return").commit).toBe("霓皓");
+  } finally {
+    qwenDaemon.close();
+    userDict.close();
+  }
 });
 
 test("delete chords do not delete the primary candidate while the cloud row has focus", async () => {

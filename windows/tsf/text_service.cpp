@@ -627,7 +627,7 @@ STDMETHODIMP NeximeTextService::Deactivate() {
 
     ipc_.stop_event_listener();
 
-    if (composing_ || composition_ != nullptr) {
+    if (composing_ || composition_ != nullptr || has_async_candidates_) {
         std::string commit_text;
         ipc_.send_reset(ic_id_, "switch_im", &commit_text);
         if (active_context_) {

@@ -30,6 +30,32 @@ std::string map_schema_to_llama_scheme(std::string_view schema_id) {
 // ---------------------------------------------------------------------------
 // Cursor, Page & Reply Formatting
 // ---------------------------------------------------------------------------
+bool NeximeEngine::Session::remove_async_source(std::string_view source) {
+    const auto old_size = async_candidates.size();
+    const auto focused_id = async_cursor >= 0 ? async_candidates[static_cast<size_t>(async_cursor)].id : "";
+    std::erase_if(async_candidates, [&](const auto &item) { return item.source == source; });
+    if (old_size == async_candidates.size()) return false;
+    auto focused = std::find_if(async_candidates.begin(), async_candidates.end(),
+        [&](const auto &item) { return item.id == focused_id; });
+    async_cursor = focused == async_candidates.end() ? -1 : static_cast<int>(focused - async_candidates.begin());
+    return true;
+}
+
+std::string NeximeEngine::Session::async_candidate_key(const proto::CandidateItem &candidate) const {
+    const auto count = candidate.consumed_syllables > 0
+        ? static_cast<size_t>(candidate.consumed_syllables) : expanded.syllables.size();
+    return candidate.text + ":" + std::to_string(count);
+}
+
+std::unordered_set<std::string> NeximeEngine::Session::async_candidate_keys() const {
+    std::unordered_set<std::string> seen;
+    for (const auto &item : all_candidates) {
+        if (item.source != "raw_fallback") seen.insert(async_candidate_key(item));
+    }
+    for (const auto &item : async_candidates) seen.insert(async_candidate_key(item));
+    return seen;
+}
+
 void NeximeEngine::move_cursor_locked(Session &s, int delta) {
     const int total = static_cast<int>(s.all_candidates.size());
     if (total <= 0) return;
@@ -94,6 +120,7 @@ proto::KeyReply NeximeEngine::make_reply_locked(
 void NeximeEngine::run_phase0_locked(Session &s) {
     cancel_ai_locked();
     cancel_cloud_locked(s);
+    s.clear_async_candidates();
     cancel_post_commit_locked(&s);
     ++s.compose_gen;
     s.ai_refined = false;
@@ -491,29 +518,29 @@ void NeximeEngine::schedule_post_commit_locked(const Session &s) {
 
             {
                 std::lock_guard<std::mutex> lock(mu_);
-                if (english_mode_ || !cfg_.llm_suggest.enabled) return;
+                if (english_mode_ || !cfg_.llm_suggest.enabled || active_ic_ != ic) return;
                 if (post_commit_gen_.load(std::memory_order_acquire) != finished_gen) return;
                 auto sit = sessions_.find(ic);
                 if (sit == sessions_.end()) return;
                 Session &sess = sit->second;
-                if (sess.compose_gen != compose_gen || !sess.raw_input.empty()) return;
+                if (sess.private_mode || sess.compose_gen != compose_gen || !sess.raw_input.empty()) return;
 
-                sess.all_candidates.clear();
+                sess.clear_async_candidates();
                 std::unordered_set<std::string> seen_next;
                 const size_t n = suggestions.size();
-                for (size_t i = 0; i < n && sess.all_candidates.size() < 6; ++i) {
+                for (size_t i = 0; i < n && sess.async_candidates.size() < 6; ++i) {
                     std::string norm_s = normalize_chinese_script(suggestions[i], cfg_.output_script);
                     if (norm_s.empty() || !seen_next.insert(norm_s).second) continue;
                     proto::CandidateItem item;
-                    item.id = "llm_next_" + std::to_string(i) + "_" + norm_s;
+                    item.id = "llm_next_" + std::to_string(finished_gen) + "_" + std::to_string(i);
                     item.text = std::move(norm_s);
                     item.comment = "AI \xE7\xBB\xAD\xE5\x86\x99"; // AI 续写
                     item.badge = "AI";
                     item.source = "llm_next";
                     item.score = 100.0 - static_cast<double>(i);
-                    sess.all_candidates.push_back(std::move(item));
+                    sess.async_candidates.push_back(std::move(item));
                 }
-                if (sess.all_candidates.empty()) return;
+                if (sess.async_candidates.empty()) return;
 
                 sess.post_commit_mode = true;
                 sess.preedit.clear();
@@ -538,12 +565,14 @@ void NeximeEngine::schedule_post_commit_locked(const Session &s) {
         6);
 }
 
+void NeximeEngine::set_ai_predictor_for_testing(std::function<std::vector<std::string>(std::string_view)> predictor) {
+    std::lock_guard<std::mutex> lock(mu_);
+    cancel_ai_locked();
+    ai_test_predictor_ = std::move(predictor);
+}
+
 void NeximeEngine::schedule_ai_locked(const Session &s) {
-#ifndef NEXIME_WITH_LLAMA
-    (void)s;
-    return;
-#else
-    if (!ai_available_ || !llama_ || !cfg_.ai_enabled) return;
+    if ((!ai_available_ && !ai_test_predictor_) || !cfg_.ai_enabled || s.private_mode) return;
     if (s.raw_input.empty() || starts_with(s.raw_input, "/") || starts_with(s.raw_input, "=")) return;
     if (s.expanded.aux_filter.has_value() && !s.expanded.aux_filter->empty()) return;
     if (s.raw_input.find('[') != std::string::npos || s.raw_input.find('`') != std::string::npos) return;
@@ -584,10 +613,13 @@ void NeximeEngine::schedule_ai_locked(const Session &s) {
     task.raw_input = s.raw_input;
     task.py_raw = std::move(py_query);
     task.ctx = s.effective_context(global_rolling_ctx_);
+#ifdef NEXIME_WITH_LLAMA
     task.scheme = map_schema_to_llama_scheme(cfg_.schema_id);
+#endif
     task.typo_tolerant = cfg_.typo_tolerant;
     task.hint_candidates = std::move(hints);
     task.warmup_only = false;
+    task.test_predictor = ai_test_predictor_;
     task.due = std::chrono::steady_clock::now() + std::chrono::milliseconds(cfg_.ai_debounce_ms);
 
     {
@@ -595,7 +627,6 @@ void NeximeEngine::schedule_ai_locked(const Session &s) {
         pending_ai_task_ = std::move(task);
     }
     ai_cv_.notify_one();
-#endif
 }
 
 void NeximeEngine::ai_worker_loop() {
@@ -642,28 +673,37 @@ void NeximeEngine::ai_worker_loop() {
         if (!task.has_value()) continue;
         if (ai_epoch_.load(std::memory_order_acquire) != task->epoch) continue;
 
-#ifdef NEXIME_WITH_LLAMA
-        if (!ai_available_ || !llama_) continue;
-        if (task->warmup_only) {
-            llama_->wakeup();
-            continue;
+        const auto epoch = task->epoch;
+        std::vector<std::string> candidates;
+        double latency_ms = 0;
+        if (task->test_predictor) {
+            candidates = task->test_predictor(task->py_raw);
         }
-
-        qwen_pinyin::PredictOptions opts;
-        opts.ctx = task->ctx;
-        opts.py_raw = task->py_raw;
-        opts.top_k = 5;
-        opts.use_hybrid = true;
-        opts.typo_tolerant = task->typo_tolerant;
-        opts.scheme = task->scheme;
-        opts.hint_candidates = task->hint_candidates;
-        uint64_t epoch = task->epoch;
-        opts.should_cancel = [this, epoch]() {
-            return ai_epoch_.load(std::memory_order_acquire) != epoch;
-        };
-
-        auto res = llama_->predict(opts);
-        if (!res.ok || res.candidates.empty()) continue;
+#ifdef NEXIME_WITH_LLAMA
+        else {
+            if (!ai_available_ || !llama_) continue;
+            if (task->warmup_only) {
+                llama_->wakeup();
+                continue;
+            }
+            qwen_pinyin::PredictOptions opts;
+            opts.ctx = task->ctx;
+            opts.py_raw = task->py_raw;
+            opts.top_k = 5;
+            opts.use_hybrid = true;
+            opts.typo_tolerant = task->typo_tolerant;
+            opts.scheme = task->scheme;
+            opts.hint_candidates = task->hint_candidates;
+            opts.should_cancel = [this, epoch]() {
+                return ai_epoch_.load(std::memory_order_acquire) != epoch;
+            };
+            auto res = llama_->predict(opts);
+            if (!res.ok) continue;
+            candidates = std::move(res.candidates);
+            latency_ms = res.latency_ms;
+        }
+#endif
+        if (candidates.empty()) continue;
         if (ai_epoch_.load(std::memory_order_acquire) != epoch) continue;
 
         AsyncStateCallback cb;
@@ -672,102 +712,36 @@ void NeximeEngine::ai_worker_loop() {
 
         {
             std::lock_guard<std::mutex> lock(mu_);
-            if (english_mode_) continue;
+            if (english_mode_ || !cfg_.ai_enabled || active_ic_ != task->ic ||
+                ai_epoch_.load(std::memory_order_acquire) != epoch) continue;
             auto sit = sessions_.find(task->ic);
             if (sit == sessions_.end()) continue;
             Session &s = sit->second;
-            if (s.compose_gen != task->compose_gen || s.raw_input != task->raw_input) continue;
+            if (s.private_mode || s.compose_gen != task->compose_gen || s.raw_input != task->raw_input) continue;
 
             const int total_syls = static_cast<int>(s.expanded.syllables.size());
-            std::unordered_set<std::string> non_ai_texts;
-            for (const auto &c : s.all_candidates) {
-                if (c.source != "raw_fallback" && c.source != "qwen_daemon") {
-                    non_ai_texts.insert(c.text);
+            auto seen = s.async_candidate_keys();
+            const auto old_size = s.async_candidates.size();
+            for (size_t i = 0; i < candidates.size(); ++i) {
+                const auto &raw = candidates[i];
+                if (raw.empty() || std::any_of(raw.begin(), raw.end(), [](unsigned char ch) {
+                    return (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+                })) continue;
+                proto::CandidateItem item;
+                item.id = "qwen_" + std::to_string(task->epoch) + "_" + std::to_string(i);
+                item.text = normalize_chinese_script(raw, cfg_.output_script);
+                item.comment = "AI";
+                item.badge = "AI";
+                item.source = "qwen_daemon";
+                item.score = 205.0 - static_cast<double>(i);
+                item.consumed_syllables = total_syls;
+                if (!item.text.empty() && seen.insert(s.async_candidate_key(item)).second) {
+                    s.async_candidates.push_back(std::move(item));
                 }
             }
-
-            std::vector<proto::CandidateItem> ai_items;
-            std::unordered_set<std::string> ai_texts;
-            for (size_t i = 0; i < res.candidates.size(); ++i) {
-                const std::string &raw_w = res.candidates[i];
-                if (raw_w.empty()) continue;
-                bool has_ascii = false;
-                for (unsigned char ch : raw_w) {
-                    if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
-                        has_ascii = true;
-                        break;
-                    }
-                }
-                if (has_ascii) continue;
-
-                std::string w = normalize_chinese_script(raw_w, cfg_.output_script);
-                if (w.empty()) continue;
-
-                double base_score = (i == 0) ? 205.0 : (i == 1 ? 194.0 : 175.0 - static_cast<double>(i) * 4.0);
-                if (non_ai_texts.count(w)) {
-                    base_score += 12.0; // consensus boost
-                }
-                proto::CandidateItem c;
-                c.id = "qwen_" + std::to_string(i) + "_" + w;
-                c.text = w;
-                c.badge = "AI";
-                c.source = "qwen_daemon";
-                c.score = base_score;
-                c.consumed_syllables = total_syls;
-                ai_texts.insert(w);
-                ai_items.push_back(std::move(c));
-            }
-
-            if (ai_items.empty()) continue;
-
-            // Merge AI items at the head with existing Phase 0 candidates (deduped)
-            std::unordered_map<std::string, proto::CandidateItem> merged;
-            for (auto &c : ai_items) {
-                auto it = merged.find(c.text);
-                if (it == merged.end() || c.score > it->second.score) {
-                    merged[c.text] = std::move(c);
-                }
-            }
-            for (auto &c : s.all_candidates) {
-                if (c.source == "raw_fallback") continue;
-                auto it = merged.find(c.text);
-                if (it == merged.end()) {
-                    merged[c.text] = std::move(c);
-                } else {
-                    if (c.source == "user_dict") {
-                        it->second.score = std::max(it->second.score, c.score + 12.0);
-                        it->second.source = "user_dict";
-                    } else if (c.score > it->second.score) {
-                        it->second.score = c.score;
-                    }
-                }
-            }
-
-            std::vector<proto::CandidateItem> ranked;
-            ranked.reserve(merged.size());
-            for (auto &[_, c] : merged) ranked.push_back(std::move(c));
-            std::sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) {
-                return a.score > b.score;
-            });
-
-            int prev_page = s.page;
-            int prev_cursor = s.cursor_in_page;
-            s.all_candidates = std::move(ranked);
+            if (s.async_candidates.size() == old_size) continue;
             s.ai_refined = true;
-            s.ai_latency_ms = res.latency_ms;
-
-            const auto &schema = get_schema(cfg_.schema_id);
-            std::string expanded_flat = !s.expanded.clean_pinyin.empty() ? s.expanded.clean_pinyin : s.raw_input;
-            std::string head = schema.is_shuangpin ? (s.raw_input + " \xE2\x86\x92 " + expanded_flat) : expanded_flat;
-            s.aux_up = head + " [" + schema.short_name + "\xC2\xB7""AI\xC2\xB7" +
-                       std::to_string(static_cast<int>(std::round(res.latency_ms))) + "ms]";
-
-            const int ps = std::max(1, cfg_.page_size);
-            int total_pages = (static_cast<int>(s.all_candidates.size()) + ps - 1) / ps;
-            s.page = std::clamp(prev_page, 0, std::max(0, total_pages - 1));
-            int start = s.page * ps;
-            int pc_len = std::min(ps, static_cast<int>(s.all_candidates.size()) - start);
-            s.cursor_in_page = pc_len > 0 ? std::clamp(prev_cursor, 0, pc_len - 1) : 0;
+            s.ai_latency_ms = latency_ms;
 
             ++s.seq;
             cb = async_cb_;
@@ -777,10 +751,9 @@ void NeximeEngine::ai_worker_loop() {
             }
         }
 
-        if ( should_fire && cb) {
+        if (should_fire && cb) {
             cb(update);
         }
-#endif
     }
 }
 
@@ -883,10 +856,10 @@ UserConfig NeximeEngine::apply_settings_patch(const nlohmann::json &patch) {
             }
             if (auto active = sessions_.find(active_ic_); active != sessions_.end()) {
                 auto &s = active->second;
-                const bool was_visible = !s.async_candidates.empty();
+                const auto old_size = s.async_candidates.size();
                 cancel_cloud_locked(s);
                 schedule_cloud_locked(s);
-                if (was_visible) {
+                if (old_size != s.async_candidates.size()) {
                     cloud_update = make_reply_locked(s, true);
                     async_cb = async_cb_;
                 }

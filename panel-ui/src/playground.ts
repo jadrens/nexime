@@ -475,6 +475,7 @@ function bootPlayground(): void {
 
   let ws: WebSocket | null = null;
   let wsConnected = false;
+  let renderRevision = 0;
 
   const pushLog = (dir: "in" | "out" | "commit", summary: string): void => {
     const row = document.createElement("div");
@@ -570,6 +571,7 @@ function bootPlayground(): void {
       anchor: { x: 320, y: 240, cursorH: 24, screenW: 1920, screenH: 1080, scale: 1 },
     };
     pushLog("out", `POST /api/simulate ${JSON.stringify({ input: inputVal, ctx: ctxVal })}`);
+    const revision = renderRevision;
     try {
       const res = await fetch(`${getApiOrigin()}/api/simulate`, {
         method: "POST",
@@ -584,7 +586,7 @@ function bootPlayground(): void {
           : typeof data?.visible === "boolean" && Array.isArray(data?.candidates)
           ? (data as RenderState)
           : undefined;
-      if (returnedState) {
+      if (returnedState && renderRevision === revision) {
         renderer.render({ ...returnedState, visible: true });
       }
     } catch (err) {
@@ -703,6 +705,7 @@ function bootPlayground(): void {
       try {
         const msg = JSON.parse(ev.data);
         if (msg.type === "render" && msg.state) {
+          renderRevision++;
           pushLog(
             "in",
             `render seq=${msg.state.seq} phase=${msg.state.phase} cands=${msg.state.candidates?.length ?? 0} visible=${msg.state.visible}`

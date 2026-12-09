@@ -12,6 +12,7 @@
 #include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "common/protocol.hpp"
@@ -87,6 +88,7 @@ public:
     void set_llm_suggest_config(const LlmSuggestConfig &cfg);
     void set_llm_transport_for_testing(LlmNextSuggester::TransportFn fn, int debounce_ms = 220);
     void set_cloud_transport_for_testing(CloudTransport transport);
+    void set_ai_predictor_for_testing(std::function<std::vector<std::string>(std::string_view)> predictor);
     void ai_sleep_now();
 
     PluginManager &plugins() { return plugin_manager_; }
@@ -138,13 +140,14 @@ private:
         std::vector<std::string> partial_syllables;
 
         bool is_showing_post_commit(bool english_mode) const {
-            return !english_mode && raw_input.empty() && post_commit_mode && !all_candidates.empty();
+            return !english_mode && !private_mode && raw_input.empty() && post_commit_mode && !async_candidates.empty();
         }
 
         void clear_post_commit() {
             if (post_commit_mode) {
                 post_commit_mode = false;
                 if (raw_input.empty()) {
+                    clear_async_candidates();
                     all_candidates.clear();
                     preedit.clear();
                     aux_up.clear();
@@ -176,6 +179,9 @@ private:
             async_candidates.clear();
             async_cursor = -1;
         }
+        bool remove_async_source(std::string_view source);
+        std::unordered_set<std::string> async_candidate_keys() const;
+        std::string async_candidate_key(const proto::CandidateItem &candidate) const;
         int global_cursor(int page_size) const {
             return page * page_size + cursor_in_page;
         }
@@ -195,6 +201,7 @@ private:
         bool typo_tolerant = true;
         std::vector<std::string> hint_candidates;
         bool warmup_only = false;
+        std::function<std::vector<std::string>(std::string_view)> test_predictor;
         std::chrono::steady_clock::time_point due;
     };
 
@@ -239,7 +246,7 @@ private:
     void cancel_cloud_locked(Session &s);
     void schedule_cloud_locked(const Session &s);
     void cloud_worker_loop();
-    std::optional<proto::KeyReply> handle_cloud_keys_locked(
+    std::optional<proto::KeyReply> handle_async_keys_locked(
         Session &s, uint32_t sym, std::string_view bare, char ch, uint32_t states);
 
     mutable std::mutex mu_;
@@ -270,6 +277,7 @@ private:
     std::atomic<uint64_t> ai_epoch_{0};
     bool ai_stop_ = false;
     std::optional<AiTask> pending_ai_task_;
+    std::function<std::vector<std::string>(std::string_view)> ai_test_predictor_;
     std::thread ai_thread_;
 
     std::condition_variable cloud_cv_;

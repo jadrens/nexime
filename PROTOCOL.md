@@ -143,7 +143,9 @@ Used when `useOverlay == false` and the user clicks a candidate in Fcitx5 Classi
 
 Cloud pinyin is a separate selection area. Both `key_reply` and `state_update` carry
 `asyncCandidates` (same item shape, with row-relative `globalIndex`) and `asyncCursor`
-(-1 for primary focus). For a cloud click, include the candidate's current `id`
+(-1 for primary focus). The row can contain cloud pinyin, Qwen/AI, async plugin
+results, and post-commit suggestions. Results append without changing the order,
+indexes, page, or cursor of primary candidates. For an async click, include the candidate's current `id`
 as `asyncId` with that row-relative index. Stale IDs are ignored.
 `key_event` may include boolean `password` and `privateMode` flags. The Fcitx bridge
 sets these from the password and sensitive capabilities; cloud lookup is disabled if
@@ -362,6 +364,6 @@ document.title = "NEXIME:" + JSON.stringify({
 The Windows command and event pipes (`nexime-tsf-cmd-<session>` and `nexime-tsf-evt-<session>`) carry newline-delimited UTF-8 JSON.
 
 - `key_event` accepts boolean `password` and `privateMode` (default `false`). Either suppresses cloud lookup and clears outstanding cloud candidates.
-- `key_reply` and asynchronous `state_update` carry `asyncCandidates` (a separate array in the same item format as `candidates`) and `asyncCursor` (zero-based, or `-1` for main-row focus). Missing fields are treated as an empty, unfocused row. Cloud arrivals do not change the main row's indexes, page, or cursor.
-- To select a cloud item with `select_candidate`, send its zero-based row index and `asyncId` (the item's `id`). The engine verifies the ID against the current row. Without `asyncId`, the index is still a global main-list index.
+- `key_reply` and asynchronous `state_update` carry `asyncCandidates` (cloud pinyin, Qwen, and post-commit AI suggestions, in the same item format as `candidates`) and `asyncCursor` (zero-based, or `-1` for main-row focus). Missing fields are treated as an empty, unfocused row. Async arrivals do not change the main row's indexes, page, or cursor.
+- To select an async item with `select_candidate`, send its zero-based row index and `asyncId` (the item's `id`). The engine verifies the ID against the current row. Without `asyncId`, the index is still a global main-list index.
 - The Windows settings API reads and patches `cloudPinyin` with `enabled` (default `true`) and `provider` (`auto`, `baidu`, `bing`, or `google`). Auto tries Baidu, Bing, then Google.

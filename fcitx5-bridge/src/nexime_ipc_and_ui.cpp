@@ -330,7 +330,7 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
     }
 
     auto &panel = ic->inputPanel();
-    if (preedit.empty() && candidates.empty()) {
+    if (preedit.empty() && candidates.empty() && asyncCandidates.empty()) {
         state->composing_ = false;
         state->has_cached_bottom_y_ = false;
         panel.reset();
@@ -364,7 +364,7 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
         }
         const bool asyncFocused = asyncCursor >= 0 && static_cast<size_t>(asyncCursor) < asyncCandidates.size();
         if (!asyncCandidates.empty()) {
-            Text label(asyncFocused ? "云拼音 ↑  " : "云拼音 ↓  ");
+            Text label(asyncFocused ? "异步 ↑  " : "异步 ↓  ");
             for (size_t i = 0; i < asyncCandidates.size(); ++i) {
                 const bool selected = asyncFocused && static_cast<int>(i) == asyncCursor;
                 label.append((selected ? "›" : "") + std::to_string(i + 1) + "." + asyncCandidates[i].text + "  ");

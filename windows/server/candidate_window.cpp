@@ -800,8 +800,8 @@ void CandidateWindow::render() {
         rt_->DrawLine(D2D1::Point2F(10.0f * s, y), D2D1::Point2F(layout_.dip_w - 10.0f * s, y), brush_);
         brush_->SetColor(state_.async_cursor >= 0 ? pal.accent : pal.text_secondary);
         fmt_comment_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
-        const wchar_t *label = state_.async_cursor >= 0 ? L"\u4E91\u62FC\u97F3 \u2191" : L"\u4E91\u62FC\u97F3 \u2193";
-        rt_->DrawTextW(label, 5, fmt_comment_, layout_.async_label_rect, brush_);
+        const wchar_t *label = state_.async_cursor >= 0 ? L"\u5F02\u6B65 \u2191" : L"\u5F02\u6B65 \u2193";
+        rt_->DrawTextW(label, 4, fmt_comment_, layout_.async_label_rect, brush_);
     }
 
     // Candidate items

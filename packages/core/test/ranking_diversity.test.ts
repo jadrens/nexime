@@ -257,7 +257,7 @@ describe("Long-text lexicon/fuzzy recall & Page-1 anti-AI-monopoly diversity", (
 
       // Never all qwen_daemon on Page 1; at most 2 qwen_daemon-only slots on long sentences
       const aiOnPage1 = page1.filter((c) => c.source === "qwen_daemon");
-      expect(aiOnPage1.length).toBeLessThanOrEqual(2);
+      expect(aiOnPage1.length).toBe(0);
       expect(page1.every((c) => c.source === "qwen_daemon")).toBe(false);
 
       // At most 1 AI candidate sharing the `粒棉` 2-char prefix on Page 1
@@ -271,8 +271,8 @@ describe("Long-text lexicon/fuzzy recall & Page-1 anti-AI-monopoly diversity", (
       expect(page1.some((c) => c.text === "黎曼猜想" && c.consumedSyllables === 4)).toBe(true);
       expect(page1.some((c) => c.text === "黎曼" && c.consumedSyllables === 2)).toBe(true);
 
-      // Extra `粒棉*` variants are still accessible on Page 2+, not deleted
-      const allLimian = session.allCandidates.filter((c) => c.text.startsWith("粒棉"));
+      // Extra `粒棉*` variants are still accessible in the async row.
+      const allLimian = session.asyncCandidates.filter((c) => c.text.startsWith("粒棉"));
       expect(allLimian.length).toBe(4);
     } finally {
       qwenDaemon.close();

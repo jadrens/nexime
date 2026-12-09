@@ -221,9 +221,15 @@ export default definePlugin({
     assert(phase1Update !== null, "Expected Phase 1 state_update from Qwen daemon");
     const phase1Cands = phase1Update.candidates as Array<{ text: string; comment: string }>;
     assert(
-      phase1Cands[0]?.text === "香风智乃",
-      `Expected Phase 1 top candidate 香风智乃, got ${JSON.stringify(phase1Cands)}`
+      JSON.stringify(phase1Cands) === JSON.stringify(phase0Cands),
+      `Phase 1 reordered the primary candidates: ${JSON.stringify(phase1Cands)}`
     );
+    if (useFixtures) {
+      const asyncCands = phase1Update.asyncCandidates as Array<{ text: string; comment: string }>;
+      assert(asyncCands.some((c) => c.text === "相逢之奈" && c.comment === "AI"),
+        `Expected Qwen prediction in the async row, got ${JSON.stringify(asyncCands)}`);
+      assert(!asyncCands.some((c) => c.text === "香风智乃"), "Qwen duplicated a local full-span candidate");
+    }
     assert(
       String(phase1Update.auxUp).includes("AI"),
       `Expected Phase 1 auxUp to include AI latency badge, got ${phase1Update.auxUp}`
@@ -268,10 +274,15 @@ export default definePlugin({
       })
     ).json()) as { state: RenderState };
     assert(
-      wikiRes.state.candidates[0]?.rich?.kind === "html" &&
-        wikiRes.state.candidates[0]?.rich?.html?.includes("请问您今天要来点兔子吗"),
+      wikiRes.state.asyncCandidates?.some((candidate) =>
+        candidate.rich?.kind === "html" && candidate.rich.html?.includes("请问您今天要来点兔子吗")),
       "Expected ACG encyclopedia rich HTML preview card on /wiki 香风智乃"
     );
+    const wikiEnter = await connA.request({
+      type: "key_event", ic: "ic_wiki", seq: seq++,
+      sym: 65293, key: "Return", states: 0, isRelease: false,
+    });
+    assert(wikiEnter.commit === "香风智乃", `Expected Enter to commit /wiki result, got ${wikiEnter.commit}`);
     console.log(
       `[PASS] Phase 1 async Qwen3-0.6B + /wiki ACG Card: auxUp="${phase1Update.auxUp}", #1="${phase1Cands[0].text}"`
     );

@@ -230,6 +230,17 @@ export class Session implements SessionView {
     this.asyncCursor = -1;
   }
 
+  clearCloudCandidates(): boolean {
+    this.cloudAbortController?.abort();
+    this.cloudAbortController = null;
+    const focused = this.asyncCandidates[this.asyncCursor];
+    const remaining = this.asyncCandidates.filter((candidate) => candidate.source !== "cloud_pinyin");
+    if (remaining.length === this.asyncCandidates.length) return false;
+    this.asyncCandidates = remaining;
+    this.asyncCursor = focused ? remaining.indexOf(focused) : -1;
+    return true;
+  }
+
   cancelPostCommit(): void {
     if (this.postCommitTimer !== null) {
       clearTimeout(this.postCommitTimer);
@@ -248,7 +259,7 @@ export class Session implements SessionView {
       !this.privateMode &&
       this.rawInput.length === 0 &&
       this.postCommitMode &&
-      this.allCandidates.length > 0
+      this.asyncCandidates.length > 0
     );
   }
 
@@ -257,6 +268,7 @@ export class Session implements SessionView {
     if (this.postCommitMode) {
       this.postCommitMode = false;
       if (this.rawInput.length === 0) {
+        this.clearAsyncCandidates();
         this.allCandidates = [];
         this.widgets = [];
         this.page = 0;
@@ -296,8 +308,8 @@ export class Session implements SessionView {
     this.preedit = "";
     this.auxUp = "AI 续写";
     this.latencyMs = latencyMs;
-    this.allCandidates = normalized.map((text, idx) => ({
-      id: `llm_next_${idx}_${text}`,
+    this.asyncCandidates = normalized.map((text, idx) => ({
+      id: `llm_next_${this.postCommitGen}_${idx}`,
       text,
       comment: "AI 续写",
       badges: [{ text: "AI", tone: "ai" as const }],
@@ -521,7 +533,11 @@ export class SessionManager {
 
   getOrCreate(ic: string): Session {
     const id = ic || "default";
-    if (this.activeIc !== id) this.sessions.get(this.activeIc)?.clearAsyncCandidates();
+    if (this.activeIc !== id) {
+      const previous = this.sessions.get(this.activeIc);
+      previous?.cancelAsync();
+      previous?.clearPostCommitSuggestions();
+    }
     this.activeIc = id;
     let s = this.sessions.get(id);
     if (s) {
