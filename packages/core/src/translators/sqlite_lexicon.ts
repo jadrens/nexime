@@ -182,7 +182,7 @@ export class SqliteLexiconTranslator implements NeximeTranslator {
     try {
       openedLex = new Database(lexiconPath, { readonly: true });
       openedLex.exec("PRAGMA mmap_size = 536870912;");
-      openedLex.exec("PRAGMA cache_size = -16384;");
+      openedLex.exec("PRAGMA cache_size = -4096;");
       openedLex.exec("PRAGMA temp_store = MEMORY;");
 
       this.stmtExact = openedLex.query<LexRow, [string]>(

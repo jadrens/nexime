@@ -145,7 +145,7 @@ bool LexiconDB::init(const std::string &sqlite_path,
             return false;
         }
 
-        sqlite3_exec(db_, "PRAGMA cache_size = -8192;", nullptr, nullptr, nullptr);
+        sqlite3_exec(db_, "PRAGMA cache_size = -4096;", nullptr, nullptr, nullptr);
         sqlite3_exec(db_, "PRAGMA temp_store = MEMORY;", nullptr, nullptr, nullptr);
 
         // Prepare lookup queries (full `pinyin_lexicon.sqlite` or compact Android `rime_base_words.sqlite`)
