@@ -1,8 +1,13 @@
 use nexime_windows_engine::{
-    config::UserConfig, lexicon::LexiconPaths, pipeline::Pipeline, plugin::PluginManager,
-    protocol::*, user_dict::UserDict,
+    config::UserConfig,
+    lexicon::LexiconPaths,
+    llm_next_suggest::{HttpRequest, HttpResponse, Transport},
+    pipeline::{Engine, Pipeline},
+    plugin::PluginManager,
+    protocol::*,
+    user_dict::UserDict,
 };
-use std::{env, fs, path::Path};
+use std::{env, fs, path::Path, time::Duration};
 
 #[test]
 fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
@@ -129,5 +134,70 @@ fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
     assert!(engine.active_context().is_none());
     engine.handle_key(&key(SYM_RETURN), now);
     assert_eq!(engine.active_context().as_deref(), Some("3."));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+struct Continuation;
+
+impl Transport for Continuation {
+    fn post(&self, _: &HttpRequest, _: &dyn Fn() -> bool) -> HttpResponse {
+        HttpResponse {
+            ok: true,
+            status_code: 200,
+            body: r#"["真不错"]"#.as_bytes().to_vec(),
+            ..Default::default()
+        }
+    }
+}
+
+#[test]
+fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
+    let dir = env::temp_dir().join(format!("nexime-windows-workers-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut config = UserConfig {
+        schema_id: "quanpin".into(),
+        ..Default::default()
+    };
+    config.cloud_pinyin.provider = "baidu".into();
+    config.llm_suggest.enabled = true;
+    config.llm_suggest.api_key = "fixture-key".into();
+    let pipeline = Pipeline::new(
+        config,
+        &LexiconPaths::default(),
+        UserDict::default(),
+        PluginManager::open(&dir, None),
+    );
+    let cloud = |host: &str, url: &str, _: &dyn Fn() -> bool| {
+        assert_eq!(host, "www.baidu.com");
+        assert!(url.ends_with("wd=nihao"), "{url}");
+        Some(r#"{"g":[{"q":"你好"}]}"#.into())
+    };
+    let (mut engine, updates) = Engine::new(pipeline, cloud, Continuation);
+    let key = |sym| KeyEventRequest {
+        ic: "editor".into(),
+        sym,
+        ..Default::default()
+    };
+    let mut primary = Vec::new();
+    for ch in "nihao".chars() {
+        primary = engine.handle_key(&key(ch as u32), 0).page_candidates;
+    }
+    let cloud = updates.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(cloud.page_candidates, primary);
+    assert_eq!(cloud.async_candidates[0].text, "你好");
+    engine.handle_key(&key(SYM_DOWN), 0);
+    assert_eq!(engine.handle_key(&key(SYM_RETURN), 0).commit, "你好");
+    let continuation = updates.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert!(continuation.ai_refined);
+    assert_eq!(continuation.async_candidates[0].text, "真不错");
+    engine.handle_key(&key(SYM_DOWN), 0);
+    assert_eq!(engine.handle_key(&key(SYM_RETURN), 0).commit, "真不错");
+    let privacy_change = KeyEventRequest {
+        private_mode: true,
+        ..key(SYM_TAB)
+    };
+    engine.handle_key(&privacy_change, 0);
+    assert!(updates.recv_timeout(Duration::from_millis(400)).is_err());
+    drop(engine);
     fs::remove_dir_all(dir).unwrap();
 }

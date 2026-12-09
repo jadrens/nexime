@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 mod context;
+mod workers;
 
 use crate::{
     chinese_script::normalize_candidate_script,
@@ -16,6 +17,7 @@ use crate::{
     user_dict::UserDict,
 };
 use context::Context;
+pub use workers::Engine;
 
 #[derive(Default)]
 struct Compose {
@@ -27,6 +29,7 @@ struct Compose {
     asynchronous: Vec<CandidateItem>,
     async_cursor: Option<usize>,
     post_commit: bool,
+    ai_latency_ms: Option<f64>,
     page: usize,
     cursor: usize,
     partial_text: String,
@@ -161,6 +164,8 @@ impl Pipeline {
         reply.visible = true;
         reply.preedit.clone_from(&s.preedit);
         reply.aux_up.clone_from(&s.aux);
+        reply.ai_refined = s.ai_latency_ms.is_some();
+        reply.ai_latency_ms = s.ai_latency_ms.unwrap_or(0.0);
         reply.total_candidates = s.primary.len() as i32;
         reply.total_pages = pages as i32;
         reply.page = page as i32;
@@ -178,6 +183,7 @@ impl Pipeline {
         s.asynchronous.clear();
         s.async_cursor = None;
         s.post_commit = false;
+        s.ai_latency_ms = None;
         s.page = 0;
         s.cursor = 0;
         if s.raw.is_empty() {
@@ -366,6 +372,16 @@ impl Pipeline {
         source: &str,
         candidates: Vec<CandidateItem>,
     ) -> Option<KeyReply> {
+        self.publish_result(token, source, candidates, 0.0)
+    }
+
+    fn publish_result(
+        &mut self,
+        token: &CompositionToken,
+        source: &str,
+        candidates: Vec<CandidateItem>,
+        latency_ms: f64,
+    ) -> Option<KeyReply> {
         let enabled = match source {
             "cloud_pinyin" => self.config.cloud_pinyin.enabled && !token.raw.is_empty(),
             "qwen_daemon" => self.config.ai_enabled && !token.raw.is_empty(),
@@ -376,23 +392,10 @@ impl Pipeline {
             return None;
         }
         let mut session = self.sessions.remove(&token.ic)?;
-        let input = &session.compose.expanded;
-        let cloud_eligible = input.aux_filter.is_none()
-            && input.syllables.len() >= 2
-            && input.clean_pinyin.len() >= 4
-            && input
-                .clean_pinyin
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase())
-            && (input.clean_pinyin.len() <= 6
-                || input.syllables.iter().all(|syl| {
-                    self.schemas.valid_syllables().contains(syl)
-                        || matches!(syl.as_str(), "lue" | "nue")
-                }));
         let reply = if session.private
             || session.generation != token.generation
             || session.compose.raw != token.raw
-            || source == "cloud_pinyin" && !cloud_eligible
+            || source == "cloud_pinyin" && !self.cloud_eligible(&session.compose.expanded)
             || source == "llm_next" && !session.post_commit_pending
         {
             None
@@ -442,11 +445,29 @@ impl Pipeline {
                     String::new()
                 };
             }
+            if source != "cloud_pinyin" && !s.asynchronous.is_empty() {
+                s.ai_latency_ms = Some(latency_ms);
+            }
             session.seq = session.seq.wrapping_add(1);
             Some(self.reply(&token.ic, &session, true, String::new()))
         };
         self.sessions.insert(token.ic.clone(), session);
         reply
+    }
+
+    fn cloud_eligible(&self, input: &ExpandedInput) -> bool {
+        input.aux_filter.is_none()
+            && input.syllables.len() >= 2
+            && input.clean_pinyin.len() >= 4
+            && input
+                .clean_pinyin
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase())
+            && (input.clean_pinyin.len() <= 6
+                || input.syllables.iter().all(|syl| {
+                    self.schemas.valid_syllables().contains(syl)
+                        || matches!(syl.as_str(), "lue" | "nue")
+                }))
     }
 
     fn clear(session: &mut Session) {
