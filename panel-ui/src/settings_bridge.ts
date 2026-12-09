@@ -27,7 +27,7 @@ export interface CoreSettingsState {
   pageSize: number;
   layout: LayoutMode;
   uiScale: number;
-  cloudPinyin: { enabled: boolean; provider: CloudPinyinProvider };
+  cloudPinyin?: { enabled: boolean; provider: CloudPinyinProvider };
 }
 
 export interface PluginItemState {
@@ -311,7 +311,9 @@ function normalizeCoreSettings(
 
   const outputScript: OutputScriptMode =
     raw.outputScript === "traditional" ? "traditional" : "simplified";
-  const cloud = raw.cloudPinyin as Partial<CoreSettingsState["cloudPinyin"]> | undefined;
+  const cloud = raw.cloudPinyin && typeof raw.cloudPinyin === "object" && !Array.isArray(raw.cloudPinyin)
+    ? raw.cloudPinyin as Partial<NonNullable<CoreSettingsState["cloudPinyin"]>>
+    : undefined;
   const provider = CLOUD_PINYIN_PROVIDERS.find((value) => value === cloud?.provider) ?? "auto";
 
   return {
@@ -323,7 +325,7 @@ function normalizeCoreSettings(
     pageSize: Number.isFinite(pageSizeNum) ? Math.min(10, Math.max(3, Math.round(pageSizeNum))) : 6,
     layout,
     uiScale: Number.isFinite(scaleNum) ? Math.min(1.5, Math.max(0.75, scaleNum)) : 1.0,
-    cloudPinyin: { enabled: cloud?.enabled !== false, provider },
+    cloudPinyin: cloud ? { enabled: cloud.enabled !== false, provider } : undefined,
   };
 }
 

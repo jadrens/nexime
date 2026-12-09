@@ -29,7 +29,8 @@ public:
     QueryContextSession(
         ITfContext *context,
         std::string *out_ctx_utf8,
-        proto::CursorRect *out_cursor);
+        proto::CursorRect *out_cursor,
+        bool *out_private = nullptr);
     ~QueryContextSession();
 
     QueryContextSession(const QueryContextSession &) = delete;
@@ -48,6 +49,7 @@ private:
     ITfContext *context_ = nullptr;
     std::string *out_ctx_utf8_ = nullptr;
     proto::CursorRect *out_cursor_ = nullptr;
+    bool *out_private_ = nullptr;
 };
 
 // Read-write edit session: commits text, starts/updates/clears inline composition + underline.

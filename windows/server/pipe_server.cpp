@@ -406,6 +406,8 @@ std::string PipeServer::process_command_json(const std::string &line, bool &requ
             req.is_release = j.value("is_release", false);
         }
         req.ctx = j.value("ctx", std::string());
+        req.password = j.value("password", false);
+        req.private_mode = j.value("privateMode", false);
 
         if (j.contains("cursor") && j["cursor"].is_object()) {
             const auto &c = j["cursor"];
@@ -463,7 +465,7 @@ std::string PipeServer::process_command_json(const std::string &line, bool &requ
             global_index = j.value("index", 0);
         }
 
-        proto::KeyReply reply = engine_.handle_select_candidate(ic, global_index);
+        proto::KeyReply reply = engine_.handle_select_candidate(ic, global_index, j.value("asyncId", std::string()));
 
         UiUpdateCallback ucb;
         {
@@ -533,6 +535,8 @@ std::string PipeServer::serialize_key_reply(const proto::KeyReply &reply, const 
         {"cursorInPage", reply.cursor_in_page},
         {"totalCandidates", reply.total_candidates},
         {"candidates", serialize_candidates(reply.page_candidates)},
+        {"asyncCandidates", serialize_candidates(reply.async_candidates)},
+        {"asyncCursor", reply.async_cursor},
     };
     return j.dump();
 }

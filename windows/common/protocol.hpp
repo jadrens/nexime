@@ -85,6 +85,8 @@ struct KeyEventRequest {
     std::string key;
     uint32_t states = 0;
     bool is_release = false;
+    bool password = false;
+    bool private_mode = false;
     std::string ctx;
     CursorRect cursor;
 };
@@ -106,6 +108,8 @@ struct KeyReply {
     int cursor_in_page = 0;
     int total_candidates = 0;
     std::vector<CandidateItem> page_candidates;
+    std::vector<CandidateItem> async_candidates;
+    int async_cursor = -1;
     CursorRect cursor;
 };
 
