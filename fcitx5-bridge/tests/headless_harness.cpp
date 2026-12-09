@@ -66,10 +66,16 @@ int main() {
         if (auto cl = panel.candidateList()) {
             cursorIdx = cl->cursorIndex();
             for (int i = 0; i < cl->size(); ++i) {
-                const auto &w = static_cast<const NeximeCandidateWord &>(cl->candidate(i));
+                const auto &w = cl->candidate(i);
                 cands.push_back({
                     {"text", w.text().toString()},
-                    {"comment", w.neximeComment()},
+                    {"comment", []<typename Word>(const Word &word) {
+                         if constexpr (requires { word.comment(); }) {
+                             return word.comment().toString();
+                         } else {
+                             return static_cast<const NeximeCandidateWord &>(word).neximeComment();
+                         }
+                     }(w)},
                 });
             }
         }

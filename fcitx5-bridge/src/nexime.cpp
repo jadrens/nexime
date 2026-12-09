@@ -843,6 +843,7 @@ NeximeEngine::NeximeEngine(Instance *instance)
     instance_->inputContextManager().registerProperty("neximeState", &factory_);
     reloadConfig();
 
+#ifdef NEXIME_HAVE_WAYLAND_CURSOR_PROBE
     if (auto *wl = wayland()) {
         wl_created_Slot_ =
             wl->call<IWaylandModule::addConnectionCreatedCallback>(
@@ -862,6 +863,7 @@ NeximeEngine::NeximeEngine(Instance *instance)
                     }
                 });
     }
+#endif
 
     evt_thread_ = std::thread([this]() { eventStreamLoop(); });
 }
@@ -1044,4 +1046,7 @@ std::string NeximeEngine::subModeLabelImpl(const InputMethodEntry &,
 FCITX_ADDON_FACTORY_V2_BACKWARDS(nexime, fcitx::NeximeFactory)
 #else
 FCITX_ADDON_FACTORY(fcitx::NeximeFactory)
+extern "C" FCITX_ADDON_EXPORT fcitx::AddonFactory *fcitx_addon_factory_instance_nexime() {
+    return fcitx_addon_factory_instance();
+}
 #endif

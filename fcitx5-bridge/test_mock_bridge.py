@@ -214,6 +214,7 @@ def verify_binary_and_configs() -> None:
     for ln in factory_lines:
         print("  [nm -D]", ln)
     symbols = {ln.split()[-1] for ln in factory_lines}
+    assert "fcitx_addon_factory_instance_nexime" in symbols, "Missing fcitx_addon_factory_instance_nexime"
     assert "fcitx_addon_factory_instance" in symbols, "Missing fcitx_addon_factory_instance"
 
     ldd_out = subprocess.check_output(
@@ -233,7 +234,7 @@ def verify_binary_and_configs() -> None:
         "Name=Nexime",
         "Name[zh_CN]=千韵 Nexime",
         "Library=libnexime",
-        "0=core:5.1.22",
+        "0=core:5.0.14",
         "OptionalDependencies=wayland;waylandim",
         "0=wayland",
         "1=waylandim",
