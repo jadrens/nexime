@@ -667,6 +667,24 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
         EXPECT_TRUE(cb_cv.wait_for(lk, std::chrono::seconds(2), [&] { return async_updates.size() >= 2; }));
     }
 
+    // TSF resets the idle row on editor keys it does not consume.
+    const auto chained = send_key(eng, proto::SYM_DOWN, "Down", 0, false, "llm_ic");
+    EXPECT_EQ(chained.async_cursor, 0);
+    key.sym = proto::SYM_BACKSPACE;
+    EXPECT_TRUE(!tsf::is_async_row_key(key, chained.visible, chained.async_cursor));
+    eng.handle_reset("llm_ic", "focus_out");
+    const auto stale_enter = send_key(eng, proto::SYM_RETURN, "Return", 0, false, "llm_ic");
+    EXPECT_TRUE(!stale_enter.handled);
+    EXPECT_TRUE(stale_enter.commit.empty());
+    EXPECT_TRUE(stale_enter.async_candidates.empty());
+
+    type_ascii(eng, "beijing", "llm_ic");
+    EXPECT_EQ(send_key(eng, proto::SYM_SPACE, "space", 0, false, "llm_ic").commit, std::string("北京"));
+    {
+        std::unique_lock<std::mutex> lk(cb_mu);
+        EXPECT_TRUE(cb_cv.wait_for(lk, std::chrono::seconds(2), [&] { return async_updates.size() >= 3; }));
+    }
+
     // 4. Typing normal letter 'n' must immediately dismiss post-commit and start composing!
     auto letter = send_key(eng, 'n', "n", 0, false, "llm_ic");
     EXPECT_TRUE(letter.handled);

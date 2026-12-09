@@ -487,9 +487,10 @@ STDMETHODIMP NeximeTextService::OnTestKeyDown(
     if (!pic) return S_OK;
     set_active_context(pic);
 
-    // Pure side-effect-free query: Windows TSF / IMM bridge invokes OnTestKeyDown
-    // multiple times before OnKeyDown, so we MUST NEVER mutate server state here.
-    *pfEaten = will_eat_keydown(pic, wParam, lParam) ? TRUE : FALSE;
+    // Request OnKeyDown for idle suggestions even on editor keys, so it can
+    // dismiss the row before letting the editor process the key.
+    const bool eaten = will_eat_keydown(pic, wParam, lParam);
+    *pfEaten = (eaten || (!composing_ && has_async_candidates_)) ? TRUE : FALSE;
     return S_OK;
 }
 
@@ -500,6 +501,11 @@ STDMETHODIMP NeximeTextService::OnKeyDown(
 
     if (!pic) return S_OK;
     set_active_context(pic);
+
+    if (!composing_ && has_async_candidates_ && !will_eat_keydown(pic, wParam, lParam)) {
+        reset_focused_context();
+        return S_OK;
+    }
 
     proto::KeyReply reply;
     bool eaten = false;
