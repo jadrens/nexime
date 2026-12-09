@@ -19,6 +19,17 @@ namespace qwen_pinyin {
 using detail::is_valid_utf8;
 using detail::trim_ws;
 
+template <typename ModelParams>
+static void set_cpu_mmap(ModelParams &params) {
+    if constexpr (requires { params.load_mode; }) {
+        using LoadMode = decltype(params.load_mode);
+        params.load_mode = LoadMode::LLAMA_LOAD_MODE_MMAP;
+    } else {
+        params.use_mmap = true;
+        params.use_mlock = false;
+    }
+}
+
 LlamaPinyinEngine::~LlamaPinyinEngine() {
     std::lock_guard<std::mutex> lock(mu_);
     initialized_ = false;
@@ -90,8 +101,13 @@ bool LlamaPinyinEngine::load_model_locked() {
     }
 
     llama_model_params mparams = llama_model_default_params();
+    ggml_backend_dev_t cpu_only_devices[] = {nullptr};
     mparams.n_gpu_layers = cfg_.n_gpu_layers;
     mparams.use_extra_bufts = true;
+    if (cfg_.n_gpu_layers == 0) {
+        mparams.devices = cpu_only_devices;
+        set_cpu_mmap(mparams);
+    }
 
     model_ = llama_model_load_from_file(cfg_.model_path.c_str(), mparams);
     if (!model_) {
@@ -278,11 +294,19 @@ void LlamaPinyinEngine::unload_model_locked() {
     sleeping_.store(true, std::memory_order_release);
 }
 
-bool LlamaPinyinEngine::wakeup() {
+void LlamaPinyinEngine::update_gpu_layers_locked(std::optional<int> gpu_layers) {
+    if (!gpu_layers || *gpu_layers == cfg_.n_gpu_layers) return;
+    if (!sleeping_.load(std::memory_order_relaxed)) unload_model_locked();
+    lru_.clear();
+    cfg_.n_gpu_layers = *gpu_layers;
+}
+
+bool LlamaPinyinEngine::wakeup(std::optional<int> gpu_layers) {
     std::lock_guard<std::mutex> lock(mu_);
     if (!initialized_) {
         return false;
     }
+    update_gpu_layers_locked(gpu_layers);
     last_active_tp_ = std::chrono::steady_clock::now();
     if (sleeping_.load(std::memory_order_relaxed)) {
         if (!load_model_locked()) {
@@ -361,6 +385,7 @@ PredictResult LlamaPinyinEngine::predict(const PredictOptions &opts) {
         res.ok = true;
         return res;
     }
+    update_gpu_layers_locked(opts.gpu_layers);
 
     last_active_tp_ = std::chrono::steady_clock::now();
     struct ActiveTouch {

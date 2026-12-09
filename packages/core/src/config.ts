@@ -14,6 +14,7 @@ import { SCHEMAS } from "./schemas";
 export type { OutputScript } from "./chinese_script";
 export { normalizeOutputScript } from "./chinese_script";
 export type { LlmSuggestConfig } from "./llm_next_suggest";
+export type QwenDevice = "cpu" | "gpu";
 
 export interface NeximeUserConfig {
   schemaId: string;
@@ -24,6 +25,7 @@ export interface NeximeUserConfig {
   layout?: LayoutMode;
   llmSuggest: LlmSuggestConfig;
   cloudPinyin?: CloudPinyinConfig;
+  qwenDevice?: QwenDevice;
 }
 
 const VALID_LAYOUTS = new Set<LayoutMode>(["horizontal", "vertical", "grid"]);
@@ -51,6 +53,7 @@ const DEFAULT_CONFIG: NeximeUserConfig = {
   pageSize: 6,
   layout: "horizontal",
   llmSuggest: { ...DEFAULT_LLM_SUGGEST_CONFIG },
+  qwenDevice: "cpu",
 };
 
 export function getConfigPath(): string {
@@ -87,7 +90,11 @@ export function loadUserConfig(): NeximeUserConfig {
         | (Partial<LlmSuggestConfig> & Record<string, unknown>)
         | undefined;
       const llmSuggest = normalizeLlmSuggestConfig(rawLlm, { applyEnvApiKey: true });
-      return { schemaId, typoTolerant, outputScript, uiScale, pageSize, layout, llmSuggest, cloudPinyin: normalizeCloudPinyin(parsed.cloudPinyin) };
+      return {
+        schemaId, typoTolerant, outputScript, uiScale, pageSize, layout, llmSuggest,
+        cloudPinyin: normalizeCloudPinyin(parsed.cloudPinyin),
+        qwenDevice: parsed.qwenDevice === "gpu" ? "gpu" : "cpu",
+      };
     }
   } catch {
     // Fallback to defaults
@@ -116,6 +123,7 @@ export function saveUserConfig(cfg: NeximeUserConfig): void {
       layout: normalizeLayoutMode(cfg.layout, "horizontal"),
       llmSuggest: normalizeLlmSuggestConfig(cfg.llmSuggest, { applyEnvApiKey: false }),
       cloudPinyin: normalizeCloudPinyin(cfg.cloudPinyin),
+      qwenDevice: cfg.qwenDevice === "gpu" ? "gpu" : "cpu",
     };
     writeFileSync(cfgPath, JSON.stringify(sanitized, null, 2) + "\n", "utf8");
   } catch (err) {

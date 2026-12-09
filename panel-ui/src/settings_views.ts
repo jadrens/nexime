@@ -111,6 +111,20 @@ export function renderGeneralSectionHtml(coreState: CoreSettingsState): string {
         </div>
       </div>` : ""}
 
+      ${coreState.platform === "linux" && coreState.qwenDevice ? `
+      <div class="nx-setting-row">
+        <div>
+          <div class="nx-setting-label">AI 推理设备</div>
+          <div class="nx-setting-hint">仅影响本地 Qwen 拼音模型。CPU 省显存；GPU 需要可用的 GPU 后端。下次使用模型时生效。</div>
+        </div>
+        <div class="nx-control-inline">
+          <select id="nx-qwen-device" class="nx-select" aria-label="AI 推理设备">
+            <option value="cpu" ${coreState.qwenDevice === "cpu" ? "selected" : ""}>CPU（mmap，省显存）</option>
+            <option value="gpu" ${coreState.qwenDevice === "gpu" ? "selected" : ""}>GPU</option>
+          </select>
+        </div>
+      </div>` : ""}
+
       <div class="nx-setting-row">
         <div>
           <div class="nx-setting-label">默认候选面板布局 (Candidate Layout)</div>

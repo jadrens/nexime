@@ -63,6 +63,14 @@ std::string json_string_or(const nlohmann::json &obj, const char *key,
     throw std::invalid_argument(std::string("Field '") + key + "' must be a string");
 }
 
+std::optional<int> request_gpu_layers(const nlohmann::json &req, int gpu_layers) {
+    const auto device = req.find("device");
+    if (device == req.end()) return std::nullopt;
+    if (*device == "cpu") return 0;
+    if (*device == "gpu") return gpu_layers;
+    throw std::invalid_argument("Field 'device' must be 'cpu' or 'gpu'");
+}
+
 int json_int_or(const nlohmann::json &obj, const char *key, int def_val) {
     auto it = obj.find(key);
     if (it == obj.end() || it->is_null()) {
@@ -178,7 +186,8 @@ bool send_all(int fd, const std::string &data) {
 void handle_client_connection(
     int cfd,
     qwen_pinyin::LlamaPinyinEngine &engine,
-    qwen_pinyin::LlamaPinyinEngine *chiboard_engine) {
+    qwen_pinyin::LlamaPinyinEngine *chiboard_engine,
+    int gpu_layers) {
     try {
         std::string buf;
         char tmp[4096];
@@ -231,7 +240,7 @@ void handle_client_connection(
                             chiboard_engine != nullptr && !chiboard_engine->is_sleeping();
                         resp["rss_mb"] = read_rss_mb();
                     } else if (op == "warmup") {
-                        bool ok = active_engine.wakeup();
+                        bool ok = active_engine.wakeup(request_gpu_layers(req, gpu_layers));
                         resp["ok"] = ok;
                         resp["sleeping"] = active_engine.is_sleeping();
                         resp["rss_mb"] = read_rss_mb();
@@ -256,6 +265,7 @@ void handle_client_connection(
                         const uint64_t my_gen =
                             g_latest_predict_gen.fetch_add(1, std::memory_order_relaxed) + 1;
                         qwen_pinyin::PredictOptions opts;
+                        opts.gpu_layers = request_gpu_layers(req, gpu_layers);
                         opts.ctx = qwen_pinyin::utf8_tail(
                             json_string_or(req, "ctx", ""), 140);
                         opts.py_raw = json_string_or(req, "py", "");
@@ -609,8 +619,9 @@ int main(int argc, char **argv) {
         std::lock_guard<std::mutex> lk(clients_mu);
         try {
             slot->worker = std::thread(
-                [cfd, slot_ptr, &clients_mu, &engine, cb_ptr = chiboard_engine.get()]() {
-                    handle_client_connection(cfd, engine, cb_ptr);
+                [cfd, slot_ptr, &clients_mu, &engine, cb_ptr = chiboard_engine.get(),
+                 gpu_layers = cfg.n_gpu_layers != 0 ? cfg.n_gpu_layers : 99]() {
+                    handle_client_connection(cfd, engine, cb_ptr, gpu_layers);
                     std::lock_guard<std::mutex> clk(clients_mu);
                     if (slot_ptr->fd >= 0) {
                         close(slot_ptr->fd);

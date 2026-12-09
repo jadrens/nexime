@@ -272,6 +272,12 @@ Response:
 }
 ```
 - **Server-Side Preemption**: Each `predict` increments an atomic generation counter (`g_latest_predict_gen`) and polls client socket liveness (`POLLHUP` / `MSG_PEEK`). If `nexime-core` aborts and closes the socket—or sends a newer `predict`—`llama.cpp` aborts decoding mid-step immediately.
+- **Inference device**: `predict` and `warmup` accept an optional `device` of
+  `"cpu"` (zero GPU layers, mmap on, mlock off) or `"gpu"` (GPU offload
+  if the backend supports it, using `--ngl` if nonzero or 99 layers otherwise).
+  Core sends its saved `qwenDevice` preference,
+  defaulting to CPU. Changing the device reloads the addressed model on the
+  next request. Omitting the field keeps the daemon's current device.
 
 #### 2. `warmup` — Proactive Wake from Auto-Hibernation
 When `QwenDaemonTranslator` sees a multi-syllable composition (`expectedChars >= 2`), it fires an asynchronous fire-and-forget `warmup` (throttled to once every `25s`) *before* waiting out the `220ms` typing pause:

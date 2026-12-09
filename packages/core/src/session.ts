@@ -18,6 +18,7 @@ import {
   normalizeLayoutMode,
   normalizePageSize,
   saveUserConfig,
+  type QwenDevice,
 } from "./config";
 import {
   DEFAULT_LLM_SUGGEST_CONFIG,
@@ -492,6 +493,7 @@ export class SessionManager {
   public defaultLayout: LayoutMode;
   public llmSuggest: LlmSuggestConfig;
   public cloudPinyin: CloudPinyinConfig;
+  public qwenDevice: QwenDevice;
   public activeIc = "default";
   public globalRollingCtx = "";
   public readonly persistConfig: boolean;
@@ -519,6 +521,7 @@ export class SessionManager {
           layout: "horizontal" as LayoutMode,
           llmSuggest: { ...DEFAULT_LLM_SUGGEST_CONFIG },
           cloudPinyin: undefined,
+          qwenDevice: undefined,
         };
     const candidateSchema = options?.defaultSchemaId ?? saved.schemaId;
     this.defaultSchemaId = hasSchema(candidateSchema) ? candidateSchema : "microsoft";
@@ -534,6 +537,7 @@ export class SessionManager {
       ? normalizeLlmSuggestConfig({ ...saved.llmSuggest, ...options.llmSuggest }, { applyEnvApiKey: true })
       : normalizeLlmSuggestConfig(saved.llmSuggest, { applyEnvApiKey: true });
     this.cloudPinyin = normalizeCloudPinyin({ ...saved.cloudPinyin, ...options?.cloudPinyin });
+    this.qwenDevice = saved.qwenDevice ?? "cpu";
     globalSessionManager = this;
   }
 
@@ -623,6 +627,7 @@ export class SessionManager {
         apiKey: envKey && this.llmSuggest.apiKey === envKey ? "" : this.llmSuggest.apiKey,
       },
       cloudPinyin: this.cloudPinyin,
+      qwenDevice: this.qwenDevice,
     });
   }
 

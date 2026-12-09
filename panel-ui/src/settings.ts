@@ -229,6 +229,11 @@ class NeximeSettingsApp {
       await this.applyCorePatch({ cloudPinyin: { ...this.coreState.cloudPinyin, provider } }, "已更新云拼音供应商");
     });
 
+    document.getElementById("nx-qwen-device")?.addEventListener("change", async (event) => {
+      const qwenDevice = (event.currentTarget as HTMLSelectElement).value === "gpu" ? "gpu" : "cpu";
+      await this.applyCorePatch({ qwenDevice }, "已更新 AI 推理设备");
+    });
+
     const pageSizeEl = document.getElementById("nx-core-pagesize") as HTMLInputElement | null;
     pageSizeEl?.addEventListener("input", () => {
       const lbl = document.getElementById("nx-pagesize-val");
