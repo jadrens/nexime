@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CloudPinyin } from "../src/cloud_pinyin";
 import { NeximePipeline, type StateUpdatePayload } from "../src/pipeline";
+import { NeximeServer } from "../src/server";
 import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { UserDictTranslator } from "../src/translators/user_dict";
 
@@ -42,6 +46,69 @@ function startCloud(pipeline: NeximePipeline, input = "nihao") {
   pipeline.simulateInput({ ic: "editor", input });
   return published.promise;
 }
+
+test("overlay placement reverses async arrows for the matching input context only", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const dir = mkdtempSync(join(tmpdir(), "nexime-overlay-test-"));
+  const server = new NeximeServer({ pipeline, port: 0, unixSocketPath: join(dir, "core.sock") });
+  const key = (name: string, flags = {}) => send(pipeline, name, { source: "fcitx5", ...flags });
+  const report = (ic: string, above: boolean) => JSON.stringify({ type: "overlay_placement", ic, above });
+  const open = async (role: string) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/ws?role=${role}`);
+    await new Promise<void>((resolve, reject) => {
+      ws.onopen = () => resolve();
+      ws.onerror = reject;
+    });
+    return ws;
+  };
+  const sync = async (ws: WebSocket, message: string) => {
+    const seq = ++pipeline.sessions.peek("editor")!.seq;
+    const nextRender = new Promise<void>((resolve) => {
+      const onMessage = (event: MessageEvent) => {
+        const render = JSON.parse(String(event.data));
+        if (render.type !== "render" || render.state.ic !== "editor" || render.state.seq !== seq) return;
+        ws.removeEventListener("message", onMessage);
+        resolve();
+      };
+      ws.addEventListener("message", onMessage);
+    });
+    ws.send(message);
+    ws.send(JSON.stringify({ type: "page", ic: "editor", delta: 0 }));
+    await nextRender;
+  };
+  try {
+    await server.start();
+    const row = await startCloud(pipeline);
+    const overlay = await open("overlay");
+    const playground = await open("playground");
+    await sync(playground, report("editor", true));
+    expect(key("Down").asyncCursor).toBe(0);
+    expect(key("Up").asyncCursor).toBe(-1);
+
+    await sync(overlay, report("other-editor", true));
+    expect(key("Down").asyncCursor).toBe(0);
+    expect(key("Up").asyncCursor).toBe(-1);
+    await sync(overlay, report("editor", true));
+    const focused = key("Up");
+    expect(focused.asyncCursor).toBe(0);
+    expect(focused.candidates).toEqual(row.candidates);
+    expect(key("Down").asyncCursor).toBe(-1);
+
+    expect(key("Tab").asyncCursor).toBe(0);
+    expect(key("Tab").asyncCursor).toBe(-1);
+    await sync(overlay, report("editor", false));
+    expect(key("Down").asyncCursor).toBe(0);
+    expect(key("Up").asyncCursor).toBe(-1);
+
+    await sync(overlay, report("editor", true));
+    expect(key("Down", { forceClassicUI: true }).asyncCursor).toBe(0);
+    expect(key("Up", { forceClassicUI: true }).asyncCursor).toBe(-1);
+  } finally {
+    await server.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("auto cloud pinyin tries the next provider when results duplicate local candidates", async () => {
   const hosts: string[] = [];
@@ -174,7 +241,7 @@ test("composing reserves an empty async row until real suggestions arrive", asyn
   expect(send(pipeline, "Escape").reserveAsyncRow).toBe(false);
 });
 
-test("only a short bare Shift tap toggles async focus during composition", async () => {
+test("short bare Shift taps keep the non-Fcitx language toggle", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
     Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
   const press = (key: string) => send(pipeline, key, { states: 1 });
@@ -183,14 +250,16 @@ test("only a short bare Shift tap toggles async focus during composition", async
   expect(release("Shift_L").subMode).toBe("En");
   press("Shift_R");
   expect(release("Shift_R").subMode).toBe("中");
-  const row = await startCloud(pipeline);
+  await startCloud(pipeline);
   expect(press("Shift_L").asyncCursor).toBe(-1);
   const focused = release("Shift_L");
   expect(focused.handled).toBe(true);
-  expect(focused.asyncCursor).toBe(0);
-  expect(focused.candidates).toEqual(row.candidates);
+  expect(focused.asyncCursor).toBe(-1);
+  expect(focused.subMode).toBe("En");
+  expect(focused.commit).toBe("nihao");
   expect(press("Shift_R").handled).toBe(false);
-  expect(release("Shift_R").asyncCursor).toBe(-1);
+  expect(release("Shift_R").subMode).toBe("中");
+  await startCloud(pipeline);
   press("Shift_R");
   await Bun.sleep(320);
   expect(release("Shift_R").handled).toBe(false);
@@ -215,7 +284,7 @@ test("only a short bare Shift tap toggles async focus during composition", async
   send(pipeline, "Escape");
 });
 
-test("Fcitx Shift taps pass through unless a populated async row can take focus", async () => {
+test("Fcitx Shift passes through and only unmodified Tab toggles the populated async row", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
     Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
   const fcitxKey = (key: string, flags = {}) =>
@@ -231,6 +300,7 @@ test("Fcitx Shift taps pass through unless a populated async row can take focus"
   const placeholder = fcitxKey("n");
   expect(placeholder.reserveAsyncRow).toBe(true);
   expect(placeholder.asyncCandidates).toEqual([]);
+  expect(fcitxKey("Tab").asyncCursor).toBe(-1);
   const composing = tap("Shift_R");
   expect(composing.handled).toBe(false);
   expect(composing.subMode).toBe("中");
@@ -239,11 +309,16 @@ test("Fcitx Shift taps pass through unless a populated async row can take focus"
   fcitxKey("Escape");
 
   const row = await startCloud(pipeline);
-  const focused = tap("Shift_L");
+  expect(tap("Shift_L").handled).toBe(false);
+  expect(fcitxKey("Tab", { states: 1 }).asyncCursor).toBe(-1);
+  expect(fcitxKey("Tab", { states: 4 }).handled).toBe(false);
+  expect(fcitxKey("Tab", { isRelease: true }).handled).toBe(false);
+  const focused = fcitxKey("Tab");
   expect(focused.handled).toBe(true);
   expect(focused.asyncCursor).toBe(0);
   expect(focused.candidates).toEqual(row.candidates);
-  expect(tap("Shift_R").asyncCursor).toBe(-1);
+  expect(tap("Shift_R").asyncCursor).toBe(0);
+  expect(fcitxKey("Tab").asyncCursor).toBe(-1);
   fcitxKey("Shift_L", { states: 1 });
   fcitxKey("A", { states: 1 });
   const chordRelease = fcitxKey("Shift_L", { states: 1, isRelease: true });

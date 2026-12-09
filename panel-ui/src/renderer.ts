@@ -62,6 +62,7 @@ export class PanelRenderer {
   private candidatesWrapEl: HTMLDivElement;
   private candidatesEl: HTMLDivElement;
   private asyncRowEl: HTMLDivElement;
+  private asyncLabelEl: HTMLSpanElement | null = null;
   private asideEl: HTMLDivElement;
   private slotFooterEl: HTMLDivElement;
 
@@ -676,15 +677,37 @@ export class PanelRenderer {
     }
   }
 
+  public setAsyncRowAbove(above: boolean): void {
+    const side = above ? "above" : "below";
+    if (this.asyncRowEl.dataset.side !== side) {
+      this.asyncRowEl.dataset.side = side;
+      if (above) this.candidatesWrapEl.prepend(this.asyncRowEl);
+      else this.candidatesWrapEl.append(this.asyncRowEl);
+    }
+    this.updateAsyncLabel();
+  }
+
+  private updateAsyncLabel(): void {
+    const state = this.currentState;
+    if (!state || !this.asyncLabelEl) return;
+    const above = this.asyncRowEl.dataset.side === "above";
+    const focused = (state.asyncCursor ?? -1) >= 0;
+    this.asyncLabelEl.textContent = state.asyncCandidates?.length
+      ? (above !== focused ? "异步 ↑" : "异步 ↓")
+      : "…";
+  }
+
   private renderAsyncCandidates(state: RenderState): void {
     const candidates = state.asyncCandidates ?? [];
     const cursor = state.asyncCursor ?? -1;
     this.asyncRowEl.replaceChildren();
+    this.asyncLabelEl = null;
     this.asyncRowEl.hidden = !state.reserveAsyncRow && candidates.length === 0;
     if (this.asyncRowEl.hidden) return;
     const label = document.createElement("span");
     label.className = "nx-async-label";
-    label.textContent = candidates.length === 0 ? "…" : cursor >= 0 ? "异步 ↑" : "异步 ↓";
+    this.asyncLabelEl = label;
+    this.updateAsyncLabel();
     if (candidates.length === 0) {
       label.setAttribute("aria-hidden", "true");
       this.asyncRowEl.append(label);

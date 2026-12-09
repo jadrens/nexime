@@ -736,18 +736,6 @@ impl Pipeline {
             if !modified
                 && press.is_some_and(|(sym, time)| sym == shift && now.saturating_sub(time) <= 300)
             {
-                let s = &mut session.compose;
-                if !self.english
-                    && !session.private
-                    && !s.raw.is_empty()
-                    && s.move_async_focus(if s.async_cursor.is_none() {
-                        Key::Down
-                    } else {
-                        Key::Up
-                    })
-                {
-                    return handled();
-                }
                 self.english = !self.english;
                 let raw = if self.english {
                     std::mem::take(&mut session.compose.raw)
@@ -848,6 +836,19 @@ impl Pipeline {
             Key::Char(c @ '0'..='9') if !shifted => Some(c as usize - '0' as usize),
             _ => None,
         };
+        if key == Key::Tab
+            && !shifted
+            && !session.private
+            && !s.raw.is_empty()
+            && !s.asynchronous.is_empty()
+        {
+            s.async_cursor = if s.async_cursor.is_none() {
+                Some(0)
+            } else {
+                None
+            };
+            return handled();
+        }
         if s.move_async_focus(key) {
             return handled();
         }

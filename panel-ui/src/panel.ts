@@ -47,6 +47,16 @@ function bootOverlayPanel(): void {
   let syncQueued = false;
   let localTitleSeq = 0;
   let lastGeomKey = "";
+  let lastPlacement = "";
+  const reportPlacement = (state: RenderState, above: boolean): void => {
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    const message = JSON.stringify({ type: "overlay_placement", ic: state.ic, above });
+    if (message !== lastPlacement) {
+      ws.send(message);
+      lastPlacement = message;
+    }
+  };
+
   const commitGeometryToTitle = (): void => {
     syncQueued = false;
     if (rafId !== null) {
@@ -57,6 +67,7 @@ function bootOverlayPanel(): void {
     const padY = 2;
     const state = renderer.getState();
     if (!state || !state.visible) {
+      if (state) reportPlacement(state, false);
       const screen = typeof state?.anchor?.monitorName === "string" ? state.anchor.monitorName : "";
       const geomKey = `0:0:0:1:1:${screen}`;
       if (geomKey !== lastGeomKey) {
@@ -111,7 +122,8 @@ function bootOverlayPanel(): void {
     const minY = Math.max(0, Math.min(8 - padY, screenH - h));
     const maxY = Math.max(minY, screenH - h);
     let y = Math.round(anchorY - padY);
-    if (y + h - padY > screenH - 8) {
+    const above = y + h - padY > screenH - 8;
+    if (above) {
       y = Math.max(
         minY,
         Math.min(maxY, Math.round(anchorY - cursorH - 4 - h - 4 + padY))
@@ -119,6 +131,8 @@ function bootOverlayPanel(): void {
     } else {
       y = Math.max(minY, Math.min(maxY, y));
     }
+    renderer.setAsyncRowAbove(above);
+    reportPlacement(state, above);
 
     const screen = typeof anchor.monitorName === "string" ? anchor.monitorName : "";
     const geomKey = `1:${x}:${y}:${w}:${h}:${screen}`;
@@ -240,6 +254,7 @@ function bootOverlayPanel(): void {
         return;
       }
       reconnectDelay = 250;
+      lastPlacement = "";
       sock.send(JSON.stringify({ type: "hello", role: "overlay" }));
     });
 

@@ -14,6 +14,7 @@ import {
 
 interface WsClientData {
   role: "overlay" | "playground" | "unknown";
+  placement?: { ic: string; above: boolean };
 }
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -118,6 +119,14 @@ export class NeximeServer {
     this.pipeline = options?.pipeline ?? new NeximePipeline();
 
     this.pipeline.getOverlayCount = () => this.getOverlayClientCount();
+    this.pipeline.isOverlayAbove = (ic) => {
+      for (const ws of this.wsClients) {
+        if (ws.data.role === "overlay" && ws.data.placement?.ic === ic && ws.data.placement.above) {
+          return true;
+        }
+      }
+      return false;
+    };
     this.pipeline.onRenderBroadcast = (rs) => this.broadcastWsRender(rs);
     this.pipeline.onAsyncStateUpdate = (su, _rs) => {
       if (su.ic === "playground") return;
@@ -403,9 +412,18 @@ export class NeximeServer {
       if (type === "hello") {
         const role = msg.role === "overlay" ? "overlay" : "playground";
         ws.data.role = role;
+        ws.data.placement = undefined;
         const target = this.getSessionForRole(role);
         const rs = target.toRenderState(this.pipeline.hyprland.resolveSync(target.lastCursor));
         ws.send(JSON.stringify({ type: "render", state: rs }));
+        return;
+      }
+
+      if (type === "overlay_placement") {
+        if (ws.data.role === "overlay" && typeof msg.ic === "string" && msg.ic !== "playground" &&
+            typeof msg.above === "boolean") {
+          ws.data.placement = { ic: msg.ic, above: msg.above };
+        }
         return;
       }
 

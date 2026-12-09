@@ -109,6 +109,13 @@ body {
   padding-top: 6px;
 }
 
+.nx-async-row[data-side="above"]:not([hidden]) {
+  margin-top: 0;
+  margin-bottom: 5px;
+  padding-top: 0;
+  padding-bottom: 6px;
+}
+
 .nx-async-row .nx-candidates[data-layout="horizontal"] {
   position: relative;
   flex-wrap: nowrap;

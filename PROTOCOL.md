@@ -148,11 +148,11 @@ Cloud pinyin is a separate selection area. Both `key_reply` and `state_update` c
 results, and post-commit suggestions. Results append without changing the order,
 indexes, page, or cursor of primary candidates. When `reserveAsyncRow` is true,
 display an empty row even before any candidates arrive; it has no selectable entries.
-A bare left or right Shift tap (within 300 ms) during composition toggles focus between the
-populated async and primary rows. The Fcitx bridge sends `source: "fcitx5"` on key events so
-bare Shift taps pass through when no populated async row is available during composition.
-Other Core clients retain the Chinese/English fallback. Shift chords and long holds do not
-trigger the tap action.
+Unmodified Tab during composition toggles focus between the populated async and primary rows.
+Without async candidates, Tab keeps its normal behavior. Shift+Tab is unchanged.
+The Fcitx bridge sends `source: "fcitx5"` on key events so bare Shift taps pass through.
+Other Core clients retain the Chinese/English toggle. Shift chords and long holds do not
+trigger the language toggle.
 For an async click, include the candidate's current `id`
 as `asyncId` with that row-relative index. Stale IDs are ignored.
 `key_event` may include boolean `password` and `privateMode` flags. The Fcitx bridge
@@ -331,7 +331,13 @@ Endpoint: `ws://127.0.0.1:18990/ws`
    }
    ```
 
-3. **Client → Server Interactive Pointer Events**:
+3. **Overlay → Server Placement**:
+   - `{ "type": "overlay_placement", "ic": "...", "above": true }` reports
+     the current input context's measured placement. Above the caret, the async
+     row is displayed first and Up enters it; Down returns to the primary row.
+     The overlay sends `above: false` for normal placement or a hidden popup.
+
+4. **Client → Server Interactive Pointer Events**:
    - Select candidate on current page (`0 .. state.candidates.length - 1`):
      `{ "type": "select_on_page", "ic": "...", "index": 0 }`
    - Select from the async row: the same message with a row-relative index and
