@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+mod commands;
 mod context;
 mod workers;
 
@@ -245,7 +246,7 @@ impl Pipeline {
                 });
                 candidates
             } else {
-                self.plugins.translate(&s.raw)
+                commands::candidates(&s.raw, &name, &self.config, &self.plugins)
             };
             return;
         }
@@ -508,6 +509,33 @@ impl Pipeline {
                     self.config.schema_id = schema.into();
                 } else if c.action == "toggle_typo" {
                     self.config.typo_tolerant = !self.config.typo_tolerant;
+                } else if c.action == "toggle_ai" {
+                    self.config.ai_enabled = !self.config.ai_enabled;
+                } else if let Some(id) = c.action.strip_prefix("plugin_toggle:") {
+                    self.plugins.set_enabled(id, !self.plugins.is_enabled(id));
+                    if s.raw.eq_ignore_ascii_case("/plugins") {
+                        self.refresh(session);
+                        return String::new();
+                    }
+                } else if let Some(theme) = c
+                    .action
+                    .strip_prefix("theme:")
+                    .filter(|v| matches!(*v, "auto" | "light" | "dark"))
+                {
+                    self.config.theme = theme.into();
+                } else if let Some(layout) = c
+                    .action
+                    .strip_prefix("layout:")
+                    .filter(|v| matches!(*v, "horizontal" | "vertical"))
+                {
+                    self.config.layout = layout.into();
+                } else if let Some(scale) = c
+                    .action
+                    .strip_prefix("ui_scale:")
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| (0.75..=1.5).contains(v))
+                {
+                    self.config.ui_scale = (scale * 100.0).round() / 100.0;
                 }
                 Self::clear(session);
             }

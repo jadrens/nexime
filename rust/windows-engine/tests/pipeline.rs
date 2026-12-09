@@ -135,6 +135,37 @@ fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
     assert!(engine.active_context().is_none());
     engine.handle_key(&key(SYM_RETURN), now);
     assert_eq!(engine.active_context().as_deref(), Some("3."));
+    for ch in "/sys".chars() {
+        engine.handle_key(&key(ch as u32), now);
+    }
+    let system = engine.handle_key(&key(0), now);
+    assert_eq!(
+        system
+            .page_candidates
+            .iter()
+            .map(|c| c.id.as_str())
+            .collect::<Vec<_>>(),
+        ["sys_ram", "sys_cpu", "sys_ime"]
+    );
+    assert_eq!(
+        engine.handle_key(&key(SYM_RETURN), now).commit,
+        system.page_candidates[0].text
+    );
+    for ch in "/date".chars() {
+        engine.handle_key(&key(ch as u32), now);
+    }
+    let date = engine.handle_key(&key(0), now);
+    assert_eq!(date.page_candidates[0].id, "date_ymd");
+    assert!(date.page_candidates[3].text.ends_with('Z'));
+    assert_eq!(
+        engine.handle_key(&key(SYM_SPACE), now).commit,
+        date.page_candidates[0].text
+    );
+    for ch in "/ui".chars() {
+        engine.handle_key(&key(ch as u32), now);
+    }
+    assert!(engine.handle_key(&key('3' as u32), now).commit.is_empty());
+    assert!((engine.config.ui_scale - 1.12).abs() < f64::EPSILON);
     fs::remove_dir_all(dir).unwrap();
 }
 
