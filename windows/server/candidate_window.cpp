@@ -573,12 +573,8 @@ void CandidateWindow::compute_layout() {
         constexpr float label_units = 64.0f;
         const float label_w = label_units * s;
         const float row_h = 30.0f * s;
-        L.dip_w = std::max(L.dip_w, 460.0f * s);
-        const float y = L.dip_h;
-        L.async_label_rect = D2D1::RectF(pad_x, y, pad_x + label_w, y + row_h);
-        float x = pad_x + label_w;
-        const float slots = static_cast<float>(std::max<size_t>(state_.async_candidates.size(), 1));
-        const float slot_w = (L.dip_w - x - pad_x + item_gap) / slots;
+        float total_w = pad_x * 2.0f + label_w;
+        std::vector<MeasuredItem> async_items;
         for (size_t i = 0; i < state_.async_candidates.size(); ++i) {
             const auto &c = state_.async_candidates[i];
             MeasuredItem mi;
@@ -589,8 +585,25 @@ void CandidateWindow::compute_layout() {
             measure_text(mi.index_text, fmt_index_, 30.0f * s, mi.index_w, unused);
             measure_text(mi.main_text, fmt_cand_, 300.0f * s, mi.main_w, unused);
             mi.main_w = std::min(mi.main_w, 300.0f * s);
-            const float w = std::min(item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w, slot_w - item_gap);
-            mi.dip_rect = D2D1::RectF(x, y, x + w, y + row_h);
+            total_w += item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w + item_gap;
+            async_items.push_back(std::move(mi));
+        }
+        const bool reserve = state_.reserve_async_row;
+        L.dip_w = std::max(L.dip_w, reserve ? 460.0f * s : std::min(total_w, (vertical ? 460.0f : 820.0f) * s));
+        float y = L.dip_h;
+        L.async_label_rect = D2D1::RectF(pad_x, y, pad_x + label_w, y + row_h);
+        float x = pad_x + label_w;
+        const float slots = static_cast<float>(std::max<size_t>(async_items.size(), 1));
+        const float slot_w = (L.dip_w - x - pad_x + item_gap) / slots;
+        for (auto &mi : async_items) {
+            float w = item_pad_x * 2.0f + mi.index_w + inner_gap + mi.main_w;
+            if (reserve) {
+                w = std::min(w, slot_w - item_gap);
+            } else if (x + w > L.dip_w - pad_x && x > pad_x) {
+                y += row_h;
+                x = pad_x;
+            }
+            mi.dip_rect = D2D1::RectF(x, y, std::min(x + w, L.dip_w - pad_x), y + row_h);
             mi.phys_rect = dip_to_phys_rect(mi.dip_rect, dpi_scale);
             x += w + item_gap;
             L.items.push_back(std::move(mi));
