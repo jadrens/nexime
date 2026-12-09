@@ -125,6 +125,9 @@ class NeximeInputMethodService :
 
     companion object {
         const val PREFS_NAME = "nexime_ime_prefs"
+        internal const val DEFAULT_INLINE_COMPOSING = true
+        internal const val DEFAULT_BOTTOM_PADDING_DP = 28
+
         const val PREF_SCHEMA_ID = "schema_id"
         const val PREF_TYPO_TOLERANT = "typo_tolerant"
         const val PREF_TRADITIONAL_CHINESE = "traditional_chinese"
@@ -394,7 +397,7 @@ class NeximeInputMethodService :
     internal var hapticEnabled by mutableStateOf(true)
     internal var showNumberRow by mutableStateOf(false)
     internal var showShuangpinHints by mutableStateOf(false)
-    internal var inlineComposing by mutableStateOf(false)
+    internal var inlineComposing by mutableStateOf(DEFAULT_INLINE_COMPOSING)
     internal var themeMode by mutableStateOf("system")
     internal var colorPreset by mutableStateOf(NeximeColorPreset.DYNAMIC.id)
     internal var showKeyBorders by mutableStateOf(true)
@@ -434,7 +437,7 @@ class NeximeInputMethodService :
     internal var strokeInputCode by mutableStateOf("")
     internal var recentKaomoji by mutableStateOf<List<String>>(emptyList())
 
-    internal var bottomPaddingDp by mutableIntStateOf(8)
+    internal var bottomPaddingDp by mutableIntStateOf(DEFAULT_BOTTOM_PADDING_DP)
     internal var respectNavBarInset by mutableStateOf(true)
     internal var keyboardHeightPercent by mutableIntStateOf(100)
     internal var keyboardWidthPercent by mutableIntStateOf(100)
@@ -456,11 +459,11 @@ class NeximeInputMethodService :
 
     internal var currentLayer by mutableStateOf(NeximeLayer.PRIME)
     internal var overlayPanel by mutableStateOf(NeximeOverlayPanel.NONE)
-    internal var englishMode by mutableStateOf(false)
+    internal val englishMode: Boolean get() = inputLanguage == NeximeInputLanguage.ENGLISH
     internal var inputLanguage by mutableStateOf(NeximeInputLanguage.CHINESE)
     internal val japaneseMode: Boolean
         get() = inputLanguage == NeximeInputLanguage.JAPANESE
-    internal var userPreferredEnglishMode: Boolean = false
+    internal var userPreferredInputLanguage = NeximeInputLanguage.CHINESE
     internal var shiftState by mutableStateOf(NeximeShiftState.OFF)
     internal var shiftTriggeredByAutoCap: Boolean = false
     internal var currentWordStartedWithAutoShift: Boolean = false
@@ -591,11 +594,7 @@ class NeximeInputMethodService :
     }
 
     internal val isT9Active: Boolean
-        get() = !englishMode &&
-            !japaneseMode &&
-            isT9CapableInputMode(inputMode) &&
-            (currentLayer == NeximeLayer.T9 ||
-                (currentLayer == NeximeLayer.PRIME && ShuangpinDecoder.getSchema(schemaId).type == SchemaType.T9))
+        get() = usesChineseT9(inputLanguage, inputMode, currentLayer, ShuangpinDecoder.getSchema(schemaId).type)
 
     internal fun markOwnEditorMutation() {
         ownEditorMutationGraceUntilMs = SystemClock.elapsedRealtime() + OWN_EDITOR_MUTATION_GRACE_MS
@@ -726,16 +725,16 @@ class NeximeInputMethodService :
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
         if (newSubtype == null) return
         val nextEn = isSubtypeEnglish(newSubtype)
-        userPreferredEnglishMode = nextEn
+        val nextLanguage = if (nextEn) NeximeInputLanguage.ENGLISH else NeximeInputLanguage.CHINESE
+        userPreferredInputLanguage = nextLanguage
         if (inputMode == NeximeInputMode.NORMAL) {
-            if (englishMode != nextEn) {
+            if (inputLanguage != nextLanguage) {
                 if (rawInput.isNotEmpty()) {
                     commitRawBuffer()
                 } else {
                     clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
                 }
-                englishMode = nextEn
-                inputLanguage = if (nextEn) NeximeInputLanguage.ENGLISH else NeximeInputLanguage.CHINESE
+                inputLanguage = nextLanguage
                 if (currentLayer != NeximeLayer.DIGIT) {
                     currentLayer = if (!nextEn && ShuangpinDecoder.getSchema(schemaId).type == SchemaType.T9) {
                         NeximeLayer.T9

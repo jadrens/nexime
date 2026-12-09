@@ -66,6 +66,16 @@ enum class NeximeInputLanguage(val id: String, val shortLabel: String) {
     }
 }
 
+internal fun resolveEditorInputLanguage(inputMode: NeximeInputMode, preferred: NeximeInputLanguage): NeximeInputLanguage =
+    when (inputMode) {
+        NeximeInputMode.PASSWORD, NeximeInputMode.EMAIL, NeximeInputMode.URI -> NeximeInputLanguage.ENGLISH
+        NeximeInputMode.NORMAL -> preferred
+    }
+
+internal fun usesChineseT9(language: NeximeInputLanguage, mode: NeximeInputMode, layer: NeximeLayer, schema: SchemaType): Boolean =
+    language == NeximeInputLanguage.CHINESE && isT9CapableInputMode(mode) &&
+        (layer == NeximeLayer.T9 || (layer == NeximeLayer.PRIME && schema == SchemaType.T9))
+
 internal val DEFAULT_T9_IDLE_PUNCTUATIONS = listOf("，", "。", "？", "！", "、", "：", "…", "～", "（", "“")
 
 @Immutable
@@ -151,7 +161,8 @@ data class NeximeUiState(
     val hasPartialMediaPermissionOnly: Boolean = false,
     val activeLatexCategory: LatexCategory = LatexCategory.COMMON,
     val activeLatexMathQwerty: Boolean = false,
-    val focusedSyllableRawEnd: Int = 0
+    val focusedSyllableRawEnd: Int = 0,
+    val traditionalChinese: Boolean = false
 )
 
 @Immutable
@@ -333,6 +344,7 @@ interface NeximeKeyboardCallbacks {
     // Wave 2: English Letter Mode, Two-Row Async Candidate Strip & LaTeX Keyboard
     fun onToggleEnglishInputMode() {}
     fun onToggleTwoRowCandidateMode() {}
+    fun onToggleChineseScript() {}
     fun onAsyncCandidateClick(index: Int) {}
     fun onCommitLatexSnippet(beforeCursor: String, afterCursor: String, snippetId: String = "") {}
     fun onCommitLatexLiteral(text: String) {

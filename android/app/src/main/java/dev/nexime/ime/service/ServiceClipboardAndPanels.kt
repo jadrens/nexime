@@ -87,6 +87,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.nexime.ime.NeximeInputMethodService.*
+import dev.nexime.ime.NeximeInputMethodService.Companion.DEFAULT_BOTTOM_PADDING_DP
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_BOTTOM_PADDING_DP
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_FLOATING_OFFSET_X_DP
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_FLOATING_OFFSET_Y_DP
@@ -390,7 +391,7 @@ internal fun NeximeInputMethodService.handleCallbackOnUpdateKeyboardOffsetXDp(of
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnResetKeyboardDimensions() {
-    bottomPaddingDp = 8
+    bottomPaddingDp = DEFAULT_BOTTOM_PADDING_DP
     respectNavBarInset = true
     keyboardHeightPercent = 100
     keyboardWidthPercent = 100
@@ -401,7 +402,7 @@ internal fun NeximeInputMethodService.handleCallbackOnResetKeyboardDimensions() 
     floatingOffsetYDp = 0
     if (isPrefsInitialized) {
         prefs.edit()
-            .putInt(PREF_BOTTOM_PADDING_DP, 8)
+            .putInt(PREF_BOTTOM_PADDING_DP, DEFAULT_BOTTOM_PADDING_DP)
             .putBoolean(PREF_RESPECT_NAV_BAR_INSET, true)
             .putInt(PREF_KEYBOARD_HEIGHT_PERCENT, 100)
             .putInt(PREF_KEYBOARD_WIDTH_PERCENT, 100)

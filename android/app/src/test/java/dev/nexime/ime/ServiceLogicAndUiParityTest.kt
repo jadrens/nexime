@@ -367,6 +367,47 @@ class ServiceLogicAndUiParityTest {
     // ==================== 8. Material You Theme Presets, Incognito & Vector Icons ====================
 
     @Test
+    fun `temporary English editor does not change the selected input language`() {
+        for (preferred in NeximeInputLanguage.entries) {
+            for (mode in listOf(NeximeInputMode.PASSWORD, NeximeInputMode.EMAIL, NeximeInputMode.URI)) {
+                assertEquals(NeximeInputLanguage.ENGLISH, resolveEditorInputLanguage(mode, preferred))
+            }
+            assertEquals(preferred, resolveEditorInputLanguage(NeximeInputMode.NORMAL, preferred))
+        }
+    }
+
+    @Test
+    fun `T9 schema does not replace Japanese or English keyboard`() {
+        for (layer in listOf(NeximeLayer.PRIME, NeximeLayer.T9)) {
+            assertFalse(usesChineseT9(NeximeInputLanguage.JAPANESE, NeximeInputMode.NORMAL, layer, SchemaType.T9))
+            assertFalse(usesChineseT9(NeximeInputLanguage.ENGLISH, NeximeInputMode.NORMAL, layer, SchemaType.T9))
+            assertTrue(usesChineseT9(NeximeInputLanguage.CHINESE, NeximeInputMode.NORMAL, layer, SchemaType.T9))
+        }
+    }
+
+    @Test
+    fun `preview is limited to appearance and layout and links land on the appropriate page`() {
+        assertEquals(
+            setOf(SettingsCategoryTab.APPEARANCE_FEEL, SettingsCategoryTab.SIZE_LAYOUT),
+            SettingsCategoryTab.entries.filter { it.hasKeyboardPreview }.toSet()
+        )
+        assertEquals(SettingsCategoryTab.SIZE_LAYOUT to "dimensions_position", resolveDeepLinkTarget("all", "resize"))
+        assertEquals(SettingsCategoryTab.SIZE_LAYOUT to "toolbar_order", resolveDeepLinkTarget("appearance", "toolbar"))
+        assertEquals(SettingsCategoryTab.CLIPBOARD_VOICE to "voice_api", resolveDeepLinkTarget(null, "voice"))
+    }
+
+    @Test
+    fun `slate palette supports both system appearances without an accent hue`() {
+        assertEquals(NeximeColorPreset.SLATE, NeximeColorPreset.fromId("slate"))
+        val light = resolveStaticThemePalette(useDark = false, colorPreset = "slate")
+        val dark = resolveStaticThemePalette(useDark = true, colorPreset = "slate")
+        assertFalse(light.isDark)
+        assertTrue(dark.isDark)
+        assertEquals(Color(0xFF1A1C1E), light.actionKeyBg)
+        assertEquals(Color(0xFFD5D7DB), dark.actionKeyBg)
+    }
+
+    @Test
     fun `curated M3 presets AMOLED black key borders incognito and new icons resolve cleanly`() {
         assertEquals(NeximeColorPreset.DYNAMIC, NeximeColorPreset.fromId("dynamic"))
         assertEquals(NeximeColorPreset.AMOLED_BLACK, NeximeColorPreset.fromId("amoled_black"))

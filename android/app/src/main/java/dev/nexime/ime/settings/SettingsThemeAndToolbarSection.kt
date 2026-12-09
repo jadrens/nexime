@@ -177,15 +177,15 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                             Row(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(if (selected) cs.primaryContainer else cs.surfaceVariant.copy(alpha = 0.7f))
                                     .border(
                                         width = 1.dp,
                                         color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.4f),
-                                        shape = RoundedCornerShape(12.dp)
+                                        shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable { onSelectColorPreset(preset.id) }
-                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    .padding(horizontal = 10.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -206,8 +206,8 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                                 )
                             }
                         }
-                        if (rowPresets.size < 3) {
-                            Spacer(modifier = Modifier.weight((3 - rowPresets.size).toFloat()))
+                        if (rowPresets.size < 2) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -299,7 +299,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
     SettingsSectionEntry(
         id = "toolbar_order",
-        categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
+        categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
         title = "顶栏快捷工具自定义排序",
         keywords = "工具栏 toolbar 排序 顶栏 常驻 前5项 快捷工具 表情 剪贴板 符号 编辑 常用语 手写 翻译 花漾字 latex 双行 尺寸 悬浮 九键 单手 主题 设置"
     ) {

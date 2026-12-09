@@ -137,11 +137,7 @@ fun NeximeImeRoot(
             state.overlayPanel == NeximeOverlayPanel.NONE &&
             state.undoChipLabel == null
     )
-    val showT9Active = state.layer == NeximeLayer.T9 ||
-        (state.layer == NeximeLayer.PRIME &&
-            state.schema.type == SchemaType.T9 &&
-            !state.englishMode &&
-            isT9CapableInputMode(state.inputMode))
+    val showT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
     val effectiveShowNumberRow = state.showNumberRow && state.layer == NeximeLayer.PRIME && !showT9Active
     val baseBodyDp = if (effectiveShowNumberRow) 262f else 228f
     val responsiveBodyDp = computeResponsiveKeyboardBodyDp(
@@ -884,11 +880,7 @@ private fun NeximeKeyGridContainer(
     bodyHeight: Dp,
     callbacks: NeximeKeyboardCallbacks
 ) {
-    val useT9Layer = slice.activeLayer == NeximeLayer.T9 ||
-        (slice.activeLayer == NeximeLayer.PRIME &&
-            slice.schema.type == SchemaType.T9 &&
-            !slice.englishMode &&
-            isT9CapableInputMode(slice.inputMode))
+    val useT9Layer = usesChineseT9(slice.inputLanguage, slice.inputMode, slice.activeLayer, slice.schema.type)
 
     when {
         useT9Layer -> NeximeT9Layer(
@@ -896,7 +888,7 @@ private fun NeximeKeyGridContainer(
             bodyHeight = bodyHeight,
             callbacks = callbacks
         )
-        slice.activeLayer == NeximeLayer.PRIME -> NeximePrimeLayer(
+        slice.activeLayer == NeximeLayer.PRIME || slice.activeLayer == NeximeLayer.T9 -> NeximePrimeLayer(
             slice = slice,
             bodyHeight = bodyHeight,
             callbacks = callbacks

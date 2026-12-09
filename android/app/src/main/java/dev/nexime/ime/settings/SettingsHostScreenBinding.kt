@@ -706,7 +706,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
             }
         },
         onResetKeyboardDimensions = {
-            bottomPaddingDp = 8
+            bottomPaddingDp = NeximeInputMethodService.DEFAULT_BOTTOM_PADDING_DP
             respectNavBarInset = true
             keyboardHeightPercent = 100
             keyboardWidthPercent = 100
@@ -714,7 +714,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
             oneHandedMode = "off"
             floatingMode = false
             prefs.edit()
-                .putInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8)
+                .putInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, NeximeInputMethodService.DEFAULT_BOTTOM_PADDING_DP)
                 .putBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
                 .putInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100)
                 .putInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, 100)

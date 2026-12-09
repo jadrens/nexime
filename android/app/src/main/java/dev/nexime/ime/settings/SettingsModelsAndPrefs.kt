@@ -293,11 +293,15 @@ internal fun parseT9PunctOrderPref(raw: String?): List<String> {
 }
 
 internal enum class SettingsCategoryTab(val labelZh: String, val labelEn: String, val labelJa: String) {
-    ALL("全部", "All", "すべて"),
-    SCHEMA_LAYOUT("输入", "Input", "入力"),
-    APPEARANCE_FEEL("外观", "Look", "外観"),
-    CORRECTION_DICT("词库", "Dict", "辞書"),
-    CLIPBOARD_VOICE("语音", "Voice", "音声");
+    ALL("设置", "Settings", "設定"),
+    SCHEMA_LAYOUT("语言与输入", "Language & Input", "言語と入力"),
+    APPEARANCE_FEEL("外观与主题", "Appearance & Themes", "外観とテーマ"),
+    SIZE_LAYOUT("键盘布局", "Keyboard Layout", "キーボード配列"),
+    CORRECTION_DICT("词库与 AI", "Dictionaries & AI", "辞書と AI"),
+    CLIPBOARD_VOICE("语音与剪贴板", "Voice & Clipboard", "音声とクリップボード");
+
+    val hasKeyboardPreview: Boolean
+        get() = this == APPEARANCE_FEEL || this == SIZE_LAYOUT
 
     val label: String get() = labelZh
     fun localizedLabel(lang: NeximeUiLang): String = when (lang) {
@@ -326,7 +330,7 @@ internal data class ThemeOption(
 }
 
 internal val THEME_OPTIONS = listOf(
-    ThemeOption("system", "自动", "Auto", "自動", NeximeIcons.AutoTheme),
+    ThemeOption("system", "跟随系统", "System", "システム", NeximeIcons.AutoTheme),
     ThemeOption("dark", "深色", "Dark", "ダーク", NeximeIcons.MoonDark),
     ThemeOption("light", "浅色", "Light", "ライト", NeximeIcons.SunLight)
 )
@@ -403,6 +407,7 @@ internal fun presetSwatchColor(preset: NeximeColorPreset, isDark: Boolean): Colo
     NeximeColorPreset.SAGE -> if (isDark) Color(0xFF8CD6B5) else Color(0xFF1C6B50)
     NeximeColorPreset.ROSE -> if (isDark) Color(0xFFFFB1C8) else Color(0xFF9C3B5C)
     NeximeColorPreset.SAND -> if (isDark) Color(0xFFE9C37E) else Color(0xFF835B1A)
+    NeximeColorPreset.SLATE -> if (isDark) Color(0xFFD5D7DB) else Color(0xFF1A1C1E)
 }
 
 
@@ -418,7 +423,8 @@ internal fun parseSettingsCategoryKey(raw: String?): SettingsCategoryTab? {
     val norm = raw?.trim()?.lowercase(Locale.ROOT)?.replace('-', '_') ?: return null
     return when (norm) {
         "all", "全部" -> SettingsCategoryTab.ALL
-        "schema_layout", "input_typing", "schema", "layout", "方案与布局" -> SettingsCategoryTab.SCHEMA_LAYOUT
+        "schema_layout", "input_typing", "schema", "方案与布局" -> SettingsCategoryTab.SCHEMA_LAYOUT
+        "size_layout", "layout", "键盘布局" -> SettingsCategoryTab.SIZE_LAYOUT
         "appearance_feel", "appearance", "theme", "feel", "外观与手感" -> SettingsCategoryTab.APPEARANCE_FEEL
         "correction_dict", "dict", "cloud", "ai", "纠错与词库" -> SettingsCategoryTab.CORRECTION_DICT
         "clipboard_voice", "voice", "clipboard", "剪贴板与语音" -> SettingsCategoryTab.CLIPBOARD_VOICE
@@ -440,14 +446,14 @@ internal fun resolveDeepLinkTarget(
         "llm_suggest", "llm", "cloud_suggest", "cloud" -> SettingsCategoryTab.CORRECTION_DICT to "llm_suggest"
         "quick_phrases", "phrases", "quick_phrase" -> SettingsCategoryTab.CLIPBOARD_VOICE to "quick_phrases"
         "t9_punct", "t9" -> SettingsCategoryTab.SCHEMA_LAYOUT to "t9_punct"
-        "toolbar_order", "toolbar" -> SettingsCategoryTab.APPEARANCE_FEEL to "toolbar_order"
+        "toolbar_order", "toolbar" -> SettingsCategoryTab.SIZE_LAYOUT to "toolbar_order"
         "inline_translate", "translate" -> SettingsCategoryTab.CLIPBOARD_VOICE to "inline_translate"
         "clipboard_screenshot", "clipboard", "screenshot" -> SettingsCategoryTab.CLIPBOARD_VOICE to "clipboard_screenshot"
         "fancy_text", "fancy" -> SettingsCategoryTab.APPEARANCE_FEEL to "fancy_text"
         "appearance_theme", "theme" -> SettingsCategoryTab.APPEARANCE_FEEL to "appearance_theme"
         "feel_smart_typing", "feel" -> SettingsCategoryTab.APPEARANCE_FEEL to "feel_smart_typing"
         "schema_select", "schema" -> SettingsCategoryTab.SCHEMA_LAYOUT to "schema_select"
-        "dimensions_position", "dimensions", "resize" -> SettingsCategoryTab.SCHEMA_LAYOUT to "dimensions_position"
+        "dimensions_position", "dimensions", "resize" -> SettingsCategoryTab.SIZE_LAYOUT to "dimensions_position"
         "featured_guide", "latex", "handwriting" -> SettingsCategoryTab.SCHEMA_LAYOUT to "featured_guide"
         "typo_fuzzy", "fuzzy" -> SettingsCategoryTab.CORRECTION_DICT to "typo_fuzzy"
         "shortcuts", "shortcut" -> SettingsCategoryTab.CORRECTION_DICT to "shortcuts"
@@ -457,8 +463,7 @@ internal fun resolveDeepLinkTarget(
         "onboarding_sandbox", "sandbox" -> SettingsCategoryTab.ALL to "onboarding_sandbox"
         else -> (explicitCat ?: SettingsCategoryTab.ALL) to normSec
     }
-    val finalTab = if (explicitCat == SettingsCategoryTab.ALL) SettingsCategoryTab.ALL else secTab
-    return finalTab to canonicalId
+    return secTab to canonicalId
 }
 
 internal fun matchesSettingsSearch(queryTokens: List<String>, entry: SettingsSectionEntry): Boolean {
@@ -499,7 +504,7 @@ internal class SettingsHostState(
     }
     var bottomPaddingDp by run {
         mutableIntStateOf(
-            prefs.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
+            prefs.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, NeximeInputMethodService.DEFAULT_BOTTOM_PADDING_DP).coerceIn(0, 96)
         )
     }
     var respectNavBarInset by run {
@@ -533,7 +538,7 @@ internal class SettingsHostState(
         mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false))
     }
     var inlineComposing by run {
-        mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, false))
+        mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING))
     }
     var hapticEnabled by run {
         mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true))
@@ -866,7 +871,7 @@ internal class SettingsHostState(
                 themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
             }
             NeximeInputMethodService.PREF_BOTTOM_PADDING_DP -> {
-                bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
+                bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, NeximeInputMethodService.DEFAULT_BOTTOM_PADDING_DP).coerceIn(0, 96)
             }
             NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET -> {
                 respectNavBarInset = sp.getBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
@@ -891,7 +896,7 @@ internal class SettingsHostState(
                 showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
             }
             NeximeInputMethodService.PREF_INLINE_COMPOSING -> {
-                inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, false)
+                inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING)
             }
             NeximeInputMethodService.PREF_HAPTIC_ENABLED -> {
                 hapticEnabled = sp.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true)
@@ -1090,7 +1095,7 @@ internal class SettingsHostState(
             null -> {
                 selectedSchema = sp.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
                 themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
-                bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, 8).coerceIn(0, 96)
+                bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, NeximeInputMethodService.DEFAULT_BOTTOM_PADDING_DP).coerceIn(0, 96)
                 respectNavBarInset = sp.getBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)
                 keyboardHeightPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
                 keyboardWidthPercent = sp.getInt(NeximeInputMethodService.PREF_KEYBOARD_WIDTH_PERCENT, 100).coerceIn(72, 100)
@@ -1099,7 +1104,7 @@ internal class SettingsHostState(
                 oneHandedMode = if (rawOh == "left" || rawOh == "right") rawOh else "off"
                 showNumberRow = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, false)
                 showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
-                inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, false)
+                inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING)
                 hapticEnabled = sp.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true)
                 typoTolerant = sp.getBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, true)
                 voiceLanguageMode = VoiceInputLogic.normalizeLanguageModePref(

@@ -52,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import dev.nexime.ime.SettingsActivity.*
 
 internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<SettingsSectionEntry> = listOf(
-    // 0. Onboarding & Sandbox (shown in ALL tab by default, plus searchable)
     SettingsSectionEntry(
         id = "onboarding_sandbox",
         categories = setOf(SettingsCategoryTab.ALL),
@@ -70,29 +69,23 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         )
     },
 
-    // 1. Featured Capabilities Quick Guide (shown in ALL & SCHEMA_LAYOUT)
-    SettingsSectionEntry(
-        id = "featured_guide",
-        categories = setOf(SettingsCategoryTab.ALL, SettingsCategoryTab.SCHEMA_LAYOUT),
-        title = "特色功能速览",
-        keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 五笔画 笔画 横竖撇点折 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
-    ) {
-        FeaturedCapabilitiesCard(
-            toolbarOrder = toolbarOrder,
-            englishLetterMode = englishLetterMode,
-            onPinToolToTopFive = pinToolToTopFive,
-            onToggleEnglishLetterMode = onToggleEnglishLetterMode
-        )
-    },
-
     // ==================== CATEGORY 1: 方案与布局 ====================
     SettingsSectionEntry(
         id = "schema_select",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "输入方案",
-        keywords = "输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
+        keywords = "语言切换 中英 日语 language 输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
     ) {
         Gm3SectionCard(title = tr("输入方案", "Input Schema", "入力方式"), icon = NeximeIcons.Globe) {
+            Text(
+                text = tr(
+                    "轻点键盘底行的「中 / En / 日」切换语言，或在工具箱的「语言与方案」中直接选择。",
+                    "Tap 中 / En / 日 on the keyboard to switch languages, or choose one under Language & Input in the toolbox.",
+                    "キーボードの「中 / En / 日」をタップするか、ツールボックスから言語を選べます。"
+                ),
+                color = cs.onSurfaceVariant,
+                fontSize = 13.sp
+            )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 schemaRows.forEach { rowPair ->
                     Row(
@@ -159,8 +152,22 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     },
 
     SettingsSectionEntry(
-        id = "dimensions_position",
+        id = "featured_guide",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
+        title = "特色功能速览",
+        keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 五笔画 笔画 横竖撇点折 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
+    ) {
+        FeaturedCapabilitiesCard(
+            toolbarOrder = toolbarOrder,
+            englishLetterMode = englishLetterMode,
+            onPinToolToTopFive = pinToolToTopFive,
+            onToggleEnglishLetterMode = onToggleEnglishLetterMode
+        )
+    },
+
+    SettingsSectionEntry(
+        id = "dimensions_position",
+        categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
         title = "尺寸与位置",
         keywords = "尺寸 位置 高度 宽度 单手 悬浮 底部间距 避让手势条 手势条 水平偏移 大小 缩放 恢复默认 height width one handed float floating padding offset"
     ) {

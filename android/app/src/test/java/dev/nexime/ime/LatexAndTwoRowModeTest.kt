@@ -49,6 +49,7 @@ class LatexAndTwoRowModeTest {
     private class FeatureCallbacks : NeximeKeyboardCallbacks {
         var englishModeToggles = 0
         var twoRowToggles = 0
+        var chineseScriptToggles = 0
         val asyncCandidateClicks = mutableListOf<Int>()
         val candidateTaps = mutableListOf<Pair<Int, RichCandidate>>()
         val latexCommits = mutableListOf<Triple<String, String, String>>()
@@ -64,6 +65,7 @@ class LatexAndTwoRowModeTest {
         fun reset() {
             englishModeToggles = 0
             twoRowToggles = 0
+            chineseScriptToggles = 0
             asyncCandidateClicks.clear()
             candidateTaps.clear()
             latexCommits.clear()
@@ -188,6 +190,7 @@ class LatexAndTwoRowModeTest {
         override fun onSetKeyboardThemeModeAndPreset(mode: String, preset: String) {}
         override fun onToggleEnglishInputMode() { englishModeToggles++ }
         override fun onToggleTwoRowCandidateMode() { twoRowToggles++ }
+        override fun onToggleChineseScript() { chineseScriptToggles++ }
         override fun onAsyncCandidateClick(index: Int) { asyncCandidateClicks.add(index) }
         override fun onCommitLatexSnippet(beforeCursor: String, afterCursor: String, snippetId: String) {
             latexCommits.add(Triple(beforeCursor, afterCursor, snippetId))
@@ -660,7 +663,7 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun toolbox_rendersAll19ToolsIncludingLatexTwoRowAndEnglishMode() {
+    fun toolbox_rendersAll20ToolsIncludingLatexTwoRowEnglishModeAndChineseScript() {
         val callbacks = FeatureCallbacks()
         val uiState = baseState(overlayPanel = NeximeOverlayPanel.TOOLBOX)
 
@@ -674,13 +677,13 @@ class LatexAndTwoRowModeTest {
         }
         composeRule.waitForIdle()
 
-        val expectedAll19Labels = listOf(
+        val expectedLabels = listOf(
             "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
-            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "英文·词汇", "九键", "悬浮", "方案", "单手", "设置"
+            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "简体中文", "英文·词汇", "九键", "悬浮", "语言与方案", "单手", "设置"
         )
-        assertEquals(19, expectedAll19Labels.size)
+        assertEquals(20, expectedLabels.size)
 
-        for (label in expectedAll19Labels) {
+        for (label in expectedLabels) {
             runCatching { composeRule.onAllNodesWithText(label).onFirst().performScrollTo() }
             composeRule.waitForIdle()
             val nodes = composeRule.onAllNodesWithText(label).fetchSemanticsNodes()
@@ -702,6 +705,10 @@ class LatexAndTwoRowModeTest {
         composeRule.onAllNodesWithContentDescription("双行候选").onFirst().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, callbacks.twoRowToggles)
+
+        composeRule.onAllNodesWithContentDescription("简体中文").onFirst().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, callbacks.chineseScriptToggles)
 
         // Trigger English Word/Letter Mode tool
         composeRule.onAllNodesWithContentDescription("切换英文词汇与字母模式").onFirst().performScrollTo().performClick()
