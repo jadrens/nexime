@@ -108,6 +108,7 @@ fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
         assert!(engine.handle_key(&key(ch as u32), now).handled);
     }
     let initial = engine.handle_key(&key(SYM_RIGHT), now);
+    assert!(!initial.reserve_async_row);
     let token = engine.composition_token().unwrap();
     let cloud = engine
         .publish_async(&token, "cloud_pinyin", candidates("你好"))
@@ -289,7 +290,14 @@ fn injected_prediction_runs_off_thread_and_joins_the_async_row() {
         PluginManager::open(&dir, None),
     );
     let cloud = |_: &str, _: &str, _: &dyn Fn() -> bool| None;
-    let (engine, updates) = Engine::new(pipeline, cloud, Continuation);
+    let (mut engine, updates) = Engine::new(pipeline, cloud, Continuation);
+    let key = KeyEventRequest {
+        ic: "editor".into(),
+        sym: 'n' as u32,
+        ..Default::default()
+    };
+    assert!(!engine.handle_key(&key, 0).reserve_async_row);
+    engine.reset("editor");
     let mut engine = engine.with_inference(Predictor);
     let mut reply = KeyReply::default();
     for ch in "nihao".chars() {
@@ -303,6 +311,9 @@ fn injected_prediction_runs_off_thread_and_joins_the_async_row() {
         );
     }
     let update = updates.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert!(reply.reserve_async_row);
+    assert!(reply.async_candidates.is_empty());
+    assert!(update.reserve_async_row);
     assert_eq!(update.page_candidates, reply.page_candidates);
     assert!(update.ai_refined);
     assert!((update.ai_latency_ms - 12.0).abs() < f64::EPSILON);
@@ -379,13 +390,58 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
         sym,
         ..Default::default()
     };
-    let mut primary = Vec::new();
+    assert!(!engine.handle_key(&key(0), 0).reserve_async_row);
+    let mut initial = KeyReply::default();
     for ch in "nihao".chars() {
-        primary = engine.handle_key(&key(ch as u32), 0).page_candidates;
+        initial = engine.handle_key(&key(ch as u32), 0);
     }
+    assert!(initial.reserve_async_row);
+    assert!(initial.async_candidates.is_empty());
+    assert_eq!(initial.wire_message("key_reply")["reserveAsyncRow"], true);
     let cloud = updates.recv_timeout(Duration::from_secs(3)).unwrap();
-    assert_eq!(cloud.page_candidates, primary);
+    assert_eq!(cloud.page_candidates, initial.page_candidates);
+    assert_eq!(cloud.wire_message("state_update")["reserveAsyncRow"], true);
     assert_eq!(cloud.async_candidates[0].text, "你好");
+    let shift = |sym, is_release| KeyEventRequest {
+        is_release,
+        states: if is_release { MOD_SHIFT } else { 0 },
+        ..key(sym)
+    };
+    for (sym, before, after) in [(SYM_SHIFT_L, -1, 0), (SYM_SHIFT_R, 0, -1)] {
+        let down = engine.handle_key(&shift(sym, false), 100);
+        assert!(!down.handled);
+        assert_eq!(down.async_cursor, before);
+        let up = engine.handle_key(&shift(sym, true), 400);
+        assert!(up.handled);
+        assert!(up.commit.is_empty());
+        assert_eq!(up.preedit, cloud.preedit);
+        assert_eq!(up.sub_mode, cloud.sub_mode);
+        assert_eq!(up.page_candidates, cloud.page_candidates);
+        assert_eq!(up.cursor_in_page, cloud.cursor_in_page);
+        assert_eq!(up.async_cursor, after);
+    }
+    for (press, release, elapsed) in [
+        (SYM_SHIFT_L, SYM_SHIFT_R, 50),
+        (SYM_SHIFT_R, SYM_SHIFT_R, 301),
+    ] {
+        engine.handle_key(&shift(press, false), 500);
+        let up = engine.handle_key(&shift(release, true), 500 + elapsed);
+        assert!(!up.handled);
+        assert_eq!(up.async_cursor, -1);
+        assert_eq!(up.sub_mode, "中");
+    }
+    engine.handle_key(&shift(SYM_SHIFT_L, false), 1000);
+    engine.handle_key(&shift(SYM_SHIFT_R, false), 1010);
+    assert!(!engine.handle_key(&shift(SYM_SHIFT_R, true), 1020).handled);
+    engine.handle_key(&shift(SYM_SHIFT_L, false), 1030);
+    engine.handle_key(
+        &KeyEventRequest {
+            is_release: true,
+            ..key('A' as u32)
+        },
+        1040,
+    );
+    assert!(!engine.handle_key(&shift(SYM_SHIFT_L, true), 1050).handled);
     let message = |id: &str| {
         serde_json::json!({
             "type": "select_candidate", "ic": "editor", "global_index": 0, "asyncId": id,
@@ -398,6 +454,7 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
     assert_eq!(selected["commit"], "你好");
     let continuation = updates.recv_timeout(Duration::from_secs(3)).unwrap();
     assert!(continuation.ai_refined);
+    assert!(!continuation.reserve_async_row);
     assert_eq!(continuation.async_candidates[0].text, "真不错");
     engine.handle_key(&key(SYM_DOWN), 0);
     assert_eq!(engine.handle_key(&key(SYM_RETURN), 0).commit, "真不错");
@@ -406,7 +463,17 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
         ..key(SYM_TAB)
     };
     engine.handle_key(&privacy_change, 0);
+    let private = engine.handle_key(
+        &KeyEventRequest {
+            sym: 'n' as u32,
+            ..privacy_change
+        },
+        0,
+    );
+    assert!(private.visible);
+    assert!(!private.reserve_async_row);
     assert!(updates.recv_timeout(Duration::from_millis(400)).is_err());
+    engine.reset("editor");
     let (reply, _) = dispatch_command(
         &mut engine,
         r#"{"type":"key_event","ic":"editor","key":"n"}"#,
@@ -419,6 +486,17 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
         0,
     );
     assert_eq!(reply["commit"], "n");
+    let placeholder = engine.handle_key(&key('n' as u32), 1100);
+    assert!(placeholder.reserve_async_row && placeholder.async_candidates.is_empty());
+    engine.handle_key(&shift(SYM_SHIFT_L, false), 1110);
+    let english = engine.handle_key(&shift(SYM_SHIFT_L, true), 1150);
+    assert_eq!(english.commit, "n");
+    assert_eq!(english.sub_mode, "En");
+    assert!(!english.reserve_async_row);
+    engine.handle_key(&shift(SYM_SHIFT_R, false), 1200);
+    let chinese = engine.handle_key(&shift(SYM_SHIFT_R, true), 1250);
+    assert_eq!(chinese.sub_mode, "中");
+    assert!(!chinese.reserve_async_row);
     let (reply, quit) = dispatch_command(&mut engine, r#"{"type":"quit"}"#, 0);
     assert!(quit);
     assert_eq!(reply["type"], "ack");

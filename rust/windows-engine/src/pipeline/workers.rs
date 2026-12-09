@@ -51,10 +51,11 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(
-        pipeline: Pipeline,
+        mut pipeline: Pipeline,
         cloud: impl CloudTransport + Send + 'static,
         transport: impl Transport + 'static,
     ) -> (Self, Receiver<KeyReply>) {
+        pipeline.cloud_available = true;
         let pipeline = Arc::new(Mutex::new(pipeline));
         let cloud_epoch = Arc::new(AtomicU64::new(0));
         let (queue, tasks) = mpsc::channel();
@@ -144,6 +145,7 @@ impl Engine {
                 }
             }
         }));
+        self.pipeline.lock().unwrap().inference_available = true;
         self
     }
 

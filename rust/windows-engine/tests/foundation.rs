@@ -54,6 +54,12 @@ fn matches_named_pipe_wire_defaults() {
     .wire_message("key_reply");
     assert_eq!(wire["type"], "key_reply");
     assert_eq!(wire["asyncCursor"], -1);
+    assert_eq!(wire["reserveAsyncRow"], false);
+    assert!(
+        !serde_json::from_value::<KeyReply>(json!({}))
+            .unwrap()
+            .reserve_async_row
+    );
     assert_eq!(wire["candidates"][0]["consumedSyllables"], 2);
     assert!(wire["candidates"][0].get("action").is_none());
     assert!(wire.get("cursor").is_none());
