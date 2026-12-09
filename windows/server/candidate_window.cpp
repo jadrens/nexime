@@ -800,9 +800,6 @@ void CandidateWindow::render() {
     }
 
     if ((state_.reserve_async_row || !state_.async_candidates.empty()) && fmt_comment_) {
-        brush_->SetColor(pal.divider);
-        const float y = layout_.async_label_rect.top - 2.0f * s;
-        rt_->DrawLine(D2D1::Point2F(10.0f * s, y), D2D1::Point2F(layout_.dip_w - 10.0f * s, y), brush_);
         brush_->SetColor(state_.async_cursor >= 0 ? pal.accent : pal.text_secondary);
         fmt_comment_->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         const wchar_t *label = state_.async_candidates.empty() ? L"\u2026" :
