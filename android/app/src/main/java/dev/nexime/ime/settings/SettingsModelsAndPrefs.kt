@@ -246,8 +246,9 @@ internal val VOICE_ASR_PRESETS: List<VoiceAsrPreset> = listOf(
 )
 
 internal val VOICE_BACKEND_OPTIONS: List<Pair<String, String>> = listOf(
-    VoiceAsrConfig.BACKEND_AUTO to "自动",
+    VoiceAsrConfig.BACKEND_EXAPI to "NexIME（默认）",
     VoiceAsrConfig.BACKEND_API to "自定义 API",
+    VoiceAsrConfig.BACKEND_AUTO to "自动备用",
     VoiceAsrConfig.BACKEND_SYSTEM to "系统语音"
 )
 
@@ -605,7 +606,7 @@ internal class SettingsHostState(
     var voiceBackendMode by run {
         mutableStateOf(
             VoiceAsrConfig.normalizeBackendMode(
-                prefs.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_AUTO)
+                prefs.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_EXAPI)
             )
         )
     }
@@ -997,7 +998,7 @@ internal class SettingsHostState(
             }
             PREF_VOICE_BACKEND_MODE -> {
                 voiceBackendMode = VoiceAsrConfig.normalizeBackendMode(
-                    sp.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_AUTO)
+                    sp.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_EXAPI)
                 )
             }
             PREF_VOICE_API_FORMAT -> {
@@ -1144,7 +1145,7 @@ internal class SettingsHostState(
                     LlmNextWordEngine.DEFAULT_MODEL
                 ) ?: LlmNextWordEngine.DEFAULT_MODEL
                 voiceBackendMode = VoiceAsrConfig.normalizeBackendMode(
-                    sp.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_AUTO)
+                    sp.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_EXAPI)
                 )
                 voiceApiFormat = VoiceAsrConfig.normalizeApiFormat(
                     sp.getString(PREF_VOICE_API_FORMAT, VoiceAsrConfig.FORMAT_WHISPER)
