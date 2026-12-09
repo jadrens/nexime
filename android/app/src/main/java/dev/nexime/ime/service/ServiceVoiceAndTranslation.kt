@@ -478,7 +478,7 @@ internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStart() {
     if (rawInput.isNotEmpty()) {
         clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
     }
-    voiceController.startListening(isImeVisible = { isInputViewShown })
+    voiceController.startListening(isImeVisible = { isInputViewShown && !isPrivacyHardened })
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStop(cancelled: Boolean) {

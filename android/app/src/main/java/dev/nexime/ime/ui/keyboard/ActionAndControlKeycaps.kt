@@ -595,7 +595,7 @@ internal fun NeximeBackspaceKey(
  * - Separate `activationSlopPx = 20.dp` and `cursorStepPx = 10.dp`
  * - Boundary-aware cursor haptic via `onSpaceCursorMoveResult(delta)` (zero vibration at text ends!)
  * - Subtle `◀` / `▶` trackpad arrows while scrubbing & `NeximeIcons.Incognito` watermark in Incognito mode
- * - `450ms` long-press opening language picker while cleanly suppressing space commit
+ * - `320ms` hold to dictate; release to recognize or slide up to cancel without committing a space
  */
 @Composable
 internal fun NeximeSpacebarKey(
@@ -609,6 +609,7 @@ internal fun NeximeSpacebarKey(
     val resetEpoch = LocalGestureResetEpoch.current
     val density = LocalDensity.current
     val spaceCd = stringResource(R.string.cd_key_space)
+    val voiceCd = stringResource(R.string.cd_key_voice)
     val activationSlopPx = remember(density) { with(density) { 20.dp.toPx().coerceAtLeast(1f) } }
     val cursorStepPx = remember(density) { with(density) { 10.dp.toPx().coerceAtLeast(1f) } }
 
@@ -643,10 +644,12 @@ internal fun NeximeSpacebarKey(
                     currentCallbacks.value.onSpaceTap()
                     true
                 }
-                onLongClick(label = spaceCd) {
-                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                    currentCallbacks.value.onSpaceVoiceHoldStart()
-                    true
+                if (!isIncognito) {
+                    onLongClick(label = voiceCd) {
+                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                        currentCallbacks.value.onVoiceMicTap()
+                        true
+                    }
                 }
             }
             .pointerInput(activationSlopPx, cursorStepPx, voiceCancelSlopPx, resetEpoch) {
@@ -816,6 +819,16 @@ internal fun NeximeSpacebarKey(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .padding(end = 10.dp)
+                    )
+                } else if (!isIncognito) {
+                    Icon(
+                        imageVector = NeximeIcons.Mic,
+                        contentDescription = null,
+                        tint = colors.keyHintLabel.copy(alpha = 0.75f),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 8.dp)
+                            .size(12.dp)
                     )
                 }
 
