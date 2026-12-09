@@ -1,5 +1,6 @@
 use nexime_windows_engine::{
     config::UserConfig,
+    inference::{Inference, Prediction, PredictionRequest},
     lexicon::LexiconPaths,
     llm_next_suggest::{HttpRequest, HttpResponse, Transport},
     pipe::dispatch_command,
@@ -195,6 +196,67 @@ impl Transport for Continuation {
             ..Default::default()
         }
     }
+}
+
+struct Predictor;
+
+impl Inference for Predictor {
+    fn wake(&mut self) {}
+
+    fn predict(
+        &mut self,
+        request: &PredictionRequest,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Option<Prediction> {
+        assert!(!cancelled());
+        assert_eq!(request.schema_id, "quanpin");
+        assert_eq!(request.raw_pinyin, "ni'hao");
+        Some(Prediction {
+            candidates: vec!["invalid".into(), "你好".into()],
+            latency_ms: 12.0,
+        })
+    }
+}
+
+#[test]
+fn injected_prediction_runs_off_thread_and_joins_the_async_row() {
+    let dir = env::temp_dir().join(format!("nexime-windows-inference-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut config = UserConfig {
+        schema_id: "quanpin".into(),
+        ai_debounce_ms: 100,
+        ..Default::default()
+    };
+    config.cloud_pinyin.enabled = false;
+    let pipeline = Pipeline::new(
+        config,
+        &LexiconPaths::default(),
+        UserDict::default(),
+        PluginManager::open(&dir, None),
+    );
+    let cloud = |_: &str, _: &str, _: &dyn Fn() -> bool| None;
+    let (engine, updates) = Engine::new(pipeline, cloud, Continuation);
+    let mut engine = engine.with_inference(Predictor);
+    let mut reply = KeyReply::default();
+    for ch in "nihao".chars() {
+        reply = engine.handle_key(
+            &KeyEventRequest {
+                ic: "editor".into(),
+                sym: ch as u32,
+                ..Default::default()
+            },
+            0,
+        );
+    }
+    let update = updates.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(update.page_candidates, reply.page_candidates);
+    assert!(update.ai_refined);
+    assert!((update.ai_latency_ms - 12.0).abs() < f64::EPSILON);
+    assert_eq!(update.async_candidates.len(), 1);
+    assert_eq!(update.async_candidates[0].text, "你好");
+    assert_eq!(update.async_candidates[0].source, "qwen_daemon");
+    drop(engine);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[cfg(windows)]

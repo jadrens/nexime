@@ -11,6 +11,7 @@ use std::{
 use crate::{
     chinese_script::normalize_candidate_script,
     cloud_pinyin::{lookup_cloud_pinyin, CloudTransport},
+    inference::{Inference, PredictionRequest},
     llm_next_suggest::{AsyncSuggestions, LlmNextSuggester, Transport},
     protocol::{CandidateItem, KeyEventRequest, KeyReply},
     schemas::{get_schema, has_schema},
@@ -28,11 +29,21 @@ struct CloudTask {
     delimited: bool,
 }
 
+struct InferenceTask {
+    token: CompositionToken,
+    epoch: u64,
+    due: Instant,
+    request: PredictionRequest,
+    syllables: i32,
+}
+
 pub struct Engine {
     pipeline: Arc<Mutex<Pipeline>>,
     cloud_epoch: Arc<AtomicU64>,
     cloud_queue: Option<Sender<Option<CloudTask>>>,
     cloud_worker: Option<JoinHandle<()>>,
+    inference_queue: Option<Sender<Option<InferenceTask>>>,
+    inference_worker: Option<JoinHandle<()>>,
     llm: Arc<LlmNextSuggester>,
     llm_worker: AsyncSuggestions,
     updates: Sender<KeyReply>,
@@ -60,6 +71,8 @@ impl Engine {
                 cloud_epoch,
                 cloud_queue: Some(queue),
                 cloud_worker: Some(cloud_worker),
+                inference_queue: None,
+                inference_worker: None,
                 llm_worker: AsyncSuggestions::new(llm.clone()),
                 llm,
                 updates,
@@ -71,6 +84,67 @@ impl Engine {
     #[cfg(windows)]
     pub fn winhttp(pipeline: Pipeline) -> (Self, Receiver<KeyReply>) {
         Self::new(pipeline, crate::winhttp::WinHttp, crate::winhttp::WinHttp)
+    }
+
+    pub fn with_inference(mut self, mut inference: impl Inference + 'static) -> Self {
+        self.cancel_workers();
+        self.inference_queue.take();
+        if let Some(worker) = self.inference_worker.take() {
+            let _ = worker.join();
+        }
+        let (queue, tasks) = mpsc::channel();
+        let (pipeline, epoch, updates) = (
+            self.pipeline.clone(),
+            self.cloud_epoch.clone(),
+            self.updates.clone(),
+        );
+        self.inference_queue = Some(queue);
+        self.inference_worker = Some(thread::spawn(move || {
+            while let Some(task) = debounced_task(&tasks, |task: &InferenceTask| task.due) {
+                let cancelled = || epoch.load(Ordering::Acquire) != task.epoch;
+                if cancelled() {
+                    continue;
+                }
+                let Some(prediction) = inference.predict(&task.request, &cancelled) else {
+                    continue;
+                };
+                if cancelled() {
+                    continue;
+                }
+                let candidates: Vec<_> = prediction
+                    .candidates
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(_, text)| {
+                        !text.is_empty() && !text.bytes().any(|b| b.is_ascii_alphabetic())
+                    })
+                    .map(|(i, text)| CandidateItem {
+                        id: format!("qwen_{}_{i}", task.epoch),
+                        text,
+                        comment: "AI".into(),
+                        badge: "AI".into(),
+                        score: 205.0 - i as f64,
+                        consumed_syllables: task.syllables,
+                        ..Default::default()
+                    })
+                    .collect();
+                if candidates.is_empty() {
+                    continue;
+                }
+                let mut pipeline = pipeline.lock().unwrap();
+                if !cancelled() {
+                    if let Some(reply) = pipeline.publish_result(
+                        &task.token,
+                        "qwen_daemon",
+                        candidates,
+                        prediction.latency_ms,
+                    ) {
+                        let _ = updates.send(reply);
+                    }
+                }
+            }
+        }));
+        self
     }
 
     pub fn handle_key(&mut self, request: &KeyEventRequest, now_ms: u64) -> KeyReply {
@@ -189,6 +263,9 @@ impl Engine {
         if let Some(queue) = &self.cloud_queue {
             let _ = queue.send(None);
         }
+        if let Some(queue) = &self.inference_queue {
+            let _ = queue.send(None);
+        }
         self.llm_worker.cancel();
         epoch
     }
@@ -197,6 +274,56 @@ impl Engine {
         let session = &pipeline.sessions[&token.ic];
         let input = &session.compose.expanded;
         if !token.raw.is_empty() {
+            if let Some(queue) = &self.inference_queue {
+                let syllables = input.syllables.len() as i32;
+                let cfg = &pipeline.config;
+                if cfg.ai_enabled
+                    && syllables >= 2
+                    && !token.raw.contains(['[', '`'])
+                    && !input.aux_filter.as_ref().is_some_and(|aux| !aux.is_empty())
+                {
+                    let request = PredictionRequest {
+                        context: session
+                            .context
+                            .effective(&pipeline.rolling_context, &session.compose.partial_text),
+                        raw_pinyin: input.syllables.join("'"),
+                        schema_id: match cfg.schema_id.as_str() {
+                            "quanpin" => "quanpin",
+                            "xiaohe" | "moqi" => "xiaohe",
+                            "ziranma" => "ziranma",
+                            _ => "microsoft",
+                        }
+                        .into(),
+                        top_k: 5,
+                        use_hybrid: true,
+                        typo_tolerant: cfg.typo_tolerant,
+                        hint_candidates: session
+                            .compose
+                            .primary
+                            .iter()
+                            .filter(|candidate| {
+                                !matches!(
+                                    candidate.source.as_str(),
+                                    "raw_fallback" | "single_chars"
+                                ) && (candidate.consumed_syllables <= 0
+                                    || candidate.consumed_syllables >= syllables)
+                                    && !candidate.text.is_empty()
+                                    && !candidate.text.bytes().any(|b| b.is_ascii_alphabetic())
+                            })
+                            .take(3)
+                            .map(|c| c.text.clone())
+                            .collect(),
+                    };
+                    let _ = queue.send(Some(InferenceTask {
+                        token: token.clone(),
+                        epoch,
+                        due: Instant::now()
+                            + Duration::from_millis(cfg.ai_debounce_ms.max(0) as u64),
+                        request,
+                        syllables,
+                    }));
+                }
+            }
             if pipeline.config.cloud_pinyin.enabled && pipeline.cloud_eligible(input) {
                 let delimited = input.is_shuangpin
                     || token.raw.contains('\'')
@@ -260,8 +387,34 @@ impl Drop for Engine {
     fn drop(&mut self) {
         self.cancel_workers();
         self.cloud_queue.take();
+        self.inference_queue.take();
         if let Some(worker) = self.cloud_worker.take() {
             let _ = worker.join();
+        }
+        if let Some(worker) = self.inference_worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn debounced_task<T>(tasks: &Receiver<Option<T>>, deadline: impl Fn(&T) -> Instant) -> Option<T> {
+    let mut next = None;
+    loop {
+        let task = match next.take() {
+            Some(task) => task,
+            None => match tasks.recv() {
+                Ok(Some(task)) => task,
+                Ok(None) => continue,
+                Err(_) => return None,
+            },
+        };
+        match tasks.recv_timeout(deadline(&task).saturating_duration_since(Instant::now())) {
+            Ok(replacement) => {
+                next = replacement;
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) => return Some(task),
         }
     }
 }
@@ -273,24 +426,7 @@ fn run_cloud(
     updates: &Sender<KeyReply>,
     transport: &dyn CloudTransport,
 ) {
-    let mut next = None;
-    loop {
-        let task: CloudTask = match next.take() {
-            Some(task) => task,
-            None => match tasks.recv() {
-                Ok(Some(task)) => task,
-                Ok(None) => continue,
-                Err(_) => return,
-            },
-        };
-        match tasks.recv_timeout(task.due.saturating_duration_since(Instant::now())) {
-            Ok(replacement) => {
-                next = replacement;
-                continue;
-            }
-            Err(RecvTimeoutError::Disconnected) => return,
-            Err(RecvTimeoutError::Timeout) => {}
-        }
+    while let Some(task) = debounced_task(tasks, |task| task.due) {
         let cancelled = || epoch.load(Ordering::Acquire) != task.epoch;
         let words = lookup_cloud_pinyin(
             transport,
