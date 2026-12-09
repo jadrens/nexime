@@ -103,7 +103,7 @@ bool LlamaPinyinEngine::load_model_locked() {
     llama_model_params mparams = llama_model_default_params();
     ggml_backend_dev_t cpu_only_devices[] = {nullptr};
     mparams.n_gpu_layers = cfg_.n_gpu_layers;
-    mparams.use_extra_bufts = true;
+    mparams.use_extra_bufts = cfg_.n_gpu_layers != 0;
     if (cfg_.n_gpu_layers == 0) {
         mparams.devices = cpu_only_devices;
         set_cpu_mmap(mparams);
