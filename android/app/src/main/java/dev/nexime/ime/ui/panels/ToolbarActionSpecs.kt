@@ -164,8 +164,7 @@ internal fun resolveToolbarToolVisual(
     state: NeximeUiState
 ): ToolbarToolVisual? {
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
-    val isT9Active = state.layer == NeximeLayer.T9 ||
-        (!state.englishMode && state.schema.type == SchemaType.T9)
+    val isT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
     return when (toolId) {
         "clipboard" -> ToolbarToolVisual(
             id = "clipboard",

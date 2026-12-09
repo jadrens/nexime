@@ -84,14 +84,14 @@ private fun quickThemeSwatchAccent(preset: NeximeColorPreset, isDark: Boolean): 
     NeximeColorPreset.SAGE -> if (isDark) Color(0xFF8CD6B5) else Color(0xFF1C6B50)
     NeximeColorPreset.ROSE -> if (isDark) Color(0xFFFFB1C8) else Color(0xFF9C3B5C)
     NeximeColorPreset.SAND -> if (isDark) Color(0xFFE9C37E) else Color(0xFF835B1A)
+    NeximeColorPreset.SLATE -> if (isDark) Color(0xFFD5D7DB) else Color(0xFF1A1C1E)
 }
 
 /**
  * In-keyboard Quick Theme & Skin Picker (`快捷换肤`) Panel:
  * - Light/Dark/System 3-way pill selector
  * - Key borders instant toggle
- * - Live color-swatch cards for all 6 [NeximeColorPreset] options
- * - Adapts to 6x1 in compact landscape and 3x2 in portrait with verticalScroll safety net.
+ * - Live color-swatch cards for all [NeximeColorPreset] options
  */
 @Composable
 fun NeximeQuickThemePanel(
@@ -291,9 +291,8 @@ fun NeximeQuickThemePanel(
                     }
                 }
 
-                // 6 Color Preset Swatch Cards (6x1 in landscape, 3x2 in portrait)
                 val presetRows = remember(useSingleRowLandscape) {
-                    NeximeColorPreset.entries.chunked(if (useSingleRowLandscape) 6 else 3)
+                    NeximeColorPreset.entries.chunked(if (useSingleRowLandscape) 4 else 3)
                 }
                 val cardHeight = if (useSingleRowLandscape) 46.dp else if (isCompact) 40.dp else 48.dp
 

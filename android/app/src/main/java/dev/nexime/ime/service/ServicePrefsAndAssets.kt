@@ -91,6 +91,8 @@ import dev.nexime.ime.NeximeInputMethodService.Companion.KAOMOJI_PREF_DELIM
 import dev.nexime.ime.NeximeInputMethodService.Companion.MAX_RECENT_EMOJIS
 import dev.nexime.ime.NeximeInputMethodService.Companion.MAX_RECENT_KAOMOJI
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREFS_NAME
+import dev.nexime.ime.NeximeInputMethodService.Companion.DEFAULT_BOTTOM_PADDING_DP
+import dev.nexime.ime.NeximeInputMethodService.Companion.DEFAULT_INLINE_COMPOSING
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_BOTTOM_PADDING_DP
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_EXTERNAL_DICT_EPOCH
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_FLOATING_OFFSET_X_DP
@@ -242,9 +244,8 @@ internal fun NeximeInputMethodService.applySelectedSchemaId(requestedSchemaId: S
     schemaId = nextSchema
     if ((englishMode || japaneseMode) && isT9CapableInputMode(inputMode)) {
         inputLanguage = NeximeInputLanguage.CHINESE
-        englishMode = false
         if (inputMode == NeximeInputMode.NORMAL) {
-            userPreferredEnglishMode = false
+            userPreferredInputLanguage = NeximeInputLanguage.CHINESE
         }
     }
     val schemaDef = ShuangpinDecoder.getSchema(nextSchema)
@@ -493,8 +494,8 @@ internal fun NeximeInputMethodService.performServiceOnCreate() {
     }.getOrNull()
     if (initialSubtype != null) {
         val initEn = isSubtypeEnglish(initialSubtype)
-        userPreferredEnglishMode = initEn
-        englishMode = initEn
+        inputLanguage = if (initEn) NeximeInputLanguage.ENGLISH else NeximeInputLanguage.CHINESE
+        userPreferredInputLanguage = inputLanguage
     }
 
     val unlocked = isUserUnlocked()
@@ -635,7 +636,7 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
     if (prevSchema != schemaId) {
         val nextSchemaType = ShuangpinDecoder.getSchema(schemaId).type
         if (currentLayer != NeximeLayer.DIGIT) {
-            currentLayer = if (nextSchemaType == SchemaType.T9 && !englishMode && isT9CapableInputMode(inputMode)) {
+            currentLayer = if (usesChineseT9(inputLanguage, inputMode, NeximeLayer.PRIME, nextSchemaType)) {
                 NeximeLayer.T9
             } else if (currentLayer == NeximeLayer.T9) {
                 NeximeLayer.PRIME
@@ -655,7 +656,7 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
     hapticEnabled = sp.getBoolean(PREF_HAPTIC_ENABLED, true)
     showNumberRow = sp.getBoolean(PREF_SHOW_NUMBER_ROW, false)
     showShuangpinHints = sp.getBoolean(PREF_SHOW_SHUANGPIN_HINTS, false)
-    bottomPaddingDp = sp.getInt(PREF_BOTTOM_PADDING_DP, 24).coerceIn(0, 96)
+    bottomPaddingDp = sp.getInt(PREF_BOTTOM_PADDING_DP, DEFAULT_BOTTOM_PADDING_DP).coerceIn(0, 96)
     respectNavBarInset = sp.getBoolean(PREF_RESPECT_NAV_BAR_INSET, true)
     keyboardHeightPercent = sp.getInt(PREF_KEYBOARD_HEIGHT_PERCENT, 100).coerceIn(75, 130)
     keyboardWidthPercent = sp.getInt(PREF_KEYBOARD_WIDTH_PERCENT, 100).coerceIn(72, 100)
@@ -842,7 +843,7 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
         )
     }
 
-    val nextInline = sp.getBoolean(PREF_INLINE_COMPOSING, false)
+    val nextInline = sp.getBoolean(PREF_INLINE_COMPOSING, DEFAULT_INLINE_COMPOSING)
     if (!englishMode) {
         if (inlineComposing && !nextInline && hadInlineComposingInEditor) {
             clearEditorInlineComposing(currentInputConnection)
@@ -1023,17 +1024,12 @@ internal fun NeximeInputMethodService.applyEditorInfoState(info: EditorInfo?, re
     allowAutoCapFlag = profile.allowAutoCap
     allowAutocorrectFlag = profile.allowAutocorrect
 
-    englishMode = when (detectedMode) {
-        NeximeInputMode.PASSWORD,
-        NeximeInputMode.EMAIL,
-        NeximeInputMode.URI -> true
-        NeximeInputMode.NORMAL -> userPreferredEnglishMode
-    }
+    inputLanguage = resolveEditorInputLanguage(detectedMode, userPreferredInputLanguage)
 
     val activeSchemaType = ShuangpinDecoder.getSchema(schemaId).type
     currentLayer = when {
         profile.startInDigitLayer -> NeximeLayer.DIGIT
-        !englishMode && detectedMode == NeximeInputMode.NORMAL && activeSchemaType == SchemaType.T9 ->
+        usesChineseT9(inputLanguage, detectedMode, NeximeLayer.PRIME, activeSchemaType) ->
             NeximeLayer.T9
         else -> NeximeLayer.PRIME
     }

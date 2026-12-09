@@ -288,9 +288,7 @@ fun NeximeToolboxPanel(
             }
 
         if (!reorderMode) {
-            // Responsive Icon-First Feature Grid (19 tools, scrollable 4-col portrait / 6-col landscape)
-            val isT9Active = state.layer == NeximeLayer.T9 ||
-                (!state.englishMode && state.schema.type == SchemaType.T9)
+            val isT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
             val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
             val toolHandwritingCd = stringResource(R.string.cd_tool_handwriting)
             val toolQuickPhrasesCd = stringResource(R.string.cd_tool_quick_phrases)
@@ -432,6 +430,15 @@ fun NeximeToolboxPanel(
                     }
                 ),
                 ToolboxTileSpec(
+                    icon = NeximeIcons.Globe,
+                    title = if (state.traditionalChinese) "繁體中文" else "简体中文",
+                    highlighted = state.traditionalChinese,
+                    onClick = {
+                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                        callbacks.onToggleChineseScript()
+                    }
+                ),
+                ToolboxTileSpec(
                     icon = NeximeIcons.EnglishModeAbc,
                     title = toolEnModeTitle,
                     contentDescription = toolEnModeCd,
@@ -464,7 +471,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.Globe,
-                    title = "方案",
+                    title = "语言与方案",
                     highlighted = false,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -846,4 +853,3 @@ private fun ToolboxFeatureTile(
         }
     }
 }
-

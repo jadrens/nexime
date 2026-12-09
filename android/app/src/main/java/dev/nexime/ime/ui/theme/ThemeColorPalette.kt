@@ -23,7 +23,8 @@ enum class NeximeColorPreset(val id: String, val label: String) {
     AMOLED_BLACK("amoled_black", "纯黑护眼"),
     SAGE("sage", "青黛绿"),
     ROSE("rose", "暮光粉"),
-    SAND("sand", "暖沙金");
+    SAND("sand", "暖沙金"),
+    SLATE("slate", "岩灰");
 
     companion object {
         fun fromId(id: String?): NeximeColorPreset {
@@ -473,6 +474,19 @@ fun resolveStaticThemePalette(
     val base = when (preset) {
         NeximeColorPreset.AMOLED_BLACK ->
             if (useDark || !forceLightOverride) StaticNeximeAmoledDarkPalette else StaticNeximeAmoledLightPalette
+        NeximeColorPreset.SLATE ->
+            if (useDark) StaticNeximeAmoledDarkPalette.copy(
+                keyboardBg = Color(0xFF252629),
+                headerBg = Color(0xFF252629),
+                modifierActiveBg = Color(0xFFD5D7DB),
+                modifierActiveContent = Color(0xFF242528),
+                actionKeyBg = Color(0xFFD5D7DB),
+                actionKeyPressedBg = Color(0xFFF0F1F3),
+                actionKeyContent = Color(0xFF242528),
+                candidateHighlightText = Color(0xFFF0F1F3),
+                popupSelectedBg = Color(0xFFD5D7DB),
+                popupSelectedText = Color(0xFF242528)
+            ) else StaticNeximeAmoledLightPalette
         NeximeColorPreset.SAGE ->
             if (useDark) StaticNeximeSageDarkPalette else StaticNeximeSageLightPalette
         NeximeColorPreset.ROSE ->
@@ -620,4 +634,3 @@ fun rememberNeximePalette(
     showKeyBorders = showKeyBorders,
     isIncognito = isIncognito
 )
-

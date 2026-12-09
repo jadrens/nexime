@@ -128,6 +128,7 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 overlayPanel = overlayPanel,
                 englishMode = englishMode,
                 inputLanguage = inputLanguage,
+                traditionalChinese = traditionalChinese,
                 shiftState = shiftState,
                 editorAction = editorAction,
                 inputMode = inputMode,
@@ -588,7 +589,6 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         lastCommitWasAutoSpace = false
         val nextEnglish = language == NeximeInputLanguage.ENGLISH
         inputLanguage = language
-        englishMode = nextEnglish
         if (language == NeximeInputLanguage.JAPANESE) {
             val appCtx = applicationContext
             mainScope.launch(lexiconQueryDispatcher) {
@@ -596,7 +596,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             }
         }
         if (inputMode == NeximeInputMode.NORMAL) {
-            userPreferredEnglishMode = nextEnglish
+            userPreferredInputLanguage = language
         }
         if (isVoiceControllerInitialized) {
             voiceController.updateConfiguration(
@@ -612,7 +612,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         singleCharToneFilter = 0
         candidateLengthFilter = 0
         overlayPanel = NeximeOverlayPanel.NONE
-        currentLayer = if (language == NeximeInputLanguage.CHINESE && isT9CapableInputMode(inputMode) && ShuangpinDecoder.getSchema(schemaId).type == SchemaType.T9) {
+        currentLayer = if (usesChineseT9(language, inputMode, NeximeLayer.PRIME, ShuangpinDecoder.getSchema(schemaId).type)) {
             NeximeLayer.T9
         } else {
             NeximeLayer.PRIME
@@ -633,9 +633,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         }
         val resolvedLayer = if (
             layer == NeximeLayer.PRIME &&
-            !englishMode &&
-            isT9CapableInputMode(inputMode) &&
-            ShuangpinDecoder.getSchema(schemaId).type == SchemaType.T9
+            usesChineseT9(inputLanguage, inputMode, layer, ShuangpinDecoder.getSchema(schemaId).type)
         ) {
             NeximeLayer.T9
         } else {
@@ -1054,6 +1052,10 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onCommitKaomoji(kaomoji: String) = handleCallbackOnCommitKaomoji(kaomoji)
     override fun onCommitBigBangText(text: String) = handleCallbackOnCommitBigBangText(text)
     override fun onToggleEnglishInputMode() = handleCallbackOnToggleEnglishInputMode()
+    override fun onToggleChineseScript() {
+        prefs.edit().putBoolean(NeximeInputMethodService.PREF_TRADITIONAL_CHINESE, !traditionalChinese).apply()
+    }
+
     override fun onToggleTwoRowCandidateMode() = handleCallbackOnToggleTwoRowCandidateMode()
     override fun onAsyncCandidateClick(index: Int) = handleCallbackOnAsyncCandidateClick(index)
     override fun onDismissLatexReturnChip() = handleCallbackOnDismissLatexReturnChip()

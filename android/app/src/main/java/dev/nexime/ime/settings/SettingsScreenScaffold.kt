@@ -1,5 +1,6 @@
 package dev.nexime.ime
 
+import androidx.activity.compose.BackHandler
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -496,7 +498,7 @@ internal fun NeximeSettingsScreen(
     val clearUserDictCd = stringResource(R.string.cd_clear_user_dict)
     val schemaRows = remember { ShuangpinDecoder.SCHEMAS.values.toList().chunked(2) }
     val fuzzyRows = remember { FUZZY_PAIR_SPECS.chunked(3) }
-    val presetRows = remember { NeximeColorPreset.entries.chunked(3) }
+    val presetRows = remember { NeximeColorPreset.entries.chunked(2) }
     val fancyRows = remember { FancyTextStyle.entries.chunked(2) }
 
     var activeCategory by rememberSaveable { mutableStateOf(SettingsCategoryTab.ALL) }
@@ -805,7 +807,7 @@ internal fun NeximeSettingsScreen(
         addAll(screenScope.buildOnboardingAndSchemaSections())
         addAll(screenScope.buildAppearanceAndFeelSections())
         addAll(screenScope.buildCorrectionAndDictSections())
-        addAll(screenScope.buildClipboardAndVoiceSections())
+        addAll(screenScope.buildClipboardAndVoiceSections().sortedBy { it.id != "voice_api" })
     }
 
     val searchTokens = remember(searchQuery) {
@@ -820,8 +822,6 @@ internal fun NeximeSettingsScreen(
     val visibleSections = remember(allSections, activeCategory, searchTokens) {
         if (searchTokens.isNotEmpty()) {
             allSections.filter { entry -> matchesSettingsSearch(searchTokens, entry) }
-        } else if (activeCategory == SettingsCategoryTab.ALL) {
-            allSections
         } else {
             allSections.filter { entry -> activeCategory in entry.categories }
         }
@@ -833,7 +833,9 @@ internal fun NeximeSettingsScreen(
         if (deepLinkEpoch > 0) {
             val (targetTab, targetSecId) = resolveDeepLinkTarget(deepLinkCategory, deepLinkSection)
             searchQuery = ""
-            activeCategory = targetTab
+            activeCategory = if (targetTab == SettingsCategoryTab.ALL && targetSecId != null) {
+                allSections.firstOrNull { it.id == targetSecId }?.categories?.firstOrNull() ?: targetTab
+            } else targetTab
             if (targetSecId != null) {
                 pendingScrollSectionId = targetSecId
             } else {
@@ -847,77 +849,47 @@ internal fun NeximeSettingsScreen(
         val idx = visibleSectionIds.indexOf(targetSecId)
         if (idx >= 0) {
             pendingScrollSectionId = null
-            lazyListState.animateScrollToItem(idx)
+            lazyListState.animateScrollToItem(idx + if (activeCategory == SettingsCategoryTab.ALL) 1 else 0)
         }
     }
 
     @Composable
     fun PreviewContent() {
-        MiniatureKeyboardPreview(
-            selectedSchema = selectedSchema,
-            themeMode = themeMode,
-            colorPreset = colorPreset,
-            showKeyBorders = showKeyBorders,
-            showNumberRow = showNumberRow,
-            showShuangpinHints = showShuangpinHints,
-            inlineComposing = inlineComposing,
-            twoRowCandidateMode = twoRowCandidateMode,
-            flickUpEnabled = flickUpEnabled,
-            englishLetterMode = englishLetterMode,
-            fancyTextStyleId = fancyTextStyleId,
-            t9PunctOrder = t9PunctOrder,
-            keyboardHeightPercent = keyboardHeightPercent,
-            keyboardWidthPercent = keyboardWidthPercent,
-            keyboardOffsetXDp = keyboardOffsetXDp,
-            bottomPaddingDp = bottomPaddingDp,
-            oneHandedMode = oneHandedMode,
-            floatingMode = floatingMode,
-            toolbarOrder = toolbarOrder,
-            respectNavBarInset = respectNavBarInset,
+        SettingsKeyboardPreview(
+            state = NeximeUiState(
+                schema = ShuangpinDecoder.getSchema(selectedSchema),
+                themeMode = themeMode,
+                colorPreset = colorPreset,
+                showKeyBorders = showKeyBorders,
+                showNumberRow = showNumberRow,
+                showShuangpinHints = showShuangpinHints,
+                inlineComposing = inlineComposing,
+                twoRowCandidateMode = twoRowCandidateMode,
+                flickUpEnabled = flickUpEnabled,
+                englishLetterMode = englishLetterMode,
+                fancyTextStyle = FancyTextStyle.fromId(fancyTextStyleId),
+                t9IdlePunctuations = t9PunctOrder,
+                keyboardHeightPercent = keyboardHeightPercent,
+                keyboardWidthPercent = keyboardWidthPercent,
+                keyboardOffsetXDp = keyboardOffsetXDp,
+                bottomPaddingDp = bottomPaddingDp,
+                oneHandedMode = oneHandedMode,
+                floatingMode = floatingMode,
+                toolbarOrder = toolbarOrder,
+                respectNavBarInset = respectNavBarInset
+            ),
             forceIdleHeaderEpoch = forceIdleHeaderEpoch
         )
     }
 
-    @Composable
-    fun CategoryTabsRow(modifier: Modifier = Modifier) {
-        val uiLang = currentUiLang()
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(cs.surfaceContainerLow)
-                .padding(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SettingsCategoryTab.entries.forEach { tab ->
-                val selected = !isSearching && activeCategory == tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (selected) cs.primaryContainer else Color.Transparent)
-                        .clickable {
-                            if (isSearching) {
-                                searchQuery = ""
-                            }
-                            activeCategory = tab
-                            scope.launch { lazyListState.scrollToItem(0) }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tab.localizedLabel(uiLang),
-                        color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        fontSize = 12.5.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+    fun openPage(page: SettingsCategoryTab) {
+        searchQuery = ""
+        activeCategory = page
+        scope.launch { lazyListState.scrollToItem(0) }
+    }
+
+    BackHandler(enabled = activeCategory != SettingsCategoryTab.ALL) {
+        openPage(SettingsCategoryTab.ALL)
     }
 
     @Composable
@@ -928,6 +900,28 @@ internal fun NeximeSettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (activeCategory == SettingsCategoryTab.ALL && !isSearching) {
+                item(key = "settings_navigation") {
+                    Gm3SectionCard {
+                        Column {
+                            SettingsCategoryTab.entries.filter { it != SettingsCategoryTab.ALL }.forEach { page ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            openPage(page)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(page.localizedLabel(currentUiLang()), modifier = Modifier.weight(1f))
+                                    Icon(NeximeIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (visibleSections.isEmpty() && isSearching) {
                 item(key = "empty_search_state") {
                     Gm3SectionCard {
@@ -991,7 +985,9 @@ internal fun NeximeSettingsScreen(
     ) {
         val isCompactLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             maxHeight < 480.dp
-        val useSideBySideSplit = isCompactLandscape && livePreviewExpanded && !isSystemImeOpen
+        val canShowPreview = activeCategory.hasKeyboardPreview && !isSearching
+        val showPreview = canShowPreview && livePreviewExpanded && !isSystemImeOpen
+        val useSideBySideSplit = isCompactLandscape && showPreview
         var searchExpanded by rememberSaveable { mutableStateOf(false) }
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -1013,12 +1009,23 @@ internal fun NeximeSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (activeCategory != SettingsCategoryTab.ALL) {
+                        IconButton(onClick = {
+                            searchExpanded = false
+                            focusManager.clearFocus()
+                            openPage(SettingsCategoryTab.ALL)
+                        }) {
+                            Icon(NeximeIcons.ArrowBack, contentDescription = tr("返回设置", "Back to settings", "設定に戻る"))
+                        }
+                    }
                     Text(
-                        text = "NexIME",
+                        text = if (activeCategory == SettingsCategoryTab.ALL) "NexIME"
+                        else activeCategory.localizedLabel(currentUiLang()),
                         color = cs.onBackground,
-                        fontSize = if (isCompactLandscape) 18.sp else 22.sp,
+                        fontSize = if (isCompactLandscape || activeCategory != SettingsCategoryTab.ALL) 18.sp else 22.sp,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
+                        maxLines = if (isCompactLandscape) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = if (isCompactLandscape && searchExpanded) Modifier else Modifier.weight(1f)
                     )
 
@@ -1047,7 +1054,7 @@ internal fun NeximeSettingsScreen(
                         else -> tr("预览", "Preview", "プレビュー")
                     }
 
-                    Row(
+                    if (canShowPreview) Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
                             .background(previewChipBg)
@@ -1125,17 +1132,12 @@ internal fun NeximeSettingsScreen(
                     }
                 }
 
-                if (!useSideBySideSplit) {
-                    if (livePreviewExpanded && !isSystemImeOpen) {
-                        PreviewContent()
-                    }
-                    CategoryTabsRow()
+                if (showPreview && !useSideBySideSplit) {
+                    PreviewContent()
                 }
             }
 
             if (useSideBySideSplit) {
-                // Landscape / Short-Viewport 2-Column Split:
-                // Left 42% sticky live preview | Right 58% category chips + full-height LazyColumn
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -1158,21 +1160,7 @@ internal fun NeximeSettingsScreen(
                             .fillMaxHeight()
                             .background(cs.outlineVariant.copy(alpha = 0.35f))
                     )
-                    Column(
-                        modifier = Modifier
-                            .weight(0.58f)
-                            .fillMaxHeight()
-                    ) {
-                        CategoryTabsRow(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
-                        SettingsCardsLazyList(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                        )
-                    }
+                    SettingsCardsLazyList(modifier = Modifier.weight(0.58f).fillMaxHeight())
                 }
             } else {
                 SettingsCardsLazyList(
