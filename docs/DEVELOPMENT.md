@@ -172,7 +172,11 @@ Android 端同时支持**本地选择 `.gguf` 导入**与**在线下载安装**�
 - [SettingsDictAndLlmSection.kt](../android/app/src/main/java/dev/nexime/ime/settings/SettingsDictAndLlmSection.kt)
 - [SettingsHostScreenBinding.kt](../android/app/src/main/java/dev/nexime/ime/settings/SettingsHostScreenBinding.kt)
 
-### 官方 CDN 权重列表 (`https://file.koi.ci/d/cdn/`)
+### 手动下载与本地导入
+
+在 [Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)选择量化版本。Android 可直接下载[四方案 10% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf)后本地导入；驰笔可下载[驰笔 5% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf)后导入到驰笔模型槽位。
+
+### Android 应用内 CDN 预设 (`https://file.koi.ci/d/cdn/`)
 
 | 预设 ID | 文件名 | 大小 | 写入槽位 (`filesDir/models/`) | 用途 |
 | :--- | :--- | :--- | :--- | :--- |

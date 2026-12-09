@@ -132,7 +132,7 @@ systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% 
 ```
 
 ### 4.2 Provisioning Shared Qwen3 & SQLite Assets onto an Android Device
-Push the exact same Desktop model and lexicon artifacts to the app's sandboxed `files/models/` directory during development:
+Download the [four-scheme Q4_K_M GGUF](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf) from [Hugging Face](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin) for manual provisioning. Save it as `qwen3_pinyin_0.6b_q4_k_m.gguf` at the path used below, then push it and the lexicon assets to the app's sandboxed `files/models/` directory:
 
 ```bash
 adb shell run-as dev.nexime.ime mkdir -p files/models

@@ -13,6 +13,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-3b82f6?style=flat-square" alt="开源协议：GPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Platforms-Linux%20Wayland%20%C2%B7%20Windows%20TSF%20%C2%B7%20Android-4f46e5?style=flat-square" alt="支持平台：Linux Wayland · Windows TSF · Android" />
     <img src="https://img.shields.io/badge/Engine-C%2B%2B20%20llama.cpp%20%2B%20Qwen3--0.6B-06b6d4?style=flat-square" alt="推理内核：C++20 llama.cpp + Qwen3-0.6B" />
+    <a href="https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin"><img src="https://img.shields.io/badge/Hugging%20Face-GGUF%20models-ffd21e?style=flat-square" alt="Hugging Face：GGUF 模型" /></a>
   </p>
 
   <p>
@@ -206,6 +207,10 @@ systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% 
 ```
 
 ---
+
+## 下载本地 AI 模型
+
+[NexIME 的 Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)公开提供 7 个 GGUF 文件，采用 CC BY-NC-SA 4.0 许可。手动安装可直接下载[桌面四方案 Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf)或[桌面驰笔 Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf)。其他量化版本和 daemon 用法见模型卡。
 
 ## 一次编写、三端运行的插件开发（`@nexime/sdk`）
 
