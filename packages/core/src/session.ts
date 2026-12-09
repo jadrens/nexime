@@ -53,7 +53,7 @@ export class Session implements SessionView {
 
   quoteDoubleOpen = true;
   quoteSingleOpen = true;
-  shiftAlonePending = false;
+  pendingShiftSym = 0;
   shiftPressAt = 0;
   rollingCtx = "";
   lastSurroundingCtx = "";
@@ -67,6 +67,7 @@ export class Session implements SessionView {
   allCandidates: RichCandidate[] = [];
   asyncCandidates: RichCandidate[] = [];
   asyncCursor = -1;
+  reserveAsyncRow = false;
   cloudAbortController: AbortController | null = null;
   widgets: PanelWidget[] = [];
   preferredLayout: LayoutMode = "horizontal";
@@ -468,11 +469,16 @@ export class Session implements SessionView {
       globalCursor: visible ? this.globalCursor : 0,
       candidates: pageCands,
       asyncCandidates: visible ? this.asyncCandidates : [],
+      reserveAsyncRow: this.shouldReserveAsyncRow(),
       asyncCursor: visible ? this.asyncCursor : -1,
       totalCandidates: visible ? this.allCandidates.length : 0,
       widgets: visible && this.widgets.length > 0 ? this.widgets : undefined,
       anchor,
     };
+  }
+
+  shouldReserveAsyncRow(): boolean {
+    return !this.privateMode && !this.englishMode && this.rawInput.length > 0 && this.reserveAsyncRow;
   }
 }
 

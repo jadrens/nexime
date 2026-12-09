@@ -126,7 +126,7 @@ ITfContext *NeximeTextService::get_focused_context_addref() {
 }
 
 void NeximeTextService::clear_pending_caches() {
-    shift_pending_local_ = false;
+    pending_shift_sym_ = 0;
     shift_press_ms_ = 0;
     last_idle_digit_ = false;
 }
@@ -172,7 +172,7 @@ STDMETHODIMP NeximeTextService::OnUninitDocumentMgr(ITfDocumentMgr * /*pdim*/) {
 
 STDMETHODIMP NeximeTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumentMgr *pdimPrevFocus) {
     clear_pending_caches();
-    shift_pending_local_ = false;
+    pending_shift_sym_ = 0;
 
     if (pdimPrevFocus != nullptr || composing_ || composition_ != nullptr || has_async_candidates_) {
         reset_focused_context();
@@ -212,7 +212,7 @@ STDMETHODIMP NeximeTextService::OnPushContext(ITfContext *pic) {
     if (pic) {
         if (active_context_ && active_context_ != pic) {
             clear_pending_caches();
-            shift_pending_local_ = false;
+            pending_shift_sym_ = 0;
             reset_focused_context();
         }
         set_active_context(pic);
@@ -223,7 +223,7 @@ STDMETHODIMP NeximeTextService::OnPushContext(ITfContext *pic) {
 STDMETHODIMP NeximeTextService::OnPopContext(ITfContext *pic) {
     if (pic && active_context_ == pic) {
         clear_pending_caches();
-        shift_pending_local_ = false;
+        pending_shift_sym_ = 0;
         reset_focused_context();
         set_active_context(nullptr);
     }
@@ -255,7 +255,7 @@ STDMETHODIMP NeximeTextService::OnCompositionTerminated(
 STDMETHODIMP NeximeTextService::OnSetFocus(BOOL fForeground) {
     if (!fForeground) {
         clear_pending_caches();
-        shift_pending_local_ = false;
+        pending_shift_sym_ = 0;
         if (composing_ || has_async_candidates_) reset_focused_context();
     }
     return S_OK;
@@ -332,20 +332,20 @@ bool NeximeTextService::will_eat_keydown(ITfContext *pic, WPARAM wParam, LPARAM 
 
     // 1. Bare Shift press: start local tap timer idempotently, NEVER eat Shift key-down.
     if (is_shift_vk(wParam)) {
-        if ((req.states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) == 0) {
-            if (!shift_pending_local_) {
-                shift_pending_local_ = true;
-                shift_press_ms_ = GetTickCount64();
-            }
-        } else {
-            shift_pending_local_ = false;
+        const bool modified = (req.states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) != 0;
+        const bool repeat = (static_cast<ULONG_PTR>(lParam) & (1UL << 30)) != 0;
+        if (modified || (pending_shift_sym_ != 0 && pending_shift_sym_ != req.sym)) {
+            pending_shift_sym_ = 0;
             shift_press_ms_ = 0;
+        } else if (!repeat && pending_shift_sym_ == 0) {
+            pending_shift_sym_ = req.sym;
+            shift_press_ms_ = GetTickCount64();
         }
         return false;
     }
 
     // Any non-Shift keydown cancels bare-Shift tap tracking.
-    shift_pending_local_ = false;
+    pending_shift_sym_ = 0;
     shift_press_ms_ = 0;
 
     // 2. Non-Shift modifier keys & system/editor shortcuts pass through immediately.
@@ -445,7 +445,7 @@ bool NeximeTextService::evaluate_keydown(
 
     // Non-Shift keydown cancels bare-Shift tap tracking.
     if (!is_shift_vk(wParam)) {
-        shift_pending_local_ = false;
+        pending_shift_sym_ = 0;
         shift_press_ms_ = 0;
     } else {
         return true;
@@ -526,13 +526,14 @@ STDMETHODIMP NeximeTextService::OnTestKeyUp(
         last_idle_digit_ = false;
     }
 
-    if (!pic || !is_shift_vk(wParam) || !shift_pending_local_) {
+    if (!pic || !is_shift_vk(wParam) || pending_shift_sym_ == 0) {
         return S_OK;
     }
 
     proto::KeyEventRequest req = map_win32_key(wParam, lParam, true);
-    if ((req.states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) != 0) {
-        shift_pending_local_ = false;
+    if (pic != active_context_ || req.sym != pending_shift_sym_ ||
+        (req.states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) != 0) {
+        pending_shift_sym_ = 0;
         shift_press_ms_ = 0;
         return S_OK;
     }
@@ -543,7 +544,7 @@ STDMETHODIMP NeximeTextService::OnTestKeyUp(
         // Side-effect free: OnKeyUp executes the toggle once.
         *pfEaten = TRUE;
     } else {
-        shift_pending_local_ = false;
+        pending_shift_sym_ = 0;
         shift_press_ms_ = 0;
     }
     return S_OK;
@@ -558,13 +559,17 @@ STDMETHODIMP NeximeTextService::OnKeyUp(
         last_idle_digit_ = false;
     }
 
-    if (!pic || !is_shift_vk(wParam) || !shift_pending_local_) {
+    if (!pic || !is_shift_vk(wParam) || pending_shift_sym_ == 0) {
         return S_OK;
     }
 
-    shift_pending_local_ = false;
+    auto up_req = map_win32_key(wParam, lParam, true);
+    const bool valid_tap = pic == active_context_ && up_req.sym == pending_shift_sym_ &&
+        (up_req.states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) == 0 &&
+        GetTickCount64() - shift_press_ms_ <= 300u;
+    pending_shift_sym_ = 0;
     shift_press_ms_ = 0;
-    set_active_context(pic);
+    if (!valid_tap) return S_OK;
 
     proto::KeyEventRequest down_req = map_win32_key(wParam, lParam, false);
     down_req.states &= ~(proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER);
@@ -576,8 +581,6 @@ STDMETHODIMP NeximeTextService::OnKeyUp(
     proto::KeyReply dummy_down;
     ipc_.send_key_event(down_req, dummy_down);
 
-    proto::KeyEventRequest up_req = map_win32_key(wParam, lParam, true);
-    up_req.states &= ~(proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER);
     up_req.ic = ic_id_;
     up_req.program = program_name_;
     up_req.seq = ++seq_;

@@ -145,7 +145,12 @@ Cloud pinyin is a separate selection area. Both `key_reply` and `state_update` c
 `asyncCandidates` (same item shape, with row-relative `globalIndex`) and `asyncCursor`
 (-1 for primary focus). The row can contain cloud pinyin, Qwen/AI, async plugin
 results, and post-commit suggestions. Results append without changing the order,
-indexes, page, or cursor of primary candidates. For an async click, include the candidate's current `id`
+indexes, page, or cursor of primary candidates. When `reserveAsyncRow` is true,
+display an empty row even before any candidates arrive; it has no selectable entries.
+A bare left or right Shift tap (within 300 ms) during composition toggles focus between the
+populated async and primary rows. With no populated async row or no composition, a bare Shift tap
+still toggles Chinese/English mode. Shift chords and long holds do not trigger the tap action.
+For an async click, include the candidate's current `id`
 as `asyncId` with that row-relative index. Stale IDs are ignored.
 `key_event` may include boolean `password` and `privateMode` flags. The Fcitx bridge
 sets these from the password and sensitive capabilities; cloud lookup is disabled if
@@ -365,5 +370,6 @@ The Windows command and event pipes (`nexime-tsf-cmd-<session>` and `nexime-tsf-
 
 - `key_event` accepts boolean `password` and `privateMode` (default `false`). Either suppresses cloud lookup and clears outstanding cloud candidates.
 - `key_reply` and asynchronous `state_update` carry `asyncCandidates` (cloud pinyin, Qwen, and post-commit AI suggestions, in the same item format as `candidates`) and `asyncCursor` (zero-based, or `-1` for main-row focus). Missing fields are treated as an empty, unfocused row. Async arrivals do not change the main row's indexes, page, or cursor.
+- `reserveAsyncRow: true` keeps the row visible while composing even when `asyncCandidates` is empty.
 - To select an async item with `select_candidate`, send its zero-based row index and `asyncId` (the item's `id`). The engine verifies the ID against the current row. Without `asyncId`, the index is still a global main-list index.
 - The Windows settings API reads and patches `cloudPinyin` with `enabled` (default `true`) and `provider` (`auto`, `baidu`, `bing`, or `google`). Auto tries Baidu, Bing, then Google.

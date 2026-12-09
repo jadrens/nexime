@@ -110,6 +110,9 @@ proto::KeyReply NeximeEngine::make_reply_locked(
         r.cursor_in_page = pc_len > 0 ? std::clamp(s.cursor_in_page, 0, pc_len - 1) : 0;
         r.async_candidates = s.async_candidates;
         r.async_cursor = s.async_cursor;
+        r.reserve_async_row = !s.raw_input.empty() && !s.private_mode &&
+            ((cfg_.cloud_pinyin.enabled && cloud_transport_ && !cloud_stop_) ||
+             (cfg_.ai_enabled && (ai_available_ || ai_test_predictor_)));
     }
     return r;
 }
