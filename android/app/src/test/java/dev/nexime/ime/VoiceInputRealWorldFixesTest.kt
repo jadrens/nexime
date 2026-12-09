@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
@@ -169,6 +170,41 @@ class VoiceInputRealWorldFixesTest {
             assertFalse(controller.isAwaitingSystemPrompt())
             assertEquals("今天天气真不错 感叹号", committedText)
             assertEquals("今天天气真不错！", controller.state.lastCommittedText)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `late microphone permission result cannot restart a released voice hold`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        var resumedWhileHidden = false
+        val controller = AndroidVoiceInputController(
+            context = app,
+            onStateChanged = {},
+            onCommitTranscript = { _, _ -> },
+            onReplaceLastCommitted = { _, _ -> },
+            onPermissionGrantedWhileHidden = { resumedWhileHidden = true }
+        )
+        try {
+            controller.updateAsrConfig(VoiceAsrConfig.freeSenseVoiceFallback())
+            controller.startListening { false }
+            assertEquals(VoiceStatus.REQUESTING_PERMISSION, controller.state.status)
+            val intent = shadowOf(app).nextStartedActivity
+            assertEquals(VoicePermissionActivity::class.java.name, intent.component?.className)
+            val activity = Robolectric.buildActivity(VoicePermissionActivity::class.java, intent).create().get()
+            val request = shadowOf(activity).lastRequestedPermission
+            shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+            activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
+            assertEquals(VoiceStatus.REQUESTING_PERMISSION, controller.state.status)
+            controller.stopListening()
+            assertEquals(VoiceStatus.IDLE, controller.state.status)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertEquals(PackageManager.PERMISSION_GRANTED, app.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
+            assertEquals(VoiceStatus.IDLE, controller.state.status)
+            assertFalse(resumedWhileHidden)
         } finally {
             controller.destroy()
         }
