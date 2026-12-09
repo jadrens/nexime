@@ -702,7 +702,9 @@ export class PanelRenderer {
     this.asyncRowEl.append(label, list);
     if (cursor >= 0) {
       const active = list.children[cursor];
-      if (active) list.scrollLeft = Math.max(0, active.getBoundingClientRect().right - list.getBoundingClientRect().right);
+      if (active instanceof HTMLElement) {
+        list.scrollLeft = Math.max(0, active.offsetLeft + active.offsetWidth - list.clientWidth);
+      }
     }
   }
 

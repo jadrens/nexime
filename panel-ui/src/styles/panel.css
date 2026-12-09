@@ -111,6 +111,7 @@ body {
 }
 
 .nx-async-row .nx-candidates[data-layout="horizontal"] {
+  position: relative;
   flex-wrap: nowrap;
   min-width: 0;
   overflow-x: auto;
