@@ -374,7 +374,7 @@ def verify_headless_e2e() -> None:
         daemon.push_event(cloud_state)
         primary = send_op({"op": "pump", "ms": 80})
         assert primary["candidates"][0]["text"] == "你好"
-        assert "云拼音 ↓" in primary["auxDown"]
+        assert "异步 ↓" in primary["auxDown"]
         daemon.push_event(dict(cloud_state, asyncCursor=0))
         focused = send_op({"op": "pump", "ms": 80})
         assert focused["candidates"][0]["text"] == "妮好"

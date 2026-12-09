@@ -415,6 +415,9 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
         const std::string target_ic = req.ic.empty() ? std::string("default") : req.ic;
         if (!active_ic_.empty() && active_ic_ != target_ic) {
             if (auto prev_it = sessions_.find(active_ic_); prev_it != sessions_.end()) {
+                cancel_ai_locked();
+                cancel_cloud_locked(prev_it->second);
+                prev_it->second.clear_async_candidates();
                 cancel_post_commit_locked(&prev_it->second);
             }
         }
@@ -424,8 +427,10 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
         if (req.cursor.valid) s.cursor = req.cursor;
         s.private_mode = req.password || req.private_mode;
         if (s.private_mode) {
+            cancel_ai_locked();
             cancel_cloud_locked(s);
             cancel_post_commit_locked(&s);
+            s.clear_async_candidates();
         }
 
         // Fuse surrounding context
@@ -614,12 +619,13 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                 s.clear_post_commit();
                 return make_reply_locked(s, true);
             }
+            if (auto async_reply = handle_async_keys_locked(s, sym, bare, ch, states)) {
+                return *async_reply;
+            }
             if (ch >= '1' && ch <= '6' && (states & proto::MOD_SHIFT) == 0) {
                 int idx = ch - '1';
-                const int ps = std::max(1, cfg_.page_size);
-                int gidx = s.page * ps + idx;
-                if (idx < ps && gidx < static_cast<int>(s.all_candidates.size())) {
-                    std::string commit = execute_candidate_selection_locked(s, gidx);
+                if (idx < static_cast<int>(s.async_candidates.size())) {
+                    std::string commit = execute_candidate_locked(s, s.async_candidates[static_cast<size_t>(idx)]);
                     return make_reply_locked(s, true, commit);
                 }
             }
@@ -755,7 +761,7 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
 
         // 5. Normal Pinyin / Shuangpin composing navigation & selection
         if (composing) {
-            if (auto reply = handle_cloud_keys_locked(s, sym, bare, ch, states)) return *reply;
+            if (auto reply = handle_async_keys_locked(s, sym, bare, ch, states)) return *reply;
             if (is_escape_key(sym, bare)) {
                 cancel_ai_locked();
                 cancel_cloud_locked(s);

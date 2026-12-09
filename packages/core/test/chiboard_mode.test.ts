@@ -74,11 +74,22 @@ describe("Chiboard (全拼音2汉字) continuous whole-sentence mode", () => {
       expect(lastReq?.hybrid).toBe(false);
       expect(lastReq?.py).toBe("woxiangyongflatpakceshiyixia,kankanxiaoguo.");
 
-      // Enter commits the AI whole-sentence candidate (including mixed English `flatpak` and Chinese punct!)
-      const reply = pipe.handleKeyEvent({
+      expect(pipe.handleKeyEvent({
         ic,
         program: "kitty",
         seq: 2,
+        sym: 65364,
+        key: "Down",
+        states: 0,
+        isRelease: false,
+        ctx: "刚才群里聊到，",
+        cursor: { x: 0, y: 0, w: 2, h: 20, scale: 1, display: "wayland:" },
+      }).asyncCursor).toBe(0);
+      // Down then Enter commits the AI sentence, including Latin text and Chinese punctuation.
+      const reply = pipe.handleKeyEvent({
+        ic,
+        program: "kitty",
+        seq: 3,
         sym: 65293,
         key: "Return",
         states: 0,

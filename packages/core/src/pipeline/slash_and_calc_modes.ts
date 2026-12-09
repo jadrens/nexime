@@ -214,7 +214,12 @@ export function handleCommandModeKeyEvent(
     bareKey === "Return" ||
     bareKey === "KP_Enter"
   ) {
-    const commit = ops.executeCandidateSelectionSync(session, session.globalCursor);
+    const primary = session.allCandidates[session.globalCursor];
+    const useAsync = session.asyncCandidates.length > 0 &&
+      (session.asyncCursor >= 0 || !primary || primary.source === "command_palette" || primary.source === "raw_fallback");
+    const commit = useAsync
+      ? ops.executeAsyncSelection(session, Math.max(0, session.asyncCursor))
+      : ops.executeCandidateSelectionSync(session, session.globalCursor);
     ops.broadcastRender(session);
     return ops.buildKeyReply(session, true, commit);
   }

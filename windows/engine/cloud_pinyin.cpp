@@ -187,7 +187,7 @@ std::vector<proto::CandidateItem> lookup_cloud_pinyin(
 }
 
 void NeximeEngine::cancel_cloud_locked(Session &s) {
-    s.clear_async_candidates();
+    s.remove_async_source("cloud_pinyin");
     if (s.ic != active_ic_) return;
     cloud_epoch_.fetch_add(1);
     pending_cloud_task_.reset();
@@ -242,17 +242,10 @@ void NeximeEngine::cloud_worker_loop() {
             if (current == sessions_.end() || !is_current(current->second)) {
                 words.clear();
             } else {
-                std::unordered_set<std::string> seen;
-                const auto key = [&](const proto::CandidateItem &word) {
-                    const auto count = word.consumed_syllables ? word.consumed_syllables : static_cast<int>(task.syllables.size());
-                    return word.text + ":" + std::to_string(count);
-                };
-                for (const auto &local : current->second.all_candidates) {
-                    if (local.source != "raw_fallback") seen.insert(key(local));
-                }
+                auto seen = current->second.async_candidate_keys();
                 for (auto &word : words) normalize_candidate_script(word, cfg_.output_script);
                 std::erase_if(words, [&](const auto &word) {
-                    return !seen.insert(key(word)).second;
+                    return !seen.insert(current->second.async_candidate_key(word)).second;
                 });
             }
             if (words.empty()) lock.unlock();
@@ -279,7 +272,7 @@ void NeximeEngine::cloud_worker_loop() {
     }
 }
 
-std::optional<proto::KeyReply> NeximeEngine::handle_cloud_keys_locked(
+std::optional<proto::KeyReply> NeximeEngine::handle_async_keys_locked(
     Session &s, uint32_t sym, std::string_view bare, char ch, uint32_t states) {
     using namespace detail;
     const int count = static_cast<int>(s.async_candidates.size());

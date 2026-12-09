@@ -15,6 +15,7 @@
 #include "common/protocol.hpp"
 #include "common/utf8_win.hpp"
 #include "engine/pipeline.hpp"
+#include "tsf/async_row_keys.hpp"
 
 #ifdef _WIN32
 #ifdef MOD_ALT
@@ -621,15 +622,42 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
         first_upd = async_updates.back();
     }
     EXPECT_TRUE(first_upd.visible);
-    EXPECT_TRUE(first_upd.page_candidates.size() >= 3);
-    if (!first_upd.page_candidates.empty()) {
-        EXPECT_EQ(first_upd.page_candidates[0].text, std::string("欢迎你"));
-        EXPECT_EQ(first_upd.page_candidates[0].source, std::string("llm_next"));
-        EXPECT_EQ(first_upd.page_candidates[0].comment, std::string("AI 续写"));
+    EXPECT_TRUE(first_upd.preedit.empty());
+    EXPECT_TRUE(first_upd.page_candidates.empty());
+    EXPECT_TRUE(first_upd.async_candidates.size() >= 3);
+    if (!first_upd.async_candidates.empty()) {
+        EXPECT_EQ(first_upd.async_candidates[0].text, std::string("欢迎你"));
+        EXPECT_EQ(first_upd.async_candidates[0].source, std::string("llm_next"));
+        EXPECT_EQ(first_upd.async_candidates[0].comment, std::string("AI 续写"));
     }
 
-    // 3. Press '1' to commit "欢迎你"
-    auto pick1 = send_key(eng, '1', "1", 0, false, "llm_ic");
+    // 3. Enter the async row and commit the first suggestion.
+    proto::KeyEventRequest key;
+    key.sym = proto::SYM_DOWN;
+    EXPECT_TRUE(tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    EXPECT_TRUE(!tsf::is_async_row_key(key, false, -1));
+    for (auto modifier : {proto::MOD_SHIFT, proto::MOD_CTRL, proto::MOD_ALT, proto::MOD_SUPER}) {
+        key.states = modifier;
+        EXPECT_TRUE(!tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    }
+    key.states = proto::MOD_CAPS;
+    EXPECT_TRUE(tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    key.states = 0;
+    key.sym = proto::SYM_RETURN;
+    EXPECT_TRUE(!tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    const auto focused = send_key(eng, proto::SYM_DOWN, "Down", 0, false, "llm_ic");
+    EXPECT_EQ(focused.async_cursor, 0);
+    EXPECT_TRUE(tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+    EXPECT_TRUE(!tsf::is_async_row_key(key, false, -1));
+    for (auto sym : {proto::SYM_UP, proto::SYM_LEFT, proto::SYM_RIGHT, proto::SYM_SPACE,
+                     proto::SYM_KP_ENTER, proto::SYM_KP_0, static_cast<uint32_t>('1')}) {
+        key.sym = sym;
+        EXPECT_TRUE(tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+        key.states = proto::MOD_SHIFT;
+        EXPECT_TRUE(!tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+        key.states = 0;
+    }
+    auto pick1 = send_key(eng, proto::SYM_RETURN, "Return", 0, false, "llm_ic");
     EXPECT_TRUE(pick1.handled);
     EXPECT_EQ(pick1.commit, std::string("欢迎你"));
 
@@ -639,12 +667,31 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
         EXPECT_TRUE(cb_cv.wait_for(lk, std::chrono::seconds(2), [&] { return async_updates.size() >= 2; }));
     }
 
+    // TSF resets the idle row on editor keys it does not consume.
+    const auto chained = send_key(eng, proto::SYM_DOWN, "Down", 0, false, "llm_ic");
+    EXPECT_EQ(chained.async_cursor, 0);
+    key.sym = proto::SYM_BACKSPACE;
+    EXPECT_TRUE(!tsf::is_async_row_key(key, chained.visible, chained.async_cursor));
+    eng.handle_reset("llm_ic", "focus_out");
+    const auto stale_enter = send_key(eng, proto::SYM_RETURN, "Return", 0, false, "llm_ic");
+    EXPECT_TRUE(!stale_enter.handled);
+    EXPECT_TRUE(stale_enter.commit.empty());
+    EXPECT_TRUE(stale_enter.async_candidates.empty());
+
+    type_ascii(eng, "beijing", "llm_ic");
+    EXPECT_EQ(send_key(eng, proto::SYM_SPACE, "space", 0, false, "llm_ic").commit, std::string("北京"));
+    {
+        std::unique_lock<std::mutex> lk(cb_mu);
+        EXPECT_TRUE(cb_cv.wait_for(lk, std::chrono::seconds(2), [&] { return async_updates.size() >= 3; }));
+    }
+
     // 4. Typing normal letter 'n' must immediately dismiss post-commit and start composing!
     auto letter = send_key(eng, 'n', "n", 0, false, "llm_ic");
     EXPECT_TRUE(letter.handled);
     EXPECT_EQ(letter.commit, std::string(""));
     EXPECT_TRUE(letter.visible);
     EXPECT_EQ(letter.preedit, std::string("n"));
+    EXPECT_TRUE(letter.async_candidates.empty());
     for (const auto &cand : letter.page_candidates) {
         EXPECT_TRUE(cand.source != "llm_next");
     }
@@ -830,6 +877,69 @@ void test_cloud_pinyin(NeximeEngine &eng) {
     eng.set_cloud_transport_for_testing({});
 }
 
+void test_ai_joins_cloud_row(NeximeEngine &eng) {
+    using namespace std::chrono_literals;
+    const std::string ic = "mixed_async_ic";
+    std::mutex mu;
+    std::condition_variable cv;
+    std::vector<proto::KeyReply> updates;
+    bool release_prediction = false;
+    eng.apply_settings_patch({{"schemaId", "quanpin"}, {"cloudPinyin", {{"enabled", true}, {"provider", "baidu"}}}});
+    eng.set_cloud_transport_for_testing([](std::string_view, const std::string &, const CloudCancelled &) {
+        return std::optional<std::string>(R"({"g":[{"q":"备机"},{"q":"倍净"}]})");
+    });
+    eng.set_ai_predictor_for_testing([&](std::string_view query) {
+        if (query != "bei'jing") return std::vector<std::string>{};
+        std::unique_lock lock(mu);
+        cv.wait_for(lock, 3s, [&] { return release_prediction; });
+        return std::vector<std::string>{"北京", "备机", "白晶", "白晶"};
+    });
+    eng.set_ai_enabled(true);
+    eng.set_async_state_callback([&](const proto::KeyReply &reply) {
+        if (reply.ic != ic || reply.async_candidates.empty()) return;
+        std::lock_guard lock(mu);
+        updates.push_back(reply);
+        cv.notify_all();
+    });
+    auto wait_for_update = [&](size_t n) {
+        std::unique_lock lock(mu);
+        EXPECT_TRUE(cv.wait_for(lock, 3s, [&] { return updates.size() >= n; }));
+        return updates.size() >= n ? updates[n - 1] : proto::KeyReply{};
+    };
+    const auto original = type_ascii(eng, "beijing", ic);
+    const auto cloud = wait_for_update(1);
+    EXPECT_EQ(cloud.async_candidates.size(), size_t(2));
+    EXPECT_EQ(send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic).async_cursor, 0);
+    EXPECT_EQ(send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic).async_cursor, 1);
+    {
+        std::lock_guard lock(mu);
+        release_prediction = true;
+        cv.notify_all();
+    }
+    const auto mixed = wait_for_update(2);
+    EXPECT_EQ(mixed.async_cursor, 1);
+    EXPECT_EQ(mixed.total_candidates, original.total_candidates);
+    EXPECT_EQ(mixed.page, original.page);
+    EXPECT_EQ(mixed.cursor_in_page, original.cursor_in_page);
+    EXPECT_EQ(mixed.page_candidates.size(), original.page_candidates.size());
+    for (size_t i = 0; i < std::min(mixed.page_candidates.size(), original.page_candidates.size()); ++i) {
+        EXPECT_EQ(mixed.page_candidates[i].id, original.page_candidates[i].id);
+    }
+    EXPECT_EQ(mixed.async_candidates.size(), size_t(3));
+    if (cloud.async_candidates.size() == 2 && mixed.async_candidates.size() == 3) {
+        EXPECT_EQ(mixed.async_candidates[0].id, cloud.async_candidates[0].id);
+        EXPECT_EQ(mixed.async_candidates[1].id, cloud.async_candidates[1].id);
+        EXPECT_EQ(mixed.async_candidates[2].text, std::string("白晶"));
+        EXPECT_EQ(mixed.async_candidates[2].source, std::string("qwen_daemon"));
+    }
+    EXPECT_EQ(send_key(eng, '3', "3", 0, false, ic).commit, std::string("白晶"));
+    eng.handle_reset(ic, "cleanup");
+    eng.set_async_state_callback(nullptr);
+    eng.set_cloud_transport_for_testing({});
+    eng.set_ai_enabled(false);
+    eng.set_ai_predictor_for_testing({});
+}
+
 } // namespace
 
 int main() {
@@ -863,6 +973,7 @@ int main() {
     test_slash_commands(eng);
     test_post_commit_llm_suggestions(eng, cfg_dir);
     test_cloud_pinyin(eng);
+    test_ai_joins_cloud_row(eng);
 
     eng.shutdown();
     std::filesystem::remove_all(temp_root, ec);

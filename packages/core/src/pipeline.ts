@@ -27,6 +27,7 @@ import {
 } from "./pipeline/commit_and_context";
 import {
   tryHandleComposingChordKey,
+  tryHandleAsyncRowKey,
   tryHandleNormalComposingKey,
   type ComposingKeyOps,
 } from "./pipeline/composing_keys";
@@ -139,9 +140,8 @@ export class NeximePipeline {
     this.sessions.cloudPinyin = normalizeCloudPinyin({ ...this.sessions.cloudPinyin, ...cfg });
     this.sessions.savePreferences();
     for (const session of this.sessions.all()) {
-      const visible = session.asyncCandidates.length > 0;
-      session.clearAsyncCandidates();
-      if (visible && this.sessions.activeIc === session.ic) {
+      const changed = session.clearCloudCandidates();
+      if (changed && this.sessions.activeIc === session.ic) {
         const state = this.broadcastSessionRender(session);
         this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
       }
@@ -263,7 +263,7 @@ export class NeximePipeline {
       session.privateMode = Boolean(event.password || event.privateMode);
       if (session.privateMode) {
         session.clearPostCommitSuggestions();
-        session.clearAsyncCandidates();
+        session.cancelAsync();
       }
     }
     if (
@@ -295,6 +295,7 @@ export class NeximePipeline {
       key,
       states,
       isRelease,
+      privateMode: session.privateMode,
       ctx: typeof event.ctx === "string" ? event.ctx : "",
       cursor: session.lastCursor,
     };
@@ -428,13 +429,12 @@ export class NeximePipeline {
         this.broadcastSessionRender(session);
         return this.buildKeyReply(session, true);
       }
+      const asyncReply = tryHandleAsyncRowKey(session, sym, key, bareKey, ch, states, this.composingOps());
+      if (asyncReply) return asyncReply;
       if (ch && ch >= "1" && ch <= "6" && (states & MOD_SHIFT) === 0) {
         const idx = ch.charCodeAt(0) - 49;
-        if (idx < session.pageCandidates.length) {
-          const commit = this.executeCandidateSelectionSync(
-            session,
-            session.page * session.pageSize + idx
-          );
+        if (idx < session.asyncCandidates.length) {
+          const commit = this.executeAsyncSelection(session, idx);
           this.broadcastSessionRender(session);
           return this.buildKeyReply(session, true, commit);
         }
@@ -456,6 +456,8 @@ export class NeximePipeline {
     }
 
     if (inCommandMode) {
+      const asyncReply = tryHandleAsyncRowKey(session, sym, key, bareKey, ch, states, this.composingOps());
+      if (asyncReply) return asyncReply;
       return handleCommandModeKeyEvent(session, sym, key, bareKey, states, ch, this.composingOps());
     }
 
@@ -698,8 +700,6 @@ export class NeximePipeline {
     session: Session,
     ctx: TranslationContext,
     candidates: RichCandidate[],
-    isAsyncDone: boolean,
-    aiMs?: number
   ): void {
     const seg = ctx.segments[0];
     const schema = getSchema(session.schemaId);
@@ -711,18 +711,9 @@ export class NeximePipeline {
     session.cursorInPage = 0;
     session.allCandidates = candidates;
     session.widgets = this.pluginHost.collectWidgets(ctx, candidates);
-    session.phase = isAsyncDone ? "async_done" : "sync";
-    session.latencyMs = aiMs;
-    if (
-      schema.type === "chiboard" &&
-      isAsyncDone &&
-      candidates.length > 0 &&
-      candidates[0]?.source === "qwen_daemon"
-    ) {
-      session.preedit = candidates[0].text;
-    } else {
-      session.preedit = seg?.inlinePreedit || seg?.displayPreedit || session.rawInput;
-    }
+    session.phase = "sync";
+    session.latencyMs = undefined;
+    session.preedit = seg?.inlinePreedit || seg?.displayPreedit || session.rawInput;
 
     if (seg?.tag === "command") {
       const cmdLabel = seg.commandName ? `/${seg.commandName}` : "命令模式";
@@ -730,11 +721,7 @@ export class NeximePipeline {
     } else {
       const expandedFlat = seg?.expandedPinyin.replace(/'/g, "") || session.rawInput;
       const head = schema.type === "shuangpin" ? `${session.rawInput} → ${expandedFlat}` : expandedFlat;
-      if (isAsyncDone && aiMs !== undefined) {
-        session.auxUp = `${head} [${schema.shortName}·AI·${aiMs}ms]`;
-      } else {
-        session.auxUp = `${head} [${schema.shortName}]`;
-      }
+      session.auxUp = `${head} [${schema.shortName}]`;
     }
     session.clampCursor();
   }
@@ -797,10 +784,20 @@ export class NeximePipeline {
       session.outputScript
     );
     const filteredSync = this.pluginHost.runSyncFilters(dedupedSync, ctx);
-    this.applySessionLayoutAndAux(session, ctx, filteredSync, false, undefined);
+    this.applySessionLayoutAndAux(session, ctx, filteredSync);
 
     void this.runPhase1Async(session, ctx, phase0Raw, capturedGen, capturedRaw);
     this.scheduleCloudPinyin(session, capturedGen, capturedRaw);
+  }
+
+  private asyncCandidateKeys(session: Session): Set<string> {
+    return new Set([...session.allCandidates, ...session.asyncCandidates]
+      .filter((candidate) => candidate.source !== "raw_fallback")
+      .map((candidate) => this.asyncCandidateKey(session, candidate)));
+  }
+
+  private asyncCandidateKey(session: Session, candidate: Pick<RichCandidate, "text" | "consumedSyllables">): string {
+    return JSON.stringify([candidate.text, candidate.consumedSyllables ?? session.segments[0]?.syllables?.length]);
   }
 
   private scheduleCloudPinyin(session: Session, generation: number, raw: string): void {
@@ -817,25 +814,34 @@ export class NeximePipeline {
       if (!valid()) return;
       const words = await this.cloudPinyin.lookup(segment, cfg.provider, signal, (words) => {
         if (!valid()) return [];
-        const seen = new Set(session.allCandidates.filter((candidate) => candidate.source !== "raw_fallback")
-          .map((candidate) => `${candidate.text}:${candidate.consumedSyllables ?? segment.syllables?.length}`));
+        const seen = this.asyncCandidateKeys(session);
         return words.flatMap(({ text, consumedSyllables }) => {
           const converted = convertChineseScript(text, session.outputScript);
-          const key = `${converted}:${consumedSyllables}`;
+          const key = this.asyncCandidateKey(session, { text: converted, consumedSyllables });
           if (seen.has(key)) return [];
           seen.add(key);
           return [{ text: converted, consumedSyllables }];
         });
       });
       if (!valid() || !words.length) return;
-      session.asyncCandidates = words.map(({ text, consumedSyllables }, index) => ({
+      this.appendAsyncCandidates(session, words.map(({ text, consumedSyllables }, index) => ({
         id: `cloud_${generation}_${index}`, text, consumedSyllables,
         comment: "云", score: 5 - index, source: "cloud_pinyin",
-      }));
-      const state = this.broadcastSessionRender(session);
-      this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
+      })));
     }, 180);
     signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  }
+
+  private appendAsyncCandidates(session: Session, candidates: RichCandidate[]): void {
+    const seen = this.asyncCandidateKeys(session);
+    for (const candidate of candidates) {
+      const key = this.asyncCandidateKey(session, candidate);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      session.asyncCandidates.push(candidate);
+    }
+    const state = this.broadcastSessionRender(session);
+    this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
   }
 
   private async runPhase1Async(
@@ -845,6 +851,10 @@ export class NeximePipeline {
     capturedGen: number,
     capturedRaw: string
   ): Promise<void> {
+    const valid = () => !ctx.signal.aborted && !session.privateMode &&
+      this.sessions.activeIc === session.ic &&
+      session.composeGen === capturedGen && session.rawInput === capturedRaw;
+    if (!valid()) return;
     const seg0 = ctx.segments[0];
     const needQwen =
       seg0?.tag === "pinyin" || seg0?.tag === "shuangpin" || seg0?.tag === "chiboard";
@@ -860,7 +870,7 @@ export class NeximePipeline {
       ? collectDaemonHintCandidates(phase0Base, ctx)
       : [];
 
-    const [qwenCands, asyncPluginCands, anchor] = await Promise.all([
+    const [qwenCands, asyncPluginCands] = await Promise.all([
       needQwen
         ? this.qwenDaemon.translate(
             ctx,
@@ -868,52 +878,34 @@ export class NeximePipeline {
           )
         : Promise.resolve([] as RichCandidate[]),
       this.pluginHost.runAsyncTranslators(ctx),
-      this.hyprland.resolveAsync(session.lastCursor),
     ]);
 
-    if (
-      ctx.signal.aborted ||
-      session.composeGen !== capturedGen ||
-      session.rawInput !== capturedRaw
-    ) {
-      return;
-    }
-
-    const combinedBase =
-      qwenCands.length > 0 || asyncPluginCands.length > 0
-        ? [...phase0Base.filter((c) => c.source !== "raw_fallback"), ...qwenCands, ...asyncPluginCands]
-        : [...phase0Base];
+    if (!valid()) return;
 
     const deduped = deduplicateAndRankCandidates(
-      combinedBase,
+      [...qwenCands, ...asyncPluginCands],
       ctx,
       this.lexicon,
       this.userDict,
       session.outputScript
     );
-    const filtered = await this.pluginHost.runAllFiltersAsync(deduped, ctx);
-
-    if (
-      ctx.signal.aborted ||
-      session.composeGen !== capturedGen ||
-      session.rawInput !== capturedRaw
-    ) {
-      return;
-    }
-
-    const qwenLatencyMs = needQwen ? this.qwenDaemon.getLatencyForContext(ctx) : undefined;
-
-    const prevPage = session.page;
-    const prevCursor = session.cursorInPage;
-    this.applySessionLayoutAndAux(session, ctx, filtered, true, qwenLatencyMs);
-    session.page = prevPage;
-    session.cursorInPage = prevCursor;
-    session.clampCursor();
-
-    const renderState = session.toRenderState(anchor);
-    const stateUpdate = this.buildStateUpdate(session);
-    this.onRenderBroadcast?.(renderState);
-    this.onAsyncStateUpdate?.(stateUpdate, renderState);
+    const local = structuredClone(session.allCandidates);
+    const localKeys = new Set(local.map((candidate) => this.asyncCandidateKey(session, candidate)));
+    const filtered = await this.pluginHost.runAllFiltersAsync([...deduped, ...local], ctx);
+    if (!valid()) return;
+    if (qwenCands.length > 0) session.latencyMs = this.qwenDaemon.getLatencyForContext(ctx);
+    const asyncResults = filtered.flatMap((candidate, index) => {
+      if (localKeys.has(this.asyncCandidateKey(session, candidate))) return [];
+      const text = convertChineseScript(candidate.text, session.outputScript);
+      if (localKeys.has(this.asyncCandidateKey(session, { ...candidate, text }))) return [];
+      return [{
+        ...candidate, text, id: `phase1_${capturedGen}_${index}`,
+        comment: candidate.comment || (candidate.source === "qwen_daemon" ? "AI" : ""),
+      }];
+    });
+    session.phase = "async_done";
+    if (session.latencyMs !== undefined) session.auxUp += ` · AI·${session.latencyMs}ms`;
+    this.appendAsyncCandidates(session, asyncResults);
   }
 
   private schedulePostCommitSuggestions(session: Session): void {
