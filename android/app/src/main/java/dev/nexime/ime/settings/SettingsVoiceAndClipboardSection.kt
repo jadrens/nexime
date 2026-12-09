@@ -398,6 +398,14 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             }
 
             if (voiceBackendMode != VoiceAsrConfig.BACKEND_SYSTEM) {
+                if (voiceBackendMode == VoiceAsrConfig.BACKEND_AUTO) {
+                    Text(
+                        text = "系统识别不可用且未配置其他接口时，自动模式可能使用免费的 SenseVoice 公共演示；录音会上传到第三方 Hugging Face 服务。若不希望使用此演示，请选择系统识别。",
+                        color = cs.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+                }
                 var showVoiceApiKey by remember { mutableStateOf(false) }
                 val resolvedAsrUrl = CustomAsrVoiceEngine.normalizeAsrEndpointUrl(
                     effectiveVoiceUrl,

@@ -815,8 +815,11 @@ class AndroidVoiceInputController(
                     continuousMode = continuousMode
                 )
             )
+            val permissionSessionId = sessionCounter.incrementAndGet()
             VoicePermissionActivity.requestAudioPermission(context) { granted, permanentlyDenied ->
-                if (destroyed) return@requestAudioPermission
+                if (destroyed || sessionCounter.get() != permissionSessionId ||
+                    currentState.status != VoiceStatus.REQUESTING_PERMISSION
+                ) return@requestAudioPermission
                 if (granted) {
                     emitState(
                         currentState.copy(
