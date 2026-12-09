@@ -62,6 +62,7 @@ data class VoiceAsrConfig(
         const val BACKEND_API = "api"
         const val BACKEND_SYSTEM = "system"
         const val BACKEND_EXAPI = "exapi"
+        const val BACKEND_PROVIDER = "provider"
 
         const val FORMAT_WHISPER = "whisper"
         const val FORMAT_CHAT_AUDIO = "chat_audio"
@@ -104,6 +105,7 @@ data class VoiceAsrConfig(
                 BACKEND_API -> BACKEND_API
                 BACKEND_SYSTEM -> BACKEND_SYSTEM
                 BACKEND_EXAPI -> BACKEND_EXAPI
+                BACKEND_PROVIDER -> BACKEND_PROVIDER
                 else -> BACKEND_AUTO
             }
         }

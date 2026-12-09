@@ -246,7 +246,8 @@ internal val VOICE_ASR_PRESETS: List<VoiceAsrPreset> = listOf(
 )
 
 internal val VOICE_BACKEND_OPTIONS: List<Pair<String, String>> = listOf(
-    VoiceAsrConfig.BACKEND_EXAPI to "NexIME（默认）",
+    VoiceAsrConfig.BACKEND_EXAPI to "NexIME 测试",
+    VoiceAsrConfig.BACKEND_PROVIDER to "自备服务",
     VoiceAsrConfig.BACKEND_API to "自定义 API",
     VoiceAsrConfig.BACKEND_AUTO to "自动备用",
     VoiceAsrConfig.BACKEND_SYSTEM to "系统语音"

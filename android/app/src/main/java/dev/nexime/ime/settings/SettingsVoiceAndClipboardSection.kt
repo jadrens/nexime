@@ -169,7 +169,7 @@ private fun ExapiSettings() {
         channels = withContext(Dispatchers.IO) { ExapiVoiceSettings.channels() }
     }
     Text(
-        "使用 NexIME 语音服务时，录音将发送至 exapi.jadren.cn 进行识别。",
+        "exapi.jadren.cn 仅供测试，不保证可用性。录音将发送至该服务进行识别；日常使用建议配置自己的语音 API。",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 12.sp,
         lineHeight = 17.sp
@@ -448,6 +448,8 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
             if (voiceBackendMode == VoiceAsrConfig.BACKEND_EXAPI) {
                 ExapiSettings()
+            } else if (voiceBackendMode == VoiceAsrConfig.BACKEND_PROVIDER) {
+                SpeechProviderSettings()
             } else if (voiceBackendMode != VoiceAsrConfig.BACKEND_SYSTEM) {
                 if (voiceBackendMode == VoiceAsrConfig.BACKEND_AUTO) {
                     Text(

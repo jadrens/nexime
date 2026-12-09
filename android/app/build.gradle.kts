@@ -118,6 +118,7 @@ dependencies {
     implementation("androidx.emoji2:emoji2-bundled:1.5.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.microsoft.cognitiveservices.speech:client-sdk:1.48.1")
 
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")

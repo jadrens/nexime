@@ -208,6 +208,26 @@ systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% 
 
 ---
 
+### Android voice input
+
+**We recommend adding your own speech API credentials in NexIME Settings → Clipboard & Voice.** `exapi.jadren.cn` is for testing only, with no availability or quota guarantee. Do not rely on it for routine dictation.
+
+Choose **Bring your own service (自备服务)**, select a provider, and save its credentials. This enables it in place of the NexIME test service. The connection test sends synthetic silence, not microphone audio, and may use quota.
+
+These quotas are estimates and may vary by account, region, or date. Check each provider’s console before use. “Streaming” describes the provider’s API. NexIME uses the Google V1 REST endpoint after release (no live results); the other eight integrations use streaming APIs. For Mandarin in Cartesia, use the default `ink-preview` model.
+
+| Provider | Free quota | Streaming | Notes | Setup |
+| --- | --- | --- | --- | --- |
+| iFlytek | 500 requests/day | ✓ | Official test quota | [Official docs](https://www.xfyun.cn/doc/asr/voicedictation/API.html): App ID, API Key, API Secret |
+| Cloudflare Workers AI | About 12 min/day | ✓ | Deepgram Nova-3 | [Official docs](https://developers.cloudflare.com/ai-gateway/usage/websockets-api/realtime-api/#speech-to-text-stt): account ID, AI Gateway name, API token |
+| Tencent Cloud ASR | 5 hr/month | ✓ | Available in mainland China | [Official docs](https://cloud.tencent.com/document/product/1093/48982): App ID, Secret ID, Secret Key |
+| Azure Speech | 5 hr/month | ✓ | Multilingual | [Official docs](https://learn.microsoft.com/azure/ai-services/speech-service/): resource key and region |
+| Cartesia | Up to 111 min/month | ✓ | Check the target language | [Official docs](https://docs.cartesia.ai/api-reference/stt/websocket): API key |
+| Google Cloud STT | 60 min/month | ✓ | V1 API | [Official docs](https://cloud.google.com/speech-to-text/docs/reference/rest/v1/speech/recognize): enable Speech-to-Text and create an API key |
+| Deepgram | $200 initial credit | ✓ | One-time credit | [Official docs](https://developers.deepgram.com/reference/speech-to-text/listen-streaming): API key |
+| AssemblyAI | $50 initial credit | ✓ | One-time credit | [Official docs](https://www.assemblyai.com/docs/api-reference/streaming-api/universal-streaming): API key |
+| Speechmatics | $100 initial credit | ✓ | One-time credit | [Official docs](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket): API key |
+
 ## Download Local AI Models
 
 The [NexIME model repository on Hugging Face](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin) hosts seven GGUF files under CC BY-NC-SA 4.0. For manual setup, download the [four-scheme desktop Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf) or the [Chiboard desktop Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf). See the model card for daemon usage and other quantizations.
