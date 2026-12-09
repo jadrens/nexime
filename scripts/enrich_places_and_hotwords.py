@@ -18,11 +18,15 @@ Rebuild NexIME's rime_base_words.sqlite.gz (`.dict_bundle_v8`) and Desktop rime_
      - `char_tones(ch PRIMARY KEY, tone_readings)` (from terra_pinyin.dict.yaml, e.g. "yi1,yi2,yi4")
      - `radical_chaizi(code, rank, ch, weight)` (Quanpin component-split codes converted from radical_flypy.dict.yaml)
   6. Enriched `next_words` with geographic & 2+2 idiom/proverb/xiehouyu completions.
+
+Use --input and --output to add Rime Pinyin Simp phrases to an existing gzip bundle instead.
 """
 
 from __future__ import annotations
 
+import argparse
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -31,6 +35,7 @@ import sqlite3
 import tempfile
 import urllib.request
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +46,11 @@ RIME_DIR = Path.home() / ".local/share/fcitx5/rime"
 RIME_SYSTEM_DIR = Path("/usr/share/rime-data")
 
 PCA_URL = "https://raw.githubusercontent.com/modood/Administrative-divisions-of-China/master/dist/pca.json"
+PINYIN_SIMP_URL = (
+    "https://raw.githubusercontent.com/rime/rime-pinyin-simp/"
+    "0c6861ef7420ee780270ca6d993d18d4101049d0/pinyin_simp.dict.yaml"
+)
+PINYIN_SIMP_SHA256 = "e341598343a0f0f2035bb1aafc34a7f3bb7887deeecb3f60796262aaa2983e6b"
 MAX_PER_PY = 34
 
 # Xiaohe / Flypy 2-letter scheme decoding for converting radical_flypy.dict.yaml -> Quanpin component splits
@@ -984,7 +994,73 @@ def build_radical_chaizi(
     return total
 
 
-def main() -> None:
+def append_pinyin_simp(conn: sqlite3.Connection, source: Path) -> int:
+    by_py: dict[str, dict[tuple[str, str], int]] = defaultdict(dict)
+    for word, syls, weight in parse_rime_yaml(source):
+        bucket = by_py[syls.replace(" ", "")]
+        pair = (word, syls)
+        bucket[pair] = max(bucket.get(pair, 0), weight)
+
+    added = 0
+    for py, bucket in sorted(by_py.items()):
+        existing = conn.execute(
+            "SELECT rank, word, syls, weight FROM base_words WHERE py = ?", (py,),
+        ).fetchall()
+        rank = max((row[0] for row in existing), default=-1) + 1
+        if rank >= MAX_PER_PY:
+            continue
+        seen = {(word, syls) for _, word, syls, _ in existing}
+        weight_ceiling = min((row[3] for row in existing), default=None)
+        batch = []
+        for (word, syls), weight in sorted(bucket.items(), key=lambda item: (-item[1], item[0])):
+            if (word, syls) in seen:
+                continue
+            if weight_ceiling is not None:
+                weight = min(weight, weight_ceiling)
+            batch.append((py, rank, word, weight, syls))
+            rank += 1
+            if rank >= MAX_PER_PY:
+                break
+        conn.executemany(
+            "INSERT INTO base_words (py, rank, word, weight, syls) VALUES (?, ?, ?, ?, ?)",
+            batch,
+        )
+        added += len(batch)
+    return added
+
+
+def enrich_bundle(input_path: Path, output_path: Path) -> None:
+    if input_path.resolve() == output_path.resolve():
+        raise ValueError("--input and --output must be different paths")
+
+    with tempfile.TemporaryDirectory(dir=output_path.parent) as work_dir:
+        work = Path(work_dir)
+        db_path = work / "base.sqlite"
+        with gzip.open(input_path, "rb") as source, db_path.open("wb") as dest:
+            shutil.copyfileobj(source, dest)
+
+        with urllib.request.urlopen(PINYIN_SIMP_URL, timeout=30) as response:
+            source_bytes = response.read()
+        if hashlib.sha256(source_bytes).hexdigest() != PINYIN_SIMP_SHA256:
+            raise ValueError("Rime Pinyin Simp source SHA-256 mismatch")
+        source_path = work / "pinyin_simp.dict.yaml"
+        source_path.write_bytes(source_bytes)
+
+        with closing(sqlite3.connect(db_path)) as conn, conn:
+            before = conn.execute("SELECT count(*) FROM base_words").fetchone()[0]
+            added = append_pinyin_simp(conn, source_path)
+
+        output_tmp = work / "enriched.sqlite.gz"
+        with db_path.open("rb") as source, output_tmp.open("wb") as dest:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=dest, compresslevel=6, mtime=0) as gz:
+                shutil.copyfileobj(source, gz)
+        os.replace(output_tmp, output_path)
+
+    print(f"[enrich] Rime Pinyin Simp (Apache-2.0): +{added:,} entries")
+    print(f"[enrich] base_words: {before:,} -> {before + added:,} entries")
+
+
+def rebuild_local_assets() -> None:
     print(f"[enrich] Decompressing {ANDROID_SQLITE_GZ} ...")
     with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as tmp:
         tmp_path = Path(tmp.name)
@@ -1237,6 +1313,22 @@ def main() -> None:
         print(f"[enrich] Synced Desktop {DESKTOP_SQLITE} ({DESKTOP_SQLITE.stat().st_size / (1024*1024):.2f} MiB)")
 
     os.unlink(tmp_path)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Enrich the NexIME SQLite dictionary.")
+    parser.add_argument("--input", type=Path, help="existing rime_base_words.sqlite.gz bundle")
+    parser.add_argument("--output", type=Path, help="path for the enriched SQLite gzip bundle")
+    args = parser.parse_args(argv)
+    if (args.input is None) != (args.output is None):
+        parser.error("--input and --output must be supplied together")
+    if args.input is None:
+        rebuild_local_assets()
+    else:
+        try:
+            enrich_bundle(args.input, args.output)
+        except (OSError, EOFError, ValueError, sqlite3.Error) as exc:
+            parser.error(str(exc))
 
 
 if __name__ == "__main__":

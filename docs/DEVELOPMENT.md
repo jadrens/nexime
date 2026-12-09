@@ -163,6 +163,20 @@ cmake --build daemon/build -j 12
   - Desktop/Core：[packages/core/src/translators/sqlite_lexicon.ts](../packages/core/src/translators/sqlite_lexicon.ts) 中的 `translateWubi()` 实现精确查表、1~3 码前缀补全、`z` 键拼音反查、`wubi_pinyin` 混输以及无库内置回退表。
   - Android：[WubiAndStrokeEngine.kt](../android/app/src/main/java/dev/nexime/ime/engine/WubiAndStrokeEngine.kt) 负责本地查表与扩展词库合并。
 
+### 扩充 Android 默认拼音词库
+
+在仓库根目录运行以下命令。需要已有的词库 `rime_base_words.sqlite.gz`、Python 3 和网络连接：
+
+```bash
+python3 scripts/enrich_places_and_hotwords.py \
+  --input android/app/src/main/assets/dict/rime_base_words.sqlite.gz \
+  --output android/app/src/main/assets/dict/rime_base_words.enriched.sqlite.gz
+```
+
+脚本打印新增词条数及更新前后的 `base_words` 总数。不修改原文件、桌面词库或其他数据表；只按来源权重补入缺失的「词语 + 读音」，每个拼音键最多保留原有的 34 个排序位置，原有词条不改权重或名次。确认结果后备份原词库，再将输出文件替换为 APK 使用的 `rime_base_words.sqlite.gz` 文件名并重新打包。为让已安装的 App 重新提取更新后的词库，发布时需更新 `NeximeAssetInstaller` 的词库版本标记。
+
+新增词条来源：[Rime Pinyin Simp / `pinyin_simp.dict.yaml`](https://github.com/rime/rime-pinyin-simp/blob/0c6861ef7420ee780270ca6d993d18d4101049d0/pinyin_simp.dict.yaml)（固定提交并校验 SHA-256），源自 Android Open Source Project 的 PinyinIME（Copyright (c) 2009, The Android Open Source Project）。再分发时请保留 [Apache License 2.0](https://github.com/rime/rime-pinyin-simp/blob/0c6861ef7420ee780270ca6d993d18d4101049d0/LICENSE) 及上游 [AOSP 版权声明](https://android.googlesource.com/platform/packages/inputmethods/PinyinIME/+/refs/heads/master/NOTICE)。
+
 ---
 
 ## 6. 模型权重管理（本地导入 & CDN 在线下载）
