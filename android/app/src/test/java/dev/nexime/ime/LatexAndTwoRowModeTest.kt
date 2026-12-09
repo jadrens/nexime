@@ -663,6 +663,24 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun idleToolbarHidesSchemeChipInBothCandidateModes() {
+        var twoRows by mutableStateOf(true)
+        val callbacks = FeatureCallbacks()
+        composeRule.setContent {
+            val state = baseState(twoRowCandidateMode = twoRows).copy(
+                schema = ShuangpinDecoder.getSchema("microsoft")
+            )
+            NeximeImeRoot(state = state, callbacks = callbacks)
+        }
+
+        for (showTwoRows in listOf(true, false)) {
+            composeRule.runOnIdle { twoRows = showTwoRows }
+            composeRule.onNodeWithText("微拼 ▾", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithText("微拼", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test
     fun toolbox_rendersAll20ToolsIncludingLatexTwoRowEnglishModeAndChineseScript() {
         val callbacks = FeatureCallbacks()
         val uiState = baseState(overlayPanel = NeximeOverlayPanel.TOOLBOX)

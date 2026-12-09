@@ -62,12 +62,6 @@ internal fun NeximeIdleToolbar(
     isCompactSubRow: Boolean = false
 ) {
     val colors = LocalNeximeColors.current
-    val chipLabel = when (state.inputLanguage) {
-        NeximeInputLanguage.ENGLISH -> "En"
-        NeximeInputLanguage.JAPANESE -> "日"
-        NeximeInputLanguage.CHINESE -> state.schema.shortName
-    }
-    val isSchemaPanelOpen = state.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS
     val isToolboxOpen = state.overlayPanel == NeximeOverlayPanel.TOOLBOX
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val suggestion = if (isPrivacyBlocked) null else state.clipboardSuggestion
@@ -83,7 +77,6 @@ internal fun NeximeIdleToolbar(
 
     val voiceCd = stringResource(R.string.cd_key_voice)
     val hideCd = stringResource(R.string.cd_key_hide_keyboard)
-    val globeCd = stringResource(R.string.cd_key_globe)
     val restoreCd = stringResource(R.string.cd_toolbar_restore)
     val closeCd = stringResource(R.string.cd_panel_close)
     val dismissSmartChipsCd = stringResource(R.string.cd_dismiss_smart_chips)
@@ -154,44 +147,6 @@ internal fun NeximeIdleToolbar(
                 if (state.isIncognito) {
                     NeximeIncognitoBadgePill()
                     Spacer(modifier = Modifier.width(3.dp))
-                }
-
-                // 3. Compact 1-2 char schema pill: tap opens QUICK_SCHEMAS, long-press toggles Zh/En
-                Box(
-                    modifier = Modifier
-                        .padding(start = 2.dp, end = 3.dp)
-                        .height(30.dp)
-                        .widthIn(min = 30.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isSchemaPanelOpen) colors.modifierActiveBg else colors.pillKeyBg)
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            contentDescription = globeCd
-                        }
-                        .combinedClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                                callbacks.onSetOverlayPanel(
-                                    if (isSchemaPanelOpen) NeximeOverlayPanel.NONE else NeximeOverlayPanel.QUICK_SCHEMAS
-                                )
-                            },
-                            onLongClick = {
-                                callbacks.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                                callbacks.onToggleLanguage()
-                            }
-                        )
-                        .padding(horizontal = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "$chipLabel ▾",
-                        color = if (isSchemaPanelOpen) colors.modifierActiveContent else colors.pillKeyContent,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
                 }
 
                 // 3a. English mode quick toggle pill (`词汇` word-predictive vs `字母` letter-by-letter)
