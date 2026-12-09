@@ -416,7 +416,7 @@ describe("NeximePipeline post-commit LLM auto-suggestions UX & cancellation", ()
     });
     pipeline.onAsyncStateUpdate = (su) => {
       updates.push(su);
-      if (su.candidates.some((c) => c.comment === "AI 续写")) {
+      if (su.asyncCandidates.some((c) => c.comment === "AI 续写")) {
         resolveFirst();
       }
     };
@@ -443,9 +443,10 @@ describe("NeximePipeline post-commit LLM auto-suggestions UX & cancellation", ()
       const session = pipeline.sessions.getOrCreate("ic1");
       expect(session.rawInput).toBe("");
       expect(session.isShowingPostCommit()).toBe(true);
-      expect(session.allCandidates.map((c) => c.text)).toEqual(["欢迎你", "天气", "大学"]);
-      expect(session.allCandidates[0].source).toBe("llm_next");
-      expect(session.allCandidates[0].comment).toBe("AI 续写");
+      expect(session.allCandidates).toEqual([]);
+      expect(session.asyncCandidates.map((c) => c.text)).toEqual(["欢迎你", "天气", "大学"]);
+      expect(session.asyncCandidates[0].source).toBe("llm_next");
+      expect(session.asyncCandidates[0].comment).toBe("AI 续写");
 
       // 3. Press '1' to commit "欢迎你"
       const pick1 = pipeline.handleKeyEvent({
@@ -466,7 +467,7 @@ describe("NeximePipeline post-commit LLM auto-suggestions UX & cancellation", ()
       // Wait for chained post-commit suggestions to appear
       await new Promise((r) => setTimeout(r, 45));
       expect(session.isShowingPostCommit()).toBe(true);
-      expect(session.allCandidates[0].text).toBe("朋友");
+      expect(session.asyncCandidates[0].text).toBe("朋友");
 
       // 4. Typing a normal letter 'n' while post-commit suggestions are displayed MUST NOT be blocked
       //    or confused with composing — it dismisses post-commit and starts composing 'n' immediately!
@@ -486,6 +487,7 @@ describe("NeximePipeline post-commit LLM auto-suggestions UX & cancellation", ()
       expect(session.postCommitMode).toBe(false);
       expect(session.rawInput).toBe("n");
       expect(session.allCandidates.every((c) => c.source !== "llm_next")).toBe(true);
+      expect(session.asyncCandidates).toEqual([]);
       expect(calls).toBe(2);
     } finally {
       pipeline.handleReset("ic1", "cleanup");

@@ -192,7 +192,7 @@ export async function spawnTempQwenWorkerIfNeeded(liveSock: string): Promise<{
 
 export async function startFixtureQwenWorker(socketPath: string) {
   const phrases: Record<string, string[]> = {
-    xiangfengzhinai: ["香风智乃"],
+    xiangfengzhinai: ["香风智乃", "相逢之奈"],
     zhiyuruhe: ["至于如何"],
   };
   rmSync(socketPath, { force: true });
@@ -313,8 +313,8 @@ export async function runPluginsHotReloadAndRimeParityChecks(params: {
     })
   ).json()) as { state: RenderState };
   assert(
-    sysRes.state.candidates[0]?.rich?.kind === "html" &&
-      sysRes.state.candidates[0]?.rich?.html?.includes("内存占用 (RAM)"),
+    sysRes.state.asyncCandidates?.some((candidate) =>
+      candidate.rich?.kind === "html" && candidate.rich.html?.includes("内存占用 (RAM)")),
     "Expected async /sys CPU/RAM progress bar HTML card"
   );
   console.log("[PASS] Showcase Plugins (/calc 1024*768, /bqb + HTTP stickers + inline 666, /color #4f46e5, /sys)");
@@ -660,7 +660,7 @@ export default definePlugin({
       }
     }
     assert(cloudUpdate !== null, "Expected async state_update after Alt+Return cloud_llm escalation");
-    const cloudCands = cloudUpdate.candidates as Array<{ text: string; comment: string }>;
+    const cloudCands = cloudUpdate.asyncCandidates as Array<{ text: string; comment: string }>;
     assert(
       mockLlmCalls === 1 &&
         cloudCands[0]?.text === "智乃特调咖啡" &&
@@ -671,8 +671,8 @@ export default definePlugin({
     );
     const cloudSession = pipeline.sessions.getOrCreate("ic_cloud_llm");
     assert(
-      cloudSession.allCandidates[0]?.source === "qwen_daemon" &&
-        cloudSession.allCandidates[0]?.badges === undefined,
+      cloudSession.asyncCandidates[0]?.source === "qwen_daemon" &&
+        cloudSession.asyncCandidates[0]?.badges === undefined,
       "Expected cloud_llm candidate to use source='qwen_daemon' with zero badge clutter"
     );
     console.log(

@@ -683,7 +683,7 @@ export class PanelRenderer {
     if (!candidates.length) return;
     const label = document.createElement("span");
     label.className = "nx-async-label";
-    label.textContent = "云拼音 ↓";
+    label.textContent = state.asyncCursor >= 0 ? "异步 ↑" : "异步 ↓";
     const list = document.createElement("div");
     list.className = "nx-candidates";
     list.dataset.layout = "horizontal";
@@ -716,7 +716,7 @@ export class PanelRenderer {
       }
     }
 
-    const activeIdx = state.cursorInPage;
+    const activeIdx = state.asyncCursor >= 0 ? -1 : state.cursorInPage;
     if (
       activeIdx >= 0 &&
       activeIdx < candidates.length &&
@@ -729,6 +729,13 @@ export class PanelRenderer {
           rich: activeCand.rich,
           cand: activeCand,
         });
+      }
+    }
+
+    for (const [i, candidate] of (state.asyncCandidates ?? []).entries()) {
+      if (candidate.rich && (candidate.rich.pinned || i === state.asyncCursor) &&
+        shouldShowPreview(candidate.rich, state.layout)) {
+        previewAttachments.push({ key: `async-${candidate.id}`, rich: candidate.rich, cand: candidate });
       }
     }
 

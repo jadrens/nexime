@@ -102,12 +102,12 @@ describe("Centralized Output-Stage Chinese Script Normalization", () => {
   test("Session post-commit LLM suggestions normalize and deduplicate by outputScript", () => {
     const s = new Session("test_ic");
     s.setPostCommitSuggestions(["測試一下", "测试一下", "沒問題"]);
-    expect(s.allCandidates.map((c) => c.text)).toEqual(["测试一下", "没问题"]);
+    expect(s.asyncCandidates.map((c) => c.text)).toEqual(["测试一下", "没问题"]);
 
     s.clearCompose();
     s.setOutputScript("traditional");
     s.setPostCommitSuggestions(["头发", "后面", "皇后"]);
-    expect(s.allCandidates.map((c) => c.text)).toEqual(["頭髮", "後面", "皇后"]);
+    expect(s.asyncCandidates.map((c) => c.text)).toEqual(["頭髮", "後面", "皇后"]);
     expect(convertChineseScript("干净", "traditional")).toBe("乾淨");
   });
 });

@@ -306,7 +306,7 @@ function handleAltReturnProcessor(
   event: KeyInputEvent,
   session: SessionView
 ): ProcessResult {
-  if (event.isRelease || session.englishMode) {
+  if (event.isRelease || event.privateMode || session.englishMode) {
     return { status: "rejected" };
   }
   if (
