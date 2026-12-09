@@ -1,9 +1,12 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use nexime_daemon::lexicon::Lexicon;
 use nexime_daemon::pinyin::{segment_chiboard_keys, segment_pinyin};
@@ -125,6 +128,35 @@ fn handles_json_lines_and_cancels_disconnected_requests() {
             replies.next().unwrap()["error"],
             "Request line exceeds maximum size"
         );
+    });
+}
+
+#[test]
+fn serves_on_owner_only_socket_and_removes_it_on_shutdown() {
+    let fixture = Fixture::new();
+    let path = fixture.0.join("daemon.sock");
+    let stop = Arc::new(AtomicBool::new(false));
+    let server = Arc::new(Server::new(Engine::lexicon_only(fixture.lex()), None));
+    std::thread::scope(|scope| {
+        let worker_stop = Arc::clone(&stop);
+        let path = &path;
+        let worker = scope.spawn(move || socket::serve(path, server, worker_stop));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let connection = loop {
+            match UnixStream::connect(path) {
+                Ok(socket) => break Ok(socket),
+                Err(error) if worker.is_finished() || Instant::now() >= deadline => {
+                    break Err(error)
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        let permissions = fs::metadata(path).map(|metadata| metadata.permissions().mode() & 0o777);
+        stop.store(true, Ordering::Relaxed);
+        worker.join().unwrap().unwrap();
+        connection.unwrap();
+        assert_eq!(permissions.unwrap(), 0o600);
+        assert!(!path.exists());
     });
 }
 

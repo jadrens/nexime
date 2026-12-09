@@ -198,7 +198,7 @@ fn predict_options(req: &Value, scheme: &str) -> Result<Options, String> {
 pub mod socket {
     use std::fs;
     use std::io::{self, Write};
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, OwnedFd};
     use std::os::unix::{
         fs::PermissionsExt,
         net::{UnixListener, UnixStream},
@@ -210,6 +210,8 @@ pub mod socket {
     };
     use std::thread;
     use std::time::{Duration, Instant};
+
+    use socket2::{Domain, SockAddr, Socket, Type};
 
     use super::{Server, MAX_CLIENTS, MAX_LINE};
 
@@ -271,7 +273,8 @@ pub mod socket {
         if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
             fs::create_dir_all(parent)?;
         }
-        let listener = UnixListener::bind(path)?;
+        let socket = Socket::new(Domain::UNIX, Type::STREAM, None)?;
+        socket.bind(&SockAddr::unix(path)?)?;
         struct Cleanup<'a>(&'a Path);
         impl Drop for Cleanup<'_> {
             fn drop(&mut self) {
@@ -280,6 +283,8 @@ pub mod socket {
         }
         let _cleanup = Cleanup(path);
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        socket.listen(16)?;
+        let listener = UnixListener::from(OwnedFd::from(socket));
         listener.set_nonblocking(true)?;
         let mut clients: Vec<(UnixStream, thread::JoinHandle<()>)> = Vec::new();
         let mut last_idle = Instant::now();
