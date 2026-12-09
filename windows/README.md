@@ -196,6 +196,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 | `user_dict.sqlite` | Adaptive personal learning & frequency database (auto-created) |
 | `models\qwen3-0.6b-pinyin-v3-q4_k_m.gguf` | Optional local Qwen3-0.6B GGUF model for Phase-1 AI refinement |
 
+For manual setup, download the [four-scheme desktop Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf) from [Hugging Face](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin) and save it as `models\qwen3-0.6b-pinyin-v3-q4_k_m.gguf` under the data directory.
+
 ### User Configuration: `%APPDATA%\Nexime\config.json`
 *(Override directory via environment variable `NEXIME_CONFIG_DIR`.)*
 

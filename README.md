@@ -13,6 +13,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-3b82f6?style=flat-square" alt="License: GPL-3.0" /></a>
     <img src="https://img.shields.io/badge/Platforms-Linux%20Wayland%20%C2%B7%20Windows%20TSF%20%C2%B7%20Android-4f46e5?style=flat-square" alt="Platforms: Linux Wayland · Windows TSF · Android" />
     <img src="https://img.shields.io/badge/Engine-C%2B%2B20%20llama.cpp%20%2B%20Qwen3--0.6B-06b6d4?style=flat-square" alt="Engine: C++20 llama.cpp + Qwen3-0.6B" />
+    <a href="https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin"><img src="https://img.shields.io/badge/Hugging%20Face-GGUF%20models-ffd21e?style=flat-square" alt="Hugging Face: GGUF models" /></a>
   </p>
 
   <p>
@@ -206,6 +207,10 @@ systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% 
 ```
 
 ---
+
+## Download Local AI Models
+
+The [NexIME model repository on Hugging Face](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin) hosts seven GGUF files under CC BY-NC-SA 4.0. For manual setup, download the [four-scheme desktop Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf) or the [Chiboard desktop Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf). See the model card for daemon usage and other quantizations.
 
 ## Write-Once Cross-Platform Plugins (`@nexime/sdk`)
 
