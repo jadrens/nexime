@@ -601,7 +601,6 @@ private fun NativePortablePluginItem(
                     when (field.type) {
                         "boolean" -> {
                             Gm3SwitchRow(
-                                icon = NeximeIcons.TuneSliders,
                                 title = field.label,
                                 subtitle = field.description.ifEmpty { null },
                                 checked = currentVal as? Boolean ?: false,

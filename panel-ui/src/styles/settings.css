@@ -1,57 +1,54 @@
 :root {
-  --nx-bg: #f4f6fb;
+  --nx-bg: #f4f4f3;
   --nx-surface: #ffffff;
-  --nx-surface-alt: #f8fafc;
-  --nx-border: rgba(15, 23, 42, 0.09);
-  --nx-border-strong: rgba(59, 130, 246, 0.45);
-  --nx-text: #0f172a;
-  --nx-text-muted: #64748b;
-  --nx-primary: #2563eb;
-  --nx-primary-soft: rgba(37, 99, 235, 0.1);
+  --nx-surface-alt: #f8f8f7;
+  --nx-border: #dededb;
+  --nx-border-strong: #6794ca;
+  --nx-text: #232522;
+  --nx-text-muted: #5b605b;
+  --nx-primary: #245fa6;
+  --nx-primary-soft: #e9f0fa;
   --nx-success: #10b981;
-  --nx-success-soft: rgba(16, 185, 129, 0.14);
+  --nx-success-soft: #e8f5ed;
   --nx-danger: #ef4444;
-  --nx-danger-soft: rgba(239, 68, 68, 0.12);
+  --nx-danger-soft: #fceeee;
   --nx-warn: #f59e0b;
-  --nx-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
-  --nx-radius: 16px;
-  --nx-radius-sm: 10px;
+  --nx-radius: 8px;
+  --nx-radius-sm: 6px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --nx-bg: #0b1120;
-    --nx-surface: #131c31;
-    --nx-surface-alt: #1a2642;
-    --nx-border: rgba(148, 163, 184, 0.16);
-    --nx-border-strong: rgba(96, 165, 250, 0.55);
-    --nx-text: #f1f5f9;
-    --nx-text-muted: #94a3b8;
-    --nx-primary: #3b82f6;
-    --nx-primary-soft: rgba(59, 130, 246, 0.18);
+    --nx-bg: #171817;
+    --nx-surface: #202220;
+    --nx-surface-alt: #292b29;
+    --nx-border: #3b3e3a;
+    --nx-border-strong: #7299c8;
+    --nx-text: #eeeeec;
+    --nx-text-muted: #b0b3ae;
+    --nx-primary: #2e6fbc;
+    --nx-primary-soft: #26384d;
     --nx-success: #34d399;
-    --nx-success-soft: rgba(52, 211, 153, 0.16);
+    --nx-success-soft: #203b2c;
     --nx-danger: #f87171;
-    --nx-danger-soft: rgba(248, 113, 113, 0.16);
-    --nx-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    --nx-danger-soft: #442c2b;
   }
 }
 
 :root[data-theme="dark"] {
-  --nx-bg: #0b1120;
-  --nx-surface: #131c31;
-  --nx-surface-alt: #1a2642;
-  --nx-border: rgba(148, 163, 184, 0.16);
-  --nx-border-strong: rgba(96, 165, 250, 0.55);
-  --nx-text: #f1f5f9;
-  --nx-text-muted: #94a3b8;
-  --nx-primary: #3b82f6;
-  --nx-primary-soft: rgba(59, 130, 246, 0.18);
+  --nx-bg: #171817;
+  --nx-surface: #202220;
+  --nx-surface-alt: #292b29;
+  --nx-border: #3b3e3a;
+  --nx-border-strong: #7299c8;
+  --nx-text: #eeeeec;
+  --nx-text-muted: #b0b3ae;
+  --nx-primary: #2e6fbc;
+  --nx-primary-soft: #26384d;
   --nx-success: #34d399;
-  --nx-success-soft: rgba(52, 211, 153, 0.16);
+  --nx-success-soft: #203b2c;
   --nx-danger: #f87171;
-  --nx-danger-soft: rgba(248, 113, 113, 0.16);
-  --nx-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  --nx-danger-soft: #442c2b;
 }
 
 *, *::before, *::after {
@@ -78,8 +75,7 @@ html, body {
   position: sticky;
   top: 0;
   z-index: 30;
-  backdrop-filter: blur(14px);
-  background: color-mix(in srgb, var(--nx-bg) 86%, transparent);
+  background: var(--nx-bg);
   padding: 12px 0;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--nx-border);
@@ -102,8 +98,8 @@ html, body {
 .nx-logo {
   width: 36px;
   height: 36px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  border-radius: var(--nx-radius-sm);
+  background: var(--nx-primary);
   color: #fff;
   font-weight: 800;
   font-size: 16px;
@@ -165,7 +161,7 @@ html, body {
   margin-top: 12px;
   background: var(--nx-surface);
   padding: 5px;
-  border-radius: 13px;
+  border-radius: var(--nx-radius);
   border: 1px solid var(--nx-border);
 }
 
@@ -177,7 +173,7 @@ html, body {
   font-size: 13px;
   font-weight: 600;
   padding: 9px 8px;
-  border-radius: 9px;
+  border-radius: var(--nx-radius-sm);
   cursor: pointer;
   transition: background 0.16s, color 0.16s;
   white-space: nowrap;
@@ -203,7 +199,6 @@ html, body {
   border: 1px solid var(--nx-border);
   border-radius: var(--nx-radius);
   padding: 18px;
-  box-shadow: var(--nx-shadow);
   margin-bottom: 16px;
 }
 
@@ -229,7 +224,7 @@ html, body {
   text-align: left;
   background: var(--nx-surface-alt);
   border: 1.5px solid var(--nx-border);
-  border-radius: 12px;
+  border-radius: var(--nx-radius);
   padding: 12px;
   cursor: pointer;
   color: var(--nx-text);
@@ -306,7 +301,7 @@ html, body {
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background: rgba(148, 163, 184, 0.42);
+  background: var(--nx-border-strong);
   border-radius: 999px;
   transition: 0.18s;
 }
@@ -321,7 +316,6 @@ html, body {
   background: #ffffff;
   border-radius: 50%;
   transition: 0.18s;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 .nx-switch input:checked + .nx-slider {
@@ -405,7 +399,6 @@ html, body {
   border-radius: var(--nx-radius);
   padding: 15px 16px;
   margin-bottom: 12px;
-  box-shadow: var(--nx-shadow);
 }
 
 .nx-plugin-card.disabled {
@@ -468,7 +461,7 @@ html, body {
 .nx-custom-panel {
   margin-top: 12px;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--nx-radius);
   background: var(--nx-surface-alt);
   border: 1px solid var(--nx-border);
 }
@@ -479,12 +472,11 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   background: #1e293b;
-  color: #f8fafc;
+  color: #f8f8f7;
   padding: 9px 16px;
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
   z-index: 99;
   opacity: 0;
   pointer-events: none;

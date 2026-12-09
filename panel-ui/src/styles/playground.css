@@ -1,7 +1,19 @@
+html.nx-playground {
+  --pg-bg: #171817;
+  --pg-surface: #202220;
+  --pg-inset: #191b19;
+  --pg-border: #3b3e3a;
+  --pg-accent: #2e6fbc;
+  --pg-accent-hover: #245fa6;
+  --pg-accent-soft: #26384d;
+  --pg-text: #eeeeec;
+  --pg-muted: #b0b3ae;
+}
+
 html.nx-playground,
 html.nx-playground body {
-  background: #0b0e15;
-  color: #e2e8f0;
+  background: var(--pg-bg);
+  color: var(--pg-text);
   overflow-x: hidden;
   overflow-y: auto;
   user-select: text;
@@ -25,10 +37,9 @@ html.nx-playground body {
   flex-wrap: wrap;
   gap: 12px;
   padding: 14px 18px;
-  border-radius: 14px;
-  background: linear-gradient(145deg, rgba(22, 26, 38, 0.92), rgba(15, 18, 27, 0.92));
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+  background: var(--pg-surface);
+  border: 1px solid var(--pg-border);
 }
 
 .pg-brand {
@@ -40,27 +51,26 @@ html.nx-playground body {
 .pg-logo {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #6366f1 0%, #a855f7 55%, #ec4899 100%);
+  border-radius: 6px;
+  background: var(--pg-accent);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
   font-size: 16px;
   color: #ffffff;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.45);
 }
 
 .pg-title {
   font-size: 17px;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--pg-text);
   margin: 0;
 }
 
 .pg-subtitle {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--pg-muted);
   margin: 2px 0 0;
 }
 
@@ -76,23 +86,22 @@ html.nx-playground body {
   align-items: center;
   gap: 6px;
   padding: 5px 11px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--pg-surface);
+  border: 1px solid var(--pg-border);
 }
 
 .pg-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #64748b;
+  background: var(--pg-muted);
 }
 
 .pg-status-chip[data-online="true"] .pg-dot {
   background: #10b981;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.75);
 }
 
 .pg-status-chip[data-online="false"] .pg-dot {
@@ -101,9 +110,9 @@ html.nx-playground body {
 
 .pg-btn {
   appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.055);
-  color: #e2e8f0;
+  border: 1px solid var(--pg-border);
+  background: var(--pg-surface);
+  color: var(--pg-text);
   border-radius: 8px;
   padding: 6px 11px;
   font-family: inherit;
@@ -114,19 +123,19 @@ html.nx-playground body {
 }
 
 .pg-btn:hover {
-  background: rgba(99, 102, 241, 0.22);
-  border-color: rgba(129, 140, 248, 0.5);
+  background: var(--pg-accent-soft);
+  border-color: var(--pg-border);
   color: #ffffff;
 }
 
 .pg-btn-primary {
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  border-color: rgba(165, 180, 252, 0.45);
+  background: var(--pg-accent);
+  border-color: var(--pg-border);
   color: #ffffff;
 }
 
 .pg-btn-primary:hover {
-  background: linear-gradient(135deg, #4f46e5, #7c3aed);
+  background: var(--pg-accent-hover);
 }
 
 .pg-grid {
@@ -149,9 +158,9 @@ html.nx-playground body {
 }
 
 .pg-card {
-  border-radius: 14px;
-  background: rgba(18, 22, 32, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: var(--pg-surface);
+  border: 1px solid var(--pg-border);
   padding: 15px 17px;
   display: flex;
   flex-direction: column;
@@ -168,14 +177,14 @@ html.nx-playground body {
 .pg-card-title {
   font-size: 13.5px;
   font-weight: 700;
-  color: #f1f5f9;
+  color: var(--pg-text);
   letter-spacing: 0.01em;
   margin: 0;
 }
 
 .pg-hint {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--pg-muted);
 }
 
 /* Simulator Controls */
@@ -186,11 +195,11 @@ html.nx-playground body {
 }
 
 .pg-input {
-  background: rgba(9, 12, 19, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--pg-surface);
+  border: 1px solid var(--pg-border);
   border-radius: 8px;
   padding: 7px 11px;
-  color: #f8fafc;
+  color: var(--pg-text);
   font-family: var(--nx-font-mono);
   font-size: 12.5px;
   outline: none;
@@ -198,7 +207,7 @@ html.nx-playground body {
 }
 
 .pg-input:focus {
-  border-color: #818cf8;
+  border-color: var(--pg-accent);
 }
 
 .pg-input-main {
@@ -217,9 +226,9 @@ html.nx-playground body {
 
 .pg-preset-btn {
   appearance: none;
-  border: 1px solid rgba(129, 140, 248, 0.25);
-  background: rgba(99, 102, 241, 0.1);
-  color: #dbeafe;
+  border: 1px solid var(--pg-border);
+  background: var(--pg-surface);
+  color: var(--pg-text);
   border-radius: 8px;
   padding: 5.5px 10px;
   font-family: var(--nx-font-mono);
@@ -229,8 +238,8 @@ html.nx-playground body {
 }
 
 .pg-preset-btn:hover {
-  background: rgba(99, 102, 241, 0.26);
-  border-color: rgba(165, 180, 252, 0.55);
+  background: var(--pg-accent-soft);
+  border-color: var(--pg-border);
   color: #ffffff;
 }
 
@@ -239,12 +248,9 @@ html.nx-playground body {
   position: relative;
   min-height: 310px;
   padding: 28px;
-  border-radius: 12px;
-  background:
-    radial-gradient(circle at 22% 25%, rgba(99, 102, 241, 0.22), transparent 52%),
-    radial-gradient(circle at 78% 75%, rgba(236, 72, 153, 0.16), transparent 52%),
-    linear-gradient(160deg, #111625 0%, #0b0f1a 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  background: var(--pg-inset);
+  border: 1px solid var(--pg-border);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -256,11 +262,11 @@ html.nx-playground body {
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: #cbd5e1;
+  color: var(--pg-text);
   padding: 5px 10px;
   border-radius: 7px;
-  background: rgba(15, 23, 42, 0.72);
-  border: 1px dashed rgba(148, 163, 184, 0.3);
+  background: var(--pg-surface);
+  border: 1px dashed var(--pg-border);
   width: fit-content;
 }
 
@@ -268,7 +274,7 @@ html.nx-playground body {
   display: inline-block;
   width: 2px;
   height: 15px;
-  background: #38bdf8;
+  background: var(--pg-accent);
 }
 
 .pg-panel-mount-wrap {
@@ -291,11 +297,11 @@ html.nx-playground body {
   gap: 8px;
   padding: 7px 10px;
   border-radius: 8px;
-  background: rgba(9, 12, 20, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--pg-surface);
+  border: 1px solid var(--pg-border);
   font-family: var(--nx-font-mono);
   font-size: 11px;
-  color: #94a3b8;
+  color: var(--pg-muted);
 }
 
 /* Plugins & Diagnostics */
@@ -307,9 +313,9 @@ html.nx-playground body {
 
 .pg-plugin-item {
   padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(11, 14, 22, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px;
+  background: var(--pg-surface);
+  border: 1px solid var(--pg-border);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -325,30 +331,30 @@ html.nx-playground body {
 .pg-plugin-name {
   font-size: 13px;
   font-weight: 600;
-  color: #f8fafc;
+  color: var(--pg-text);
 }
 
 .pg-plugin-id {
   font-family: var(--nx-font-mono);
   font-size: 11px;
-  color: #818cf8;
+  color: var(--pg-accent);
 }
 
 .pg-plugin-desc {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--pg-muted);
 }
 
 .pg-pre {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 9px;
-  background: #080b12;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px;
+  background: var(--pg-inset);
+  border: 1px solid var(--pg-border);
   font-family: var(--nx-font-mono);
   font-size: 11px;
   line-height: 1.45;
-  color: #cbd5e1;
+  color: var(--pg-text);
   max-height: 260px;
   overflow: auto;
   white-space: pre-wrap;
@@ -368,15 +374,15 @@ html.nx-playground body {
   font-size: 11px;
   padding: 5px 8px;
   border-radius: 6px;
-  background: rgba(8, 11, 18, 0.85);
-  border-left: 2.5px solid #6366f1;
-  color: #cbd5e1;
+  background: var(--pg-surface);
+  border-left: 1px solid var(--pg-border);
+  color: var(--pg-text);
 }
 
 .pg-log-row[data-dir="out"] {
-  border-left-color: #10b981;
+  border-left-color: var(--pg-muted);
 }
 
 .pg-log-row[data-dir="commit"] {
-  border-left-color: #ec4899;
+  border-left-color: var(--pg-accent);
 }

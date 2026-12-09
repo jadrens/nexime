@@ -157,7 +157,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
     ) {
         Gm3SectionCard(title = tr("网络联想词与云输入", "Cloud Suggestions & AI", "クラウド予測とAI"), icon = NeximeIcons.Globe) {
             Gm3SwitchRow(
-                icon = NeximeIcons.TwoRowSplit,
                 title = "AI 与云拼音独立轨道（双行候选）",
                 subtitle = "默认开启：第一行固定显示本地词库候选，第二行独立异步承载云拼音与 AI 推理结果，彻底防止点击瞬间候选跳变",
                 checked = twoRowCandidateMode,
@@ -167,7 +166,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.Globe,
                 title = "网络联想词与云拼音",
                 subtitle = "联网获取实时热词、新地名与网络联想词；隐身与密码模式自动关闭，不上传上下文",
                 checked = cloudSuggestionsEnabled,
@@ -201,7 +199,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
                 Gm3SwitchRow(
-                    icon = NeximeIcons.TuneSliders,
                     title = "仅在 Wi-Fi 下联网",
                     subtitle = "关闭移动数据下的云端请求以节省流量",
                     checked = cloudWifiOnly,
@@ -212,7 +209,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.SparkleAi,
                 title = "通用 LLM 句后智能续写 (API)",
                 subtitle = "输入上屏后，调用 OpenAI 兼容通用大模型 API，结合上下文智能预测下一词/短语；严格遵守无痕与密码模式保护",
                 checked = llmSuggestEnabled,
@@ -428,7 +424,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
         Gm3SectionCard(title = tr("纠错、繁简与模糊音", "Correction, Script & Fuzzy Pinyin", "補正・繁簡変換・あいまい音"), icon = NeximeIcons.SpellCheck) {
             Gm3SwitchRow(
-                icon = NeximeIcons.SpellCheck,
                 title = "邻键容错",
                 subtitle = "中英文自动纠错与邻键容错",
                 checked = typoTolerant,
@@ -438,7 +433,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.Globe,
                 title = "繁体中文输出（输出端集中转换）",
                 subtitle = if (tradChinese) {
                     "当前：繁體中文 — 所有词库与大模型候选在输出端统一转为繁体"
@@ -455,7 +449,6 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.TuneSliders,
                 title = "模糊音",
                 subtitle = "按需启用声母与前后鼻音模糊匹配",
                 checked = fuzzyConfig.enabled,
