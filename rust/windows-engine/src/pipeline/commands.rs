@@ -1,5 +1,7 @@
 use chrono::{DateTime, Datelike, Local, Utc};
 
+mod math;
+
 use crate::{
     config::UserConfig, plugin::PluginManager, protocol::CandidateItem, schemas::get_schema,
 };
@@ -33,7 +35,19 @@ pub(super) fn candidates(
     let mut out = Vec::new();
     let mut item =
         |id, text, comment, action, badge| push(&mut out, id, text, comment, action, badge);
-    match name {
+    match if raw.starts_with('=') { "calc" } else { name } {
+        "calc" => {
+            let args = if let Some(expr) = raw.strip_prefix('=') {
+                expr
+            } else {
+                raw.split_once(' ').map_or("", |(_, args)| args)
+            };
+            calc_candidates(
+                &mut out,
+                args.trim_matches(crate::common::ascii_whitespace),
+                plugins,
+            );
+        }
         "sys" => {
             let (ram, cpu) = system_info();
             push(&mut out, "sys_ram", ram, "内存占用", "", "");
@@ -291,6 +305,89 @@ pub(super) fn candidates(
         }
     }
     out
+}
+
+fn calc_candidates(out: &mut Vec<CandidateItem>, args: &str, plugins: &PluginManager) {
+    if !plugins.is_enabled("calc") {
+        push(
+            out,
+            "calc_disabled",
+            "科学计算器插件已禁用",
+            "点击重新启用 calc 插件",
+            "plugin_toggle:calc",
+            "已禁用",
+        );
+    } else if args.is_empty() {
+        push(
+            out,
+            "calc_hint",
+            "输入计算式，如 2^10 + sqrt(144)",
+            "支持 + - * / ^ % () sqrt sin cos tan log ln abs pi e",
+            "noop",
+            "",
+        );
+    } else if let Some(value) = math::evaluate(args) {
+        let precision = plugins
+            .setting("calc", "precision")
+            .as_f64()
+            .unwrap_or(10.0)
+            .clamp(0.0, 15.0) as usize;
+        let value = if value.abs() < 1e-12 { 0.0 } else { value };
+        let rounded = value.round();
+        let near_integer = (value - rounded).abs() < 1e-9;
+        let bounded = rounded.abs() <= 9e15;
+        let mut formatted = if (precision == 0 || near_integer) && bounded {
+            (rounded as i64).to_string()
+        } else {
+            format!("{value:.precision$}")
+        };
+        if formatted.contains('.') {
+            formatted.truncate(formatted.trim_end_matches('0').trim_end_matches('.').len());
+        }
+        if formatted == "-0" {
+            formatted = "0".into();
+        }
+        push(out, "calc_val", &formatted, "计算结果", "", "");
+        push(
+            out,
+            "calc_eq",
+            format!("{args} = {formatted}"),
+            "完整等式",
+            "",
+            "",
+        );
+        if near_integer
+            && bounded
+            && plugins
+                .setting("calc", "showHexBin")
+                .as_bool()
+                .unwrap_or(true)
+        {
+            let whole = rounded as i64;
+            let sign = if whole < 0 { "-" } else { "" };
+            let magnitude = whole.unsigned_abs();
+            push(
+                out,
+                "calc_hex",
+                format!("{sign}0x{magnitude:X}"),
+                "十六进制",
+                "",
+                "",
+            );
+            if magnitude <= 1 << 32 {
+                push(
+                    out,
+                    "calc_bin",
+                    format!("{sign}0b{magnitude:b}"),
+                    "二进制",
+                    "",
+                    "",
+                );
+            }
+        }
+    } else {
+        push(out, "calc_err", args, "表达式未完成或无效", "noop", "");
+    }
 }
 
 fn time_candidates(

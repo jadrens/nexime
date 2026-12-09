@@ -166,6 +166,21 @@ fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
     }
     assert!(engine.handle_key(&key('3' as u32), now).commit.is_empty());
     assert!((engine.config.ui_scale - 1.12).abs() < f64::EPSILON);
+    for ch in "=2^10 + sqrt(144)".chars() {
+        engine.handle_key(&key(ch as u32), now);
+    }
+    let calc = engine.handle_key(&key(0), now);
+    assert_eq!(calc.page_candidates[0].text, "1036");
+    assert_eq!(calc.page_candidates[2].text, "0x40C");
+    assert_eq!(engine.handle_key(&key(SYM_RETURN), now).commit, "1036");
+    for ch in "/calc 1/0".chars() {
+        engine.handle_key(&key(ch as u32), now);
+    }
+    assert_eq!(
+        engine.handle_key(&key(0), now).page_candidates[0].id,
+        "calc_err"
+    );
+    assert!(engine.handle_key(&key(SYM_RETURN), now).commit.is_empty());
     fs::remove_dir_all(dir).unwrap();
 }
 
