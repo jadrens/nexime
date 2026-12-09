@@ -278,6 +278,11 @@ export default definePlugin({
         candidate.rich?.kind === "html" && candidate.rich.html?.includes("请问您今天要来点兔子吗")),
       "Expected ACG encyclopedia rich HTML preview card on /wiki 香风智乃"
     );
+    const wikiEnter = await connA.request({
+      type: "key_event", ic: "ic_wiki", seq: seq++,
+      sym: 65293, key: "Return", states: 0, isRelease: false,
+    });
+    assert(wikiEnter.commit === "香风智乃", `Expected Enter to commit /wiki result, got ${wikiEnter.commit}`);
     console.log(
       `[PASS] Phase 1 async Qwen3-0.6B + /wiki ACG Card: auxUp="${phase1Update.auxUp}", #1="${phase1Cands[0].text}"`
     );

@@ -317,6 +317,12 @@ export async function runPluginsHotReloadAndRimeParityChecks(params: {
       candidate.rich?.kind === "html" && candidate.rich.html?.includes("内存占用 (RAM)")),
     "Expected async /sys CPU/RAM progress bar HTML card"
   );
+  const sysEnter = await connA.request({
+    type: "key_event", ic: "ic_cmd", seq: seq++,
+    sym: 65293, key: "Return", states: 0, isRelease: false,
+  });
+  assert(sysEnter.commit === sysRes.state.asyncCandidates?.[0]?.text,
+    `Expected Enter to commit /sys summary, got ${sysEnter.commit}`);
   console.log("[PASS] Showcase Plugins (/calc 1024*768, /bqb + HTTP stickers + inline 666, /color #4f46e5, /sys)");
 
   // -----------------------------------------------------------------------
