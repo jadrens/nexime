@@ -262,7 +262,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.AppsGrid,
                 title = "按键边框",
                 subtitle = "关闭可启用无边框 Material You 键帽",
                 checked = showKeyBorders,
@@ -270,7 +269,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.SparkleAi,
                 title = "按键气泡预览",
                 subtitle = "按下字母键时显示放大确认气泡",
                 checked = keyPreviewPopup,
@@ -278,14 +276,12 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.NumberRowIcon,
                 title = "独立数字行",
                 checked = showNumberRow,
                 onCheckedChange = onToggleNumberRow
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.TuneSliders,
                 title = "双拼韵母 / 五笔字根提示",
                 subtitle = "在键帽右上角显示双拼韵母或 86 五笔字根助记提示",
                 checked = showShuangpinHints,
@@ -293,7 +289,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.InlineText,
                 title = "内嵌拼音",
                 subtitle = "文本框内直接显示拼音",
                 checked = inlineComposing,
@@ -393,7 +388,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.VibrateHaptic,
                 title = "按键振动",
                 checked = hapticEnabled,
                 onCheckedChange = onToggleHaptic
@@ -415,7 +409,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.Mic,
                 title = "按键音效",
                 checked = keySoundEnabled,
                 onCheckedChange = onToggleKeySoundEnabled
@@ -437,7 +430,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.SwapHoriz,
                 title = "滑行输入 (Glide Typing)",
                 subtitle = "英文键盘连笔滑动输入单词",
                 checked = glideTypingEnabled,
@@ -445,7 +437,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.ShiftFilled,
                 title = "句首自动大写",
                 subtitle = "英文模式句末后自动切换大写",
                 checked = autoCapEnabled,
@@ -453,7 +444,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.SpaceBar,
                 title = "双击空格输入句号",
                 subtitle = "英文输入“. ”，中文输入“。”",
                 checked = doubleSpacePeriod,
@@ -461,7 +451,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.SymbolsOmega,
                 title = "中文标点自动配对",
                 subtitle = "输入“（「《【时自动补全右括号并回退光标",
                 checked = chineseAutoPair,
@@ -471,7 +460,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.CaretUp,
                 title = "按键上滑快输",
                 subtitle = "上滑字母键 0 延迟输入数字/符号，上滑九宫格输数字",
                 checked = flickUpEnabled,
@@ -479,7 +467,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.ShiftOutline,
                 title = "按键下滑大写",
                 subtitle = "向下轻滑字母键快速输入大写字母",
                 checked = flickDownUppercase,
@@ -487,7 +474,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             Gm3SwitchRow(
-                icon = NeximeIcons.NumberRowIcon,
                 title = "数字后智能英文标点",
                 subtitle = "中文模式下数字后自动输出 . 与 :（如 3.14、12:30）",
                 checked = smartDigitPunct,
@@ -497,7 +483,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.EnglishModeAbc,
                 title = "英文字母直出模式",
                 subtitle = "关闭 = 词汇模式（英文联想、自动纠错与滑行）；开启 = 字母模式（逐字符直出，适合代码、网址与公式，亦可直接在键盘工具栏一键切换）",
                 checked = englishLetterMode,
@@ -1107,4 +1092,3 @@ internal fun toolbarToolMeta(toolId: String): Pair<String, ImageVector> = when (
     "settings" -> "设置" to NeximeIcons.SettingsGear
     else -> toolId to NeximeIcons.AppsGrid
 }
-

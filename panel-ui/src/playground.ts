@@ -28,54 +28,6 @@ function svgDataUri(svg: string): string {
   return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
 }
 
-function ensurePlaygroundBrandHead(): void {
-  if (typeof document === "undefined" || !document.head) return;
-
-  if (!document.getElementById("pg-brand-wip-styles")) {
-    const styleEl = document.createElement("style");
-    styleEl.id = "pg-brand-wip-styles";
-    styleEl.textContent = `
-      .pg-logo.pg-logo-svg {
-        width: 38px;
-        height: 38px;
-        padding: 0;
-        background: transparent !important;
-        border-radius: 10px;
-        box-shadow: 0 4px 16px rgba(79, 70, 229, 0.36);
-      }
-      .pg-title-row {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        flex-wrap: wrap;
-      }
-      .pg-wip-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 2px 9px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 700;
-        letter-spacing: 0.01em;
-        color: #E0F2FE;
-        background: linear-gradient(135deg, rgba(30, 58, 138, 0.52), rgba(79, 70, 229, 0.34), rgba(6, 182, 212, 0.26));
-        border: 1px solid rgba(56, 189, 248, 0.45);
-        white-space: nowrap;
-      }
-      .pg-wip-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: #22D3EE;
-        box-shadow: 0 0 8px rgba(34, 211, 238, 0.85);
-        flex-shrink: 0;
-      }
-    `;
-    document.head.appendChild(styleEl);
-  }
-}
-
 const DEMO_PRESETS: DemoPreset[] = [
   {
     label: "/calc 1024*768",
@@ -163,15 +115,8 @@ const DEMO_PRESETS: DemoPreset[] = [
       globalCursor: 0,
       totalCandidates: 12,
       candidates: [
-        ["摸鱼中", "#6366f1", "🐟"],
-        ["收到！", "#10b981", "🫡"],
-        ["下班啦", "#ec4899", "🎉"],
-        ["思考人生", "#f59e0b", "🤔"],
-        ["代码能跑", "#8b5cf6", "🚀"],
-        ["来杯咖啡", "#06b6d4", "☕"],
-        ["太强了", "#ef4444", "🔥"],
-        ["晚安玛卡巴卡", "#3b82f6", "🌙"],
-      ].map(([title, bg, emoji], idx) => ({
+        "摸鱼中", "收到！", "下班啦", "思考人生", "代码能跑", "来杯咖啡", "太强了", "晚安玛卡巴卡",
+      ].map((title, idx) => ({
         id: `bqb-${idx}`,
         text: `[${title}]`,
         displayText: title,
@@ -183,10 +128,8 @@ const DEMO_PRESETS: DemoPreset[] = [
           title,
           imageUrl: svgDataUri(
             `<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 88 88">
-              <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg}" stop-opacity="0.38"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/></linearGradient></defs>
-              <rect width="88" height="88" rx="16" fill="url(#g)" stroke="${bg}" stroke-opacity="0.5"/>
-              <text x="44" y="47" font-size="34" text-anchor="middle" dominant-baseline="middle">${emoji}</text>
-              <text x="44" y="75" font-size="11" fill="#f8fafc" font-family="sans-serif" text-anchor="middle">${title}</text>
+              <rect width="88" height="88" rx="6" fill="#202220" stroke="#3b3e3a"/>
+              <text x="44" y="49" font-size="10" fill="#eeeeec" font-family="sans-serif" text-anchor="middle">${title}</text>
             </svg>`
           ),
         },
@@ -302,17 +245,17 @@ const DEMO_PRESETS: DemoPreset[] = [
           id: "sys-card",
           slot: "aside",
           html: `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-width:260px">
-            <div style="padding:6px 8px;border-radius:7px;background:rgba(99,102,241,0.14)">
+            <div style="padding:6px 8px;border-inline-start:1px solid #3b3e3a">
               <div style="font-size:10px;color:#94a3b8">Wayland</div>
-              <div style="font-size:13px;font-weight:700;color:#e0e7ff">LayerOverlay</div>
+              <div style="font-size:13px;font-weight:700;color:#eeeeec">LayerOverlay</div>
             </div>
-            <div style="padding:6px 8px;border-radius:7px;background:rgba(16,185,129,0.14)">
+            <div style="padding:6px 8px;border-inline-start:1px solid #3b3e3a">
               <div style="font-size:10px;color:#94a3b8">Phase 0</div>
-              <div style="font-size:13px;font-weight:700;color:#a7f3d0">&lt; 1.2 ms</div>
+              <div style="font-size:13px;font-weight:700;color:#eeeeec">&lt; 1.2 ms</div>
             </div>
-            <div style="padding:6px 8px;border-radius:7px;background:rgba(168,85,247,0.14)">
+            <div style="padding:6px 8px;border-inline-start:1px solid #3b3e3a">
               <div style="font-size:10px;color:#94a3b8">Qwen LLM</div>
-              <div style="font-size:13px;font-weight:700;color:#e9d5ff">Connected</div>
+              <div style="font-size:13px;font-weight:700;color:#eeeeec">Connected</div>
             </div>
           </div>`,
         },
@@ -418,7 +361,6 @@ const DEMO_PRESETS: DemoPreset[] = [
 
 function bootPlayground(): void {
   document.documentElement.classList.add("nx-playground");
-  ensurePlaygroundBrandHead();
 
   const app = document.getElementById("playground-app");
   if (!app) return;
@@ -429,14 +371,8 @@ function bootPlayground(): void {
         <div class="pg-brand">
           <div class="pg-logo">千</div>
           <div>
-            <div class="pg-title-row">
-              <h1 class="pg-title">NexIME 千韵 · Rich Panel &amp; Plugin Workbench</h1>
-              <span class="pg-wip-pill" title="Early Preview · 开源早期预览版">
-                <span class="pg-wip-dot" aria-hidden="true"></span>
-                <span>WIP · 开发中</span>
-              </span>
-            </div>
-            <p class="pg-subtitle">Wayland Layer-Shell WebView Mirror · Async Rime-Style Pipeline Inspector · Open-Source Early Preview</p>
+            <h1 class="pg-title">NexIME 千韵 · Panel Playground</h1>
+            <p class="pg-subtitle">Candidate preview and engine diagnostics · 开发预览</p>
           </div>
         </div>
         <div class="pg-conn-row">

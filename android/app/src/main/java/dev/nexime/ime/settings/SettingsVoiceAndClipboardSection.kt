@@ -333,7 +333,6 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                icon = NeximeIcons.Restore,
                 title = "连续语音听写",
                 subtitle = "一句识别完成后自动继续聆听下一句",
                 checked = voiceContinuous,
@@ -342,7 +341,6 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Gm3SwitchRow(
-                    icon = NeximeIcons.SparkleAi,
                     title = "离线语音优先",
                     subtitle = if (onDeviceVoiceSupported) "系统模式优先本地识别，失败自动回退" else "设备暂未启用系统离线语音包",
                     checked = voicePreferOnDevice,
@@ -799,22 +797,20 @@ internal fun Gm3SectionCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = cs.surface,
-        shadowElevation = 1.dp,
-        tonalElevation = 1.dp
+        shape = RoundedCornerShape(8.dp),
+        color = cs.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (title != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(6.dp))
                         .then(
                             if (collapsible) {
                                 Modifier.clickable { expanded = !expanded }
@@ -824,29 +820,21 @@ internal fun Gm3SectionCard(
                         )
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (icon != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(cs.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = cs.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                     Text(
                         text = title,
                         color = cs.onSurface,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -887,7 +875,6 @@ internal fun Gm3SectionCard(
 
 @Composable
 internal fun Gm3SwitchRow(
-    icon: ImageVector,
     title: String,
     subtitle: String? = null,
     checked: Boolean,
@@ -898,18 +885,12 @@ internal fun Gm3SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (checked) cs.primary else cs.onSurfaceVariant,
-            modifier = Modifier.size(19.dp)
-        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

@@ -167,7 +167,6 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         val dockedControlAlpha = if (floatingMode) 0.5f else 1f
         Gm3SectionCard(title = tr("尺寸与位置", "Size & Position", "サイズと配置"), icon = NeximeIcons.MoveFourWay) {
             Gm3SwitchRow(
-                icon = NeximeIcons.FloatingMode,
                 title = "悬浮键盘",
                 subtitle = "可自由拖拽定位的浮窗键盘",
                 checked = floatingMode,
@@ -220,7 +219,6 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                 }
 
                 Gm3SwitchRow(
-                    icon = NeximeIcons.NavBarInset,
                     title = "避让手势条",
                     checked = respectNavBarInset,
                     onCheckedChange = onToggleRespectNavBarInset,
