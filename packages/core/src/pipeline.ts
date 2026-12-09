@@ -42,9 +42,13 @@ import {
   resolveSimulatedKeySym,
   SHIFT_TAP_TIMEOUT_MS,
   stripKeyModifiers,
+  SYM_ALT_L,
+  SYM_ALT_R,
+  SYM_DOWN,
   SYM_ESCAPE,
   SYM_F4,
   SYM_GRAVE,
+  SYM_UP,
 } from "./pipeline/key_utils";
 import {
   commandPaletteFallback,
@@ -140,8 +144,10 @@ export class NeximePipeline {
     this.sessions.cloudPinyin = normalizeCloudPinyin({ ...this.sessions.cloudPinyin, ...cfg });
     this.sessions.savePreferences();
     for (const session of this.sessions.all()) {
+      const reserved = session.shouldReserveAsyncRow();
+      this.refreshAsyncRowReservation(session);
       const changed = session.clearCloudCandidates();
-      if (changed && this.sessions.activeIc === session.ic) {
+      if ((changed || reserved !== session.shouldReserveAsyncRow()) && this.sessions.activeIc === session.ic) {
         const state = this.broadcastSessionRender(session);
         this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
       }
@@ -242,6 +248,7 @@ export class NeximePipeline {
     if (prevActiveIc && prevActiveIc !== ic) {
       const prevSession = this.sessions.peek(prevActiveIc);
       if (prevSession) {
+        prevSession.pendingAltTap = 0;
         const hadPostCommit = prevSession.isShowingPostCommit();
         prevSession.clearPostCommitSuggestions();
         if (hadPostCommit) {
@@ -300,6 +307,33 @@ export class NeximePipeline {
       cursor: session.lastCursor,
     };
     const hasCtrlAltSuper = (states & (MOD_CTRL | MOD_ALT | MOD_SUPER)) !== 0;
+    const altSide = sym === SYM_ALT_L || bareKey === "Alt_L" ? SYM_ALT_L :
+      sym === SYM_ALT_R || bareKey === "Alt_R" ? SYM_ALT_R : 0;
+    if (altSide !== 0) {
+      session.shiftAlonePending = false;
+      session.shiftPressAt = 0;
+      const bare = (states & (MOD_CTRL | MOD_SHIFT | MOD_SUPER)) === 0;
+      const eligible = bare && !session.englishMode && !session.privateMode &&
+        session.rawInput.length > 0 && session.asyncCandidates.length > 0;
+      if (!isRelease) {
+        if (!eligible || (session.pendingAltTap !== 0 && session.pendingAltTap !== altSide)) {
+          session.pendingAltTap = 0;
+        } else {
+          session.pendingAltTap = altSide;
+        }
+      } else {
+        const toggle = eligible && session.pendingAltTap === altSide;
+        session.pendingAltTap = 0;
+        if (toggle) {
+          const toAsync = session.asyncCursor < 0;
+          const arrow = toAsync ? "Down" : "Up";
+          return tryHandleAsyncRowKey(session, toAsync ? SYM_DOWN : SYM_UP, arrow, arrow, null, 0,
+            this.composingOps()) ?? this.buildKeyReply(session, false);
+        }
+      }
+      return this.buildKeyReply(session, false);
+    }
+    if (!isRelease) session.pendingAltTap = 0;
 
     // 1. Bare Shift_L / Shift_R tap processor (<= 300ms timeout)
     if (isShiftSym(sym, key)) {
@@ -738,6 +772,7 @@ export class NeximePipeline {
 
     const segments = segmentSessionInput(session, this.pluginHost);
     session.segments = segments;
+    this.refreshAsyncRowReservation(session);
 
     const ctx: TranslationContext = {
       ic: session.ic,
@@ -794,6 +829,16 @@ export class NeximePipeline {
     return new Set([...session.allCandidates, ...session.asyncCandidates]
       .filter((candidate) => candidate.source !== "raw_fallback")
       .map((candidate) => this.asyncCandidateKey(session, candidate)));
+  }
+
+  private refreshAsyncRowReservation(session: Session): void {
+    const tag = session.segments[0]?.tag;
+    const phonetic = tag === "pinyin" || tag === "shuangpin";
+    session.reserveAsyncRow =
+      (phonetic && this.sessions.cloudPinyin.enabled) ||
+      ((phonetic || tag === "chiboard") && this.qwenDaemon.isSocketPresent()) ||
+      this.pluginHost.getAsyncTranslators().length > 0 ||
+      this.pluginHost.getFilters().length > 0;
   }
 
   private asyncCandidateKey(session: Session, candidate: Pick<RichCandidate, "text" | "consumedSyllables">): string {

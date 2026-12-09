@@ -368,9 +368,14 @@ def verify_headless_e2e() -> None:
             "type": "state_update", "ic": ic_uuid, "seq": MOCK_SELECT_REPLY_SEQ + 1,
             "preedit": "nihao", "useOverlay": False, "pageSize": 5,
             "candidates": [{"id": "local", "text": "你好"}],
+            "reserveAsyncRow": True,
             "asyncCandidates": [{"id": "cloud_1_0", "text": "妮好", "globalIndex": 0}],
             "asyncCursor": -1,
         }
+        daemon.push_event(dict(cloud_state, asyncCandidates=[]))
+        placeholder = send_op({"op": "pump", "ms": 80})
+        assert placeholder["auxDown"] == "…"
+        assert placeholder["candidates"][0]["text"] == "你好"
         daemon.push_event(cloud_state)
         primary = send_op({"op": "pump", "ms": 80})
         assert primary["candidates"][0]["text"] == "你好"
@@ -381,6 +386,13 @@ def verify_headless_e2e() -> None:
         assert "›1.妮好" in focused["auxDown"]
         assert focused["cursorIndex"] == 0
         print("  [Conn B] ClassicUI cloud row label and native async focus OK")
+
+        for is_release in (False, True):
+            send_op({"op": "key", "key": "Alt_L", "isRelease": is_release})
+            request = daemon.cmd_requests[-1]
+            assert request["sym"] == 65513
+            assert request["isRelease"] is is_release
+        print("  [Conn A] Alt press and release both forwarded")
 
         # 4. Verify rolling_ctx_ is sent on next key_event
         _ = send_op({"op": "key", "key": "x"})

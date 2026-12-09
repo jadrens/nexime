@@ -124,6 +124,7 @@ test("cloud row never renumbers main candidates and supports focused keyboard an
 test("late Qwen results append to the cloud row without moving its focus or the main row", async () => {
   const prediction = Promise.withResolvers<Awaited<ReturnType<QwenDaemonTranslator["translate"]>>>();
   const qwenDaemon = new QwenDaemonTranslator();
+  qwenDaemon.isSocketPresent = () => true;
   qwenDaemon.translate = () => prediction.promise;
   const userDict = new UserDictTranslator(":memory:");
   userDict.recordCommit(["ni", "hao"], "nihao", "你好");
@@ -155,6 +156,47 @@ test("late Qwen results append to the cloud row without moving its focus or the 
     qwenDaemon.close();
     userDict.close();
   }
+});
+
+test("composing reserves an empty async row until real suggestions arrive", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const pending = startCloud(pipeline);
+  const empty = send(pipeline, "Alt_L", { states: 8 });
+  expect(empty.reserveAsyncRow).toBe(true);
+  expect(empty.asyncCandidates).toEqual([]);
+  expect(send(pipeline, "Alt_L", { isRelease: true }).handled).toBe(false);
+  expect((await pending).reserveAsyncRow).toBe(true);
+  expect(send(pipeline, "Alt_L", { states: 8 }).reserveAsyncRow).toBe(true);
+  expect(send(pipeline, "Alt_L", { isRelease: true, password: true }).reserveAsyncRow).toBe(false);
+  pipeline.updateCloudPinyinConfig({ enabled: false });
+  expect(send(pipeline, "Alt_L", { isRelease: true, password: false }).reserveAsyncRow).toBe(false);
+  expect(send(pipeline, "Escape").reserveAsyncRow).toBe(false);
+});
+
+test("either bare Alt toggles async focus on release, but Alt combos and idle Alt pass through", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const press = (key: string) => send(pipeline, key, { states: 8 });
+  const release = (key: string) => send(pipeline, key, { isRelease: true });
+  expect(press("Alt_L").handled).toBe(false);
+  expect(release("Alt_L").handled).toBe(false);
+  const row = await startCloud(pipeline);
+  expect(press("Alt_L").asyncCursor).toBe(-1);
+  const focused = release("Alt_L");
+  expect(focused.handled).toBe(true);
+  expect(focused.asyncCursor).toBe(0);
+  expect(focused.candidates).toEqual(row.candidates);
+  expect(press("Alt_R").handled).toBe(false);
+  expect(release("Alt_R").asyncCursor).toBe(-1);
+  for (const chord of ["Tab", "Return"]) {
+    press("Alt_L");
+    expect(press(chord).handled).toBe(false);
+    const result = release("Alt_L");
+    expect(result.handled).toBe(false);
+    expect(result.asyncCursor).toBe(-1);
+  }
+  send(pipeline, "Escape");
 });
 
 test("delete chords do not delete the primary candidate while the cloud row has focus", async () => {

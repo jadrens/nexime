@@ -537,6 +537,7 @@ std::string PipeServer::serialize_key_reply(const proto::KeyReply &reply, const 
         {"candidates", serialize_candidates(reply.page_candidates)},
         {"asyncCandidates", serialize_candidates(reply.async_candidates)},
         {"asyncCursor", reply.async_cursor},
+        {"reserveAsyncRow", reply.reserve_async_row},
     };
     return j.dump();
 }

@@ -11,6 +11,14 @@ namespace {
 
 constexpr wchar_t kMsgWndClassName[] = L"NeximeTsfMsgWindowClass";
 
+bool is_alt_vk(WPARAM vk) {
+    return vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU;
+}
+
+bool is_bare_alt(uint32_t states) {
+    return (states & (proto::MOD_SHIFT | proto::MOD_CTRL | proto::MOD_SUPER)) == 0;
+}
+
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -98,6 +106,7 @@ void NeximeTextService::set_composition(ITfComposition *comp) {
 
 void NeximeTextService::set_active_context(ITfContext *ctx) {
     if (active_context_ == ctx) return;
+    pending_alt_tap_ = 0;
     has_async_candidates_ = false;
     async_cursor_ = -1;
     if (active_context_) {
@@ -126,6 +135,7 @@ ITfContext *NeximeTextService::get_focused_context_addref() {
 }
 
 void NeximeTextService::clear_pending_caches() {
+    pending_alt_tap_ = 0;
     shift_pending_local_ = false;
     shift_press_ms_ = 0;
     last_idle_digit_ = false;
@@ -192,6 +202,7 @@ STDMETHODIMP NeximeTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumen
 
 void NeximeTextService::reset_focused_context() {
     ++seq_;
+    pending_alt_tap_ = 0;
     has_async_candidates_ = false;
     async_cursor_ = -1;
     if (composing_ || composition_ != nullptr) {
@@ -487,6 +498,17 @@ STDMETHODIMP NeximeTextService::OnTestKeyDown(
     if (!pic) return S_OK;
     set_active_context(pic);
 
+    if (is_alt_vk(wParam)) {
+        const auto req = map_win32_key(wParam, lParam, false);
+        const bool repeat = (static_cast<ULONG_PTR>(lParam) & (1UL << 30)) != 0;
+        if (!repeat) {
+            pending_alt_tap_ = composing_ && has_async_candidates_ && is_bare_alt(req.states) &&
+                pending_alt_tap_ == 0 ? req.sym : 0;
+        }
+    } else {
+        pending_alt_tap_ = 0;
+    }
+
     // Request OnKeyDown for idle suggestions even on editor keys, so it can
     // dismiss the row before letting the editor process the key.
     const bool eaten = will_eat_keydown(pic, wParam, lParam);
@@ -526,6 +548,17 @@ STDMETHODIMP NeximeTextService::OnTestKeyUp(
         last_idle_digit_ = false;
     }
 
+    if (pic && is_alt_vk(wParam)) {
+        const auto req = map_win32_key(wParam, lParam, true);
+        if (pic == active_context_ && composing_ && has_async_candidates_ &&
+            is_bare_alt(req.states) && pending_alt_tap_ == req.sym) {
+            *pfEaten = TRUE;
+        } else {
+            pending_alt_tap_ = 0;
+        }
+        return S_OK;
+    }
+
     if (!pic || !is_shift_vk(wParam) || !shift_pending_local_) {
         return S_OK;
     }
@@ -556,6 +589,32 @@ STDMETHODIMP NeximeTextService::OnKeyUp(
 
     if (wParam == VK_OEM_PERIOD || wParam == VK_DECIMAL || wParam == VK_OEM_1) {
         last_idle_digit_ = false;
+    }
+
+    if (pic && is_alt_vk(wParam)) {
+        const auto alt = map_win32_key(wParam, lParam, true);
+        const bool toggle = pic == active_context_ && composing_ && has_async_candidates_ &&
+            is_bare_alt(alt.states) && pending_alt_tap_ == alt.sym;
+        pending_alt_tap_ = 0;
+        if (toggle) {
+            proto::KeyEventRequest req;
+            req.ic = ic_id_;
+            req.program = program_name_;
+            req.seq = ++seq_;
+            const bool to_async = async_cursor_ < 0;
+            req.sym = to_async ? proto::SYM_DOWN : proto::SYM_UP;
+            req.key = to_async ? "Down" : "Up";
+            req.private_mode = true;
+            query_context(pic, req.ctx, req.cursor, &req.private_mode);
+            if (!req.private_mode) {
+                proto::KeyReply reply;
+                if (ipc_.send_key_event(req, reply) && reply.handled) {
+                    apply_reply(pic, reply, false);
+                    *pfEaten = TRUE;
+                }
+            }
+        }
+        return S_OK;
     }
 
     if (!pic || !is_shift_vk(wParam) || !shift_pending_local_) {

@@ -52,6 +52,8 @@ export const SYM_KP_EQUAL = 65469;
 export const SYM_F4 = 65473;
 export const SYM_SHIFT_L = 65505;
 export const SYM_SHIFT_R = 65506;
+export const SYM_ALT_L = 65513;
+export const SYM_ALT_R = 65514;
 export const SYM_DELETE = 65535;
 
 export const SHIFT_TAP_TIMEOUT_MS = 300;
@@ -290,6 +292,10 @@ export function resolveSimulatedKeySym(bare: string, explicitSym?: number): numb
       return SYM_SHIFT_L;
     case "Shift_R":
       return SYM_SHIFT_R;
+    case "Alt_L":
+      return SYM_ALT_L;
+    case "Alt_R":
+      return SYM_ALT_R;
     default:
       return 0;
   }

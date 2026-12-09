@@ -363,11 +363,14 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
             panel.setAuxUp(Text(auxUp));
         }
         const bool asyncFocused = asyncCursor >= 0 && static_cast<size_t>(asyncCursor) < asyncCandidates.size();
-        if (!asyncCandidates.empty()) {
-            Text label(asyncFocused ? "异步 ↑  " : "异步 ↓  ");
+        if (jsonBoolOr(msg, "reserveAsyncRow", false) || !asyncCandidates.empty()) {
+            Text label(asyncCandidates.empty() ? "…" : asyncFocused ? "异步 ↑  " : "异步 ↓  ");
             for (size_t i = 0; i < asyncCandidates.size(); ++i) {
                 const bool selected = asyncFocused && static_cast<int>(i) == asyncCursor;
-                label.append((selected ? "›" : "") + std::to_string(i + 1) + "." + asyncCandidates[i].text + "  ");
+                auto text = asyncCandidates[i].text;
+                std::replace(text.begin(), text.end(), '\n', ' ');
+                std::replace(text.begin(), text.end(), '\r', ' ');
+                label.append((selected ? "›" : "") + std::to_string(i + 1) + "." + text + "  ");
             }
             panel.setAuxDown(label);
         }

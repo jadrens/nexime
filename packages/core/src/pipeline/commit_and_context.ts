@@ -21,6 +21,7 @@ export interface KeyReplyPayload {
   candidates: Array<{ id: string; text: string; comment: string; globalIndex: number }>;
   asyncCandidates: KeyReplyPayload["candidates"];
   asyncCursor: number;
+  reserveAsyncRow: boolean;
 }
 
 export interface StateUpdatePayload {
@@ -37,6 +38,7 @@ export interface StateUpdatePayload {
   candidates: Array<{ id: string; text: string; comment: string; globalIndex: number }>;
   asyncCandidates: KeyReplyPayload["candidates"];
   asyncCursor: number;
+  reserveAsyncRow: boolean;
 }
 
 const PHONETIC_LEARNABLE_SOURCES = new Set<string>([
@@ -67,6 +69,7 @@ export function summarizeForBridge(session: Session): Array<{
 function summarizeAsync(session: Session, visible: boolean) {
   return {
     asyncCursor: visible ? session.asyncCursor : -1,
+    reserveAsyncRow: session.shouldReserveAsyncRow(),
     asyncCandidates: visible ? session.asyncCandidates.map((candidate, index) => ({
       id: candidate.id, text: candidate.text, comment: candidate.comment ?? "", globalIndex: index,
     })) : [],

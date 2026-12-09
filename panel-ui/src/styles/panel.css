@@ -100,19 +100,30 @@ body {
 
 .nx-async-row:not([hidden]) {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: 8px;
+  height: 26px;
+  contain: inline-size;
+  min-width: min(220px, var(--nx-max-w, 220px));
   margin-top: 5px;
   padding-top: 5px;
   border-top: 1px solid currentColor;
 }
 
 .nx-async-row .nx-candidates[data-layout="horizontal"] {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.nx-async-row .nx-candidates[data-layout="horizontal"]::-webkit-scrollbar {
+  display: none;
 }
 
 .nx-async-label {
+  flex: none;
   font-size: 11px;
   opacity: 0.75;
 }

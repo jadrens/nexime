@@ -908,6 +908,9 @@ void test_ai_joins_cloud_row(NeximeEngine &eng) {
     };
     const auto original = type_ascii(eng, "beijing", ic);
     const auto cloud = wait_for_update(1);
+    EXPECT_TRUE(original.reserve_async_row);
+    EXPECT_TRUE(original.async_candidates.empty());
+    EXPECT_TRUE(cloud.reserve_async_row);
     EXPECT_EQ(cloud.async_candidates.size(), size_t(2));
     EXPECT_EQ(send_key(eng, proto::SYM_DOWN, "Down", 0, false, ic).async_cursor, 0);
     EXPECT_EQ(send_key(eng, proto::SYM_RIGHT, "Right", 0, false, ic).async_cursor, 1);
