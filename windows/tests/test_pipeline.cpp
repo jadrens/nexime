@@ -636,6 +636,13 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
     key.sym = proto::SYM_DOWN;
     EXPECT_TRUE(tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
     EXPECT_TRUE(!tsf::is_async_row_key(key, false, -1));
+    for (auto modifier : {proto::MOD_SHIFT, proto::MOD_CTRL, proto::MOD_ALT, proto::MOD_SUPER}) {
+        key.states = modifier;
+        EXPECT_TRUE(!tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    }
+    key.states = proto::MOD_CAPS;
+    EXPECT_TRUE(tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    key.states = 0;
     key.sym = proto::SYM_RETURN;
     EXPECT_TRUE(!tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
     const auto focused = send_key(eng, proto::SYM_DOWN, "Down", 0, false, "llm_ic");
@@ -646,6 +653,9 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
                      proto::SYM_KP_ENTER, proto::SYM_KP_0, static_cast<uint32_t>('1')}) {
         key.sym = sym;
         EXPECT_TRUE(tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+        key.states = proto::MOD_SHIFT;
+        EXPECT_TRUE(!tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+        key.states = 0;
     }
     auto pick1 = send_key(eng, proto::SYM_RETURN, "Return", 0, false, "llm_ic");
     EXPECT_TRUE(pick1.handled);
