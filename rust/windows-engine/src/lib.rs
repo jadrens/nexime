@@ -9,6 +9,7 @@ pub mod llm_next_prompt;
 pub mod llm_next_suggest;
 mod llm_next_url;
 pub mod pipe;
+pub mod plugin;
 pub mod protocol;
 mod schema_tables;
 pub mod schemas;
