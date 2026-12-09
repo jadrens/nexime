@@ -45,7 +45,7 @@ struct Session {
     seq: u64,
     generation: u64,
     private: bool,
-    shift_since: Option<u64>,
+    pending_shift: Option<(u32, u64)>,
     cursor: CursorRect,
     post_commit_pending: bool,
     context: Context,
@@ -71,6 +71,8 @@ pub struct Pipeline {
     active_ic: String,
     english: bool,
     rolling_context: String,
+    cloud_available: bool,
+    inference_available: bool,
 }
 
 fn phonetic(source: &str) -> bool {
@@ -107,6 +109,23 @@ fn is_freeform(raw: &str) -> bool {
 }
 
 impl Compose {
+    fn move_async_focus(&mut self, key: Key) -> bool {
+        let count = self.asynchronous.len();
+        if count == 0 {
+            return false;
+        }
+        match (key, self.async_cursor) {
+            (Key::Down, _) => {
+                self.async_cursor.get_or_insert(0);
+            }
+            (Key::Up, Some(_)) => self.async_cursor = None,
+            (Key::Left, Some(i)) => self.async_cursor = Some((i + count - 1) % count),
+            (Key::Right, Some(i)) => self.async_cursor = Some((i + 1) % count),
+            _ => return false,
+        }
+        true
+    }
+
     fn move_cursor(&mut self, page_size: usize, previous: bool) {
         let count = self.primary.len();
         if count > 0 {
@@ -138,6 +157,8 @@ impl Pipeline {
             active_ic: String::new(),
             english: false,
             rolling_context: String::new(),
+            cloud_available: false,
+            inference_available: false,
         }
     }
 
@@ -196,6 +217,10 @@ impl Pipeline {
         reply.page_candidates = primary.to_vec();
         reply.async_candidates.clone_from(&s.asynchronous);
         reply.async_cursor = s.async_cursor.map_or(-1, |i| i as i32);
+        reply.reserve_async_row = !s.raw.is_empty()
+            && !session.private
+            && ((self.config.cloud_pinyin.enabled && self.cloud_available)
+                || (self.config.ai_enabled && self.inference_available));
         reply
     }
 
@@ -643,7 +668,7 @@ impl Pipeline {
                 previous.compose.asynchronous.clear();
                 previous.compose.async_cursor = None;
                 previous.compose.post_commit = false;
-                previous.shift_since = None;
+                previous.pending_shift = None;
                 previous.post_commit_pending = false;
             }
             self.active_ic = ic.into();
@@ -677,7 +702,7 @@ impl Pipeline {
             .get_mut(if ic.is_empty() { "default" } else { ic })
         {
             Self::clear(session);
-            session.shift_since = None;
+            session.pending_shift = None;
         }
     }
 
@@ -694,16 +719,35 @@ impl Pipeline {
         let idle = || (false, String::new());
         let handled = || (true, String::new());
         if key == Key::Shift {
+            let shift = if req.sym == SYM_SHIFT_R || bare == "Shift_R" {
+                SYM_SHIFT_R
+            } else {
+                SYM_SHIFT_L
+            };
             if !req.is_release {
-                if modified {
-                    session.shift_since = None;
-                } else if session.shift_since.is_none() {
-                    session.shift_since = Some(now);
+                if modified || session.pending_shift.is_some_and(|(sym, _)| sym != shift) {
+                    session.pending_shift = None;
+                } else {
+                    session.pending_shift.get_or_insert((shift, now));
                 }
                 return idle();
             }
-            let press = session.shift_since.take();
-            if !modified && press.is_some_and(|time| now.saturating_sub(time) <= 300) {
+            let press = session.pending_shift.take();
+            if !modified
+                && press.is_some_and(|(sym, time)| sym == shift && now.saturating_sub(time) <= 300)
+            {
+                let s = &mut session.compose;
+                if !self.english
+                    && !session.private
+                    && !s.raw.is_empty()
+                    && s.move_async_focus(if s.async_cursor.is_none() {
+                        Key::Down
+                    } else {
+                        Key::Up
+                    })
+                {
+                    return handled();
+                }
                 self.english = !self.english;
                 let raw = if self.english {
                     std::mem::take(&mut session.compose.raw)
@@ -716,7 +760,7 @@ impl Pipeline {
             }
             return idle();
         }
-        session.shift_since = None;
+        session.pending_shift = None;
         if req.is_release {
             return idle();
         }
@@ -804,25 +848,11 @@ impl Pipeline {
             Key::Char(c @ '0'..='9') if !shifted => Some(c as usize - '0' as usize),
             _ => None,
         };
+        if s.move_async_focus(key) {
+            return handled();
+        }
         if !s.asynchronous.is_empty() {
-            let count = s.asynchronous.len();
             match (key, s.async_cursor) {
-                (Key::Down, _) => {
-                    s.async_cursor.get_or_insert(0);
-                    return handled();
-                }
-                (Key::Up, Some(_)) => {
-                    s.async_cursor = None;
-                    return handled();
-                }
-                (Key::Left, Some(i)) => {
-                    s.async_cursor = Some((i + count - 1) % count);
-                    return handled();
-                }
-                (Key::Right, Some(i)) => {
-                    s.async_cursor = Some((i + 1) % count);
-                    return handled();
-                }
                 (Key::Enter | Key::Space, Some(i)) if !shifted => {
                     let c = s.asynchronous[i].clone();
                     return (true, self.select(session, Some(c)));

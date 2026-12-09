@@ -122,6 +122,7 @@ pub struct KeyReply {
     pub page_candidates: Vec<CandidateItem>,
     pub async_candidates: Vec<CandidateItem>,
     pub async_cursor: i32,
+    pub reserve_async_row: bool,
     #[serde(skip)]
     pub cursor: CursorRect,
 }
@@ -147,6 +148,7 @@ impl Default for KeyReply {
             page_candidates: Vec::new(),
             async_candidates: Vec::new(),
             async_cursor: -1,
+            reserve_async_row: false,
             cursor: CursorRect::default(),
         }
     }
