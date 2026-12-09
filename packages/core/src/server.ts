@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync } from "node:fs"
 import net from "node:net";
 import path from "node:path";
 import type { Server, ServerWebSocket } from "bun";
-import type { KeyInputEvent, RenderState } from "@nexime/sdk";
+import type { RenderState } from "@nexime/sdk";
 import { NeximePipeline, type StateUpdatePayload } from "./pipeline";
 import { PluginHost } from "./plugin_host";
 import { STICKERS_DIR } from "./plugins/stickers";
@@ -294,7 +294,7 @@ export class NeximeServer {
     try {
       if (type === "key_event") {
         const reply = this.pipeline.handleKeyEvent(
-          msg as unknown as KeyInputEvent & { forceClassicUI?: boolean }
+          msg as unknown as Parameters<NeximePipeline["handleKeyEvent"]>[0]
         );
         this.safeWriteUnix(sock, reply);
         return;

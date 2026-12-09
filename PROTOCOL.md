@@ -49,6 +49,7 @@ Request:
 ```json
 {
   "type": "key_event",
+  "source": "fcitx5",
   "ic": "0123456789abcdef0123456789abcdef",
   "program": "kitty",
   "seq": 101,
@@ -148,8 +149,10 @@ results, and post-commit suggestions. Results append without changing the order,
 indexes, page, or cursor of primary candidates. When `reserveAsyncRow` is true,
 display an empty row even before any candidates arrive; it has no selectable entries.
 A bare left or right Shift tap (within 300 ms) during composition toggles focus between the
-populated async and primary rows. With no populated async row or no composition, a bare Shift tap
-still toggles Chinese/English mode. Shift chords and long holds do not trigger the tap action.
+populated async and primary rows. The Fcitx bridge sends `source: "fcitx5"` on key events so
+bare Shift taps pass through when no populated async row is available during composition.
+Other Core clients retain the Chinese/English fallback. Shift chords and long holds do not
+trigger the tap action.
 For an async click, include the candidate's current `id`
 as `asyncId` with that row-relative index. Stale IDs are ignored.
 `key_event` may include boolean `password` and `privateMode` flags. The Fcitx bridge

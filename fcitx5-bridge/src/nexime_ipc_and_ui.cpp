@@ -735,6 +735,7 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
 
     nlohmann::json req{
         {"type", "key_event"},
+        {"source", "fcitx5"},
         {"ic", state->uuid_hex_},
         {"program", ic->program()},
         {"seq", seq},

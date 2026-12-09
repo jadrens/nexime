@@ -215,6 +215,43 @@ test("only a short bare Shift tap toggles async focus during composition", async
   send(pipeline, "Escape");
 });
 
+test("Fcitx Shift taps pass through unless a populated async row can take focus", async () => {
+  const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
+    Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
+  const fcitxKey = (key: string, flags = {}) =>
+    send(pipeline, key, { source: "fcitx5", ...flags });
+  const tap = (key: string) => {
+    expect(fcitxKey(key, { states: 1 }).handled).toBe(false);
+    return fcitxKey(key, { isRelease: true, states: 1 });
+  };
+  const idle = tap("Shift_L");
+  expect(idle.handled).toBe(false);
+  expect(idle.subMode).toBe("中");
+
+  const placeholder = fcitxKey("n");
+  expect(placeholder.reserveAsyncRow).toBe(true);
+  expect(placeholder.asyncCandidates).toEqual([]);
+  const composing = tap("Shift_R");
+  expect(composing.handled).toBe(false);
+  expect(composing.subMode).toBe("中");
+  expect(composing.preedit).toBe(placeholder.preedit);
+  expect(composing.commit).toBe("");
+  fcitxKey("Escape");
+
+  const row = await startCloud(pipeline);
+  const focused = tap("Shift_L");
+  expect(focused.handled).toBe(true);
+  expect(focused.asyncCursor).toBe(0);
+  expect(focused.candidates).toEqual(row.candidates);
+  expect(tap("Shift_R").asyncCursor).toBe(-1);
+  fcitxKey("Shift_L", { states: 1 });
+  fcitxKey("A", { states: 1 });
+  const chordRelease = fcitxKey("Shift_L", { states: 1, isRelease: true });
+  expect(chordRelease.handled).toBe(false);
+  expect(chordRelease.subMode).toBe("中");
+  fcitxKey("Escape");
+});
+
 test("delete chords do not delete the primary candidate while the cloud row has focus", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
     Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));

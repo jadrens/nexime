@@ -241,7 +241,7 @@ export class NeximePipeline {
   }
 
   handleKeyEvent(
-    event: KeyInputEvent & { forceClassicUI?: boolean; password?: boolean; privateMode?: boolean }
+    event: KeyInputEvent & { forceClassicUI?: boolean; source?: string }
   ): KeyReplyPayload {
     const ic = typeof event.ic === "string" && event.ic ? event.ic : "default";
     const prevActiveIc = this.sessions.activeIc;
@@ -338,6 +338,7 @@ export class NeximePipeline {
             return tryHandleAsyncRowKey(session, toAsync ? SYM_DOWN : SYM_UP, arrow, arrow, null, 0,
               this.composingOps()) ?? this.buildKeyReply(session, false);
           }
+          if (event.source === "fcitx5") return this.buildKeyReply(session, false);
           session.englishMode = !session.englishMode;
           let commitOnToggle = "";
           if (session.englishMode && session.rawInput.length > 0) {

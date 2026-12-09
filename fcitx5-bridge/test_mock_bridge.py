@@ -393,7 +393,8 @@ def verify_headless_e2e() -> None:
                 request = daemon.cmd_requests[-1]
                 assert request["sym"] == sym
                 assert request["isRelease"] is is_release
-        print("  [Conn A] Both Shift keys forwarded on press and release")
+                assert request["source"] == "fcitx5"
+        print("  [Conn A] Both Shift keys forwarded on press and release with Fcitx source")
 
         # 4. Verify rolling_ctx_ is sent on next key_event
         _ = send_op({"op": "key", "key": "x"})
