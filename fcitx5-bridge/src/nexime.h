@@ -14,7 +14,7 @@
 #include <fcitx-config/iniparser.h>
 #include <fcitx-config/option.h>
 #include <wayland_public.h>
-#include <fcitx-utils/standardpaths.h>
+#include <fcitx-utils/eventdispatcher.h>
 #include <fcitx-utils/trackableobject.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
@@ -26,6 +26,10 @@
 #include <fcitx/instance.h>
 #include <nlohmann/json.hpp>
 
+#ifndef FCITX_ADDON_EXPORT
+#define FCITX_ADDON_EXPORT __attribute__((visibility("default")))
+#endif
+
 namespace fcitx::wayland {
 class ZwpInputMethodV2;
 } // namespace fcitx::wayland
@@ -35,6 +39,13 @@ FCITX_ADDON_DECLARE_FUNCTION(
     fcitx::wayland::ZwpInputMethodV2 *(fcitx::InputContext *));
 
 namespace fcitx {
+
+template <typename Panel, typename Callback>
+void setNeximeCustomPanel(Panel &panel, Callback callback) {
+    if constexpr (requires { panel.setCustomInputPanelCallback(callback); }) {
+        panel.setCustomInputPanelCallback(callback);
+    }
+}
 
 FCITX_CONFIGURATION(
     NeximeConfig,
@@ -86,8 +97,19 @@ public:
     NeximeCandidateWord(NeximeEngine *engine, std::string text,
                         std::string comment, int globalIndex, std::string asyncId = {});
     void select(InputContext *inputContext) const override;
+    const std::string &neximeComment() const { return comment_; }
 
 private:
+    template <typename Candidate>
+    static void setNeximeCandidateComment(Candidate &candidate, const std::string &comment) {
+        if constexpr (requires { candidate.setComment(Text(comment)); }) {
+            if (!comment.empty()) {
+                candidate.setComment(Text(comment));
+            }
+        }
+    }
+
+    std::string comment_;
     NeximeEngine *engine_;
     int global_index_;
     std::string async_id_;
@@ -142,6 +164,7 @@ private:
     void notifySocketConfigChanged();
 
     Instance *instance_;
+    EventDispatcher event_dispatcher_;
     NeximeConfig config_;
     FactoryFor<NeximeState> factory_;
     std::shared_ptr<bool> alive_;

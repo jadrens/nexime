@@ -179,6 +179,7 @@ std::string mergeSurroundingAndRolling(const std::vector<std::string> &beforeCha
     return joinUtf8Tail(beforeChars, maxChars);
 }
 
+#ifdef NEXIME_HAVE_WAYLAND_CURSOR_PROBE
 wl_proxy *extractValidatedImV2Proxy(wayland::ZwpInputMethodV2 *imV2) {
     if (!imV2) {
         return nullptr;
@@ -210,6 +211,7 @@ wl_proxy *extractValidatedImV2Proxy(wayland::ZwpInputMethodV2 *imV2) {
     }
     return rawPtr;
 }
+#endif
 
 } // namespace
 
@@ -399,6 +401,7 @@ struct WaylandConnProbe {
                 wl_callback_destroy(cb);
                 return false;
             }
+#ifdef NEXIME_HAVE_WAYLAND_CURSOR_PROBE
             const auto remNs =
                 std::chrono::duration_cast<std::chrono::nanoseconds>(deadline -
                                                                      nowTp)
@@ -408,6 +411,9 @@ struct WaylandConnProbe {
             ts.tv_nsec = static_cast<long>(remNs % 1000000000LL);
 
             int ret = wl_display_dispatch_queue_timeout(display, queue, &ts);
+#else
+            int ret = -1;
+#endif
             if (ret < 0 && errno == EINTR) {
                 continue;
             }
@@ -782,8 +788,10 @@ const wl_surface_listener WaylandConnProbe::kSurfaceListener = {
             self->entered_output = nullptr;
         }
     },
+#ifdef WL_SURFACE_PREFERRED_BUFFER_SCALE_SINCE_VERSION
     [](void *, wl_surface *, int32_t) {},
     [](void *, wl_surface *, uint32_t) {},
+#endif
 };
 
 const zwp_input_popup_surface_v2_listener WaylandConnProbe::kPopupListener = {
@@ -815,12 +823,11 @@ std::string icUuidHex(const InputContext *ic) {
 NeximeCandidateWord::NeximeCandidateWord(NeximeEngine *engine, std::string text,
                                          std::string comment, int globalIndex, std::string asyncId)
     : CandidateWord(Text(std::move(text))),
+      comment_(std::move(comment)),
       engine_(engine),
       global_index_(globalIndex),
       async_id_(std::move(asyncId)) {
-    if (!comment.empty()) {
-        setComment(Text(std::move(comment)));
-    }
+    setNeximeCandidateComment(*this, comment_);
 }
 
 void NeximeCandidateWord::select(InputContext *inputContext) const {
@@ -833,9 +840,11 @@ NeximeEngine::NeximeEngine(Instance *instance)
     : instance_(instance),
       factory_([](InputContext &ic) { return new NeximeState(ic); }),
       alive_(std::make_shared<bool>(true)) {
+    event_dispatcher_.attach(&instance_->eventLoop());
     instance_->inputContextManager().registerProperty("neximeState", &factory_);
     reloadConfig();
 
+#ifdef NEXIME_HAVE_WAYLAND_CURSOR_PROBE
     if (auto *wl = wayland()) {
         wl_created_Slot_ =
             wl->call<IWaylandModule::addConnectionCreatedCallback>(
@@ -855,6 +864,7 @@ NeximeEngine::NeximeEngine(Instance *instance)
                     }
                 });
     }
+#endif
 
     evt_thread_ = std::thread([this]() { eventStreamLoop(); });
 }
@@ -872,6 +882,7 @@ NeximeEngine::~NeximeEngine() {
     if (evt_thread_.joinable()) {
         evt_thread_.join();
     }
+    event_dispatcher_.detach();
     {
         std::lock_guard<std::mutex> lk(cmd_mu_);
         if (cmd_fd_ >= 0) {
@@ -887,17 +898,17 @@ NeximeEngine::~NeximeEngine() {
 
 void NeximeEngine::setConfig(const RawConfig &config) {
     config_.load(config, true);
-    safeSaveAsIni(config_, StandardPathsType::PkgConfig, "conf/nexime.conf");
+    safeSaveAsIni(config_, "conf/nexime.conf");
     notifySocketConfigChanged();
 }
 
 void NeximeEngine::reloadConfig() {
-    readAsIni(config_, StandardPathsType::PkgConfig, "conf/nexime.conf");
+    readAsIni(config_, "conf/nexime.conf");
     notifySocketConfigChanged();
 }
 
 void NeximeEngine::save() {
-    safeSaveAsIni(config_, StandardPathsType::PkgConfig, "conf/nexime.conf");
+    safeSaveAsIni(config_, "conf/nexime.conf");
 }
 
 std::string NeximeEngine::extractContext(InputContext *ic,
@@ -964,7 +975,8 @@ void NeximeEngine::trackPassthroughKey(NeximeState *state,
 std::optional<ProbedWaylandCursor>
 NeximeEngine::probeWaylandV2Cursor(InputContext *ic, NeximeState *state,
                                    const KeyEvent &event) {
-    if (!ic || !state || ic->frontendName() != "wayland_v2") {
+#ifdef NEXIME_HAVE_WAYLAND_CURSOR_PROBE
+    if (!ic || !state || std::string_view(ic->frontend()) != "wayland_v2") {
         return std::nullopt;
     }
 
@@ -1018,6 +1030,9 @@ NeximeEngine::probeWaylandV2Cursor(InputContext *ic, NeximeState *state,
         return res;
     }
     return state->last_wayland_cursor_;
+#else
+    return std::nullopt;
+#endif
 }
 
 std::string NeximeEngine::subModeLabelImpl(const InputMethodEntry &,
@@ -1031,4 +1046,11 @@ std::string NeximeEngine::subModeLabelImpl(const InputMethodEntry &,
 
 } // namespace fcitx
 
+#ifdef FCITX_ADDON_FACTORY_V2_BACKWARDS
 FCITX_ADDON_FACTORY_V2_BACKWARDS(nexime, fcitx::NeximeFactory)
+#else
+FCITX_ADDON_FACTORY(fcitx::NeximeFactory)
+extern "C" FCITX_ADDON_EXPORT fcitx::AddonFactory *fcitx_addon_factory_instance_nexime() {
+    return fcitx_addon_factory_instance();
+}
+#endif

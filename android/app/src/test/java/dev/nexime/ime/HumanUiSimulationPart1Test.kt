@@ -57,7 +57,7 @@ import kotlin.math.sin
  * Simulated Human UI Operation & Touch Ergonomics Benchmark Suite — Part 1 (Tasks 1–5).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")
+@Config(sdk = [34], qualifiers = "zh-rCN-w360dp-h780dp-xhdpi")
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class HumanUiSimulationPart1Test : HumanUiTestHarness() {
 

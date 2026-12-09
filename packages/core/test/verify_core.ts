@@ -8,14 +8,16 @@ import { NeximeServer } from "../src/server";
 import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
 import { UserDictTranslator } from "../src/translators/user_dict";
+import { fixtureLexicon } from "./lexicon_fixture";
 import {
   assert,
   JsonLineSocketClient,
   runPluginsHotReloadAndRimeParityChecks,
+  startFixtureQwenWorker,
   spawnTempQwenWorkerIfNeeded,
 } from "./verify_core_helpers";
 
-export async function runCoreVerification(): Promise<void> {
+export async function runCoreVerification(useFixtures = false): Promise<void> {
   console.log("=== Nexime Core & Plugin Engine E2E Verification ===");
 
   // -------------------------------------------------------------------------
@@ -101,12 +103,12 @@ export default definePlugin({
   );
 
   const liveQwenSock = `${process.env.XDG_RUNTIME_DIR || "/run/user/1000"}/qwen-pinyin.sock`;
-  const qwenTarget = await spawnTempQwenWorkerIfNeeded(liveQwenSock);
+  const qwenTarget = useFixtures
+    ? await startFixtureQwenWorker(path.join(tmpDir, "qwen.sock"))
+    : await spawnTempQwenWorkerIfNeeded(liveQwenSock);
 
   const userDict = new UserDictTranslator(path.join(tmpDir, "test_user_dict.sqlite"));
-  // Ensure default runtime user_dict.sqlite also exists cleanly on disk
-  new UserDictTranslator().close();
-  const lexicon = new SqliteLexiconTranslator();
+  const lexicon = useFixtures ? fixtureLexicon(tmpDir) : new SqliteLexiconTranslator();
   const qwenDaemon = new QwenDaemonTranslator({
     socketPath: qwenTarget.socketPath,
     debounceMs: 10,
@@ -765,6 +767,9 @@ export default definePlugin({
     connA.close();
     connB.close();
     await server.stop();
+    qwenDaemon.close();
+    userDict.close();
+    lexicon.close();
     await qwenTarget.cleanup();
     rmSync(tmpDir, { recursive: true, force: true });
   }

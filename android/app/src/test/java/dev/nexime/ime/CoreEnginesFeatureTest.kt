@@ -554,6 +554,10 @@ class CoreEnginesFeatureTest {
 
     @Test
     fun `centralized ChineseScriptConverter normalizes mixed LLM output and OpenCC phrases`() {
+        ChineseScriptConverter.withTablesForTest(openCcFixture().byteInputStream(), ::assertOpenCcConversion)
+    }
+
+    private fun assertOpenCcConversion() {
         assertEquals(
             "我们先把API的并发问题修复一下，然后部署到docker。",
             ChineseScriptConverter.toSimplified("我們先把API的並發問題修復一下，然後部署到docker。")
@@ -581,5 +585,20 @@ class CoreEnginesFeatureTest {
         // English candidates are strictly untouched
         val enCand = RichCandidate(id = "en", text = "English", score = 230.0, source = "en_lexicon")
         assertEquals("English", ChineseScriptConverter.normalizeCandidate(enCand, traditionalMode = true).text)
+    }
+
+    private fun openCcFixture(): String = buildString {
+        for (pair in "們们 並并 發发 問问 題题 復复 後后 覺觉 氣气 頭头 髮发 長长 開开 環环 鬱郁".split(" ")) {
+            appendLine("TC\t${pair[0]}\t${pair[1]}")
+        }
+        for (pair in "头頭 发發 长長 进進 经經 济濟 开開 环環 后後".split(" ")) {
+            appendLine("SC\t${pair[0]}\t${pair[1]}")
+        }
+        for ((from, to) in mapOf("乾燥" to "干燥", "乾隆" to "乾隆")) {
+            appendLine("TP\t$from\t$to")
+        }
+        for ((from, to) in mapOf("头发" to "頭髮", "理发" to "理髮", "皇后" to "皇后", "干杯" to "乾杯")) {
+            appendLine("SP\t$from\t$to")
+        }
     }
 }

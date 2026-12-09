@@ -2,6 +2,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import type { RenderState } from "@nexime/sdk";
 import type { NeximePipeline } from "../src/pipeline";
 import { BUILTIN_PLUGINS, type PluginHost } from "../src/plugin_host";
@@ -186,6 +187,29 @@ export async function spawnTempQwenWorkerIfNeeded(liveSock: string): Promise<{
       }
       rmSync(tempSock, { force: true });
     },
+  };
+}
+
+export async function startFixtureQwenWorker(socketPath: string) {
+  const phrases: Record<string, string[]> = {
+    xiangfengzhinai: ["香风智乃"],
+    zhiyuruhe: ["至于如何"],
+  };
+  rmSync(socketPath, { force: true });
+  const server = net.createServer((socket) => {
+    createInterface({ input: socket }).on("line", (line) => {
+      const { py = "" } = JSON.parse(line) as { py?: string };
+      const candidates = phrases[py.replace(/['\s]/g, "")] ?? [];
+      socket.write(JSON.stringify({ ok: true, candidates, segments: [], ms: 12 }) + "\n");
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(socketPath, resolve);
+  });
+  return {
+    socketPath,
+    cleanup: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };
 }
 

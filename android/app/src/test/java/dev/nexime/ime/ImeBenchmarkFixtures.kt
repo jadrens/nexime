@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteDatabase
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Test
@@ -560,14 +561,13 @@ internal object ImeBenchmarkStore {
     internal val reportSections = LinkedHashMap<String, String>()
     internal val summaryRows = LinkedHashMap<String, String>()
 
-    private fun locateDictAsset(filename: String): File {
+    private fun locateDictAsset(filename: String): File? {
         val candidates = listOf(
             File("src/main/assets/dict/$filename"),
             File("app/src/main/assets/dict/$filename"),
             File("android/app/src/main/assets/dict/$filename")
         )
         return candidates.firstOrNull { it.exists() && it.isFile }
-            ?: error("Missing production asset '$filename' (checked ${candidates.map { it.absolutePath }})")
     }
 
     private fun gunzipTo(src: File, dst: File) {
@@ -581,13 +581,20 @@ internal object ImeBenchmarkStore {
     internal fun ensureInitialized(): BenchEnv = synchronized(envLock) {
         cachedEnv?.let { return it }
 
+        val baseAsset = locateDictAsset("rime_base_words.sqlite.gz")
+        val charsAsset = locateDictAsset("single_chars.json.gz")
+        assumeTrue(
+            "Production benchmark requires rime_base_words.sqlite.gz and single_chars.json.gz",
+            baseAsset != null && charsAsset != null
+        )
+
         val tempDir = Files.createTempDirectory("nexime-bench").toFile()
         val sqliteFile = File(tempDir, "rime_base_words.sqlite")
         val singleCharsFile = File(tempDir, "single_chars.json")
         val userSqliteFile = File(tempDir, "user_dict.sqlite")
 
-        gunzipTo(locateDictAsset("rime_base_words.sqlite.gz"), sqliteFile)
-        gunzipTo(locateDictAsset("single_chars.json.gz"), singleCharsFile)
+        gunzipTo(checkNotNull(baseAsset), sqliteFile)
+        gunzipTo(checkNotNull(charsAsset), singleCharsFile)
 
         val customSrc = listOf(
             File("src/main/assets/dict/custom_phrases.json"),

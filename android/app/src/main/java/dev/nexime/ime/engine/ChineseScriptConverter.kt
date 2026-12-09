@@ -102,6 +102,18 @@ object ChineseScriptConverter {
     private var cachedTables: Tables? = null
     private val loadLock = Any()
 
+    internal fun withTablesForTest(stream: InputStream, block: () -> Unit) {
+        synchronized(loadLock) {
+            val previous = cachedTables
+            cachedTables = parseTables(stream)
+            try {
+                block()
+            } finally {
+                cachedTables = previous
+            }
+        }
+    }
+
     fun ensureInitialized(context: Context?) {
         if (cachedTables != null) return
         synchronized(loadLock) {
