@@ -69,7 +69,13 @@ int main() {
                 const auto &w = cl->candidate(i);
                 cands.push_back({
                     {"text", w.text().toString()},
-                    {"comment", w.comment().toString()},
+                    {"comment", []<typename Word>(const Word &word) {
+                         if constexpr (requires { word.comment(); }) {
+                             return word.comment().toString();
+                         } else {
+                             return static_cast<const NeximeCandidateWord &>(word).neximeComment();
+                         }
+                     }(w)},
                 });
             }
         }
@@ -79,8 +85,12 @@ int main() {
             {"preedit", panel.preedit().toString()},
             {"auxUp", panel.auxUp().toString()},
             {"auxDown", panel.auxDown().toString()},
-            {"hasCustomCallback",
-             static_cast<bool>(panel.customInputPanelCallback())},
+            {"hasCustomCallback", []<typename Panel>(const Panel &p) -> nlohmann::json {
+                 if constexpr (requires { p.customInputPanelCallback(); }) {
+                     return static_cast<bool>(p.customInputPanelCallback());
+                 }
+                 return nullptr;
+             }(panel)},
             {"hasCandidateList", static_cast<bool>(panel.candidateList())},
             {"cursorIndex", cursorIdx},
             {"candidates", cands},

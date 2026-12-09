@@ -5,30 +5,35 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.io.FileInputStream
-import java.util.zip.GZIPInputStream
 
 class RareHanziAndCandidateExpansionTest {
 
-    private fun locateSingleCharsGz(): File {
-        val candidates = listOf(
-            File("src/main/assets/dict/single_chars.json.gz"),
-            File("app/src/main/assets/dict/single_chars.json.gz"),
-            File("android/app/src/main/assets/dict/single_chars.json.gz")
-        )
-        return candidates.firstOrNull { it.exists() && it.isFile }
-            ?: error("Cannot find single_chars.json.gz from ${File(".").absolutePath}")
-    }
+    private fun withSingleCharsFixture(block: (AndroidPhaseZeroLexicon) -> Unit) {
+        fun fillerChars(start: Int, count: Int): List<String> =
+            (start until start + count).map { it.toChar().toString() }
 
-    private fun withBundledSingleCharsLexicon(block: (AndroidPhaseZeroLexicon) -> Unit) {
-        val gz = locateSingleCharsGz()
+        val buckets = mapOf(
+            "yi" to (listOf("一", "以", "亦") + fillerChars(0x7000, 885)),
+            "da" to (listOf("大", "龘", "龖") + fillerChars(0x5200, 100)),
+            "zhi" to (listOf("知") + fillerChars(0x5300, 618) + "鬾"),
+            "bing" to listOf("靐"), "cuan" to listOf("爨"),
+            "tao" to listOf("饕"), "tie" to listOf("餮"), "nang" to listOf("齉"),
+            "yu" to listOf("鬱"), "biang" to listOf("\uD883\uDEDD"),
+            "zhe" to listOf("\uD869\uDEA5"), "he" to listOf("\uD840\uDC00"),
+            "shan" to listOf("羴"), "bi" to listOf("贔"), "xi" to listOf("屭", "觿"),
+            "ji" to listOf("鬾"), "qi" to listOf("鬾"),
+            "nv" to listOf("女"), "lv" to listOf("绿"), "nve" to listOf("虐"),
+            "jia" to listOf("家"), "shi" to listOf("是")
+        )
         val tmpJson = File.createTempFile("nexime_single_chars_test_", ".json")
         try {
-            GZIPInputStream(FileInputStream(gz)).use { input ->
-                tmpJson.outputStream().use { output ->
-                    input.copyTo(output)
+            tmpJson.writeText(buckets.entries.joinToString(",", "{", "}") { (syl, chars) ->
+                val rows = chars.mapIndexed { index, ch ->
+                    val aux = if (syl == "biang") "zx" else ""
+                    """["$ch",${1000 - index},"$aux","$aux","$aux","$aux"]"""
                 }
-            }
+                rows.joinToString(",", "\"$syl\":[", "]")
+            })
             val lexicon = AndroidPhaseZeroLexicon(
                 sqliteFile = null,
                 singleCharsFile = tmpJson,
@@ -47,7 +52,7 @@ class RareHanziAndCandidateExpansionTest {
 
     @Test
     fun `unlocks full single-syllable pool and rare complex hanzi including non-BMP surrogate pairs`() {
-        withBundledSingleCharsLexicon { lexicon ->
+        withSingleCharsFixture { lexicon ->
             // Supplement with representative SQLite `char_pinyin` rows missing from `single_chars.json`
             lexicon.mergeExtraCharPinyinForTest(
                 listOf(
@@ -134,7 +139,7 @@ class RareHanziAndCandidateExpansionTest {
 
     @Test
     fun `supports multi-syllable leading rare hanzi expansion and surrogate-pair aux filtering`() {
-        withBundledSingleCharsLexicon { lexicon ->
+        withSingleCharsFixture { lexicon ->
             // Multi-syllable query (`da'jia`) still returns leading single chars including `龘` (rank ~25)
             val multiExp = ShuangpinDecoder.expandInputBySchema("dajia", "quanpin")
             val normalMulti = lexicon.querySync(

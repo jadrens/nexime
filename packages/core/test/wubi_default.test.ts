@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { expandInputBySchema, getSchema, hasSchema, SCHEMAS } from "../src/schemas";
-import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fixtureLexicon } from "./lexicon_fixture";
 
 describe("Core kernel default Wubi 86 & Wubi-Pinyin support", () => {
   test("wubi86 and wubi_pinyin are registered by default in core SCHEMAS", () => {
@@ -17,7 +20,8 @@ describe("Core kernel default Wubi 86 & Wubi-Pinyin support", () => {
   });
 
   test("SqliteLexiconTranslator translates Wubi 86 codes, z-reverse lookup, and wubi_pinyin mix", () => {
-    const lexicon = new SqliteLexiconTranslator();
+    const dir = mkdtempSync(join(tmpdir(), "nexime-wubi-"));
+    const lexicon = fixtureLexicon(dir);
     try {
       const wubiCands = lexicon.translate({
         ic: "test-wubi",
@@ -81,6 +85,7 @@ describe("Core kernel default Wubi 86 & Wubi-Pinyin support", () => {
       expect(mixCands.some((c) => c.text === "你好")).toBe(true);
     } finally {
       lexicon.close();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

@@ -9,7 +9,7 @@ import {
 } from "../src/llm_next_suggest";
 import { NeximePipeline, type StateUpdatePayload } from "../src/pipeline";
 import { PluginHost } from "../src/plugin_host";
-import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
+import { fixtureLexicon } from "./lexicon_fixture";
 import { UserDictTranslator } from "../src/translators/user_dict";
 
 function makeOpenAiCompletion(content: string): string {
@@ -350,7 +350,7 @@ describe("NeximePipeline post-commit LLM auto-suggestions UX & cancellation", ()
   function createTestPipeline(fetchImpl: typeof fetch, debounceMs = 20) {
     mkdirSync(tmpDir, { recursive: true });
     const userDict = new UserDictTranslator(path.join(tmpDir, `ud_${Date.now()}_${Math.random()}.sqlite`));
-    const lexicon = new SqliteLexiconTranslator();
+    const lexicon = fixtureLexicon(tmpDir);
     const pluginHost = new PluginHost({ userDir: path.join(tmpDir, "no-plugins") });
     const suggester = new LlmNextWordSuggester({
       config: {

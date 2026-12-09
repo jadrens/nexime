@@ -8,6 +8,7 @@ import { expandInputBySchema } from "../src/schemas";
 import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
 import { UserDictTranslator } from "../src/translators/user_dict";
+import { fixtureLexicon } from "./lexicon_fixture";
 
 interface MockDaemonRequest {
   op?: string;
@@ -81,7 +82,7 @@ describe("Long-text lexicon/fuzzy recall & Page-1 anti-AI-monopoly diversity", (
 
   beforeAll(() => {
     mkdirSync(tmpDir, { recursive: true });
-    lexicon = new SqliteLexiconTranslator();
+    lexicon = fixtureLexicon(tmpDir);
   });
 
   afterAll(() => {
