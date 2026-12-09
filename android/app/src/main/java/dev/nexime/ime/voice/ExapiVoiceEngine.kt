@@ -58,7 +58,7 @@ internal class ExapiStream(
     private val onPartial: (String) -> Unit,
     private val onComplete: (VoiceAsrResult) -> Unit,
     openSocket: (Request, WebSocketListener) -> WebSocket = client::newWebSocket
-) : WebSocketListener() {
+) : WebSocketListener(), SpeechStream {
     private var terminal = false
     private var stopping = false
     private var started = false
@@ -83,7 +83,7 @@ internal class ExapiStream(
     }
 
     @Synchronized
-    fun audio(bytes: ByteArray, size: Int) {
+    override fun audio(bytes: ByteArray, size: Int) {
         if (terminal || stopping) return
         val socket = socket ?: return fail()
         if (!start() || socket.queueSize() > 16 * 1024 ||
@@ -92,7 +92,7 @@ internal class ExapiStream(
     }
 
     @Synchronized
-    fun stop() {
+    override fun stop() {
         if (terminal || stopping) return
         stopping = true
         if (!started) {
@@ -105,7 +105,7 @@ internal class ExapiStream(
     }
 
     @Synchronized
-    fun cancel() {
+    override fun cancel() {
         if (terminal) return
         terminal = true
         deadline.cancel(false)
@@ -165,16 +165,15 @@ internal class ExapiStream(
     }
 }
 
-internal class ExapiVoiceEngine(
-    private val key: String,
-    private val channel: String,
+internal class PcmVoiceCapture(
+    private val openStream: ((String) -> Unit, (VoiceAsrResult) -> Unit) -> SpeechStream,
     private val onPartial: (String) -> Unit,
     private val onRms: (Float) -> Unit,
     private val onComplete: (VoiceAsrResult) -> Unit
 ) {
     @Volatile private var stopped = false
     @Volatile private var cancelled = false
-    @Volatile private var stream: ExapiStream? = null
+    @Volatile private var stream: SpeechStream? = null
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -201,7 +200,7 @@ internal class ExapiVoiceEngine(
                 recorder = mic
                 mic.startRecording()
                 check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-                if (!cancelled) stream = ExapiStream(key, channel, onPartial, ::complete)
+                if (!cancelled) stream = openStream(onPartial, ::complete)
                 if (cancelled) stream?.cancel()
                 val samples = ShortArray(320)
                 val pcm = ByteArray(640)
@@ -220,10 +219,10 @@ internal class ExapiVoiceEngine(
                     onRms(CustomAsrVoiceEngine.computeNormalizedPcmRms(sum, count))
                 }
             } catch (_: Exception) {
-                stream?.cancel()
                 synchronized(lock) {
                     if (streamResult == null) streamResult = VoiceAsrResult(false)
                 }
+                stream?.cancel()
             } finally {
                 runCatching { recorder?.stop() }
                 runCatching { recorder?.release() }

@@ -208,6 +208,26 @@ systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% 
 
 ---
 
+### Android 语音输入
+
+**推荐在 NexIME 设置 → 剪贴板与语音中填写自己的语音 API 凭据。** `exapi.jadren.cn` 仅供测试，不保证可用性或额度，不建议用于日常听写。
+
+选择「自备服务」，选中服务商后填写并保存凭据，即可替换 NexIME 测试服务。「测试连接」只发送合成静音，不录音，但可能消耗额度。
+
+下表是各服务的参考额度，可能随地区、账户和时间变化；请以各服务商控制台为准。「真流式」指服务商提供的能力。NexIME 的 Google V1 接入使用 REST，松手后识别、不显示实时结果；其余八项采用流式接口。Cartesia 识别普通话请使用默认的 `ink-preview` 模型。
+
+| 服务 | 免费额度 | 真流式 | 备注 | 配置入口 |
+| --- | --- | --- | --- | --- |
+| 科大讯飞 | 500 次/天 | ✓ | 官方标注为测试额度 | [官方文档](https://www.xfyun.cn/doc/asr/voicedictation/API.html): App ID、API Key、API Secret |
+| Cloudflare Workers AI | 约 12 分钟/天 | ✓ | Deepgram Nova-3 | [官方文档](https://developers.cloudflare.com/ai-gateway/usage/websockets-api/realtime-api/#speech-to-text-stt): 账户 ID、AI Gateway 名称、API Token |
+| 腾讯云 ASR | 5 小时/月 | ✓ | 国内可用 | [官方文档](https://cloud.tencent.com/document/product/1093/48982): App ID、Secret ID、Secret Key |
+| Azure Speech | 5 小时/月 | ✓ | 多语言 | [官方文档](https://learn.microsoft.com/azure/ai-services/speech-service/): 资源密钥和区域 |
+| Cartesia | 最多 111 分钟/月 | ✓ | 需确认目标语种 | [官方文档](https://docs.cartesia.ai/api-reference/stt/websocket): API Key |
+| Google Cloud STT | 60 分钟/月 | ✓ | V1 API | [官方文档](https://cloud.google.com/speech-to-text/docs/reference/rest/v1/speech/recognize): 启用 Speech-to-Text 并创建 API Key |
+| Deepgram | $200 初始额度 | ✓ | 非周期性额度 | [官方文档](https://developers.deepgram.com/reference/speech-to-text/listen-streaming): API Key |
+| AssemblyAI | $50 初始额度 | ✓ | 非周期性额度 | [官方文档](https://www.assemblyai.com/docs/api-reference/streaming-api/universal-streaming): API Key |
+| Speechmatics | $100 初始额度 | ✓ | 非周期性额度 | [官方文档](https://docs.speechmatics.com/api-ref/realtime-transcription-websocket): API Key |
+
 ## 下载本地 AI 模型
 
 [NexIME 的 Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)公开提供 7 个 GGUF 文件，采用 CC BY-NC-SA 4.0 许可。手动安装可直接下载[桌面四方案 Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf)或[桌面驰笔 Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf)。其他量化版本和 daemon 用法见模型卡。

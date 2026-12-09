@@ -42,7 +42,7 @@ class AndroidVoiceInputController(
     private val mainHandler = Handler(Looper.getMainLooper())
     internal val sessionCounter = AtomicLong(0L)
     internal val customAsrEngine = CustomAsrVoiceEngine(context)
-    private var exapiEngine: ExapiVoiceEngine? = null
+    private var exapiEngine: PcmVoiceCapture? = null
     private var retryExapiWithSystem = false
 
     private var recognizer: SpeechRecognizer? = null
@@ -651,13 +651,11 @@ class AndroidVoiceInputController(
     }
 
     private fun resolveEffectiveFallbackApiConfig(): VoiceAsrConfig? {
-        val primary = asrConfig.takeIf { it.isConfigured() }
-        if (primary != null && asrConfig.normalizedBackendMode() != VoiceAsrConfig.BACKEND_SYSTEM) {
-            return primary
-        }
-        if (asrConfig.normalizedBackendMode() == VoiceAsrConfig.BACKEND_SYSTEM) {
+        if (asrConfig.normalizedBackendMode() in setOf(VoiceAsrConfig.BACKEND_SYSTEM, VoiceAsrConfig.BACKEND_PROVIDER)) {
             return null
         }
+        val primary = asrConfig.takeIf { it.isConfigured() }
+        if (primary != null) return primary
         return fallbackAsrConfig?.takeIf { it.isConfigured() }
             ?: if (asrConfig.normalizedBackendMode() == VoiceAsrConfig.BACKEND_EXAPI) {
                 VoiceAsrConfig.freeSenseVoiceFallback()
@@ -741,7 +739,7 @@ class AndroidVoiceInputController(
         val canStandard = canDefaultStandard || untriedExplicitComponent != null
 
         val backendMode = asrConfig.normalizedBackendMode()
-        val useExapi = backendMode == VoiceAsrConfig.BACKEND_EXAPI && !forceStandard &&
+        val useExapi = backendMode in setOf(VoiceAsrConfig.BACKEND_EXAPI, VoiceAsrConfig.BACKEND_PROVIDER) && !forceStandard &&
             !retryExapiWithSystem
         val effectiveForcedOrAutoApi = when {
             asrConfig.isConfigured() -> asrConfig
@@ -755,6 +753,7 @@ class AndroidVoiceInputController(
             VoiceAsrConfig.BACKEND_API -> true
             VoiceAsrConfig.BACKEND_SYSTEM -> false
             VoiceAsrConfig.BACKEND_EXAPI -> !canStandard && !canOnDevice && effectiveForcedOrAutoApi != null
+            VoiceAsrConfig.BACKEND_PROVIDER -> false
             else -> asrConfig.isConfigured() ||
                 (!canOnDevice && !canStandard && effectiveForcedOrAutoApi != null)
         }
@@ -1044,10 +1043,26 @@ class AndroidVoiceInputController(
         activeUsingCustomApi = false
         val id = sessionCounter.incrementAndGet()
         activeSessionId = id
-        val engine = ExapiVoiceEngine(
-            key = ExapiVoiceSettings.readKey(context),
-            channel = context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(ExapiVoiceSettings.CHANNEL, "").orEmpty(),
+        val store = SpeechProviderStore(context)
+        val providerSelected = asrConfig.normalizedBackendMode() == VoiceAsrConfig.BACKEND_PROVIDER
+        val provider = if (providerSelected) store.active() else null
+        val label = provider?.label ?: "NexIME"
+        val engine = PcmVoiceCapture(
+            openStream = { partial, complete ->
+                if (provider != null) {
+                    val config = SpeechProviderConfig(provider, store.load(provider))
+                    check(config.isConfigured())
+                    openProviderSpeechStream(config, resolvedLang, partial, complete)
+                } else {
+                    check(!providerSelected)
+                    ExapiStream(
+                        ExapiVoiceSettings.readKey(context),
+                        context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+                            .getString(ExapiVoiceSettings.CHANNEL, "").orEmpty(),
+                        partial, complete
+                    )
+                }
+            },
             onPartial = { text -> runOnMain {
                 if (activeSessionId == id && exapiEngine != null && !destroyed && isImeVisible()) {
                     val partial = VoiceInputLogic.sanitizeTranscript(text, resolvedLang)
@@ -1076,7 +1091,7 @@ class AndroidVoiceInputController(
                 }
                 clearPartialComposingIfNeeded()
                 val preview = VoiceInputLogic.prepareCommitText(result.text, "", resolvedLang)
-                val hint = if (result.httpCode == 429) "NexIME 语音请求过于频繁" else "NexIME 语音识别失败"
+                val hint = if (result.httpCode == 429) "$label 语音请求过于频繁" else "$label 语音识别失败"
                 if (result.httpCode == 429) Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
                 emitState(currentState.copy(
                     status = VoiceStatus.IDLE,
@@ -1110,7 +1125,8 @@ class AndroidVoiceInputController(
             hasPermission = true,
             hasVoiceImeFallback = hasFallback,
             hasActivityRecognizerFallback = hasActivityRecognizer,
-            statusDetail = "NexIME 语音识别"
+            canRetryUpload = false,
+            statusDetail = "$label 语音识别"
         ))
         engine.start()
     }
