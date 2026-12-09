@@ -28,6 +28,7 @@ export interface CoreSettingsState {
   layout: LayoutMode;
   uiScale: number;
   cloudPinyin?: { enabled: boolean; provider: CloudPinyinProvider };
+  qwenDevice?: "cpu" | "gpu";
 }
 
 export interface PluginItemState {
@@ -326,6 +327,7 @@ function normalizeCoreSettings(
     layout,
     uiScale: Number.isFinite(scaleNum) ? Math.min(1.5, Math.max(0.75, scaleNum)) : 1.0,
     cloudPinyin: cloud ? { enabled: cloud.enabled !== false, provider } : undefined,
+    qwenDevice: raw.qwenDevice === "gpu" || raw.qwenDevice === "cpu" ? raw.qwenDevice : undefined,
   };
 }
 

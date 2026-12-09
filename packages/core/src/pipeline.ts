@@ -895,7 +895,7 @@ export class NeximePipeline {
       needQwen
         ? this.qwenDaemon.translate(
             ctx,
-            hintCandidates.length > 0 ? { hintCandidates } : undefined
+            { hintCandidates, device: this.sessions.qwenDevice }
           )
         : Promise.resolve([] as RichCandidate[]),
       this.pluginHost.runAsyncTranslators(ctx),

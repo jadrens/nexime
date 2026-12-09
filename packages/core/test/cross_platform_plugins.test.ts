@@ -9,6 +9,7 @@ import {
 } from "@nexime/sdk";
 import { CrossPlatformSettingsClient } from "../../../panel-ui/src/settings_bridge";
 import { bundlePortablePlugin } from "../../../scripts/nexime-cli";
+import { loadUserConfig } from "../src/config";
 import { NeximePipeline } from "../src/pipeline";
 import { PluginHost, type PluginDiagnosticInfo } from "../src/plugin_host";
 import { PluginSettingsStore } from "../src/plugin_settings_store";
@@ -281,8 +282,10 @@ describe("Cross-Platform Plugin SDK, Settings Store, Bundler & Unified Settings 
         pageSize: number;
         layout: string;
         uiScale: number;
+        qwenDevice: string;
       };
       expect(initSettings.platform).toBe("linux");
+      expect(initSettings.qwenDevice).toBe("cpu");
       expect(initSettings.schemas.some((s) => s.id === "chiboard")).toBe(true);
 
       const updatedSettings = (await (
@@ -295,6 +298,7 @@ describe("Cross-Platform Plugin SDK, Settings Store, Bundler & Unified Settings 
             pageSize: 8,
             layout: "vertical",
             uiScale: 1.15,
+            qwenDevice: "gpu",
           }),
         })
       ).json()) as typeof initSettings;
@@ -303,15 +307,24 @@ describe("Cross-Platform Plugin SDK, Settings Store, Bundler & Unified Settings 
       expect(updatedSettings.pageSize).toBe(8);
       expect(updatedSettings.layout).toBe("vertical");
       expect(updatedSettings.uiScale).toBe(1.15);
+      expect(updatedSettings.qwenDevice).toBe("gpu");
+      const badDevice = await fetch(`${baseUrl}/api/settings`, {
+        method: "POST",
+        body: JSON.stringify({ qwenDevice: "cuda" }),
+      });
+      expect(badDevice.status).toBe(400);
 
       const savedCfgDisk = JSON.parse(readFileSync(cfgPath, "utf8")) as {
         schemaId: string;
         pageSize: number;
         layout: string;
+        qwenDevice: string;
       };
       expect(savedCfgDisk.schemaId).toBe("xiaohe");
       expect(savedCfgDisk.pageSize).toBe(8);
       expect(savedCfgDisk.layout).toBe("vertical");
+      expect(savedCfgDisk.qwenDevice).toBe("gpu");
+      expect(loadUserConfig().qwenDevice).toBe("gpu");
 
       // 3. /settings and /plugins slash commands expose the shared settings URL
       const slashSettings = pipeline.simulateInput({ ic: "ic_slash", input: "/settings" });

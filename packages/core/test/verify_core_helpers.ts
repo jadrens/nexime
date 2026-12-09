@@ -197,7 +197,12 @@ export async function startFixtureQwenWorker(socketPath: string) {
   };
   rmSync(socketPath, { force: true });
   const server = net.createServer((socket) => {
-    createInterface({ input: socket }).on("line", (line) => {
+    const lines = createInterface({ input: socket });
+    lines.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code !== "ECONNRESET") throw err;
+      lines.close();
+    });
+    lines.on("line", (line) => {
       const { py = "" } = JSON.parse(line) as { py?: string };
       const candidates = phrases[py.replace(/['\s]/g, "")] ?? [];
       socket.write(JSON.stringify({ ok: true, candidates, segments: [], ms: 12 }) + "\n");

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import net from "node:net";
 import type { NeximeTranslator, RichCandidate, TranslationContext } from "@nexime/sdk";
+import type { QwenDevice } from "../config";
 import { VALID_SYLLABLES } from "../schemas";
 
 interface QwenDaemonResponse {
@@ -36,7 +37,7 @@ export class QwenDaemonTranslator implements NeximeTranslator {
 
   private socketPath: string;
   private debounceMs: number;
-  private lastWarmupAt = 0;
+  private lastWarmupAt = new Map<string, number>();
   private activeCleanups = new Set<() => void>();
   private latencyByCtx = new WeakMap<TranslationContext, number>();
   public lastLatencyMs: number | undefined;
@@ -91,7 +92,7 @@ export class QwenDaemonTranslator implements NeximeTranslator {
 
   async translate(
     ctx: TranslationContext,
-    options?: { hintCandidates?: string[] }
+    options?: { hintCandidates?: string[]; device?: QwenDevice }
   ): Promise<RichCandidate[]> {
     const seg = ctx.segments[0];
     if (
@@ -147,8 +148,9 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       jianpinFallbackMode = true;
     }
 
+    const scheme = isChiboard ? "chiboard" : ctx.schemaId || "quanpin";
     if (expectedChars >= 2 || isChiboard) {
-      this.triggerWarmupIfNeeded();
+      this.triggerWarmupIfNeeded(scheme, options?.device);
     }
 
     // Pause-debounce (140ms snappy streaming in Chiboard mode, 220ms in standard 4-scheme mode)
@@ -170,7 +172,8 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       op: "predict",
       ctx: ctx.surroundingCtx || "",
       py: queryPy,
-      scheme: isChiboard ? "chiboard" : ctx.schemaId || "quanpin",
+      scheme,
+      device: options?.device,
       top_k: isChiboard ? 4 : 5,
       hybrid: !isChiboard,
       typo_tolerant: ctx.typoTolerant,
@@ -280,11 +283,12 @@ export class QwenDaemonTranslator implements NeximeTranslator {
     return out;
   }
 
-  private triggerWarmupIfNeeded(): void {
+  private triggerWarmupIfNeeded(scheme: string, device?: QwenDevice): void {
     if (!existsSync(this.socketPath)) return;
+    const key = `${scheme === "chiboard" ? "chiboard" : "pinyin"}:${device ?? "default"}`;
     const now = Date.now();
-    if (now - this.lastWarmupAt < 25_000) return;
-    this.lastWarmupAt = now;
+    if (now - (this.lastWarmupAt.get(key) ?? 0) < 25_000) return;
+    this.lastWarmupAt.set(key, now);
 
     let cleaned = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -317,7 +321,7 @@ export class QwenDaemonTranslator implements NeximeTranslator {
       this.activeCleanups.add(cleanup);
       // Permanent error listener prevents uncaught Socket error events on write/destroy races
       sock.on("error", () => {
-        this.lastWarmupAt = 0;
+        this.lastWarmupAt.delete(key);
         cleanup();
       });
       timer = setTimeout(cleanup, 3000);
@@ -329,16 +333,16 @@ export class QwenDaemonTranslator implements NeximeTranslator {
           return;
         }
         try {
-          sock.write('{"op":"warmup"}\n');
+          sock.write(JSON.stringify({ op: "warmup", scheme, device }) + "\n");
         } catch {
-          this.lastWarmupAt = 0;
+          this.lastWarmupAt.delete(key);
           cleanup();
         }
       });
       sock.once("data", cleanup);
       sock.once("close", cleanup);
     } catch {
-      this.lastWarmupAt = 0;
+      this.lastWarmupAt.delete(key);
       cleanup();
     }
   }

@@ -8,6 +8,7 @@
 #include <functional>
 #include <list>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -38,6 +39,7 @@ struct PredictOptions {
     std::function<bool()> should_cancel;
     std::vector<std::string> hint_candidates;
     std::string scheme = "quanpin";
+    std::optional<int> gpu_layers;
 };
 
 struct PredictResult {
@@ -59,7 +61,7 @@ public:
     bool init(const EngineConfig &cfg);
     PredictResult predict(const PredictOptions &opts);
     void clear_caches();
-    bool wakeup();
+    bool wakeup(std::optional<int> gpu_layers = std::nullopt);
     bool sleep_now();
     bool maybe_hibernate_idle();
     bool is_sleeping() const { return sleeping_.load(std::memory_order_acquire); }
@@ -69,6 +71,7 @@ public:
 private:
     bool load_model_locked();
     void unload_model_locked();
+    void update_gpu_layers_locked(std::optional<int> gpu_layers);
 
     std::vector<llama_token> tokenize_plain(const std::string &text) const;
     std::string detokenize_plain(const std::vector<llama_token> &toks) const;

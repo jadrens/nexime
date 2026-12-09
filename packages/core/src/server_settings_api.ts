@@ -160,6 +160,7 @@ export function buildCoreSettingsPayload(pipeline: NeximePipeline) {
     layout: s.defaultLayout,
     uiScale: s.defaultUiScale,
     cloudPinyin: s.cloudPinyin,
+    qwenDevice: s.qwenDevice,
   };
 }
 
@@ -213,6 +214,10 @@ export async function tryHandleSettingsAndPluginsRoute(params: {
       );
     }
 
+    const qwenDevice = body.qwenDevice;
+    if (qwenDevice !== undefined && qwenDevice !== "cpu" && qwenDevice !== "gpu") {
+      return Response.json({ ok: false, error: "qwenDevice must be cpu or gpu" }, { status: 400, headers: corsHeaders });
+    }
     const active = pipeline.sessions.getActive();
     if (body.cloudPinyin !== undefined) {
       const cloud = body.cloudPinyin as Partial<CloudPinyinConfig> | null;
@@ -275,6 +280,14 @@ export async function tryHandleSettingsAndPluginsRoute(params: {
         );
       }
       active.setUiScale(nextScale);
+    }
+
+    if (qwenDevice !== undefined) {
+      pipeline.sessions.qwenDevice = qwenDevice;
+      pipeline.sessions.savePreferences();
+      if (Object.keys(body).length === 1) {
+        return Response.json(buildCoreSettingsPayload(pipeline), { headers: corsHeaders });
+      }
     }
 
     if (active.rawInput.length > 0) {

@@ -17,6 +17,7 @@ interface MockDaemonRequest {
   top_k?: number;
   typo_tolerant?: boolean;
   hint_candidates?: string[];
+  device?: string;
 }
 
 function startMockDaemonServer(
@@ -38,6 +39,7 @@ function startMockDaemonServer(
             try {
               const req = JSON.parse(line) as MockDaemonRequest;
               if (req.op === "warmup" || req.op === "ping") {
+                if (req.op === "warmup") requests.push(req);
                 sock.write(JSON.stringify({ ok: true }) + "\n");
               } else {
                 requests.push(req);
@@ -237,6 +239,7 @@ describe("Long-text lexicon/fuzzy recall & Page-1 anti-AI-monopoly diversity", (
     };
 
     try {
+      pipeline.sessions.qwenDevice = "gpu";
       pipeline.simulateInput({
         ic: "ic_riemann_worst",
         schemaId: "microsoft",
@@ -246,9 +249,11 @@ describe("Long-text lexicon/fuzzy recall & Page-1 anti-AI-monopoly diversity", (
 
       // 1. Daemon must have received hint_candidates containing 黎曼猜想是最科学的
       expect(mock.requests.length).toBeGreaterThanOrEqual(1);
-      const lastReq = mock.requests[mock.requests.length - 1];
-      expect(lastReq.hint_candidates).toBeDefined();
-      expect(lastReq.hint_candidates).toContain("黎曼猜想是最科学的");
+      const predict = mock.requests.find((req) => req.op === "predict");
+      expect(predict?.device).toBe("gpu");
+      expect(mock.requests.find((req) => req.op === "warmup")?.device).toBe("gpu");
+      expect(predict?.hint_candidates).toBeDefined();
+      expect(predict?.hint_candidates).toContain("黎曼猜想是最科学的");
 
       // 2. Inspect Page 1 (first 6 candidates)
       const session = pipeline.sessions.getOrCreate("ic_riemann_worst");
