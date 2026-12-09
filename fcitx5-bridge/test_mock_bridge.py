@@ -290,6 +290,14 @@ def verify_headless_e2e() -> None:
             "ShowFirstInputMethodInformation=False\n",
             encoding="utf-8",
         )
+        native_config = fcitx_config / "conf" / "nexime.conf"
+        native_config.parent.mkdir()
+        native_config.write_text(
+            f"# Nexime Core Unix Socket\nSocketPath={sock_path}\n"
+            "# Force ClassicUI popup even when WebView overlay is connected\n"
+            "# ForceClassicUI=False\n",
+            encoding="utf-8",
+        )
 
         proc = subprocess.Popen(
             [str(HARNESS_PATH)],
@@ -318,12 +326,20 @@ def verify_headless_e2e() -> None:
 
         assert daemon.cmd_requests[0] == {"type": "get_fcitx_settings"}
         assert daemon.cmd_requests[1]["fcitxSettings"] == CORE_SETTINGS
+        imported = native_config.read_text(encoding="utf-8").splitlines()
+        assert {
+            "Schema=xiaohe", "TypoTolerant=False", "OutputScript=traditional",
+            "Layout=vertical", "PageSize=8", "UiScale=115",
+            "CloudPinyin=False", "CloudProvider=auto_", "QwenEnabled=False",
+            "QwenDevice=gpu", "AsyncPlugins=False", "LlmSuggest=True",
+            f"SocketPath={sock_path}",
+        }.issubset(imported), imported
         assert "CloudPinyin=False" in (fcitx_config / "conf" / "nexime.conf").read_text()
         assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": True}
         assert daemon.cmd_requests[-1]["fcitxSettings"]["cloudPinyin"]["enabled"] is True
         assert "CloudPinyin=True" in (fcitx_config / "conf" / "nexime.conf").read_text()
         assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": False}
-        print("  [config] Imported all Core preferences before startup sync; status toggle persisted")
+        print("  [config] Migrated legacy-only config before startup sync; status toggle persisted")
 
         # 1. Keystroke 'x' with useOverlay=True -> Overlay suppression check
         st1 = send_op({"op": "key", "key": "x"})

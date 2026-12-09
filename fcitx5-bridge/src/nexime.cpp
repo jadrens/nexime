@@ -13,7 +13,6 @@
 
 #include <fcitx-utils/capabilityflags.h>
 #include <fcitx-utils/keysym.h>
-#include <fcitx-utils/standardpath.h>
 #include <fcitx/inputcontextmanager.h>
 
 #include "input-method-unstable-v2-client-protocol.h"
@@ -919,9 +918,15 @@ void NeximeEngine::setConfig(const RawConfig &config) {
 }
 
 void NeximeEngine::reloadConfig() {
-    config_needs_seed_ = StandardPath::global().locate(
-        StandardPath::Type::PkgConfig, kConfigPath).empty();
-    readAsIni(config_, kConfigPath);
+    RawConfig raw;
+    readAsIni(raw, kConfigPath);
+    constexpr const char *settingsKeys[] = {
+        "Schema", "TypoTolerant", "OutputScript", "Layout", "PageSize", "UiScale",
+        "CloudPinyin", "CloudProvider", "QwenEnabled", "QwenDevice", "AsyncPlugins", "LlmSuggest",
+    };
+    config_needs_seed_ = std::none_of(std::begin(settingsKeys), std::end(settingsKeys),
+                                     [&raw](const char *key) { return raw.valueByPath(key); });
+    config_.load(raw);
     updateCloudPinyinAction();
     notifySocketConfigChanged();
     (void)sendCommand({{"type", "fcitx_settings"}});
@@ -957,7 +962,7 @@ bool NeximeEngine::seedConfigFromCore() {
     } catch (const nlohmann::json::exception &) {
         return false;
     }
-    config_.load(raw);
+    config_.load(raw, true);
     if (!safeSaveAsIni(config_, kConfigPath)) return false;
     config_needs_seed_ = false;
     updateCloudPinyinAction();

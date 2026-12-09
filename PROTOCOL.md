@@ -53,7 +53,8 @@ also include the same object, applied before the command. It contains
 `asyncPlugins`, and `llmSuggest` (post-commit AI continuation). Fcitx saves
 these in its own `conf/nexime.conf`; after synchronization the Core web API
 does not accept changes to those engine preferences.
-If no native config file exists, the bridge first sends
+If the native config has no engine preference keys (including a missing file
+or a legacy file containing only bridge options), the bridge first sends
 `{"type":"get_fcitx_settings"}`. Core returns
 `{"type":"fcitx_settings_snapshot","fcitxSettings":{...}}` with the current
 preferences. The bridge saves that snapshot before sending its native
