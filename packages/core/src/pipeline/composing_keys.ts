@@ -33,6 +33,7 @@ import {
 } from "./key_utils";
 
 export interface ComposingKeyOps {
+  asyncRowAbove: (session: Session) => boolean;
   userDict: UserDictTranslator;
   runPipeline: (session: Session) => void;
   broadcastRender: (session: Session) => void;
@@ -146,10 +147,13 @@ export function tryHandleAsyncRowKey(
 ): KeyReplyPayload | null {
   const { asyncCursor: cursor, asyncCandidates: { length: count } } = session;
   if (count === 0) return null;
+  const above = ops.asyncRowAbove(session);
   let commit = "";
-  if (isDownKey(sym, key)) {
+  if (session.rawInput.length > 0 && !session.privateMode && (states & MOD_SHIFT) === 0 && isTabKey(sym, key)) {
+    session.asyncCursor = cursor < 0 ? 0 : -1;
+  } else if ((above ? isUpKey : isDownKey)(sym, key)) {
     if (cursor < 0) session.asyncCursor = 0;
-  } else if (cursor >= 0 && isUpKey(sym, key)) {
+  } else if (cursor >= 0 && (above ? isDownKey : isUpKey)(sym, key)) {
     session.asyncCursor = -1;
   } else if (cursor >= 0 && (isLeftKey(sym, key) || isRightKey(sym, key))) {
     session.asyncCursor = (cursor + (isLeftKey(sym, key) ? count - 1 : 1)) % count;

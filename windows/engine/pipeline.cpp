@@ -476,13 +476,6 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
                 s.pending_shift_sym = 0;
                 s.shift_press_ms = 0;
                 if (valid_tap) {
-                    if (!english_mode_ && !s.private_mode && !s.raw_input.empty() &&
-                        !s.async_candidates.empty()) {
-                        const bool to_async = s.async_cursor < 0;
-                        return *handle_async_keys_locked(
-                            s, to_async ? proto::SYM_DOWN : proto::SYM_UP,
-                            to_async ? "Down" : "Up", '\0', 0);
-                    }
                     english_mode_ = !english_mode_;
                     std::string commit_on_toggle;
                     if (english_mode_ && !s.raw_input.empty()) {
@@ -645,6 +638,12 @@ proto::KeyReply NeximeEngine::handle_key_event(const proto::KeyEventRequest &req
 
         const bool composing = !s.raw_input.empty();
         const bool in_cmd = starts_with(s.raw_input, "/") || starts_with(s.raw_input, "=");
+
+        if (composing && !s.private_mode && !s.async_candidates.empty() &&
+            !is_shift_tab_key(sym, bare, states) && is_tab_key(sym, bare)) {
+            s.async_cursor = s.async_cursor < 0 ? 0 : -1;
+            return make_reply_locked(s, true);
+        }
 
         // 4. Command / Quick-Math mode entry (`/` or `=` when idle)
         const bool allow_eq_calc =

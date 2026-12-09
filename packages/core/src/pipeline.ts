@@ -42,13 +42,11 @@ import {
   resolveSimulatedKeySym,
   SHIFT_TAP_TIMEOUT_MS,
   stripKeyModifiers,
-  SYM_DOWN,
   SYM_SHIFT_L,
   SYM_SHIFT_R,
   SYM_ESCAPE,
   SYM_F4,
   SYM_GRAVE,
-  SYM_UP,
 } from "./pipeline/key_utils";
 import {
   commandPaletteFallback,
@@ -76,6 +74,7 @@ export class NeximePipeline {
   private postCommitDebounceMs: number;
 
   public getOverlayCount: () => number = () => 0;
+  public isOverlayAbove: (ic: string) => boolean = () => false;
   public onAsyncStateUpdate?: (
     stateUpdate: StateUpdatePayload,
     renderState: RenderState
@@ -181,6 +180,7 @@ export class NeximePipeline {
 
   private composingOps(): ComposingKeyOps {
     return {
+      asyncRowAbove: (s) => s.ic !== "playground" && this.computeUseOverlay(s) && this.isOverlayAbove(s.ic),
       userDict: this.userDict,
       runPipeline: (s) => this.runPipelineForSession(s),
       broadcastRender: (s) => {
@@ -331,13 +331,6 @@ export class NeximePipeline {
         session.pendingShiftSym = 0;
         session.shiftPressAt = 0;
         if (isValidTap) {
-          if (!session.englishMode && !session.privateMode && session.rawInput.length > 0 &&
-              session.asyncCandidates.length > 0) {
-            const toAsync = session.asyncCursor < 0;
-            const arrow = toAsync ? "Down" : "Up";
-            return tryHandleAsyncRowKey(session, toAsync ? SYM_DOWN : SYM_UP, arrow, arrow, null, 0,
-              this.composingOps()) ?? this.buildKeyReply(session, false);
-          }
           if (event.source === "fcitx5") return this.buildKeyReply(session, false);
           session.englishMode = !session.englishMode;
           let commitOnToggle = "";

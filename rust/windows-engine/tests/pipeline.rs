@@ -407,18 +407,16 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
         states: if is_release { MOD_SHIFT } else { 0 },
         ..key(sym)
     };
-    for (sym, before, after) in [(SYM_SHIFT_L, -1, 0), (SYM_SHIFT_R, 0, -1)] {
-        let down = engine.handle_key(&shift(sym, false), 100);
-        assert!(!down.handled);
-        assert_eq!(down.async_cursor, before);
-        let up = engine.handle_key(&shift(sym, true), 400);
-        assert!(up.handled);
-        assert!(up.commit.is_empty());
-        assert_eq!(up.preedit, cloud.preedit);
-        assert_eq!(up.sub_mode, cloud.sub_mode);
-        assert_eq!(up.page_candidates, cloud.page_candidates);
-        assert_eq!(up.cursor_in_page, cloud.cursor_in_page);
-        assert_eq!(up.async_cursor, after);
+    assert!(!engine.handle_key(&shift(SYM_TAB, true), 100).handled);
+    for cursor in [0, -1] {
+        let tab = engine.handle_key(&key(SYM_TAB), 150);
+        assert!(tab.handled);
+        assert!(tab.commit.is_empty());
+        assert_eq!(tab.preedit, cloud.preedit);
+        assert_eq!(tab.sub_mode, cloud.sub_mode);
+        assert_eq!(tab.page_candidates, cloud.page_candidates);
+        assert_eq!(tab.cursor_in_page, cloud.cursor_in_page);
+        assert_eq!(tab.async_cursor, cursor);
     }
     for (press, release, elapsed) in [
         (SYM_SHIFT_L, SYM_SHIFT_R, 50),
