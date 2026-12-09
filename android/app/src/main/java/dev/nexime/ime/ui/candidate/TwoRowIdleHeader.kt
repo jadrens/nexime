@@ -57,12 +57,6 @@ internal fun NeximeTwoRowIdleHeader(
     val chipH = if (isCompact) 19.dp else 22.dp
     val chipFontSp = if (isCompact) 10.sp else 11.sp
 
-    val chipLabel = when (state.inputLanguage) {
-        NeximeInputLanguage.ENGLISH -> "En"
-        NeximeInputLanguage.JAPANESE -> "日"
-        NeximeInputLanguage.CHINESE -> state.schema.shortName
-    }
-    val isSchemaPanelOpen = state.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val suggestion = if (isPrivacyBlocked) null else state.clipboardSuggestion
     val smartEntities = if (isPrivacyBlocked) emptyList() else state.smartClipEntities
@@ -70,13 +64,25 @@ internal fun NeximeTwoRowIdleHeader(
     val isFancyActive = state.fancyTextStyle != FancyTextStyle.OFF
     val showLatexReturnChip = state.latexReturnChipVisible && state.overlayPanel != NeximeOverlayPanel.LATEX
 
-    val globeCd = stringResource(R.string.cd_key_globe)
     val restoreCd = stringResource(R.string.cd_toolbar_restore)
     val closeCd = stringResource(R.string.cd_panel_close)
     val dismissSmartChipsCd = stringResource(R.string.cd_dismiss_smart_chips)
     val clipCd = stringResource(R.string.cd_toolbar_clipboard)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
     val enModeToggleCd = stringResource(R.string.cd_en_mode_toggle)
+
+    if (!state.isIncognito && !state.englishMode && !isFancyActive && !showLatexReturnChip &&
+        undoLabel == null && smartEntities.isEmpty() && suggestion == null
+    ) {
+        NeximeIdleToolbar(
+            state = state,
+            callbacks = callbacks,
+            hasHiddenAutofill = hasHiddenAutofill,
+            onRestoreAutofill = onRestoreAutofill,
+            isCompactSubRow = isCompact
+        )
+        return
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Top Sub-Row (27.dp / 23.dp compact): context status & proactive quick pills
@@ -98,43 +104,6 @@ internal fun NeximeTwoRowIdleHeader(
             ) {
                 if (state.isIncognito) {
                     NeximeIncognitoBadgePill()
-                }
-
-                // [中/En] Schema pill
-                Box(
-                    modifier = Modifier
-                        .height(chipH)
-                        .widthIn(min = 28.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (isSchemaPanelOpen) colors.modifierActiveBg else colors.pillKeyBg)
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            contentDescription = globeCd
-                        }
-                        .combinedClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                                callbacks.onSetOverlayPanel(
-                                    if (isSchemaPanelOpen) NeximeOverlayPanel.NONE else NeximeOverlayPanel.QUICK_SCHEMAS
-                                )
-                            },
-                            onLongClick = {
-                                callbacks.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                                callbacks.onToggleLanguage()
-                            }
-                        )
-                        .padding(horizontal = 7.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "$chipLabel ▾",
-                        color = if (isSchemaPanelOpen) colors.modifierActiveContent else colors.pillKeyContent,
-                        fontSize = chipFontSp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
-                    )
                 }
 
                 // [词汇/字母] English mode toggle pill
