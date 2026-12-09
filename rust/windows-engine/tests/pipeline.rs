@@ -12,6 +12,60 @@ use nexime_windows_engine::{
 use std::{env, fs, path::Path, time::Duration};
 
 #[test]
+fn evicts_one_session_at_capacity_without_reviving_its_async_token() {
+    let dir = env::temp_dir().join(format!(
+        "nexime-windows-session-limit-{}",
+        std::process::id()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let mut engine = Pipeline::new(
+        UserConfig {
+            schema_id: "quanpin".into(),
+            ..Default::default()
+        },
+        &LexiconPaths::default(),
+        UserDict::default(),
+        PluginManager::open(&dir, None),
+    );
+    let key = |i: usize, sym| KeyEventRequest {
+        ic: i.to_string(),
+        sym,
+        ..Default::default()
+    };
+    let tokens: Vec<_> = (0..128)
+        .map(|i| {
+            assert!(!engine.handle_key(&key(i, 'n' as u32), 0).preedit.is_empty());
+            engine.composition_token().unwrap()
+        })
+        .collect();
+    for i in 0..128 {
+        assert!(!engine.handle_key(&key(i, 0), 0).preedit.is_empty());
+    }
+    engine.handle_key(&key(128, 0), 0);
+    let (i, stale) = tokens
+        .iter()
+        .enumerate()
+        .find(|(i, _)| engine.handle_key(&key(*i, 0), 0).preedit.is_empty())
+        .expect("creating a 129th session should evict an existing session");
+    engine.handle_key(&key(i, 'n' as u32), 0);
+    let candidates = || {
+        vec![CandidateItem {
+            id: "prediction".into(),
+            text: "你".into(),
+            ..Default::default()
+        }]
+    };
+    assert!(engine
+        .publish_async(stale, "qwen_daemon", candidates())
+        .is_none());
+    let current = engine.composition_token().unwrap();
+    assert!(engine
+        .publish_async(&current, "qwen_daemon", candidates())
+        .is_some());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
     let dir = env::temp_dir().join(format!("nexime-windows-pipeline-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

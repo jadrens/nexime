@@ -20,6 +20,8 @@ use crate::{
 use context::Context;
 pub use workers::Engine;
 
+const MAX_SESSIONS: usize = 128;
+
 #[derive(Default)]
 struct Compose {
     raw: String,
@@ -39,6 +41,7 @@ struct Compose {
 
 #[derive(Default)]
 struct Session {
+    instance: u64,
     seq: u64,
     generation: u64,
     private: bool,
@@ -52,6 +55,7 @@ struct Session {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompositionToken {
     ic: String,
+    instance: u64,
     generation: u64,
     raw: String,
 }
@@ -63,6 +67,7 @@ pub struct Pipeline {
     lexicon: Lexicon,
     dictionary: UserDict,
     sessions: HashMap<String, Session>,
+    next_session_instance: u64,
     active_ic: String,
     english: bool,
     rolling_context: String,
@@ -129,9 +134,26 @@ impl Pipeline {
             lexicon,
             dictionary,
             sessions: HashMap::new(),
+            next_session_instance: 0,
             active_ic: String::new(),
             english: false,
             rolling_context: String::new(),
+        }
+    }
+
+    fn take_session(&mut self, ic: &str) -> Session {
+        if let Some(session) = self.sessions.remove(ic) {
+            return session;
+        }
+        if self.sessions.len() >= MAX_SESSIONS {
+            if let Some(evicted) = self.sessions.keys().next().cloned() {
+                self.sessions.remove(&evicted);
+            }
+        }
+        self.next_session_instance = self.next_session_instance.wrapping_add(1);
+        Session {
+            instance: self.next_session_instance,
+            ..Default::default()
         }
     }
 
@@ -362,6 +384,7 @@ impl Pipeline {
             && (!s.compose.raw.is_empty() || s.post_commit_pending))
             .then(|| CompositionToken {
                 ic: self.active_ic.clone(),
+                instance: s.instance,
                 generation: s.generation,
                 raw: s.compose.raw.clone(),
             })
@@ -394,6 +417,7 @@ impl Pipeline {
         }
         let mut session = self.sessions.remove(&token.ic)?;
         let reply = if session.private
+            || session.instance != token.instance
             || session.generation != token.generation
             || session.compose.raw != token.raw
             || source == "cloud_pinyin" && !self.cloud_eligible(&session.compose.expanded)
@@ -624,7 +648,7 @@ impl Pipeline {
             }
             self.active_ic = ic.into();
         }
-        let mut session = self.sessions.remove(ic).unwrap_or_default();
+        let mut session = self.take_session(ic);
         session.seq = session.seq.max(req.seq);
         if req.cursor.valid {
             session.cursor = req.cursor;

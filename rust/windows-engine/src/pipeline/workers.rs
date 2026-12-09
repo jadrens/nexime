@@ -192,7 +192,7 @@ impl Engine {
         if !id.is_empty() && pipeline.active_ic != ic {
             return KeyReply::default();
         }
-        let mut session = pipeline.sessions.remove(ic).unwrap_or_default();
+        let mut session = pipeline.take_session(ic);
         let candidate = if id.is_empty() {
             session.compose.primary.get(index)
         } else {
