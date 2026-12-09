@@ -65,11 +65,13 @@ export function isFreeformArgCommand(rawInput: string): boolean {
   );
 }
 
-export function commandPaletteFallback(seg: Segment): RichCandidate[] {
+export function commandPaletteFallback(seg: Segment, fromFcitx = false): RichCandidate[] {
   if (seg.tag !== "command" || !seg.raw.startsWith("/")) return [];
   if (seg.raw.includes(" ")) return [];
   const prefix = seg.raw.toLowerCase();
-  const matches = BUILTIN_COMMAND_PALETTE.filter((item) => item.cmd.startsWith(prefix));
+  const matches = BUILTIN_COMMAND_PALETTE.filter((item) =>
+    item.cmd.startsWith(prefix) && !(fromFcitx && (item.cmd === "/settings" || item.cmd === "/plugins"))
+  );
   return matches.map((m, idx) => ({
     id: `cmd_palette_${m.cmd}`,
     text: m.replace,

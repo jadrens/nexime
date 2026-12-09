@@ -20,6 +20,7 @@ export type CloudPinyinProvider = typeof CLOUD_PINYIN_PROVIDERS[number];
 
 export interface CoreSettingsState {
   platform: NeximePlatform;
+  fcitxManaged?: boolean;
   schemaId: string;
   schemas: SchemaItem[];
   typoTolerant: boolean;
@@ -327,6 +328,7 @@ function normalizeCoreSettings(
     layout,
     uiScale: Number.isFinite(scaleNum) ? Math.min(1.5, Math.max(0.75, scaleNum)) : 1.0,
     cloudPinyin: cloud ? { enabled: cloud.enabled !== false, provider } : undefined,
+    fcitxManaged: raw.fcitxManaged === true,
     qwenDevice: raw.qwenDevice === "gpu" || raw.qwenDevice === "cpu" ? raw.qwenDevice : undefined,
   };
 }

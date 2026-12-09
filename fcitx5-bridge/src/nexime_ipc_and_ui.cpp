@@ -1,4 +1,5 @@
 #include "nexime.h"
+#include <fcitx/statusarea.h>
 
 #include <algorithm>
 #include <array>
@@ -174,6 +175,7 @@ void NeximeEngine::notifySocketConfigChanged() {
     {
         std::lock_guard<std::mutex> lk(cmd_mu_);
         cmd_target_sock_path_ = target;
+        cmd_settings_sent_ = false;
         if (cmd_fd_ >= 0 && cmd_sock_path_ != target) {
             close(cmd_fd_);
             cmd_fd_ = -1;
@@ -441,15 +443,6 @@ void NeximeEngine::applyKeyReply(InputContext *ic, NeximeState *state,
 
 std::optional<nlohmann::json>
 NeximeEngine::sendCommand(const nlohmann::json &req) {
-    std::string payload;
-    try {
-        payload =
-            req.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) +
-            "\n";
-    } catch (...) {
-        return std::nullopt;
-    }
-
     std::lock_guard<std::mutex> lk(cmd_mu_);
     const std::string sockPath = cmd_target_sock_path_;
     if (sockPath.empty()) {
@@ -470,8 +463,15 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
             }
             cmd_sock_path_ = sockPath;
             cmd_rx_buf_.clear();
+            cmd_settings_sent_ = false;
         }
 
+        auto message = req;
+        if (!cmd_settings_sent_ || req.value("type", "") == "fcitx_settings") {
+            message["fcitxSettings"] = coreSettings();
+        }
+        const std::string payload =
+            message.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) + "\n";
         bool timedOut = false;
         if (!sendAll(cmd_fd_, payload, timedOut)) {
             close(cmd_fd_);
@@ -572,6 +572,7 @@ NeximeEngine::sendCommand(const nlohmann::json &req) {
             cmd_rx_buf_.clear();
             return std::nullopt;
         }
+        cmd_settings_sent_ = parsed.value("type", "") != "error";
         return parsed;
     }
 
@@ -589,6 +590,7 @@ void NeximeEngine::activate(const InputMethodEntry &,
         state->active_ = true;
     }
     trackIC(ic, state);
+    ic->statusArea().addAction(StatusGroup::InputMethod, &cloudPinyinAction_);
     ic->updateUserInterface(UserInterfaceComponent::StatusArea);
 }
 
@@ -600,6 +602,7 @@ void NeximeEngine::deactivate(const InputMethodEntry &,
     }
     auto *state = ic->propertyFor(&factory_);
     const std::string uuidHex = state ? state->uuid_hex_ : icUuidHex(ic);
+    ic->statusArea().removeAction(&cloudPinyinAction_);
     if (state) {
         state->active_ = false;
         state->composing_ = false;
@@ -913,6 +916,9 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
 
     const std::string type = jsonStringOr(msg, "type");
     if (type == "subscribed") {
+        event_dispatcher_.schedule([this, alive = alive_]() {
+            if (*alive) (void)sendCommand({{"type", "fcitx_settings"}});
+        });
         return;
     }
 

@@ -45,6 +45,7 @@ function popCodePoint(s: string): string {
 export class Session implements SessionView {
   readonly ic: string;
   program = "";
+  fromFcitx = false;
   rawInput = "";
   englishMode = false;
   schemaId: string;
@@ -494,6 +495,7 @@ export class SessionManager {
   public llmSuggest: LlmSuggestConfig;
   public cloudPinyin: CloudPinyinConfig;
   public qwenDevice: QwenDevice;
+  public fcitxManaged = false;
   public activeIc = "default";
   public globalRollingCtx = "";
   public readonly persistConfig: boolean;
@@ -562,25 +564,7 @@ export class SessionManager {
       this.defaultTypoTolerant,
       this.defaultUiScale,
       (schemaId, typoTolerant, uiScale, pageSize, layout, outputScript) => {
-        this.defaultSchemaId = schemaId;
-        this.defaultTypoTolerant = typoTolerant;
-        this.defaultOutputScript = outputScript;
-        this.defaultUiScale = uiScale;
-        this.defaultPageSize = pageSize;
-        this.defaultLayout = layout;
-        for (const other of this.sessions.values()) {
-          other.schemaId = schemaId;
-          other.typoTolerant = typoTolerant;
-          other.outputScript = outputScript;
-          other.uiScale = uiScale;
-          other.preferredPageSize = pageSize;
-          other.preferredLayout = layout;
-          if (other.layout !== "grid" || layout === "grid") {
-            other.layout = layout;
-            other.pageSize = pageSize;
-            other.clampCursor();
-          }
-        }
+        this.applyDefaults({ schemaId, typoTolerant, uiScale, pageSize, layout, outputScript });
         this.savePreferences();
       },
       () => this.globalRollingCtx,
@@ -612,8 +596,33 @@ export class SessionManager {
     return this.sessions.get(ic);
   }
 
+  applyDefaults(prefs: {
+    schemaId: string; typoTolerant: boolean; uiScale: number; pageSize: number;
+    layout: LayoutMode; outputScript: OutputScript;
+  }): void {
+    this.defaultSchemaId = prefs.schemaId;
+    this.defaultTypoTolerant = prefs.typoTolerant;
+    this.defaultOutputScript = prefs.outputScript;
+    this.defaultUiScale = prefs.uiScale;
+    this.defaultPageSize = prefs.pageSize;
+    this.defaultLayout = prefs.layout;
+    for (const session of this.sessions.values()) {
+      session.schemaId = prefs.schemaId;
+      session.typoTolerant = prefs.typoTolerant;
+      session.outputScript = prefs.outputScript;
+      session.uiScale = prefs.uiScale;
+      session.preferredPageSize = prefs.pageSize;
+      session.preferredLayout = prefs.layout;
+      if (session.layout !== "grid" || prefs.layout === "grid") {
+        session.layout = prefs.layout;
+        session.pageSize = prefs.pageSize;
+        session.clampCursor();
+      }
+    }
+  }
+
   savePreferences(): void {
-    if (!this.persistConfig) return;
+    if (!this.persistConfig || this.fcitxManaged) return;
     const envKey = process.env.NEXIME_LLM_API_KEY?.trim() || "";
     saveUserConfig({
       schemaId: this.defaultSchemaId,

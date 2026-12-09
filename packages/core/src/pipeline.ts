@@ -6,6 +6,7 @@ import type {
 } from "@nexime/sdk";
 import { convertChineseScript } from "./chinese_script";
 import { CloudPinyin, normalizeCloudPinyin, type CloudPinyinConfig } from "./cloud_pinyin";
+import { parseFcitxSettings } from "./fcitx_settings";
 import { HyprlandCursorResolver } from "./hyprland";
 import { LlmNextWordSuggester, type LlmSuggestConfig } from "./llm_next_suggest";
 import {
@@ -71,6 +72,7 @@ export class NeximePipeline {
   readonly hyprland: HyprlandCursorResolver;
   readonly llmNextSuggester: LlmNextWordSuggester;
   private readonly cloudPinyin: CloudPinyin;
+  private fcitxSettings?: ReturnType<typeof parseFcitxSettings>;
   private postCommitDebounceMs: number;
 
   public getOverlayCount: () => number = () => 0;
@@ -137,6 +139,39 @@ export class NeximePipeline {
   updateLlmSuggestConfig(cfg: Partial<LlmSuggestConfig>): void {
     this.llmNextSuggester.updateConfig(cfg);
     this.sessions.llmSuggest = this.llmNextSuggester.getConfig();
+  }
+
+  applyFcitxSettings(raw: unknown): void {
+    const settings = parseFcitxSettings(raw);
+    const { cloudPinyin, ...rest } = settings;
+    if (this.fcitxSettings) {
+      const { cloudPinyin: oldCloud, ...oldRest } = this.fcitxSettings;
+      if (JSON.stringify(rest) === JSON.stringify(oldRest)) {
+        if (cloudPinyin.enabled !== oldCloud.enabled || cloudPinyin.provider !== oldCloud.provider) {
+          this.fcitxSettings = settings;
+          this.updateCloudPinyinConfig(cloudPinyin);
+          const active = this.sessions.peek(this.sessions.activeIc);
+          if (active?.rawInput) this.scheduleCloudPinyin(active, active.composeGen, active.rawInput);
+        }
+        return;
+      }
+    }
+    this.fcitxSettings = settings;
+    this.sessions.fcitxManaged = true;
+    this.sessions.applyDefaults(settings);
+    this.sessions.cloudPinyin = settings.cloudPinyin;
+    this.sessions.qwenDevice = settings.qwenDevice;
+    this.updateLlmSuggestConfig({ enabled: settings.llmSuggest });
+    for (const session of this.sessions.all()) {
+      session.cancelAsync();
+      session.clearPostCommitSuggestions();
+      if (session.ic !== this.sessions.activeIc) continue;
+      this.handleAsyncProcessorTrigger(session.ic);
+      if (!session.rawInput) {
+        const state = this.broadcastSessionRender(session);
+        this.onAsyncStateUpdate?.(this.buildStateUpdate(session), state);
+      }
+    }
   }
 
   updateCloudPinyinConfig(cfg: Partial<CloudPinyinConfig>): void {
@@ -258,6 +293,7 @@ export class NeximePipeline {
       }
     }
     const session = this.sessions.getOrCreate(ic);
+    if (event.source === "fcitx5") session.fromFcitx = true;
     if (typeof event.program === "string" && event.program) {
       session.program = event.program;
     }
@@ -772,9 +808,9 @@ export class NeximePipeline {
     phase0Raw.push(...this.pluginHost.runSyncTranslators(ctx));
 
     if (seg0?.tag === "command" && phase0Raw.length === 0) {
-      phase0Raw.push(...commandPaletteFallback(seg0));
+      phase0Raw.push(...commandPaletteFallback(seg0, session.fromFcitx));
     } else if (seg0?.tag === "command" && seg0.raw === "/") {
-      phase0Raw.push(...commandPaletteFallback(seg0));
+      phase0Raw.push(...commandPaletteFallback(seg0, session.fromFcitx));
     }
 
     if (phase0Raw.length === 0 && session.rawInput.length > 0) {
@@ -812,9 +848,9 @@ export class NeximePipeline {
     const phonetic = tag === "pinyin" || tag === "shuangpin";
     session.reserveAsyncRow =
       (phonetic && this.sessions.cloudPinyin.enabled) ||
-      ((phonetic || tag === "chiboard") && this.qwenDaemon.isSocketPresent()) ||
-      this.pluginHost.getAsyncTranslators().length > 0 ||
-      this.pluginHost.getFilters().length > 0;
+      ((phonetic || tag === "chiboard") && this.fcitxSettings?.qwenEnabled !== false && this.qwenDaemon.isSocketPresent()) ||
+      (this.fcitxSettings?.asyncPlugins !== false &&
+        (this.pluginHost.getAsyncTranslators().length > 0 || this.pluginHost.getFilters().length > 0));
   }
 
   private asyncCandidateKey(session: Session, candidate: Pick<RichCandidate, "text" | "consumedSyllables">): string {
@@ -878,10 +914,12 @@ export class NeximePipeline {
     if (!valid()) return;
     const seg0 = ctx.segments[0];
     const needQwen =
-      seg0?.tag === "pinyin" || seg0?.tag === "shuangpin" || seg0?.tag === "chiboard";
+      this.fcitxSettings?.qwenEnabled !== false &&
+      (seg0?.tag === "pinyin" || seg0?.tag === "shuangpin" || seg0?.tag === "chiboard");
+    const asyncPlugins = this.fcitxSettings?.asyncPlugins !== false;
     const hasAsyncPlugins =
-      this.pluginHost.getAsyncTranslators().length > 0 ||
-      this.pluginHost.getFilters().length > 0;
+      asyncPlugins && (this.pluginHost.getAsyncTranslators().length > 0 ||
+        this.pluginHost.getFilters().length > 0);
 
     if (!needQwen && !hasAsyncPlugins) {
       return;
@@ -898,7 +936,7 @@ export class NeximePipeline {
             { hintCandidates, device: this.sessions.qwenDevice }
           )
         : Promise.resolve([] as RichCandidate[]),
-      this.pluginHost.runAsyncTranslators(ctx),
+      asyncPlugins ? this.pluginHost.runAsyncTranslators(ctx) : Promise.resolve([] as RichCandidate[]),
     ]);
 
     if (!valid()) return;
@@ -912,7 +950,9 @@ export class NeximePipeline {
     );
     const local = structuredClone(session.allCandidates);
     const localKeys = new Set(local.map((candidate) => this.asyncCandidateKey(session, candidate)));
-    const filtered = await this.pluginHost.runAllFiltersAsync([...deduped, ...local], ctx);
+    const filtered = asyncPlugins
+      ? await this.pluginHost.runAllFiltersAsync([...deduped, ...local], ctx)
+      : this.pluginHost.runSyncFilters([...deduped, ...local], ctx);
     if (!valid()) return;
     if (qwenCands.length > 0) session.latencyMs = this.qwenDaemon.getLatencyForContext(ctx);
     const asyncResults = filtered.flatMap((candidate, index) => {

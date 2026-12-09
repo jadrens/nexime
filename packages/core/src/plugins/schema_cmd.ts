@@ -172,6 +172,15 @@ export default definePlugin({
         }
 
         if (seg.commandName === "settings" || seg.commandName === "plugins") {
+          if (getGlobalSessionManager()?.peek(ctx.ic)?.fromFcitx) {
+            return [{
+              id: "fcitx_settings_help",
+              text: "请在 Fcitx5 配置工具中配置 Nexime",
+              score: 220,
+              source: "schema_cmd",
+              action: { type: "plugin_action", pluginId: "schema_cmd", actionId: "dismiss_settings_help" },
+            }];
+          }
           const plugins = getActivePluginDiagnostics();
           const enabledCount = plugins.filter((p) => p.enabled !== false).length;
           const totalReloads = getTotalHotReloadCount();
@@ -282,7 +291,13 @@ export default definePlugin({
       const uiScale = Number(ctx.payload?.uiScale || 1.0);
       applySessionPreference(ctx.ic, { uiScale });
       ctx.replaceInput("");
+    } else if (ctx.actionId === "dismiss_settings_help") {
+      ctx.replaceInput("");
     } else if (ctx.actionId === "open_settings") {
+      if (getGlobalSessionManager()?.peek(ctx.ic)?.fromFcitx) {
+        ctx.replaceInput("");
+        return;
+      }
       const url =
         typeof ctx.payload?.url === "string" && ctx.payload.url.startsWith("http")
           ? ctx.payload.url

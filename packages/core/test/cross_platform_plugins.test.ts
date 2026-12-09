@@ -21,6 +21,7 @@ import { NeximeServer } from "../src/server";
 import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
 import { UserDictTranslator } from "../src/translators/user_dict";
+import { JsonLineSocketClient } from "./verify_core_helpers";
 
 describe("Cross-Platform Plugin SDK, Settings Store, Bundler & Unified Settings API", () => {
   test("definePlugin registers into globalThis.__neximeRegisterPlugin when present", () => {
@@ -449,6 +450,36 @@ export default definePlugin({
       expect(removeResp.ok).toBe(true);
       expect(removeResp.removed).toBe(true);
       expect(pluginHost.getPluginById("portable_snippet")).toBeUndefined();
+
+      const conn = await JsonLineSocketClient.connect(sockPath);
+      try {
+        const settings = {
+          schemaId: "quanpin", typoTolerant: true, outputScript: "traditional",
+          pageSize: 7, layout: "horizontal", uiScale: 1.2,
+          cloudPinyin: { enabled: false, provider: "bing" },
+          qwenEnabled: false, qwenDevice: "cpu", asyncPlugins: false, llmSuggest: false,
+        };
+        expect(await conn.request({ type: "fcitx_settings", fcitxSettings: { ...settings, pageSize: 1 } }))
+          .toEqual({ type: "error", error: "invalid_fcitx_settings" });
+        expect(await conn.request({ type: "fcitx_settings", fcitxSettings: settings }))
+          .toEqual({ type: "fcitx_settings_ack" });
+        const native = await (await fetch(`${baseUrl}/api/settings`)).json();
+        expect(native).toMatchObject({ fcitxManaged: true, cloudPinyin: settings.cloudPinyin, schemaId: "quanpin", qwenDevice: "cpu" });
+        const webOverride = await fetch(`${baseUrl}/api/settings`, {
+          method: "POST", body: JSON.stringify({ qwenDevice: "gpu" }),
+        });
+        expect(webOverride.status).toBe(409);
+        expect(loadUserConfig().qwenDevice).toBe("gpu");
+
+        await conn.request({ type: "key_event", source: "fcitx5", ic: "fcitx-settings-test", key: "Shift", sym: 65505 });
+        const nativeHelp = pipeline.simulateInput({ ic: "fcitx-settings-test", input: "/settings" });
+        expect(nativeHelp.candidates[0]?.text).toContain("Fcitx5");
+        expect(nativeHelp.candidates.some((candidate) => candidate.text.includes("http"))).toBe(false);
+        expect(pipeline.simulateInput({ ic: "playground-settings-test", input: "/settings" }).candidates[0]?.text)
+          .toContain("/settings");
+      } finally {
+        conn.close();
+      }
     } finally {
       if (prevConfigEnv === undefined) delete process.env.NEXIME_CONFIG_PATH;
       else process.env.NEXIME_CONFIG_PATH = prevConfigEnv;
