@@ -106,8 +106,7 @@ body {
   contain: inline-size;
   min-width: min(220px, var(--nx-max-w, 220px));
   margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px solid currentColor;
+  padding-top: 6px;
 }
 
 .nx-async-row .nx-candidates[data-layout="horizontal"] {
