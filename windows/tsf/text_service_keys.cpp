@@ -1,6 +1,7 @@
 #include "tsf/text_service.hpp"
 
 #include "common/nexime_guids.h"
+#include "tsf/async_row_keys.hpp"
 #include "tsf/edit_session.hpp"
 #include "tsf/key_mapper.hpp"
 
@@ -97,6 +98,8 @@ void NeximeTextService::set_composition(ITfComposition *comp) {
 
 void NeximeTextService::set_active_context(ITfContext *ctx) {
     if (active_context_ == ctx) return;
+    has_async_candidates_ = false;
+    async_cursor_ = -1;
     if (active_context_) {
         active_context_->Release();
     }
@@ -136,6 +139,12 @@ void NeximeTextService::update_sub_mode(const std::string &sub_mode) {
     }
 }
 
+void NeximeTextService::update_async_row(const proto::KeyReply &reply) {
+    if (reply.seq > seq_) seq_ = reply.seq;
+    has_async_candidates_ = reply.visible && !reply.async_candidates.empty();
+    async_cursor_ = has_async_candidates_ ? reply.async_cursor : -1;
+}
+
 void NeximeTextService::on_langbar_toggle_mode() {
     std::string new_mode;
     if (ipc_.send_toggle_mode(&new_mode) && !new_mode.empty()) {
@@ -165,7 +174,7 @@ STDMETHODIMP NeximeTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumen
     clear_pending_caches();
     shift_pending_local_ = false;
 
-    if (pdimPrevFocus != nullptr || composing_ || composition_ != nullptr) {
+    if (pdimPrevFocus != nullptr || composing_ || composition_ != nullptr || has_async_candidates_) {
         reset_focused_context();
     }
 
@@ -183,6 +192,8 @@ STDMETHODIMP NeximeTextService::OnSetFocus(ITfDocumentMgr *pdimFocus, ITfDocumen
 
 void NeximeTextService::reset_focused_context() {
     ++seq_;
+    has_async_candidates_ = false;
+    async_cursor_ = -1;
     if (composing_ || composition_ != nullptr) {
         if (active_context_) {
             HRESULT hr_ses = S_OK;
@@ -245,7 +256,7 @@ STDMETHODIMP NeximeTextService::OnSetFocus(BOOL fForeground) {
     if (!fForeground) {
         clear_pending_caches();
         shift_pending_local_ = false;
-        if (composing_) reset_focused_context();
+        if (composing_ || has_async_candidates_) reset_focused_context();
     }
     return S_OK;
 }
@@ -285,6 +296,7 @@ bool NeximeTextService::query_context(
 void NeximeTextService::apply_reply(
     ITfContext *pic, const proto::KeyReply &reply, bool async_session) {
     update_sub_mode(reply.sub_mode);
+    update_async_row(reply);
 
     const bool has_commit = !reply.commit.empty();
     const bool has_preedit = !reply.preedit.empty();
@@ -364,6 +376,8 @@ bool NeximeTextService::will_eat_keydown(ITfContext *pic, WPARAM wParam, LPARAM 
     if (sub_mode_ == "En" || sub_mode_ == "EN" || sub_mode_ == "en") {
         return false;
     }
+
+    if (is_async_row_key(req, has_async_candidates_, async_cursor_)) return true;
 
     // 7. Idle in Chinese mode: eat only keys that start composition or map to Chinese punctuation.
     if ((req.states & (proto::MOD_CTRL | proto::MOD_ALT | proto::MOD_SUPER)) != 0) {
@@ -454,11 +468,14 @@ bool NeximeTextService::evaluate_keydown(
     query_context(pic, req.ctx, req.cursor, &req.private_mode);
 
     if (!ipc_.send_key_event(req, out_reply)) {
+        has_async_candidates_ = false;
+        async_cursor_ = -1;
         return false;
     }
 
     update_sub_mode(out_reply.sub_mode);
     out_eaten = out_reply.handled;
+    if (!out_eaten) update_async_row(out_reply);
     return true;
 }
 
@@ -591,6 +608,7 @@ void NeximeTextService::handle_async_state_update(proto::KeyReply *update) {
         return;
     }
     update_sub_mode(update->sub_mode);
+    update_async_row(*update);
 
     if (!update->preedit.empty()) {
         if (update->preedit == current_preedit_ && composing_ && composition_ != nullptr) {
@@ -631,6 +649,8 @@ void NeximeTextService::handle_external_commit(CommitNotification *notif) {
 
     composing_ = false;
     current_preedit_.clear();
+    has_async_candidates_ = false;
+    async_cursor_ = -1;
 
     HRESULT hr_ses = S_OK;
     auto *session = new CompositionUpdateSession(this, ctx, notif->text, "", true);

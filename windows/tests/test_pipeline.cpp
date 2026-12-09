@@ -15,6 +15,7 @@
 #include "common/protocol.hpp"
 #include "common/utf8_win.hpp"
 #include "engine/pipeline.hpp"
+#include "tsf/async_row_keys.hpp"
 
 #ifdef _WIN32
 #ifdef MOD_ALT
@@ -621,6 +622,7 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
         first_upd = async_updates.back();
     }
     EXPECT_TRUE(first_upd.visible);
+    EXPECT_TRUE(first_upd.preedit.empty());
     EXPECT_TRUE(first_upd.page_candidates.empty());
     EXPECT_TRUE(first_upd.async_candidates.size() >= 3);
     if (!first_upd.async_candidates.empty()) {
@@ -630,7 +632,21 @@ void test_post_commit_llm_suggestions(NeximeEngine &eng, const std::filesystem::
     }
 
     // 3. Enter the async row and commit the first suggestion.
-    EXPECT_EQ(send_key(eng, proto::SYM_DOWN, "Down", 0, false, "llm_ic").async_cursor, 0);
+    proto::KeyEventRequest key;
+    key.sym = proto::SYM_DOWN;
+    EXPECT_TRUE(tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    EXPECT_TRUE(!tsf::is_async_row_key(key, false, -1));
+    key.sym = proto::SYM_RETURN;
+    EXPECT_TRUE(!tsf::is_async_row_key(key, first_upd.visible, first_upd.async_cursor));
+    const auto focused = send_key(eng, proto::SYM_DOWN, "Down", 0, false, "llm_ic");
+    EXPECT_EQ(focused.async_cursor, 0);
+    EXPECT_TRUE(tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+    EXPECT_TRUE(!tsf::is_async_row_key(key, false, -1));
+    for (auto sym : {proto::SYM_UP, proto::SYM_LEFT, proto::SYM_RIGHT, proto::SYM_SPACE,
+                     proto::SYM_KP_ENTER, proto::SYM_KP_0, static_cast<uint32_t>('1')}) {
+        key.sym = sym;
+        EXPECT_TRUE(tsf::is_async_row_key(key, focused.visible, focused.async_cursor));
+    }
     auto pick1 = send_key(eng, proto::SYM_RETURN, "Return", 0, false, "llm_ic");
     EXPECT_TRUE(pick1.handled);
     EXPECT_EQ(pick1.commit, std::string("欢迎你"));

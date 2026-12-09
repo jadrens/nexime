@@ -150,6 +150,7 @@ private:
     bool query_context(ITfContext *pic, std::string &out_ctx, proto::CursorRect &out_cursor, bool *out_private = nullptr);
     void apply_reply(ITfContext *pic, const proto::KeyReply &reply, bool async_session);
     void update_sub_mode(const std::string &sub_mode);
+    void update_async_row(const proto::KeyReply &reply);
     void clear_pending_caches();
 
     bool should_bypass_shortcut(WPARAM vk, uint32_t states) const;
@@ -184,6 +185,8 @@ private:
 
     uint64_t seq_ = 0;
     bool composing_ = false;
+    bool has_async_candidates_ = false;
+    int async_cursor_ = -1;
     std::string current_preedit_;
     std::string sub_mode_ = "\u4E2D"; // 中
 
