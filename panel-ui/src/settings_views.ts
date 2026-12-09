@@ -96,7 +96,7 @@ export function renderGeneralSectionHtml(coreState: CoreSettingsState): string {
         </div>
       </div>
 
-      ${coreState.cloudPinyin ? `
+      ${coreState.platform !== "android" && coreState.cloudPinyin ? `
       <div class="nx-setting-row">
         <div>
           <div class="nx-setting-label">云拼音（异步候选）</div>

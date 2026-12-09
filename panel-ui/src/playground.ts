@@ -568,10 +568,11 @@ function bootPlayground(): void {
       const cur = renderer.getState();
       if (!cur) return;
       if (event.type === "select_on_page") {
-        const picked = cur.candidates[event.index];
+        const picked = event.asyncId ? cur.asyncCandidates?.find((c) => c.id === event.asyncId) : cur.candidates[event.index];
         if (picked) {
           lastCommitEl.textContent = `Selected #${event.index + 1}: "${picked.text}"`;
-          renderer.render({ ...cur, cursorInPage: event.index, seq: cur.seq + 1 });
+          renderer.render({ ...cur, cursorInPage: event.asyncId ? cur.cursorInPage : event.index,
+            asyncCursor: event.asyncId ? event.index : -1, seq: cur.seq + 1 });
         }
       }
     }

@@ -354,6 +354,24 @@ def verify_headless_e2e() -> None:
         }
         print("  [Conn A] ClassicUI NeximeCandidateWord::select -> select_candidate -> commit OK")
 
+        cloud_state = {
+            "type": "state_update", "ic": ic_uuid, "seq": 3,
+            "preedit": "nihao", "useOverlay": False, "pageSize": 5,
+            "candidates": [{"id": "local", "text": "你好"}],
+            "asyncCandidates": [{"id": "cloud_1_0", "text": "妮好", "globalIndex": 0}],
+            "asyncCursor": -1,
+        }
+        daemon.push_event(cloud_state)
+        primary = send_op({"op": "pump", "ms": 80})
+        assert primary["candidates"][0]["text"] == "你好"
+        assert "云拼音 ↓" in primary["auxDown"]
+        daemon.push_event(dict(cloud_state, asyncCursor=0))
+        focused = send_op({"op": "pump", "ms": 80})
+        assert focused["candidates"][0]["text"] == "妮好"
+        assert "›1.妮好" in focused["auxDown"]
+        assert focused["cursorIndex"] == 0
+        print("  [Conn B] ClassicUI cloud row label and native async focus OK")
+
         # 4. Verify rolling_ctx_ is sent on next key_event
         _ = send_op({"op": "key", "key": "x"})
         assert daemon.cmd_requests[-1]["ctx"] == "香风智乃"
