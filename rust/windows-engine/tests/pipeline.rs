@@ -1,0 +1,112 @@
+use nexime_windows_engine::{
+    config::UserConfig, lexicon::LexiconPaths, pipeline::Pipeline, plugin::PluginManager,
+    protocol::*, user_dict::UserDict,
+};
+use std::{env, fs, path::Path};
+
+#[test]
+fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
+    let dir = env::temp_dir().join(format!("nexime-windows-pipeline-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let paths = LexiconPaths {
+        single_chars_json: dir.join("chars.json"),
+        ..Default::default()
+    };
+    fs::write(
+        &paths.single_chars_json,
+        r#"{"ni":[["你",100],["尼",50]],"hao":[["好",100]]}"#,
+    )
+    .unwrap();
+    let mut dictionary = UserDict::default();
+    assert!(dictionary.open(Path::new(":memory:")));
+    let mut engine = Pipeline::new(
+        UserConfig {
+            schema_id: "quanpin".into(),
+            ..Default::default()
+        },
+        &paths,
+        dictionary,
+        PluginManager::open(&dir, None),
+    );
+    engine.config.llm_suggest.enabled = true;
+    let key = |sym| KeyEventRequest {
+        ic: "editor".into(),
+        sym,
+        ..Default::default()
+    };
+    let candidates = |value: &str| {
+        vec![CandidateItem {
+            id: value.into(),
+            text: value.into(),
+            ..Default::default()
+        }]
+    };
+    let mut now = 0;
+    for ch in "nihao".chars() {
+        now += 1;
+        assert!(engine.handle_key(&key(ch as u32), now).handled);
+    }
+    let initial = engine.handle_key(&key(SYM_RIGHT), now);
+    let token = engine.composition_token().unwrap();
+    let cloud = engine
+        .publish_async(&token, "cloud_pinyin", candidates("你好"))
+        .unwrap();
+    assert_eq!(cloud.page_candidates, initial.page_candidates);
+    assert_eq!(cloud.cursor_in_page, initial.cursor_in_page);
+    assert_eq!(engine.handle_key(&key(SYM_DOWN), now).async_cursor, 0);
+    let ai = engine
+        .publish_async(&token, "qwen_daemon", candidates("你好呀"))
+        .unwrap();
+    assert_eq!(ai.async_cursor, 0);
+    assert_eq!(ai.page_candidates, initial.page_candidates);
+    assert_eq!(ai.async_candidates.len(), 2);
+    assert_eq!(
+        engine.handle_key(&key(SYM_UP), now).cursor_in_page,
+        initial.cursor_in_page
+    );
+    let partial = engine.handle_key(&key(SYM_SPACE), now);
+    assert_eq!(partial.commit, "尼");
+    assert_eq!(partial.preedit, "hao");
+    assert!(engine
+        .publish_async(&token, "qwen_daemon", candidates("旧"))
+        .is_none());
+    let token = engine.composition_token().unwrap();
+    let private = KeyEventRequest {
+        private_mode: true,
+        is_release: true,
+        ..key(SYM_SPACE)
+    };
+    assert!(engine.handle_key(&private, now).async_candidates.is_empty());
+    assert!(engine.composition_token().is_none());
+    assert!(engine
+        .publish_async(&token, "cloud_pinyin", candidates("私密"))
+        .is_none());
+    engine.reset("editor");
+    assert!(engine.composition_token().is_none());
+    let schema = engine.handle_key(&key(SYM_F4), now);
+    assert_eq!(schema.preedit, "/schema");
+    assert_eq!(engine.handle_key(&key('2' as u32), now).commit, "");
+    assert_eq!(engine.config.schema_id, "xiaohe");
+    engine.config.schema_id = "quanpin".into();
+    for ch in "ni".chars() {
+        assert!(engine.handle_key(&key(ch as u32), now).handled);
+    }
+    let ctrl_g = KeyEventRequest {
+        states: MOD_CTRL,
+        ..key('g' as u32)
+    };
+    assert!(!engine.handle_key(&ctrl_g, now).visible);
+    for ch in "ni".chars() {
+        assert!(engine.handle_key(&key(ch as u32), now).handled);
+    }
+    assert_eq!(engine.handle_key(&key(SYM_SPACE), now).commit, "你");
+    let token = engine.composition_token().unwrap();
+    let continuation = engine
+        .publish_async(&token, "llm_next", candidates("好"))
+        .unwrap();
+    assert!(continuation.visible);
+    assert!(continuation.preedit.is_empty());
+    assert_eq!(engine.handle_key(&key(SYM_DOWN), now).async_cursor, 0);
+    assert_eq!(engine.handle_key(&key(SYM_RETURN), now).commit, "好");
+    fs::remove_dir_all(dir).unwrap();
+}
