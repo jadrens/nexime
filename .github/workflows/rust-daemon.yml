@@ -1,0 +1,35 @@
+name: Rust daemon
+
+on:
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'daemon/**'
+      - '.github/workflows/rust-daemon.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - 'rust/**'
+      - 'daemon/**'
+      - '.github/workflows/rust-daemon.yml'
+
+jobs:
+  rust-daemon:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Check formatting and lint
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+          cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+      - name: Test Rust daemon
+        run: cargo test --locked --manifest-path rust/Cargo.toml
+      - name: Install C++ parity dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev nlohmann-json3-dev
+      - name: Compare with C++ daemon core
+        run: bash rust/parity.sh
