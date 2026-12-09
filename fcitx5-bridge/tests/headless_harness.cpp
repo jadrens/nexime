@@ -66,10 +66,10 @@ int main() {
         if (auto cl = panel.candidateList()) {
             cursorIdx = cl->cursorIndex();
             for (int i = 0; i < cl->size(); ++i) {
-                const auto &w = cl->candidate(i);
+                const auto &w = static_cast<const NeximeCandidateWord &>(cl->candidate(i));
                 cands.push_back({
                     {"text", w.text().toString()},
-                    {"comment", w.comment().toString()},
+                    {"comment", w.neximeComment()},
                 });
             }
         }
@@ -78,8 +78,12 @@ int main() {
             {"clientPreedit", panel.clientPreedit().toString()},
             {"preedit", panel.preedit().toString()},
             {"auxUp", panel.auxUp().toString()},
-            {"hasCustomCallback",
-             static_cast<bool>(panel.customInputPanelCallback())},
+            {"hasCustomCallback", []<typename Panel>(const Panel &p) -> nlohmann::json {
+                 if constexpr (requires { p.customInputPanelCallback(); }) {
+                     return static_cast<bool>(p.customInputPanelCallback());
+                 }
+                 return nullptr;
+             }(panel)},
             {"hasCandidateList", static_cast<bool>(panel.candidateList())},
             {"cursorIndex", cursorIdx},
             {"candidates", cands},

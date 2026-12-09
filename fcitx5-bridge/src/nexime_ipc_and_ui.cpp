@@ -262,7 +262,7 @@ void NeximeEngine::clearPanelUI(InputContext *ic) {
     }
     auto &panel = ic->inputPanel();
     panel.reset();
-    panel.setCustomInputPanelCallback(nullptr);
+    setNeximeCustomPanel(panel, nullptr);
     ic->updatePreedit();
     ic->updateUserInterface(UserInterfaceComponent::InputPanel);
 }
@@ -319,7 +319,7 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
         state->composing_ = false;
         state->has_cached_bottom_y_ = false;
         panel.reset();
-        panel.setCustomInputPanelCallback(nullptr);
+        setNeximeCustomPanel(panel, nullptr);
         ic->updatePreedit();
         ic->updateUserInterface(UserInterfaceComponent::InputPanel);
         return;
@@ -341,9 +341,9 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
     }
 
     if (effectiveOverlay) {
-        panel.setCustomInputPanelCallback([](InputContext *) {});
+        setNeximeCustomPanel(panel, [](InputContext *) {});
     } else {
-        panel.setCustomInputPanelCallback(nullptr);
+        setNeximeCustomPanel(panel, nullptr);
         if (!auxUp.empty()) {
             panel.setAuxUp(Text(auxUp));
         }
@@ -371,7 +371,7 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
             if (candList->size() > 0) {
                 const int clampedCursor =
                     std::min(cursorInPage, candList->size() - 1);
-                candList->setCursorIndex(clampedCursor);
+                candList->setGlobalCursorIndex(clampedCursor);
             }
             panel.setCandidateList(std::move(candList));
         }
@@ -661,7 +661,7 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
     state->active_ = true;
     trackIC(ic, state);
 
-    const std::string frontend(ic->frontendName());
+    const std::string frontend(ic->frontend());
     const bool relativeRect =
         ic->capabilityFlags().test(CapabilityFlag::RelativeRect);
 
@@ -883,7 +883,7 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
     }
 
     if (type == "state_update") {
-        instance_->eventDispatcher().schedule(
+        event_dispatcher_.schedule(
             [this, alive = alive_, msg = std::move(msg)]() {
                 if (!*alive) {
                     return;
@@ -910,7 +910,7 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
                 applyRenderSummary(ic, state, msg);
             });
     } else if (type == "commit") {
-        instance_->eventDispatcher().schedule(
+        event_dispatcher_.schedule(
             [this, alive = alive_, msg = std::move(msg)]() {
                 if (!*alive) {
                     return;

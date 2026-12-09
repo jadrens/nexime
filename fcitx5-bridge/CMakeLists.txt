@@ -13,6 +13,11 @@ find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
+include(CheckCXXSymbolExists)
+set(CMAKE_REQUIRED_LIBRARIES PkgConfig::WaylandClient)
+check_cxx_symbol_exists(wl_proxy_get_display "wayland-client.h" NEXIME_HAVE_WAYLAND_PROXY_DISPLAY)
+check_cxx_symbol_exists(wl_display_dispatch_queue_timeout "wayland-client.h" NEXIME_HAVE_WAYLAND_DISPATCH_TIMEOUT)
+unset(CMAKE_REQUIRED_LIBRARIES)
 pkg_check_modules(WaylandProtocols REQUIRED wayland-protocols)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
@@ -77,6 +82,9 @@ target_link_libraries(nexime PRIVATE
     Threads::Threads
 )
 target_compile_options(nexime PRIVATE -Wall -Wextra -Wno-unused-parameter)
+if(NEXIME_HAVE_WAYLAND_PROXY_DISPLAY AND NEXIME_HAVE_WAYLAND_DISPATCH_TIMEOUT)
+    target_compile_definitions(nexime PRIVATE NEXIME_HAVE_WAYLAND_CURSOR_PROBE)
+endif()
 
 option(NEXIME_BUILD_TESTS "Build headless bridge verification harness" ON)
 if(NEXIME_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/headless_harness.cpp")
