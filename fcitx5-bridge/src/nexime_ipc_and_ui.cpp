@@ -290,6 +290,7 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
         std::string text;
         std::string comment;
         int globalIndex;
+        std::string asyncId;
     };
     std::vector<CandItem> candidates;
     auto candsIt = msg.find("candidates");
@@ -309,8 +310,22 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
                 candidates.push_back(std::move(c));
             } else if (item.is_string()) {
                 candidates.push_back(
-                    CandItem{item.get<std::string>(), "", defaultGlobalIdx});
+                    CandItem{item.get<std::string>(), "", defaultGlobalIdx, ""});
             }
+        }
+    }
+
+    std::vector<CandItem> asyncCandidates;
+    const int asyncCursor = jsonIntOr(msg, "asyncCursor", -1);
+    auto asyncIt = msg.find("asyncCandidates");
+    if (asyncIt != msg.end() && asyncIt->is_array()) {
+        for (const auto &item : *asyncIt) {
+            if (!item.is_object()) continue;
+            auto text = jsonStringOr(item, "text");
+            auto id = jsonStringOr(item, "id");
+            const int index = jsonIntOr(item, "globalIndex", -1);
+            if (index < 0 || text.empty() || id.empty()) continue;
+            asyncCandidates.push_back(CandItem{std::move(text), jsonStringOr(item, "comment"), index, std::move(id)});
         }
     }
 
@@ -347,16 +362,27 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
         if (!auxUp.empty()) {
             panel.setAuxUp(Text(auxUp));
         }
-        if (!candidates.empty()) {
+        const bool asyncFocused = asyncCursor >= 0 && static_cast<size_t>(asyncCursor) < asyncCandidates.size();
+        if (!asyncCandidates.empty()) {
+            Text label(asyncFocused ? "云拼音 ↑  " : "云拼音 ↓  ");
+            for (size_t i = 0; i < asyncCandidates.size(); ++i) {
+                const bool selected = asyncFocused && static_cast<int>(i) == asyncCursor;
+                label.append((selected ? "›" : "") + std::to_string(i + 1) + "." + asyncCandidates[i].text + "  ");
+            }
+            panel.setAuxDown(label);
+        }
+        const auto &visibleCandidates = asyncFocused ? asyncCandidates : candidates;
+        if (!visibleCandidates.empty()) {
             auto candList = std::make_unique<CommonCandidateList>();
-            candList->setPageSize(pageSize);
+            const int listSize = asyncFocused ? static_cast<int>(asyncCandidates.size()) : pageSize;
+            candList->setPageSize(listSize);
             candList->setLayoutHint(CandidateLayoutHint::Horizontal);
 
             static constexpr std::array<KeySym, 9> kSelectionSyms = {
                 FcitxKey_1, FcitxKey_2, FcitxKey_3, FcitxKey_4, FcitxKey_5,
                 FcitxKey_6, FcitxKey_7, FcitxKey_8, FcitxKey_9,
             };
-            const int selCount = std::min<int>(pageSize, 9);
+            const int selCount = std::min<int>(listSize, 9);
             KeyList selKeys;
             selKeys.reserve(static_cast<size_t>(selCount));
             for (int i = 0; i < selCount; ++i) {
@@ -364,13 +390,13 @@ void NeximeEngine::applyRenderSummary(InputContext *ic, NeximeState *state,
             }
             candList->setSelectionKey(selKeys);
 
-            for (const auto &c : candidates) {
+            for (const auto &c : visibleCandidates) {
                 candList->append<NeximeCandidateWord>(this, c.text, c.comment,
-                                                      c.globalIndex);
+                                                      c.globalIndex, c.asyncId);
             }
             if (candList->size() > 0) {
                 const int clampedCursor =
-                    std::min(cursorInPage, candList->size() - 1);
+                    std::min(asyncFocused ? asyncCursor : cursorInPage, candList->size() - 1);
                 candList->setGlobalCursorIndex(clampedCursor);
             }
             panel.setCandidateList(std::move(candList));
@@ -628,7 +654,7 @@ void NeximeEngine::reset(const InputMethodEntry &, InputContextEvent &event) {
     clearPanelUI(ic);
 }
 
-void NeximeEngine::selectCandidate(InputContext *ic, int globalIdx) {
+void NeximeEngine::selectCandidate(InputContext *ic, int globalIdx, const std::string &asyncId) {
     if (!ic) {
         return;
     }
@@ -639,11 +665,13 @@ void NeximeEngine::selectCandidate(InputContext *ic, int globalIdx) {
     state->active_ = true;
     trackIC(ic, state);
 
-    auto replyOpt = sendCommand(nlohmann::json{
+    nlohmann::json request{
         {"type", "select_candidate"},
         {"ic", state->uuid_hex_},
         {"globalIndex", globalIdx},
-    });
+    };
+    if (!asyncId.empty()) request["asyncId"] = asyncId;
+    auto replyOpt = sendCommand(request);
     if (replyOpt.has_value()) {
         applyKeyReply(ic, state, *replyOpt);
     }
@@ -711,6 +739,8 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
         {"key", event.key().toString()},
         {"states", static_cast<uint32_t>(event.key().states())},
         {"isRelease", event.isRelease()},
+        {"password", ic->capabilityFlags().test(CapabilityFlag::Password)},
+        {"privateMode", ic->capabilityFlags().test(CapabilityFlag::Sensitive)},
         {"ctx", extractContext(ic, state)},
         {"forceClassicUI", config_.forceClassicUI.value()},
         {"cursor", std::move(cursorJson)},

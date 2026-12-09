@@ -821,17 +821,18 @@ std::string icUuidHex(const InputContext *ic) {
 }
 
 NeximeCandidateWord::NeximeCandidateWord(NeximeEngine *engine, std::string text,
-                                         std::string comment, int globalIndex)
+                                         std::string comment, int globalIndex, std::string asyncId)
     : CandidateWord(Text(std::move(text))),
       comment_(std::move(comment)),
       engine_(engine),
-      global_index_(globalIndex) {
+      global_index_(globalIndex),
+      async_id_(std::move(asyncId)) {
     setNeximeCandidateComment(*this, comment_);
 }
 
 void NeximeCandidateWord::select(InputContext *inputContext) const {
     if (engine_ && inputContext) {
-        engine_->selectCandidate(inputContext, global_index_);
+        engine_->selectCandidate(inputContext, global_index_, async_id_);
     }
 }
 
@@ -912,7 +913,8 @@ void NeximeEngine::save() {
 
 std::string NeximeEngine::extractContext(InputContext *ic,
                                          NeximeState *state) const {
-    if (ic && ic->capabilityFlags().test(CapabilityFlag::Password)) {
+    if (ic && (ic->capabilityFlags().test(CapabilityFlag::Password) ||
+               ic->capabilityFlags().test(CapabilityFlag::Sensitive))) {
         return {};
     }
     const std::vector<std::string> rollingChars =
@@ -940,7 +942,8 @@ std::string NeximeEngine::extractContext(InputContext *ic,
 void NeximeEngine::appendRollingCtx(NeximeState *state,
                                     const std::string &committed) {
     if (!state || committed.empty() ||
-        state->ic_.capabilityFlags().test(CapabilityFlag::Password)) {
+        state->ic_.capabilityFlags().test(CapabilityFlag::Password) ||
+        state->ic_.capabilityFlags().test(CapabilityFlag::Sensitive)) {
         return;
     }
     state->rolling_ctx_ = utf8Tail(state->rolling_ctx_ + committed, kMaxContextChars);
@@ -949,7 +952,8 @@ void NeximeEngine::appendRollingCtx(NeximeState *state,
 void NeximeEngine::trackPassthroughKey(NeximeState *state,
                                        const KeyEvent &event) {
     if (!state || event.isRelease() ||
-        state->ic_.capabilityFlags().test(CapabilityFlag::Password)) {
+        state->ic_.capabilityFlags().test(CapabilityFlag::Password) ||
+        state->ic_.capabilityFlags().test(CapabilityFlag::Sensitive)) {
         return;
     }
     const bool hasNonShiftMod = event.key().states().testAny(KeyStates{

@@ -84,6 +84,7 @@ int main() {
             {"clientPreedit", panel.clientPreedit().toString()},
             {"preedit", panel.preedit().toString()},
             {"auxUp", panel.auxUp().toString()},
+            {"auxDown", panel.auxDown().toString()},
             {"hasCustomCallback", []<typename Panel>(const Panel &p) -> nlohmann::json {
                  if constexpr (requires { p.customInputPanelCallback(); }) {
                      return static_cast<bool>(p.customInputPanelCallback());

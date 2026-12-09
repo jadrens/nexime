@@ -149,6 +149,8 @@ export interface SessionView {
   globalCursor: number;
   pageSize: number;
   candidates: RichCandidate[];
+  asyncCandidates?: RichCandidate[];
+  asyncCursor?: number;
   setSchema(schemaId: string): void;
   setTypoTolerant(enabled: boolean): void;
 }

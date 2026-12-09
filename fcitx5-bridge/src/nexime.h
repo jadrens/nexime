@@ -95,7 +95,7 @@ public:
 class FCITX_ADDON_EXPORT NeximeCandidateWord : public CandidateWord {
 public:
     NeximeCandidateWord(NeximeEngine *engine, std::string text,
-                        std::string comment, int globalIndex);
+                        std::string comment, int globalIndex, std::string asyncId = {});
     void select(InputContext *inputContext) const override;
     const std::string &neximeComment() const { return comment_; }
 
@@ -112,6 +112,7 @@ private:
     std::string comment_;
     NeximeEngine *engine_;
     int global_index_;
+    std::string async_id_;
 };
 
 class FCITX_ADDON_EXPORT NeximeEngine final : public InputMethodEngineV2 {
@@ -132,7 +133,7 @@ public:
     void reloadConfig() override;
     void save() override;
 
-    void selectCandidate(InputContext *ic, int globalIdx);
+    void selectCandidate(InputContext *ic, int globalIdx, const std::string &asyncId = {});
 
 private:
     FCITX_ADDON_DEPENDENCY_LOADER(wayland, instance_->addonManager());

@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parent
 BUILD_DIR = ROOT / "build"
 LIB_PATH = BUILD_DIR / "libnexime.so"
 HARNESS_PATH = BUILD_DIR / "test_nexime_headless"
+MOCK_SELECT_REPLY_SEQ = 200
 
 
 class MockNeximeDaemon:
@@ -186,7 +187,7 @@ class MockNeximeDaemon:
             return {
                 "type": "key_reply",
                 "ic": msg.get("ic", ""),
-                "seq": 200,
+                "seq": MOCK_SELECT_REPLY_SEQ,
                 "handled": True,
                 "commit": "香风智乃",
                 "preedit": "",
@@ -362,6 +363,24 @@ def verify_headless_e2e() -> None:
             "globalIndex": 0,
         }
         print("  [Conn A] ClassicUI NeximeCandidateWord::select -> select_candidate -> commit OK")
+
+        cloud_state = {
+            "type": "state_update", "ic": ic_uuid, "seq": MOCK_SELECT_REPLY_SEQ + 1,
+            "preedit": "nihao", "useOverlay": False, "pageSize": 5,
+            "candidates": [{"id": "local", "text": "你好"}],
+            "asyncCandidates": [{"id": "cloud_1_0", "text": "妮好", "globalIndex": 0}],
+            "asyncCursor": -1,
+        }
+        daemon.push_event(cloud_state)
+        primary = send_op({"op": "pump", "ms": 80})
+        assert primary["candidates"][0]["text"] == "你好"
+        assert "云拼音 ↓" in primary["auxDown"]
+        daemon.push_event(dict(cloud_state, asyncCursor=0))
+        focused = send_op({"op": "pump", "ms": 80})
+        assert focused["candidates"][0]["text"] == "妮好"
+        assert "›1.妮好" in focused["auxDown"]
+        assert focused["cursorIndex"] == 0
+        print("  [Conn B] ClassicUI cloud row label and native async focus OK")
 
         # 4. Verify rolling_ctx_ is sent on next key_event
         _ = send_op({"op": "key", "key": "x"})

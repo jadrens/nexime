@@ -37,6 +37,7 @@ export interface ComposingKeyOps {
   runPipeline: (session: Session) => void;
   broadcastRender: (session: Session) => void;
   executeCandidateSelectionSync: (session: Session, globalIndex: number) => string;
+  executeAsyncSelection: (session: Session, index: number) => string;
   commitEntireCompositionSync: (session: Session) => string;
   buildKeyReply: (session: Session, handled: boolean, commit?: string) => KeyReplyPayload;
 }
@@ -61,6 +62,7 @@ export function tryHandleComposingChordKey(
     isDeleteKey(sym, key);
 
   if (shiftDelete) {
+    if (session.asyncCursor >= 0) return ops.buildKeyReply(session, true);
     deleteHighlightedUserWordFromDict(session, ops.userDict);
     ops.runPipeline(session);
     ops.broadcastRender(session);
@@ -123,6 +125,7 @@ export function tryHandleComposingChordKey(
   }
 
   if (ctrlCh === "k") {
+    if (session.asyncCursor >= 0) return ops.buildKeyReply(session, true);
     deleteHighlightedUserWordFromDict(session, ops.userDict);
     ops.runPipeline(session);
     ops.broadcastRender(session);
@@ -155,6 +158,31 @@ export function tryHandleNormalComposingKey(
     }
     ops.broadcastRender(session);
     return ops.buildKeyReply(session, true);
+  }
+  if (session.asyncCandidates.length > 0) {
+    const cursor = session.asyncCursor;
+    const count = session.asyncCandidates.length;
+    let handled = true;
+    let commit = "";
+    if (isDownKey(sym, key)) {
+      if (cursor < 0) session.asyncCursor = 0;
+    } else if (cursor >= 0 && isUpKey(sym, key)) {
+      session.asyncCursor = -1;
+    } else if (cursor >= 0 && (isLeftKey(sym, key) || isRightKey(sym, key))) {
+      session.asyncCursor = (cursor + (isLeftKey(sym, key) ? count - 1 : 1)) % count;
+    } else if (cursor >= 0 && (states & MOD_SHIFT) === 0 &&
+      (sym === SYM_SPACE || sym === SYM_KP_SPACE || ch === " " ||
+       sym === SYM_RETURN || sym === SYM_KP_ENTER || bareKey === "Return" || bareKey === "KP_Enter")) {
+      commit = ops.executeAsyncSelection(session, cursor);
+    } else if (cursor >= 0 && ch && /^[1-9]$/.test(ch) && (states & MOD_SHIFT) === 0) {
+      if (Number(ch) <= count) commit = ops.executeAsyncSelection(session, Number(ch) - 1);
+    } else {
+      handled = false;
+    }
+    if (handled) {
+      ops.broadcastRender(session);
+      return ops.buildKeyReply(session, true, commit);
+    }
   }
   if (isShiftTabKey(sym, key, states) || isUpKey(sym, key) || isLeftKey(sym, key)) {
     session.moveCursor(-1);
@@ -257,7 +285,8 @@ export function tryHandleNormalComposingKey(
       }
       return ops.buildKeyReply(session, true);
     }
-    const prefix = ops.commitEntireCompositionSync(session);
+    const cloud = session.asyncCursor >= 0 ? ops.executeAsyncSelection(session, session.asyncCursor) : "";
+    const prefix = cloud + ops.commitEntireCompositionSync(session);
     const fullCommit = prefix + ch;
     session.appendCommittedContext(ch);
     session.clearCompose();
