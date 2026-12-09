@@ -108,5 +108,26 @@ fn async_updates_preserve_primary_row_and_reject_stale_and_private_work() {
     assert!(continuation.preedit.is_empty());
     assert_eq!(engine.handle_key(&key(SYM_DOWN), now).async_cursor, 0);
     assert_eq!(engine.handle_key(&key(SYM_RETURN), now).commit, "好");
+    assert_eq!(engine.active_context().as_deref(), Some("尼你好"));
+    assert_eq!(engine.handle_key(&key('"' as u32), now).commit, "“");
+    for ch in "ni".chars() {
+        engine.handle_key(&key(ch as u32), now);
+    }
+    assert_eq!(engine.handle_key(&key('"' as u32), now).commit, "你”");
+    let decimal = KeyEventRequest {
+        ctx: "3".into(),
+        ..key('.' as u32)
+    };
+    assert!(!engine.handle_key(&decimal, now).handled);
+    assert_eq!(engine.active_context().as_deref(), Some("3."));
+    let password = KeyEventRequest {
+        password: true,
+        ctx: "secret".into(),
+        ..key('7' as u32)
+    };
+    assert!(!engine.handle_key(&password, now).handled);
+    assert!(engine.active_context().is_none());
+    engine.handle_key(&key(SYM_RETURN), now);
+    assert_eq!(engine.active_context().as_deref(), Some("3."));
     fs::remove_dir_all(dir).unwrap();
 }

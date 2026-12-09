@@ -1,5 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
+mod context;
+
 use crate::{
     chinese_script::normalize_candidate_script,
     common::ascii_whitespace,
@@ -13,6 +15,7 @@ use crate::{
     },
     user_dict::UserDict,
 };
+use context::Context;
 
 #[derive(Default)]
 struct Compose {
@@ -38,6 +41,7 @@ struct Session {
     shift_since: Option<u64>,
     cursor: CursorRect,
     post_commit_pending: bool,
+    context: Context,
     compose: Compose,
 }
 
@@ -57,6 +61,7 @@ pub struct Pipeline {
     sessions: HashMap<String, Session>,
     active_ic: String,
     english: bool,
+    rolling_context: String,
 }
 
 fn phonetic(source: &str) -> bool {
@@ -122,6 +127,7 @@ impl Pipeline {
             sessions: HashMap::new(),
             active_ic: String::new(),
             english: false,
+            rolling_context: String::new(),
         }
     }
 
@@ -449,10 +455,26 @@ impl Pipeline {
         session.post_commit_pending = false;
     }
 
+    fn record(&mut self, session: &mut Session, text: &str) {
+        if !session.private {
+            session.context.append(text, &mut self.rolling_context);
+        }
+    }
+
+    pub fn active_context(&self) -> Option<String> {
+        let session = self.sessions.get(&self.active_ic)?;
+        (!session.private).then(|| {
+            session
+                .context
+                .effective(&self.rolling_context, &session.compose.partial_text)
+        })
+    }
+
     fn select(&mut self, session: &mut Session, candidate: Option<CandidateItem>) -> String {
         let s = &mut session.compose;
         let Some(c) = candidate else {
             let commit = std::mem::take(&mut s.raw);
+            self.record(session, &commit);
             Self::clear(session);
             return commit;
         };
@@ -482,6 +504,7 @@ impl Pipeline {
                             s.partial_text.push_str(&c.text);
                             s.partial_syllables
                                 .extend_from_slice(&s.expanded.syllables[..used]);
+                            self.record(session, &c.text);
                             self.refresh(session);
                             return c.text;
                         }
@@ -508,6 +531,7 @@ impl Pipeline {
                 }
             }
         }
+        self.record(session, &c.text);
         Self::clear(session);
         session.post_commit_pending = !session.private && !c.text.is_empty();
         c.text
@@ -557,6 +581,10 @@ impl Pipeline {
             session.cursor = req.cursor;
         }
         session.private = req.password || req.private_mode;
+        session.context.update_surrounding(
+            if session.private { "" } else { &req.ctx },
+            &self.rolling_context,
+        );
         if session.private {
             session.generation = session.generation.wrapping_add(1);
             session.compose.asynchronous.clear();
@@ -609,6 +637,7 @@ impl Pipeline {
                 } else {
                     String::new()
                 };
+                self.record(session, &raw);
                 Self::clear(session);
                 return (true, raw);
             }
@@ -690,6 +719,11 @@ impl Pipeline {
         if modified || self.english {
             if s.post_commit {
                 *s = Compose::default();
+            }
+            if !modified && !session.private {
+                session
+                    .context
+                    .track_passthrough(key, &mut self.rolling_context);
             }
             return idle();
         }
@@ -796,6 +830,7 @@ impl Pipeline {
                         } else {
                             formatted
                         };
+                        self.record(session, &text);
                         Self::clear(session);
                         text
                     } else {
@@ -818,7 +853,10 @@ impl Pipeline {
                 let selected = s.async_cursor.and_then(|i| s.asynchronous.get(i)).cloned();
                 let mut text = selected.map_or_else(String::new, |c| self.select(session, Some(c)));
                 text.push_str(&self.entire(session));
-                text.push(char::from(b'0' + d as u8));
+                let digit = char::from(b'0' + d as u8);
+                self.record(session, digit.encode_utf8(&mut [0; 4]));
+                text.push(digit);
+                Self::clear(session);
                 return (true, text);
             }
             if command && !freeform && s.raw != "/" {
@@ -867,7 +905,7 @@ impl Pipeline {
                                 .unwrap_or(true))
                 || composing
                     && (c.is_ascii_alphabetic()
-                        || c == '\'' && !s.raw.ends_with('\'')
+                        || c == '\''
                         || !shifted
                             && (matches!(c, '[' | '`') && !s.raw.contains(['[', '`'])
                                 || c == ';'
@@ -876,6 +914,9 @@ impl Pipeline {
                                         &self.config.schema_id,
                                     )))
             {
+                if composing && !command && c == '\'' && s.raw.ends_with('\'') {
+                    return handled();
+                }
                 s.raw.push(if composing && !command && shifted {
                     c.to_ascii_uppercase()
                 } else {
@@ -884,6 +925,41 @@ impl Pipeline {
                 self.refresh(session);
                 return handled();
             }
+            if !session.private
+                && !composing
+                && matches!(c, '.' | ':')
+                && session
+                    .context
+                    .effective(&self.rolling_context, "")
+                    .ends_with(|ch: char| ch.is_ascii_digit())
+            {
+                session
+                    .context
+                    .track_passthrough(key, &mut self.rolling_context);
+                return idle();
+            }
+            if let Some(punct) = session.context.punctuation(c, composing) {
+                let mut text = String::new();
+                if composing {
+                    let selected = s.async_cursor.and_then(|i| s.asynchronous.get(i)).cloned();
+                    if let Some(candidate) = selected {
+                        text.push_str(&self.select(session, Some(candidate)));
+                    }
+                    text.push_str(&self.entire(session));
+                }
+                text.push_str(punct);
+                self.record(session, punct);
+                Self::clear(session);
+                return (true, text);
+            }
+        }
+        if command {
+            return handled();
+        }
+        if !session.private {
+            session
+                .context
+                .track_passthrough(key, &mut self.rolling_context);
         }
         idle()
     }
@@ -941,6 +1017,34 @@ fn decode(sym: u32, bare: &str) -> Key {
         (_, "slash") => Char('/'),
         (_, "equal") => Char('='),
         (_, "minus") => Char('-'),
+        (65450, _) | (_, "KP_Multiply" | "asterisk") => Char('*'),
+        (65451, _) | (_, "KP_Add" | "plus") => Char('+'),
+        (65452, _) | (_, "KP_Separator" | "comma") => Char(','),
+        (65453, _) | (_, "KP_Subtract") => Char('-'),
+        (65454, _) | (_, "KP_Decimal" | "period") => Char('.'),
+        (65455, _) | (_, "KP_Divide") => Char('/'),
+        (65469, _) | (_, "KP_Equal") => Char('='),
+        (_, "exclam") => Char('!'),
+        (_, "quotedbl") => Char('"'),
+        (_, "numbersign") => Char('#'),
+        (_, "dollar") => Char('$'),
+        (_, "percent") => Char('%'),
+        (_, "ampersand") => Char('&'),
+        (_, "parenleft") => Char('('),
+        (_, "parenright") => Char(')'),
+        (_, "colon") => Char(':'),
+        (_, "less") => Char('<'),
+        (_, "greater") => Char('>'),
+        (_, "question") => Char('?'),
+        (_, "at") => Char('@'),
+        (_, "backslash") => Char('\\'),
+        (_, "bracketright") => Char(']'),
+        (_, "asciicircum") => Char('^'),
+        (_, "underscore") => Char('_'),
+        (_, "braceleft") => Char('{'),
+        (_, "bar") => Char('|'),
+        (_, "braceright") => Char('}'),
+        (_, "asciitilde") => Char('~'),
         (_, key) if key.len() == 1 => Char(key.as_bytes()[0] as char),
         _ => Other,
     }
