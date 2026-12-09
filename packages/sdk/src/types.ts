@@ -105,6 +105,10 @@ export interface RenderState {
   globalCursor: number;
   /** Candidates on the current page */
   candidates: RichCandidate[];
+  /** Independent async candidate area; never changes primary pagination. */
+  asyncCandidates?: RichCandidate[];
+  /** Index in asyncCandidates, or -1 when the primary area has focus. */
+  asyncCursor?: number;
   /** Total candidate count across all pages */
   totalCandidates: number;
   widgets?: PanelWidget[];
@@ -137,6 +141,8 @@ export interface KeyInputEvent {
   key: string;
   states: number;
   isRelease: boolean;
+  password?: boolean;
+  privateMode?: boolean;
   ctx: string;
   cursor: {
     x: number;

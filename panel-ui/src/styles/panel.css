@@ -98,6 +98,25 @@ body {
   flex: 1 1 auto;
 }
 
+.nx-async-row:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid currentColor;
+}
+
+.nx-async-row .nx-candidates[data-layout="horizontal"] {
+  flex-wrap: wrap;
+}
+
+.nx-async-label {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
 /* Balanced Single-Row Pill Bar */
 .nx-candidates {
   display: flex;

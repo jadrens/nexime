@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { LayoutMode } from "@nexime/sdk";
 import { normalizeOutputScript, type OutputScript } from "./chinese_script";
+import { normalizeCloudPinyin, type CloudPinyinConfig } from "./cloud_pinyin";
 import {
   DEFAULT_LLM_SUGGEST_CONFIG,
   normalizeLlmSuggestConfig,
@@ -22,6 +23,7 @@ export interface NeximeUserConfig {
   pageSize?: number;
   layout?: LayoutMode;
   llmSuggest: LlmSuggestConfig;
+  cloudPinyin?: CloudPinyinConfig;
 }
 
 const VALID_LAYOUTS = new Set<LayoutMode>(["horizontal", "vertical", "grid"]);
@@ -85,7 +87,7 @@ export function loadUserConfig(): NeximeUserConfig {
         | (Partial<LlmSuggestConfig> & Record<string, unknown>)
         | undefined;
       const llmSuggest = normalizeLlmSuggestConfig(rawLlm, { applyEnvApiKey: true });
-      return { schemaId, typoTolerant, outputScript, uiScale, pageSize, layout, llmSuggest };
+      return { schemaId, typoTolerant, outputScript, uiScale, pageSize, layout, llmSuggest, cloudPinyin: normalizeCloudPinyin(parsed.cloudPinyin) };
     }
   } catch {
     // Fallback to defaults
@@ -113,6 +115,7 @@ export function saveUserConfig(cfg: NeximeUserConfig): void {
       pageSize: normalizePageSize(cfg.pageSize, 6),
       layout: normalizeLayoutMode(cfg.layout, "horizontal"),
       llmSuggest: normalizeLlmSuggestConfig(cfg.llmSuggest, { applyEnvApiKey: false }),
+      cloudPinyin: normalizeCloudPinyin(cfg.cloudPinyin),
     };
     writeFileSync(cfgPath, JSON.stringify(sanitized, null, 2) + "\n", "utf8");
   } catch (err) {

@@ -312,7 +312,8 @@ export class NeximeServer {
       if (type === "select_candidate") {
         const reply = this.pipeline.handleSelectCandidateClassic(
           String(msg.ic || "default"),
-          Number(msg.globalIndex ?? 0)
+          Number(msg.globalIndex ?? 0),
+          typeof msg.asyncId === "string" ? msg.asyncId : undefined
         );
         this.safeWriteUnix(sock, reply);
         return;
@@ -415,7 +416,8 @@ export class NeximeServer {
       const ic = msg.ic ? String(msg.ic) : fallbackIc;
 
       if (type === "select_on_page") {
-        await this.pipeline.handleWebSelectOnPage(ic, Number(msg.index ?? 0));
+        await this.pipeline.handleWebSelectOnPage(ic, Number(msg.index ?? 0),
+          typeof msg.asyncId === "string" ? msg.asyncId : undefined);
         return;
       }
 

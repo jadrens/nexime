@@ -12,6 +12,7 @@ import {
   normalizeOutputScript,
   type OutputScript,
 } from "./chinese_script";
+import { normalizeCloudPinyin, type CloudPinyinConfig } from "./cloud_pinyin";
 import {
   loadUserConfig,
   normalizeLayoutMode,
@@ -64,6 +65,9 @@ export class Session implements SessionView {
 
   segments: Segment[] = [];
   allCandidates: RichCandidate[] = [];
+  asyncCandidates: RichCandidate[] = [];
+  asyncCursor = -1;
+  cloudAbortController: AbortController | null = null;
   widgets: PanelWidget[] = [];
   preferredLayout: LayoutMode = "horizontal";
   preferredPageSize = 6;
@@ -212,10 +216,18 @@ export class Session implements SessionView {
   }
 
   cancelAsync(): void {
+    this.clearAsyncCandidates();
     if (this.abortController) {
       this.abortController.abort();
       this.abortController = null;
     }
+  }
+
+  clearAsyncCandidates(): void {
+    this.cloudAbortController?.abort();
+    this.cloudAbortController = null;
+    this.asyncCandidates = [];
+    this.asyncCursor = -1;
   }
 
   cancelPostCommit(): void {
@@ -443,6 +455,8 @@ export class Session implements SessionView {
       cursorInPage: visible ? this.cursorInPage : 0,
       globalCursor: visible ? this.globalCursor : 0,
       candidates: pageCands,
+      asyncCandidates: visible ? this.asyncCandidates : [],
+      asyncCursor: visible ? this.asyncCursor : -1,
       totalCandidates: visible ? this.allCandidates.length : 0,
       widgets: visible && this.widgets.length > 0 ? this.widgets : undefined,
       anchor,
@@ -459,6 +473,7 @@ export class SessionManager {
   public defaultPageSize: number;
   public defaultLayout: LayoutMode;
   public llmSuggest: LlmSuggestConfig;
+  public cloudPinyin: CloudPinyinConfig;
   public activeIc = "default";
   public globalRollingCtx = "";
   public readonly persistConfig: boolean;
@@ -471,6 +486,7 @@ export class SessionManager {
     defaultPageSize?: number;
     defaultLayout?: LayoutMode;
     llmSuggest?: Partial<LlmSuggestConfig>;
+    cloudPinyin?: Partial<CloudPinyinConfig>;
     persistConfig?: boolean;
   }) {
     this.persistConfig = options?.persistConfig ?? true;
@@ -484,6 +500,7 @@ export class SessionManager {
           pageSize: 6,
           layout: "horizontal" as LayoutMode,
           llmSuggest: { ...DEFAULT_LLM_SUGGEST_CONFIG },
+          cloudPinyin: undefined,
         };
     const candidateSchema = options?.defaultSchemaId ?? saved.schemaId;
     this.defaultSchemaId = hasSchema(candidateSchema) ? candidateSchema : "microsoft";
@@ -498,11 +515,13 @@ export class SessionManager {
     this.llmSuggest = options?.llmSuggest
       ? normalizeLlmSuggestConfig({ ...saved.llmSuggest, ...options.llmSuggest }, { applyEnvApiKey: true })
       : normalizeLlmSuggestConfig(saved.llmSuggest, { applyEnvApiKey: true });
+    this.cloudPinyin = normalizeCloudPinyin({ ...saved.cloudPinyin, ...options?.cloudPinyin });
     globalSessionManager = this;
   }
 
   getOrCreate(ic: string): Session {
     const id = ic || "default";
+    if (this.activeIc !== id) this.sessions.get(this.activeIc)?.clearAsyncCandidates();
     this.activeIc = id;
     let s = this.sessions.get(id);
     if (s) {
@@ -536,22 +555,7 @@ export class SessionManager {
             other.clampCursor();
           }
         }
-        if (this.persistConfig) {
-          const envKey = process.env.NEXIME_LLM_API_KEY?.trim() || "";
-          const persistedLlm: LlmSuggestConfig = {
-            ...this.llmSuggest,
-            apiKey: envKey && this.llmSuggest.apiKey === envKey ? "" : this.llmSuggest.apiKey,
-          };
-          saveUserConfig({
-            schemaId,
-            typoTolerant,
-            outputScript,
-            uiScale,
-            pageSize,
-            layout,
-            llmSuggest: persistedLlm,
-          });
-        }
+        this.savePreferences();
       },
       () => this.globalRollingCtx,
       (val) => {
@@ -580,6 +584,24 @@ export class SessionManager {
 
   peek(ic: string): Session | undefined {
     return this.sessions.get(ic);
+  }
+
+  savePreferences(): void {
+    if (!this.persistConfig) return;
+    const envKey = process.env.NEXIME_LLM_API_KEY?.trim() || "";
+    saveUserConfig({
+      schemaId: this.defaultSchemaId,
+      typoTolerant: this.defaultTypoTolerant,
+      outputScript: this.defaultOutputScript,
+      uiScale: this.defaultUiScale,
+      pageSize: this.defaultPageSize,
+      layout: this.defaultLayout,
+      llmSuggest: {
+        ...this.llmSuggest,
+        apiKey: envKey && this.llmSuggest.apiKey === envKey ? "" : this.llmSuggest.apiKey,
+      },
+      cloudPinyin: this.cloudPinyin,
+    });
   }
 
   getActive(): Session {
