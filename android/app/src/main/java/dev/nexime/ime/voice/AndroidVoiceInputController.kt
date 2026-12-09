@@ -15,6 +15,7 @@ import android.speech.SpeechRecognizer
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.Toast
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.mutableFloatStateOf
 import java.util.Locale
@@ -41,6 +42,8 @@ class AndroidVoiceInputController(
     private val mainHandler = Handler(Looper.getMainLooper())
     internal val sessionCounter = AtomicLong(0L)
     internal val customAsrEngine = CustomAsrVoiceEngine(context)
+    private var exapiEngine: ExapiVoiceEngine? = null
+    private var retryExapiWithSystem = false
 
     private var recognizer: SpeechRecognizer? = null
     private var readyWatchdogRunnable: Runnable? = null
@@ -214,6 +217,7 @@ class AndroidVoiceInputController(
             cancelPendingContinuousRestart()
             cancelReadyWatchdog()
             clearPartialComposingIfNeeded()
+            cancelExapi()
             customAsrEngine.cancel()
             destroyRecognizerLocked()
             val resolvedLang = VoiceInputLogic.resolveLanguageTag(
@@ -235,6 +239,13 @@ class AndroidVoiceInputController(
             if (destroyed) return@runOnMain
             userRequestedStop = true
             cancelPendingContinuousRestart()
+            exapiEngine?.let { engine ->
+                if (currentState.status == VoiceStatus.LISTENING) {
+                    emitState(currentState.copy(status = VoiceStatus.PROCESSING, statusDetail = "识别中 · 点击取消"))
+                    engine.stop()
+                }
+                return@runOnMain
+            }
             if (activeUsingCustomApi && currentState.status == VoiceStatus.LISTENING) {
                 emitState(
                     currentState.copy(
@@ -404,6 +415,7 @@ class AndroidVoiceInputController(
             cancelPendingContinuousRestart()
             clearPartialComposingIfNeeded()
             if (wasListening) {
+                cancelExapi()
                 activeUsingCustomApi = false
                 customAsrEngine.cancel()
                 destroyRecognizerLocked()
@@ -508,6 +520,8 @@ class AndroidVoiceInputController(
             fallbackAttemptedInSession = false
             receivedSpeechInSession = false
             cancelReadyWatchdog()
+            cancelExapi()
+            if (resetLanguageOverride) retryExapiWithSystem = false
             customAsrEngine.cancel()
             VoiceSystemRecognizerActivity.clearPendingCallback()
             destroyRecognizerLocked()
@@ -551,6 +565,7 @@ class AndroidVoiceInputController(
         VoicePermissionActivity.clearPendingCallback()
         VoiceSystemRecognizerActivity.clearPendingCallback()
         runOnMain {
+            cancelExapi()
             cancelPendingContinuousRestart()
             cancelReadyWatchdog()
             clearPartialComposingIfNeeded()
@@ -644,6 +659,9 @@ class AndroidVoiceInputController(
             return null
         }
         return fallbackAsrConfig?.takeIf { it.isConfigured() }
+            ?: if (asrConfig.normalizedBackendMode() == VoiceAsrConfig.BACKEND_EXAPI) {
+                VoiceAsrConfig.freeSenseVoiceFallback()
+            } else null
     }
 
     internal fun tryCascadeAfterPreSpeechFailure(
@@ -710,7 +728,7 @@ class AndroidVoiceInputController(
         )
         val hasFallback = findVoiceImeSubtype(context) != null
         val hasActivityRecognizer = VoiceSystemRecognizerActivity.isActivityRecognizerAvailable(context)
-        val canOnDevice = !forceStandard &&
+        val canOnDevice = !forceStandard && !retryExapiWithSystem &&
             preferOnDevice &&
             isOnDeviceRecognitionAvailable(context) &&
             KEY_ON_DEVICE_RECOGNIZER !in triedRecognizerKeysInSession
@@ -723,16 +741,20 @@ class AndroidVoiceInputController(
         val canStandard = canDefaultStandard || untriedExplicitComponent != null
 
         val backendMode = asrConfig.normalizedBackendMode()
+        val useExapi = backendMode == VoiceAsrConfig.BACKEND_EXAPI && !forceStandard &&
+            !retryExapiWithSystem
         val effectiveForcedOrAutoApi = when {
             asrConfig.isConfigured() -> asrConfig
             fallbackAsrConfig?.isConfigured() == true -> fallbackAsrConfig
-            backendMode == VoiceAsrConfig.BACKEND_AUTO && !canOnDevice && !canStandard ->
+            (backendMode == VoiceAsrConfig.BACKEND_AUTO || backendMode == VoiceAsrConfig.BACKEND_EXAPI) &&
+                !canOnDevice && !canStandard ->
                 VoiceAsrConfig.freeSenseVoiceFallback()
             else -> null
         }
         val useCustomApi = when (backendMode) {
             VoiceAsrConfig.BACKEND_API -> true
             VoiceAsrConfig.BACKEND_SYSTEM -> false
+            VoiceAsrConfig.BACKEND_EXAPI -> !canStandard && !canOnDevice && effectiveForcedOrAutoApi != null
             else -> asrConfig.isConfigured() ||
                 (!canOnDevice && !canStandard && effectiveForcedOrAutoApi != null)
         }
@@ -759,7 +781,7 @@ class AndroidVoiceInputController(
             return
         }
 
-        if (!useCustomApi && !canOnDevice && !canStandard && !hasActivityRecognizer) {
+        if (!useExapi && !useCustomApi && !canOnDevice && !canStandard && !hasActivityRecognizer) {
             customAsrEngine.cancel()
             destroyRecognizerLocked()
             activeUsingCustomApi = false
@@ -783,7 +805,7 @@ class AndroidVoiceInputController(
 
         // If ONLY the exported ACTION_RECOGNIZE_SPEECH Activity exists (no background RecognitionService and no Custom API),
         // launch the system speech dialog directly (it manages its own mic permission or system UI).
-        if (!useCustomApi && !canOnDevice && !canStandard && hasActivityRecognizer) {
+        if (!useExapi && !useCustomApi && !canOnDevice && !canStandard && hasActivityRecognizer) {
             triedRecognizerKeysInSession.add(KEY_ACTIVITY_RECOGNIZER)
             if (
                 launchSystemActivityRecognizer(
@@ -850,6 +872,13 @@ class AndroidVoiceInputController(
             return
         }
 
+        if (useExapi) {
+            if (isImeVisible() && (context as? NeximeInputMethodService)?.isUserUnlocked() != false) {
+                startExapiListening(resolvedLang, hasFallback, hasActivityRecognizer, isImeVisible)
+            }
+            return
+        }
+        retryExapiWithSystem = false
         if (useCustomApi) {
             val chosenCfg = effectiveForcedOrAutoApi ?: asrConfig
             triedRecognizerKeysInSession.add(KEY_CUSTOM_API)
@@ -996,6 +1025,94 @@ class AndroidVoiceInputController(
             updateLiveRms(next.rmsLevel)
         }
         onStateChanged(next)
+    }
+
+    private fun cancelExapi() {
+        exapiEngine?.cancel()
+        exapiEngine = null
+    }
+
+    private fun startExapiListening(
+        resolvedLang: String,
+        hasFallback: Boolean,
+        hasActivityRecognizer: Boolean,
+        isImeVisible: () -> Boolean
+    ) {
+        cancelExapi()
+        customAsrEngine.cancel()
+        destroyRecognizerLocked()
+        activeUsingCustomApi = false
+        val id = sessionCounter.incrementAndGet()
+        activeSessionId = id
+        val engine = ExapiVoiceEngine(
+            key = ExapiVoiceSettings.readKey(context),
+            channel = context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(ExapiVoiceSettings.CHANNEL, "").orEmpty(),
+            onPartial = { text -> runOnMain {
+                if (activeSessionId == id && exapiEngine != null && !destroyed && isImeVisible()) {
+                    val partial = VoiceInputLogic.sanitizeTranscript(text, resolvedLang)
+                    if (partial != currentState.partialText) {
+                        emitState(currentState.copy(partialText = partial))
+                        if (partial.isEmpty()) {
+                            clearPartialComposingIfNeeded()
+                        } else {
+                            hasActivePartialComposing = true
+                            onPartialComposingText?.invoke(partial)
+                        }
+                    }
+                }
+            } },
+            onRms = { rms -> runOnMain {
+                if (activeSessionId == id && exapiEngine != null && currentState.status == VoiceStatus.LISTENING) {
+                    updateLiveRms(rms)
+                }
+            } },
+            onComplete = { result -> runOnMain {
+                if (destroyed || activeSessionId != id || exapiEngine == null) return@runOnMain
+                exapiEngine = null
+                if (!isImeVisible()) {
+                    cancelAndReset()
+                    return@runOnMain
+                }
+                clearPartialComposingIfNeeded()
+                val preview = VoiceInputLogic.prepareCommitText(result.text, "", resolvedLang)
+                val hint = if (result.httpCode == 429) "NexIME 语音请求过于频繁" else "NexIME 语音识别失败"
+                if (result.httpCode == 429) Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
+                emitState(currentState.copy(
+                    status = VoiceStatus.IDLE,
+                    partialText = "",
+                    statusDetail = "",
+                    lastCommittedText = preview.ifBlank { currentState.lastCommittedText }
+                ))
+                if (result.ok && preview.isNotBlank()) {
+                    onCommitTranscript(result.text, resolvedLang)
+                } else if (exapiFallbackAction(result, userRequestedStop) == ExapiFallbackAction.START_NOW &&
+                    tryCascadeAfterPreSpeechFailure(resolvedLang, hint, isImeVisible)
+                ) {
+                    return@runOnMain
+                } else {
+                    retryExapiWithSystem = exapiFallbackAction(result, userRequestedStop) != ExapiFallbackAction.NONE
+                    emitState(currentState.copy(
+                        status = VoiceStatus.ERROR,
+                        errorHint = result.errorHint ?: if (result.ok) "未检测到语音" else "$hint，请重试以使用备用识别"
+                    ))
+                }
+            } }
+        )
+        exapiEngine = engine
+        emitState(currentState.copy(
+            status = VoiceStatus.LISTENING,
+            languageTag = resolvedLang,
+            partialText = "",
+            errorHint = null,
+            isOnDevice = false,
+            isCustomApi = true,
+            hasPermission = true,
+            hasVoiceImeFallback = hasFallback,
+            hasActivityRecognizerFallback = hasActivityRecognizer,
+            statusDetail = "NexIME 语音识别"
+        ))
+        engine.start()
     }
 
     internal fun runOnMain(block: () -> Unit) {

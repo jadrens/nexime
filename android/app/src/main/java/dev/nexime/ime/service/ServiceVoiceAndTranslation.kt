@@ -618,7 +618,7 @@ internal fun NeximeInputMethodService.handleCallbackOnVoiceLaunchSystemRecognize
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnVoiceRetryLastUpload() {
-    if (isVoiceControllerInitialized) {
+    if (!isPrivacyHardened && isVoiceControllerInitialized) {
         voiceController.retryLastFailedAudio { isInputViewShown }
     }
 }

@@ -1,0 +1,248 @@
+package dev.nexime.ime
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+internal enum class ExapiFallbackAction { NONE, START_NOW, NEXT_ATTEMPT }
+
+internal fun exapiFallbackAction(result: VoiceAsrResult, released: Boolean): ExapiFallbackAction =
+    when {
+        result.ok || result.errorHint != null -> ExapiFallbackAction.NONE
+        released -> ExapiFallbackAction.NEXT_ATTEMPT
+        else -> ExapiFallbackAction.START_NOW
+    }
+
+internal object ExapiVoiceSettings {
+    const val HOST = "exapi.jadren.cn"
+    const val CHANNEL = "voice_exapi_channel"
+    private const val KEY = "voice_exapi_key"
+    val fallbackChannels = listOf("baidu", "chatterfly", "doubao", "iflytek", "qwen", "sogou", "wetype")
+    private val client = OkHttpClient.Builder().followRedirects(false)
+        .callTimeout(5, TimeUnit.SECONDS).build()
+
+    fun readKey(context: Context) =
+        context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY, "").orEmpty()
+
+    fun writeKey(context: Context, value: String) {
+        context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString(KEY, value).apply()
+    }
+
+    fun channels(): List<String> = runCatching {
+        val request = Request.Builder().url("https://$HOST/v1/channels").build()
+        client.newCall(request).execute().use { response ->
+            check(response.isSuccessful)
+            val items = JSONObject(response.body?.string().orEmpty()).getJSONArray("channels")
+            List(items.length()) { items.getString(it) }.filter { it.isNotBlank() }.distinct()
+        }
+    }.getOrElse { fallbackChannels }
+}
+
+internal class ExapiStream(
+    key: String,
+    private val channel: String,
+    private val onPartial: (String) -> Unit,
+    private val onComplete: (VoiceAsrResult) -> Unit,
+    openSocket: (Request, WebSocketListener) -> WebSocket = client::newWebSocket
+) : WebSocketListener() {
+    private var terminal = false
+    private var stopping = false
+    private var started = false
+    private var socket: WebSocket? = null
+    private val deadline = timer.schedule({ fail() }, 6, TimeUnit.SECONDS)
+    private var finalDeadline: java.util.concurrent.ScheduledFuture<*>? = null
+
+    init {
+        val request = Request.Builder().url("wss://${ExapiVoiceSettings.HOST}/v1/recognize")
+        if (key.isNotBlank()) request.header("Authorization", "Bearer ${key.trim()}")
+        val opened = openSocket(request.build(), this)
+        synchronized(this) {
+            socket = opened
+            if (terminal) opened.cancel()
+        }
+    }
+
+    @Synchronized
+    override fun onOpen(webSocket: WebSocket, response: Response) {
+        if (terminal) return
+        deadline.cancel(false)
+    }
+
+    @Synchronized
+    fun audio(bytes: ByteArray, size: Int) {
+        if (terminal || stopping) return
+        val socket = socket ?: return fail()
+        if (!start() || socket.queueSize() > 16 * 1024 ||
+            !socket.send(bytes.toByteString(0, size))
+        ) fail()
+    }
+
+    @Synchronized
+    fun stop() {
+        if (terminal || stopping) return
+        stopping = true
+        if (!started) {
+            finish(VoiceAsrResult(false, errorHint = "说话时间太短，请重试"), false)
+        } else if (socket?.send("""{"type":"stop"}""") != true) {
+            fail()
+        } else {
+            finalDeadline = timer.schedule({ fail() }, 8, TimeUnit.SECONDS)
+        }
+    }
+
+    @Synchronized
+    fun cancel() {
+        if (terminal) return
+        terminal = true
+        deadline.cancel(false)
+        finalDeadline?.cancel(false)
+        if (started && socket?.send("""{"type":"cancel"}""") == true) socket?.close(1000, null)
+        else socket?.cancel()
+    }
+
+    private fun start(): Boolean {
+        if (started) return true
+        val message = JSONObject().put("type", "start")
+        if (channel.isNotBlank()) message.put("channel", channel)
+        started = socket?.send(message.toString()) == true
+        return started
+    }
+
+    @Synchronized
+    override fun onMessage(webSocket: WebSocket, text: String) {
+        if (terminal) return
+        val message = runCatching { JSONObject(text) }.getOrNull() ?: return fail()
+        when (message.optString("type")) {
+            "partial" -> onPartial(message.optString("text"))
+            "final" -> if (stopping) finish(VoiceAsrResult(true, message.optString("text")), true)
+            "error" -> {
+                val detail = message.optString("error")
+                fail(when {
+                    detail.contains("rate limit", ignoreCase = true) -> 429
+                    detail.contains("invalid api key", ignoreCase = true) -> 401
+                    else -> 0
+                })
+            }
+        }
+    }
+
+    override fun onMessage(webSocket: WebSocket, bytes: ByteString) = fail()
+    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = fail()
+    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = fail(response?.code ?: 0)
+
+    @Synchronized
+    private fun fail(code: Int = 0) = finish(VoiceAsrResult(false, httpCode = code), false)
+
+    private fun finish(result: VoiceAsrResult, graceful: Boolean) {
+        if (terminal) return
+        terminal = true
+        deadline.cancel(false)
+        finalDeadline?.cancel(false)
+        if (graceful) socket?.close(1000, null) else socket?.cancel()
+        onComplete(result)
+    }
+
+    companion object {
+        private val client = OkHttpClient.Builder().followRedirects(false)
+            .connectTimeout(5, TimeUnit.SECONDS).build()
+        private val timer = Executors.newSingleThreadScheduledExecutor { action ->
+            Thread(action, "NeximeExapiTimeout").apply { isDaemon = true }
+        }
+    }
+}
+
+internal class ExapiVoiceEngine(
+    private val key: String,
+    private val channel: String,
+    private val onPartial: (String) -> Unit,
+    private val onRms: (Float) -> Unit,
+    private val onComplete: (VoiceAsrResult) -> Unit
+) {
+    @Volatile private var stopped = false
+    @Volatile private var cancelled = false
+    @Volatile private var stream: ExapiStream? = null
+
+    @SuppressLint("MissingPermission")
+    fun start() {
+        Thread({
+            var recorder: AudioRecord? = null
+            var streamResult: VoiceAsrResult? = null
+            val lock = Any()
+            var released = false
+            fun complete(result: VoiceAsrResult) {
+                val dispatch = synchronized(lock) {
+                    stopped = true
+                    if (released) true else {
+                        streamResult = result
+                        false
+                    }
+                }
+                if (dispatch && !cancelled) onComplete(result)
+            }
+            try {
+                val buffer = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(3200)
+                val mic = AudioRecord(MediaRecorder.AudioSource.MIC, 16000, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, buffer * 2)
+                recorder = mic
+                mic.startRecording()
+                check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+                if (!cancelled) stream = ExapiStream(key, channel, onPartial, ::complete)
+                if (cancelled) stream?.cancel()
+                val samples = ShortArray(320)
+                val pcm = ByteArray(640)
+                while (!stopped && !cancelled) {
+                    val count = mic.read(samples, 0, samples.size)
+                    check(count >= 0)
+                    if (count == 0 || cancelled || stopped) continue
+                    var sum = 0.0
+                    for (i in 0 until count) {
+                        val sample = samples[i].toInt()
+                        pcm[i * 2] = sample.toByte()
+                        pcm[i * 2 + 1] = (sample ushr 8).toByte()
+                        sum += sample.toDouble() * sample
+                    }
+                    stream?.audio(pcm, count * 2)
+                    onRms(CustomAsrVoiceEngine.computeNormalizedPcmRms(sum, count))
+                }
+            } catch (_: Exception) {
+                stream?.cancel()
+                synchronized(lock) {
+                    if (streamResult == null) streamResult = VoiceAsrResult(false)
+                }
+            } finally {
+                runCatching { recorder?.stop() }
+                runCatching { recorder?.release() }
+                val result = synchronized(lock) {
+                    released = true
+                    streamResult
+                }
+                if (!cancelled) {
+                    if (result != null) onComplete(result) else stream?.stop()
+                }
+            }
+        }, "NeximeExapiCapture").apply { isDaemon = true }.start()
+    }
+
+    fun stop() { stopped = true }
+
+    fun cancel() {
+        cancelled = true
+        stopped = true
+        stream?.cancel()
+    }
+}

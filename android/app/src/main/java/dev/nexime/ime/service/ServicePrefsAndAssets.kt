@@ -672,7 +672,10 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
     voicePreferOnDevice = sp.getBoolean(PREF_VOICE_PREFER_ON_DEVICE, false)
     voiceAsrConfig = VoiceAsrConfig(
         backendMode = VoiceAsrConfig.normalizeBackendMode(
-            sp.getString(PREF_VOICE_BACKEND_MODE, VoiceAsrConfig.BACKEND_AUTO)
+            sp.getString(
+                PREF_VOICE_BACKEND_MODE,
+                if (isUserUnlocked()) VoiceAsrConfig.BACKEND_EXAPI else VoiceAsrConfig.BACKEND_SYSTEM
+            )
         ),
         apiFormat = VoiceAsrConfig.normalizeApiFormat(
             sp.getString(PREF_VOICE_API_FORMAT, VoiceAsrConfig.FORMAT_WHISPER)

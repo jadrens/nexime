@@ -68,6 +68,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -152,6 +154,56 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.nexime.ime.SettingsActivity.*
 import kotlinx.coroutines.CoroutineScope
+
+@Composable
+private fun ExapiSettings() {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+    }
+    var apiKey by remember(context) { mutableStateOf(ExapiVoiceSettings.readKey(context)) }
+    var channel by remember(prefs) { mutableStateOf(prefs.getString(ExapiVoiceSettings.CHANNEL, "").orEmpty()) }
+    var channels by remember { mutableStateOf(ExapiVoiceSettings.fallbackChannels) }
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        channels = withContext(Dispatchers.IO) { ExapiVoiceSettings.channels() }
+    }
+    Text(
+        "使用 NexIME 语音服务时，录音将发送至 exapi.jadren.cn 进行识别。",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 12.sp,
+        lineHeight = 17.sp
+    )
+    OutlinedTextField(
+        value = apiKey,
+        onValueChange = {
+            apiKey = it
+            ExapiVoiceSettings.writeKey(context, it.trim())
+        },
+        label = { Text("NexIME API 密钥（可选）") },
+        modifier = Modifier.fillMaxWidth(),
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        singleLine = true
+    )
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text("识别渠道：${channel.ifBlank { "服务端默认" }}")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (option in (listOf("") + channels + channel).distinct()) {
+                DropdownMenuItem(
+                    text = { Text(option.ifBlank { "服务端默认" }) },
+                    onClick = {
+                        channel = option
+                        prefs.edit().putString(ExapiVoiceSettings.CHANNEL, option).apply()
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
 
 internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<SettingsSectionEntry> = listOf(
     // ==================== CATEGORY 4: 剪贴板与语音 ====================
@@ -357,7 +409,6 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                 fontWeight = FontWeight.Medium
             )
 
-            // 3-segment backend mode selector: 自动(优先API) / 自定义 API / 仅系统语音
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -395,7 +446,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                 }
             }
 
-            if (voiceBackendMode != VoiceAsrConfig.BACKEND_SYSTEM) {
+            if (voiceBackendMode == VoiceAsrConfig.BACKEND_EXAPI) {
+                ExapiSettings()
+            } else if (voiceBackendMode != VoiceAsrConfig.BACKEND_SYSTEM) {
                 if (voiceBackendMode == VoiceAsrConfig.BACKEND_AUTO) {
                     Text(
                         text = "系统识别不可用且未配置其他接口时，自动模式可能使用免费的 SenseVoice 公共演示；录音会上传到第三方 Hugging Face 服务。若不希望使用此演示，请选择系统识别。",
