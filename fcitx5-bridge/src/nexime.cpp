@@ -842,6 +842,15 @@ NeximeEngine::NeximeEngine(Instance *instance)
       alive_(std::make_shared<bool>(true)) {
     event_dispatcher_.attach(&instance_->eventLoop());
     instance_->inputContextManager().registerProperty("neximeState", &factory_);
+    cloudPinyinAction_.registerAction("nexime-cloud-pinyin", &instance_->userInterfaceManager());
+    cloudPinyinAction_.setCheckable(true);
+    cloudPinyinAction_.setIcon("network-workgroup");
+    cloudPinyinAction_.connect<SimpleAction::Activated>([this](InputContext *) {
+        config_.cloudPinyin.setValue(!config_.cloudPinyin.value());
+        save();
+        updateCloudPinyinAction();
+        (void)sendCommand({{"type", "fcitx_settings"}});
+    });
     reloadConfig();
 
 #ifdef NEXIME_HAVE_WAYLAND_CURSOR_PROBE
@@ -899,12 +908,45 @@ NeximeEngine::~NeximeEngine() {
 void NeximeEngine::setConfig(const RawConfig &config) {
     config_.load(config, true);
     safeSaveAsIni(config_, "conf/nexime.conf");
+    updateCloudPinyinAction();
     notifySocketConfigChanged();
+    (void)sendCommand({{"type", "fcitx_settings"}});
 }
 
 void NeximeEngine::reloadConfig() {
     readAsIni(config_, "conf/nexime.conf");
+    updateCloudPinyinAction();
     notifySocketConfigChanged();
+    (void)sendCommand({{"type", "fcitx_settings"}});
+}
+
+void NeximeEngine::updateCloudPinyinAction() {
+    const bool enabled = config_.cloudPinyin.value();
+    cloudPinyinAction_.setChecked(enabled);
+    cloudPinyinAction_.setShortText(enabled ? "云拼音：开" : "云拼音：关");
+    for (auto &[id, ref] : active_ics_) {
+        if (auto *ic = ref.get()) cloudPinyinAction_.update(ic);
+    }
+}
+
+nlohmann::json NeximeEngine::coreSettings() const {
+    const auto provider = config_.cloudProvider.value();
+    return {
+        {"schemaId", NeximeSchemaToString(config_.schema.value())},
+        {"typoTolerant", config_.typoTolerant.value()},
+        {"outputScript", NeximeScriptToString(config_.outputScript.value())},
+        {"layout", NeximeLayoutToString(config_.layout.value())},
+        {"pageSize", config_.pageSize.value()},
+        {"uiScale", config_.uiScale.value() / 100.0},
+        {"cloudPinyin", {
+            {"enabled", config_.cloudPinyin.value()},
+            {"provider", provider == NeximeCloudProvider::auto_ ? "auto" : NeximeCloudProviderToString(provider)},
+        }},
+        {"qwenEnabled", config_.qwenEnabled.value()},
+        {"qwenDevice", NeximeDeviceToString(config_.qwenDevice.value())},
+        {"asyncPlugins", config_.asyncPlugins.value()},
+        {"llmSuggest", config_.llmSuggest.value()},
+    };
 }
 
 void NeximeEngine::save() {

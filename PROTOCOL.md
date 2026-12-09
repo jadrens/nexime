@@ -44,6 +44,16 @@ All Nexime (`千韵`) tiers communicate over deterministic, low-latency local IP
 
 ### 2.1 Connection A: Synchronous Command Messages
 
+The Fcitx bridge sends its native preferences on startup, settings changes and
+reconnect. `{"type":"fcitx_settings","fcitxSettings":{...}}` receives
+`{"type":"fcitx_settings_ack"}`. The first command on a new connection can
+also include the same object, applied before the command. It contains
+`schemaId`, `typoTolerant`, `outputScript`, `layout`, `pageSize`, `uiScale`,
+`cloudPinyin` (`enabled` and `provider`), `qwenEnabled`, `qwenDevice`,
+`asyncPlugins`, and `llmSuggest` (post-commit AI continuation). Fcitx saves
+these in its own `conf/nexime.conf`; after synchronization the Core web API
+does not accept changes to those engine preferences.
+
 #### A. Key Event (`key_event` → `key_reply`)
 Request:
 ```json

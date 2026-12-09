@@ -11,6 +11,7 @@
 #include <fcitx/inputcontextmanager.h>
 #include <fcitx/inputmethodentry.h>
 #include <fcitx/inputpanel.h>
+#include <fcitx/statusarea.h>
 #include <nlohmann/json.hpp>
 
 namespace fcitx {
@@ -152,6 +153,14 @@ int main() {
                                 std::cout << inspectPanel().dump() << std::endl;
                                 return false;
                             });
+                    } else if (op == "cloud_toggle") {
+                        for (auto *action : ic->statusArea().actions(StatusGroup::InputMethod)) {
+                            if (action->name() != "nexime-cloud-pinyin") continue;
+                            action->activate(ic.get());
+                            std::cout << nlohmann::json{{"cloudPinyin", action->isChecked(ic.get())}}.dump()
+                                      << std::endl;
+                            break;
+                        }
                     } else if (op == "key") {
                         Key k(cmd.value("key", "a"));
                         KeyEvent kev(ic.get(), k, cmd.value("isRelease", false));

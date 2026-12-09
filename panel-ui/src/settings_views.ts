@@ -43,6 +43,9 @@ if (typeof document !== "undefined") {
 
 export function renderGeneralSectionHtml(coreState: CoreSettingsState): string {
   hydrateSettingsBrandHeader();
+  if (coreState.fcitxManaged) {
+    return '<div class="nx-card"><h2 class="nx-card-title">由 Fcitx5 管理输入法设置</h2><p class="nx-card-desc">请打开 Fcitx5 配置 → Nexime → 配置。也可通过状态菜单中的「云拼音」快速开关。</p></div>';
+  }
 
   const schemasHtml = coreState.schemas
     .map((s) => {

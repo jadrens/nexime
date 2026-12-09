@@ -301,6 +301,13 @@ export class NeximeServer {
     const type = msg.type;
 
     try {
+      if (msg.fcitxSettings !== undefined || type === "fcitx_settings") {
+        this.pipeline.applyFcitxSettings(msg.fcitxSettings);
+        if (type === "fcitx_settings") {
+          this.safeWriteUnix(sock, { type: "fcitx_settings_ack" });
+          return;
+        }
+      }
       if (type === "key_event") {
         const reply = this.pipeline.handleKeyEvent(
           msg as unknown as Parameters<NeximePipeline["handleKeyEvent"]>[0]

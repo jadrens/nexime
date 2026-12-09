@@ -144,6 +144,11 @@ class MockNeximeDaemon:
                             self.event_clients.append(conn)
                         self.subscribed_event.set()
                         break
+                    if mtype == "fcitx_settings":
+                        with self.lock:
+                            self.cmd_requests.append(msg)
+                        conn.sendall(b'{"type":"fcitx_settings_ack"}\n')
+                        continue
                     with self.lock:
                         self.cmd_requests.append(msg)
                         override = self.next_reply_override
@@ -291,6 +296,15 @@ def verify_headless_e2e() -> None:
 
         assert daemon.subscribed_event.wait(timeout=2.0), "Connection B did not subscribe"
         print("  [Conn B] Subscribed with {'type': 'subscribe_events'}")
+
+        assert daemon.cmd_requests[0]["fcitxSettings"]["cloudPinyin"] == {
+            "enabled": False, "provider": "auto",
+        }
+        assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": True}
+        assert daemon.cmd_requests[-1]["fcitxSettings"]["cloudPinyin"]["enabled"] is True
+        assert "CloudPinyin=True" in (fcitx_config / "conf" / "nexime.conf").read_text()
+        assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": False}
+        print("  [config] Startup sync, status toggle, IPC and native persistence verified")
 
         # 1. Keystroke 'x' with useOverlay=True -> Overlay suppression check
         st1 = send_op({"op": "key", "key": "x"})

@@ -152,6 +152,7 @@ export function buildCoreSettingsPayload(pipeline: NeximePipeline) {
   return {
     ok: true,
     platform: getRuntimePlatform(),
+    fcitxManaged: s.fcitxManaged,
     schemaId: s.defaultSchemaId,
     schemas: Object.values(SCHEMAS),
     typoTolerant: s.defaultTypoTolerant,
@@ -206,6 +207,9 @@ export async function tryHandleSettingsAndPluginsRoute(params: {
   }
 
   if (pathname === "/api/settings" && req.method === "POST") {
+    if (pipeline.sessions.fcitxManaged) {
+      return Response.json({ ok: false, error: "请在 Fcitx5 配置工具中修改 Nexime 输入法设置" }, { status: 409, headers: corsHeaders });
+    }
     const body = await parseJsonObject(req);
     if (!body) {
       return Response.json(
