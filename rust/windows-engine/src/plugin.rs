@@ -2,7 +2,10 @@ use serde_json::{json, Map, Value};
 
 use crate::common::ascii_whitespace;
 
+mod builtins;
 mod literal;
+mod manager;
+pub use manager::{Entry, PluginManager};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rule {
