@@ -1,5 +1,13 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 
+mod dispatch;
+pub use dispatch::{dispatch_command, serve_commands, subscribe_events};
+
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{PipeListener, PipeRole};
+
 const MAX_LINE_BYTES: usize = 512 * 1024;
 
 pub struct JsonLines<T>(BufReader<T>);
@@ -92,5 +100,52 @@ mod tests {
             wire.0.into_inner().into_inner(),
             "{\"text\":\"你好\"}\n".as_bytes()
         );
+    }
+
+    #[test]
+    fn serves_framed_commands_and_acknowledges_event_subscription() {
+        let request = b"\r\n{\"type\":\"ping\"}\r\n{\"type\":\"quit\"}\n";
+        let mut commands = JsonLines::new(Cursor::new(request.to_vec()));
+        assert!(serve_commands(&mut commands, |line| {
+            let frame: serde_json::Value = serde_json::from_str(line).unwrap();
+            let quit = frame["type"] == "quit";
+            let kind = if quit { "ack" } else { "pong" };
+            (serde_json::json!({"type": kind}), quit)
+        })
+        .unwrap());
+        let data = commands.0.into_inner().into_inner();
+        assert_eq!(
+            &data[request.len()..],
+            b"{\"type\":\"pong\"}\n{\"type\":\"ack\"}\n"
+        );
+        let request = b"{\"type\":\"subscribe_events\"}\n";
+        let mut events = JsonLines::new(Cursor::new(request.to_vec()));
+        assert!(subscribe_events(&mut events).unwrap());
+        let data = events.0.into_inner().into_inner();
+        assert_eq!(&data[request.len()..], b"{\"type\":\"subscribed\"}\n");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn accepts_a_native_event_pipe_connection() {
+        let id = std::process::id();
+        let listener = PipeListener::bind(PipeRole::Events, id).unwrap();
+        let (received, done) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut stream = listener.accept().unwrap();
+            let subscribed = subscribe_events(&mut stream).unwrap();
+            let _ = done.recv_timeout(std::time::Duration::from_secs(5));
+            subscribed
+        });
+        let mut client = connect(&crate::protocol::evt_pipe_name(id), 500).unwrap();
+        client
+            .write(&serde_json::json!({"type":"subscribe_events"}))
+            .unwrap();
+        assert_eq!(
+            client.read().unwrap().as_deref(),
+            Some("{\"type\":\"subscribed\"}")
+        );
+        received.send(()).unwrap();
+        assert!(worker.join().unwrap());
     }
 }

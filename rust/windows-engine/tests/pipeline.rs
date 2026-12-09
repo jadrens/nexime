@@ -2,6 +2,7 @@ use nexime_windows_engine::{
     config::UserConfig,
     lexicon::LexiconPaths,
     llm_next_suggest::{HttpRequest, HttpResponse, Transport},
+    pipe::dispatch_command,
     pipeline::{Engine, Pipeline},
     plugin::PluginManager,
     protocol::*,
@@ -185,8 +186,16 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
     let cloud = updates.recv_timeout(Duration::from_secs(3)).unwrap();
     assert_eq!(cloud.page_candidates, primary);
     assert_eq!(cloud.async_candidates[0].text, "你好");
-    engine.handle_key(&key(SYM_DOWN), 0);
-    assert_eq!(engine.handle_key(&key(SYM_RETURN), 0).commit, "你好");
+    let message = |id: &str| {
+        serde_json::json!({
+            "type": "select_candidate", "ic": "editor", "global_index": 0, "asyncId": id,
+        })
+        .to_string()
+    };
+    let (stale, _) = dispatch_command(&mut engine, &message("stale"), 0);
+    assert_eq!(stale["handled"], false);
+    let (selected, _) = dispatch_command(&mut engine, &message(&cloud.async_candidates[0].id), 0);
+    assert_eq!(selected["commit"], "你好");
     let continuation = updates.recv_timeout(Duration::from_secs(3)).unwrap();
     assert!(continuation.ai_refined);
     assert_eq!(continuation.async_candidates[0].text, "真不错");
@@ -198,6 +207,21 @@ fn debounces_and_delivers_cloud_and_continuation_worker_updates() {
     };
     engine.handle_key(&privacy_change, 0);
     assert!(updates.recv_timeout(Duration::from_millis(400)).is_err());
+    let (reply, _) = dispatch_command(
+        &mut engine,
+        r#"{"type":"key_event","ic":"editor","key":"n"}"#,
+        0,
+    );
+    assert_eq!(reply["preedit"], "n");
+    let (reply, _) = dispatch_command(
+        &mut engine,
+        r#"{"type":"reset","ic":"editor","reason":"switch_im"}"#,
+        0,
+    );
+    assert_eq!(reply["commit"], "n");
+    let (reply, quit) = dispatch_command(&mut engine, r#"{"type":"quit"}"#, 0);
+    assert!(quit);
+    assert_eq!(reply["type"], "ack");
     drop(engine);
     fs::remove_dir_all(dir).unwrap();
 }

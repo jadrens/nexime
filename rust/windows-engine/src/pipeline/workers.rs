@@ -13,7 +13,9 @@ use crate::{
     cloud_pinyin::{lookup_cloud_pinyin, CloudTransport},
     llm_next_suggest::{AsyncSuggestions, LlmNextSuggester, Transport},
     protocol::{CandidateItem, KeyEventRequest, KeyReply},
+    schemas::{get_schema, has_schema},
 };
+use serde_json::{json, Value};
 
 use super::{CompositionToken, Pipeline};
 
@@ -87,12 +89,99 @@ impl Engine {
     }
 
     pub fn reset(&mut self, ic: &str) {
+        self.reset_for(ic, "");
+    }
+
+    pub(crate) fn reset_for(&mut self, ic: &str, reason: &str) -> String {
         let pipeline = self.pipeline.clone();
         let mut pipeline = pipeline.lock().unwrap();
-        if pipeline.active_ic == if ic.is_empty() { "default" } else { ic } {
+        let ic = if ic.is_empty() { "default" } else { ic };
+        if pipeline.active_ic == ic {
             self.cancel_workers();
         }
+        let mut commit = String::new();
+        if reason == "switch_im" {
+            if let Some(mut s) = pipeline.sessions.remove(ic) {
+                commit = std::mem::take(&mut s.compose.raw);
+                pipeline.record(&mut s, &commit);
+                pipeline.sessions.insert(ic.into(), s);
+            }
+        }
         pipeline.reset(ic);
+        commit
+    }
+
+    pub(crate) fn select_candidate(&mut self, ic: &str, index: usize, id: &str) -> KeyReply {
+        let ic = if ic.is_empty() { "default" } else { ic };
+        let pipeline = self.pipeline.clone();
+        let mut pipeline = pipeline.lock().unwrap();
+        if !id.is_empty() && pipeline.active_ic != ic {
+            return KeyReply::default();
+        }
+        let mut session = pipeline.sessions.remove(ic).unwrap_or_default();
+        let candidate = if id.is_empty() {
+            session.compose.primary.get(index)
+        } else {
+            session
+                .compose
+                .asynchronous
+                .get(index)
+                .filter(|c| c.id == id)
+        }
+        .cloned();
+        let handled = candidate.is_some();
+        let commit = if let Some(candidate) = candidate {
+            session.seq = session.seq.wrapping_add(1);
+            pipeline.select(&mut session, Some(candidate))
+        } else {
+            String::new()
+        };
+        let reply = pipeline.reply(ic, &session, handled, commit);
+        pipeline.sessions.insert(ic.into(), session);
+        if handled && ic == pipeline.active_ic {
+            let epoch = self.cancel_workers();
+            if let Some(token) = pipeline.composition_token() {
+                self.schedule(&pipeline, token, epoch);
+            }
+        }
+        reply
+    }
+
+    pub(crate) fn set_schema(&mut self, id: &str) -> String {
+        let mut pipeline = self.pipeline.lock().unwrap();
+        if has_schema(id) {
+            pipeline.config.schema_id = id.into();
+        }
+        pipeline.config.schema_id.clone()
+    }
+
+    pub(crate) fn toggle_mode(&mut self) -> &'static str {
+        let mut pipeline = self.pipeline.lock().unwrap();
+        self.cancel_workers();
+        pipeline.english = !pipeline.english;
+        for session in pipeline.sessions.values_mut() {
+            Pipeline::clear(session);
+        }
+        if pipeline.english {
+            "En"
+        } else {
+            "中"
+        }
+    }
+
+    pub(crate) fn status(&self) -> Value {
+        let pipeline = self.pipeline.lock().unwrap();
+        let cfg = &pipeline.config;
+        json!({
+            "type": "status", "ok": true,
+            "schemaId": cfg.schema_id, "schemaName": get_schema(&cfg.schema_id).name,
+            "englishMode": pipeline.english, "subMode": if pipeline.english { "En" } else { "中" },
+            "typoTolerant": cfg.typo_tolerant, "uiScale": cfg.ui_scale, "theme": cfg.theme, "layout": cfg.layout,
+            "lexiconBaseLoaded": pipeline.lexicon.has_base_db(), "lexiconExtLoaded": pipeline.lexicon.has_extended_db(),
+            "singleCharSyllables": pipeline.lexicon.single_char_syllable_count(),
+            "aiCompiled": false, "aiAvailable": false, "aiEnabled": cfg.ai_enabled,
+            "aiSleeping": true, "modelPath": "",
+        })
     }
 
     fn cancel_workers(&self) -> u64 {
