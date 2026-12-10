@@ -510,6 +510,8 @@ fun NeximeHeaderBar(
     val persistentTwoRow = isTwoRowHeaderPersistent(state)
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val isComposingStrip = state.rawInput.isNotEmpty()
+    val isHandwritingStrip = state.candidates.firstOrNull()?.source == "handwriting" &&
+        (state.overlayPanel == NeximeOverlayPanel.NONE || state.overlayPanel == NeximeOverlayPanel.HANDWRITING)
     val showInlineTranslateBar = state.inlineTranslateActive &&
         !isPrivacyBlocked &&
         state.forgetConfirmWord == null &&
@@ -586,7 +588,7 @@ fun NeximeHeaderBar(
                     callbacks = callbacks
                 )
             }
-            isComposingStrip -> {
+            isComposingStrip || isHandwritingStrip -> {
                 NeximeCandidateStrip(
                     state = state,
                     callbacks = callbacks,

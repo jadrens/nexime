@@ -809,6 +809,23 @@ internal fun NeximeLanguagesPanel(
                 }
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().height(27.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            for (language in handwritingInputLanguages(state.hideJapaneseInput)) {
+                LanguageToggleChip(
+                    label = language.menuLabel,
+                    active = state.inputLanguage == language,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onSelectInputLanguage(language)
+                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
+                    }
+                )
+            }
+        }
     }
 }
 

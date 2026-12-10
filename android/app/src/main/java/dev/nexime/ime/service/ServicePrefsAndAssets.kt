@@ -245,7 +245,8 @@ internal fun NeximeInputMethodService.applySelectedSchemaId(requestedSchemaId: S
             .apply()
     }
     schemaId = nextSchema
-    if (inputMode == NeximeInputMode.NORMAL && (englishMode || japaneseMode)) {
+    if (inputMode == NeximeInputMode.NORMAL && inputLanguage != NeximeInputLanguage.CHINESE) {
+        clearHandwritingState()
         inputLanguage = NeximeInputLanguage.CHINESE
         userPreferredInputLanguage = NeximeInputLanguage.CHINESE
         recentInputLanguages = promoteRecentInputLanguage(
@@ -313,12 +314,13 @@ internal fun NeximeInputMethodService.syncPersistedInputLanguage(sp: SharedPrefe
     if (recentDirty || languageDirty) {
         persistPreferredInputLanguage(includeLanguage = true)
     }
-    val currentDisabled = inputLanguage !in decoded
+    val currentDisabled = inputLanguage != coerceVisibleInputLanguage(inputLanguage, decoded, nextHide)
     val shouldApply = inputMode == NeximeInputMode.NORMAL &&
         inputLanguage != preferred &&
         (saved != null || currentDisabled)
     if (!shouldApply) return
     languageBurstOrder = null
+    clearHandwritingState()
     if (rawInput.isNotEmpty()) {
         commitRawBuffer()
     } else {

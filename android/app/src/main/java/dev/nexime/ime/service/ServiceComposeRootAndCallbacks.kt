@@ -190,6 +190,7 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 inlineTranslateOfflineFallback = inlineTranslateOfflineFallback,
                 inlineTranslateErrorMessage = inlineTranslateErrorMessage,
                 handwritingCandidates = handwritingCandidates,
+                handwritingClearEpoch = handwritingClearEpoch,
                 strokeInputCode = strokeInputCode,
                 recentKaomoji = recentKaomoji,
                 englishLetterMode = englishLetterMode,
@@ -232,6 +233,7 @@ internal fun NeximeInputMethodService.applyInputLanguage(
     clearEnglishAutocorrectUndo()
     pendingSpaceUndo = null
     dismissNextWordPredictions()
+    clearHandwritingState()
     clearPendingInputBarrier()
     if (rawInput.isNotEmpty()) {
         val visibleText = if (japaneseMode) JapaneseRomajiEngine.convertRomajiToKana(rawInput).preedit else rawInput
@@ -642,11 +644,10 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         hideJapaneseInput = hide
         recentInputLanguages = normalizeRecentInputLanguages(recentInputLanguages, hide)
         languageBurstOrder = null
-        if (hide && userPreferredInputLanguage == NeximeInputLanguage.JAPANESE) {
-            userPreferredInputLanguage = recentInputLanguages.first()
-        }
-        if (hide && inputLanguage == NeximeInputLanguage.JAPANESE && inputMode == NeximeInputMode.NORMAL) {
-            applyInputLanguage(recentInputLanguages.first(), recordRecent = true)
+        userPreferredInputLanguage = coerceVisibleInputLanguage(userPreferredInputLanguage, recentInputLanguages, hide)
+        val visible = coerceVisibleInputLanguage(inputLanguage, recentInputLanguages, hide)
+        if (visible != inputLanguage && inputMode == NeximeInputMode.NORMAL) {
+            applyInputLanguage(visible, recordRecent = true)
             return
         }
         if (inputMode != NeximeInputMode.NORMAL) {
@@ -693,7 +694,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     }
 
     override fun onCandidateLongPress(index: Int, candidate: RichCandidate) {
-        if (candidate.text.isBlank() || candidate.source.startsWith("plugin")) return
+        if (candidate.text.isBlank() || candidate.source.startsWith("plugin") || candidate.source == "handwriting") return
         forgetConfirmWord = candidate.text
         forgetConfirmCandidate = candidate
     }
@@ -962,7 +963,9 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             voiceController.clearRetryableAudio()
             voiceController.cancelAndReset(resetLanguageOverride = true)
         }
-        if (overlayPanel == NeximeOverlayPanel.HANDWRITING && next != NeximeOverlayPanel.HANDWRITING) {
+        if ((overlayPanel == NeximeOverlayPanel.HANDWRITING && next != NeximeOverlayPanel.HANDWRITING) ||
+            (inputLanguage.isHandwriting && overlayPanel == NeximeOverlayPanel.NONE && next != NeximeOverlayPanel.NONE)
+        ) {
             clearHandwritingState()
         }
         if (overlayPanel == NeximeOverlayPanel.TEXT_EDIT && next != NeximeOverlayPanel.TEXT_EDIT) {

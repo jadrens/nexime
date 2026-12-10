@@ -64,26 +64,14 @@ internal fun NeximeLanguageKeyMenu(
                 .border(1.dp, colors.divider, shape)
                 .padding(4.dp)
         ) {
-            enabledInputLanguages(hideJapaneseInput).forEach { language ->
+            (enabledInputLanguages(hideJapaneseInput) + handwritingInputLanguages(hideJapaneseInput)).forEach { language ->
                 val active = language == inputLanguage
-                val label = when (language) {
-                    NeximeInputLanguage.CHINESE -> "中文"
-                    NeximeInputLanguage.ENGLISH -> "English"
-                    NeximeInputLanguage.JAPANESE -> "日本語"
-                }
-                LanguageMenuItem(label, active) {
+                LanguageMenuItem(language.menuLabel, active) {
                     onDismiss()
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                    if (!active) callbacks.onSelectInputLanguage(language)
+                    if (!active || language.isHandwriting) callbacks.onSelectInputLanguage(language)
+                    if (language.isHandwriting) callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
                 }
-            }
-            LanguageMenuItem(tr("中文手写", "Chinese handwriting", "中国語手書き")) {
-                onDismiss()
-                callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                if (inputLanguage != NeximeInputLanguage.CHINESE) {
-                    callbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE)
-                }
-                callbacks.onSetOverlayPanel(NeximeOverlayPanel.HANDWRITING)
             }
         }
     }

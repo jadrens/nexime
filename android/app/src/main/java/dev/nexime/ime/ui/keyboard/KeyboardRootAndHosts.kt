@@ -363,7 +363,7 @@ private fun imeBodyToken(state: NeximeUiState): ImeBodyToken {
         NeximeOverlayPanel.NONE, NeximeOverlayPanel.RESIZE -> NeximeOverlayPanel.NONE
         else -> state.overlayPanel
     }
-    val moreCandidates = panel == NeximeOverlayPanel.NONE &&
+    val moreCandidates = panel == NeximeOverlayPanel.NONE && !state.inputLanguage.isHandwriting &&
         state.moreCandidatesExpanded &&
         (state.candidates.isNotEmpty() || state.asyncCandidates.isNotEmpty())
     return ImeBodyToken(panel = panel, moreCandidates = moreCandidates)
@@ -885,6 +885,9 @@ private fun NeximeDockedKeyboardColumn(
                 }
                 token.panel == NeximeOverlayPanel.HANDWRITING -> {
                     NeximeHandwritingAndStrokePanel(state, callbacks, colors, bodyHeight)
+                }
+                token.panel == NeximeOverlayPanel.NONE && state.inputLanguage.isHandwriting -> {
+                    NeximeHandwritingAndStrokePanel(state, callbacks, colors, bodyHeight, canvasOnly = true)
                 }
                 token.panel == NeximeOverlayPanel.QUICK_PHRASES -> {
                     NeximeQuickPhrasesPanel(

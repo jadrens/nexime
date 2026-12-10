@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -112,7 +114,8 @@ fun NeximeHandwritingAndStrokePanel(
     callbacks: NeximeKeyboardCallbacks,
     colors: NeximeColorPalette,
     bodyHeight: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canvasOnly: Boolean = false
 ) {
     val isCompact = bodyHeight < 176.dp
     var activeTab by remember { mutableIntStateOf(0) } // 0 = 手写, 1 = 五笔画
@@ -121,6 +124,10 @@ fun NeximeHandwritingAndStrokePanel(
     }
     var activeStroke by remember {
         mutableStateOf<List<HandwritingStrokeRecognizer.InkPoint>>(emptyList())
+    }
+    LaunchedEffect(state.handwritingClearEpoch) {
+        completedStrokes = emptyList()
+        activeStroke = emptyList()
     }
 
     val currentCallbacks = rememberUpdatedState(callbacks)
@@ -139,6 +146,12 @@ fun NeximeHandwritingAndStrokePanel(
         formatStrokeSequenceVisual(state.strokeInputCode)
     }
 
+    fun clearInk() {
+        completedStrokes = emptyList()
+        activeStroke = emptyList()
+        callbacks.onStrokeClear()
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -147,8 +160,7 @@ fun NeximeHandwritingAndStrokePanel(
             .padding(horizontal = 6.dp, vertical = if (isCompact) 3.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 4.dp)
     ) {
-        // 1. Dual-tab header + live recognized handwriting/stroke candidates + close
-        Row(
+        if (!canvasOnly) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(topBarHeight),
@@ -233,8 +245,7 @@ fun NeximeHandwritingAndStrokePanel(
                 )
             }
 
-            // Live recognized candidate strip
-            if (state.handwritingCandidates.isEmpty()) {
+            if (activeTab == 0 || state.handwritingCandidates.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -332,7 +343,7 @@ fun NeximeHandwritingAndStrokePanel(
         }
 
         // 2. Main Body: Tab 0 Handwriting Ink Canvas OR Tab 1 Offline 5-Stroke Keypad
-        if (activeTab == 0) {
+        if (canvasOnly || activeTab == 0) {
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -348,12 +359,13 @@ fun NeximeHandwritingAndStrokePanel(
                         .background(colors.composingPopupBg)
                         .border(0.8.dp, colors.divider.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                 ) {
-                    val inkColor = colors.actionKeyBg
+                    val inkColor = colors.keyLabel
                     val guideColor = colors.divider.copy(alpha = 0.35f)
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(Unit) {
+                            .testTag("handwriting_canvas")
+                            .pointerInput(state.handwritingClearEpoch) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     down.consume()
@@ -410,7 +422,7 @@ fun NeximeHandwritingAndStrokePanel(
                                 }
                             }
                     ) {
-                        val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
                         val cx = size.width / 2f
                         val cy = size.height / 2f
                         drawLine(
@@ -428,7 +440,7 @@ fun NeximeHandwritingAndStrokePanel(
                             pathEffect = dash
                         )
 
-                        val strokePx = 5.dp.toPx()
+                        val strokePx = 3.5.dp.toPx()
                         val inkStyle = Stroke(
                             width = strokePx,
                             cap = StrokeCap.Round,
@@ -470,32 +482,17 @@ fun NeximeHandwritingAndStrokePanel(
 
                     if (completedStrokes.isEmpty() && activeStroke.isEmpty()) {
                         Text(
-                            text = "手写区",
+                            text = if (state.inputLanguage.handwritingScript() == HandwritingScript.JAPANESE ||
+                                state.inputLanguage == NeximeInputLanguage.JAPANESE
+                            ) "手書き" else "手写区",
                             color = colors.keyHintLabel.copy(alpha = 0.45f),
                             fontSize = if (isCompact) 14.sp else 16.sp,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.align(Alignment.Center)
                         )
-                    } else if (visualStrokeSeq.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(6.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(colors.modifierKeyBg.copy(alpha = 0.85f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = visualStrokeSeq,
-                                color = colors.keyHintLabel,
-                                fontSize = 10.sp,
-                                maxLines = 1
-                            )
-                        }
                     }
                 }
 
-                // Right Compact Rail: 重写 / 退笔 / 退格 / 空格
                 Column(
                     modifier = Modifier
                         .width(if (isCompact) 58.dp else 64.dp)
@@ -503,7 +500,7 @@ fun NeximeHandwritingAndStrokePanel(
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 4.dp)
                 ) {
                     HandwritingRailButton(
-                        label = "重写",
+                        label = "清空",
                         contentDescription = clearCanvasCd,
                         bg = colors.modifierKeyBg,
                         fg = colors.keyLabel,
@@ -511,13 +508,11 @@ fun NeximeHandwritingAndStrokePanel(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         onClick = {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                            completedStrokes = emptyList()
-                            activeStroke = emptyList()
-                            callbacks.onStrokeClear()
+                            clearInk()
                         }
                     )
                     HandwritingRailButton(
-                        label = "退笔",
+                        label = "撤销",
                         contentDescription = undoCd,
                         bg = colors.modifierKeyBg,
                         fg = colors.keyLabel,
@@ -534,8 +529,6 @@ fun NeximeHandwritingAndStrokePanel(
                                 } else {
                                     callbacks.onHandwritingStrokesUpdated(trimmed)
                                 }
-                            } else {
-                                callbacks.onStrokeBackspace()
                             }
                         }
                     )
@@ -546,7 +539,10 @@ fun NeximeHandwritingAndStrokePanel(
                         shape = RoundedCornerShape(9.dp),
                         contentDescription = backspaceCd,
                         onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.DELETE) },
-                        onFire = { callbacks.onBackspaceTap() },
+                        onFire = {
+                            if (completedStrokes.isNotEmpty() || activeStroke.isNotEmpty()) clearInk()
+                            callbacks.onBackspaceTap()
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -567,9 +563,38 @@ fun NeximeHandwritingAndStrokePanel(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         onClick = {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                            if (completedStrokes.isNotEmpty() || activeStroke.isNotEmpty()) clearInk()
                             callbacks.onSpaceTap()
                         }
                     )
+                }
+            }
+            if (canvasOnly) {
+                val comma = if (state.inputLanguage.handwritingScript() == HandwritingScript.JAPANESE) "、" else "，"
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(topBarHeight),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val controls: List<Pair<String, () -> Unit>> = listOf(
+                        comma to { callbacks.onCommitSymbolText(comma) },
+                        "。" to { callbacks.onCommitSymbolText("。") },
+                        "回车" to { callbacks.onEnterTap() },
+                        "键盘" to { callbacks.onToggleLanguage() }
+                    )
+                    for ((label, action) in controls) {
+                        HandwritingRailButton(
+                            label = label,
+                            contentDescription = label,
+                            bg = colors.modifierKeyBg,
+                            fg = colors.keyLabel,
+                            isCompact = isCompact,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        ) {
+                            callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                            if (completedStrokes.isNotEmpty() || activeStroke.isNotEmpty()) clearInk()
+                            action()
+                        }
+                    }
                 }
             }
         } else {
@@ -766,4 +791,3 @@ private fun HandwritingRailButton(
         )
     }
 }
-

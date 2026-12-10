@@ -767,9 +767,10 @@ private fun NeximeCandidatePrimaryRow(
                 .background(colors.divider)
         )
 
-        val hasCandidates = state.candidates.isNotEmpty() ||
+        val handwritingCandidates = state.candidates.firstOrNull()?.source == "handwriting"
+        val hasCandidates = !handwritingCandidates && (state.candidates.isNotEmpty() ||
             state.asyncCandidates.isNotEmpty() ||
-            state.moreCandidatesExpanded
+            state.moreCandidatesExpanded)
         val morePanelVisibleBelow = state.moreCandidatesExpanded &&
             (state.candidates.isNotEmpty() || state.asyncCandidates.isNotEmpty()) &&
             state.overlayPanel != NeximeOverlayPanel.RESIZE
