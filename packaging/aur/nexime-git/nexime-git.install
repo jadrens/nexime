@@ -1,0 +1,15 @@
+post_install() {
+  printf '%s\n' \
+    'As your desktop user, run: systemctl --user daemon-reload' \
+    'Then run: systemctl --user enable --now nexime-core.service nexime-overlay.service' \
+    'Restart Fcitx5 and add NexIME in its configuration.' \
+    'For optional Qwen prediction, run nexime-download-model, then enable qwen-pinyin-daemon.service with systemctl --user.'
+}
+
+post_upgrade() {
+  printf '%s\n' 'Restart Fcitx5 and run systemctl --user daemon-reload, then restart your running NexIME user services.'
+}
+
+pre_remove() {
+  printf '%s\n' 'As your desktop user, stop and disable any enabled NexIME user services. User dictionaries and models are not removed.'
+}

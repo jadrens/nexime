@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    printf '%s\n' \
+        'Install Bun if it is not already available in your desktop session.' \
+        'Run as your desktop user: systemctl --user daemon-reload' \
+        'Then run: systemctl --user enable --now nexime-core.service nexime-overlay.service' \
+        'Restart Fcitx5 and add NexIME in its configuration.' \
+        'For optional Qwen prediction, run nexime-download-model and enable qwen-pinyin-daemon.service as your desktop user.'
+fi

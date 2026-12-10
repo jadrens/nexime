@@ -18,8 +18,24 @@
 | 平台 | 安装与启用 |
 | --- | --- |
 | Android 9+ | 安装 APK，打开千韵，按首页提示启用并选择输入法。没有 APK 时，可[从源码构建](#从源码构建)。 |
-| Linux（Wayland + Fcitx5） | [从源码构建](#从源码构建)后运行 `./scripts/install.sh`。在 Fcitx5 配置中添加并切换到 NexIME；安装脚本需要 `sudo` 写入 Fcitx5 插件目录。 |
+| Linux（Wayland + Fcitx5） | 安装 [Linux 软件包](#linux-软件包)，或[从源码构建](#从源码构建)后运行 `./scripts/install.sh`。 |
 | Windows 10/11（TSF） | 按 [Windows 安装指南](windows/README.md#installation--uninstallation-on-windows-1011)准备安装目录，以管理员身份运行 `install.ps1`，再按 `Win + Space` 切换到千韵。 |
+
+### Linux 软件包
+
+- **Ubuntu 24.04**：从 [GitHub Releases](https://github.com/jadrens/nexime/releases) 下载与你的架构匹配的 `.deb` 和 `.sha256`；在下载目录运行 `sha256sum -c nexime_*.deb.sha256`、`sudo apt install ./nexime_*.deb`。另需安装 [Bun](https://bun.sh/docs/installation)。Debian 13 或 Ubuntu 26.04 请在目标发行版上[构建自己的包](packaging/deb/README.md)，不要跨版本混装。
+- **Arch Linux**：本仓库提供 [AUR 格式的 PKGBUILD](packaging/aur/nexime-git)，无需等到发布到 AUR。克隆本仓库，进入 `packaging/aur/nexime-git`，安装 `base-devel` 和 `git` 后，按 [AGENTS.md](AGENTS.md) 在 cgroup v2 限额内运行 `makepkg -si`。
+
+在 Wayland 图形会话内，以桌面用户身份执行（不要加 `sudo`），然后重启 Fcitx5 并在配置里添加 NexIME：
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now nexime-core.service nexime-overlay.service
+```
+
+软件包不含 GGUF 权重。需要本地 AI 时，安装 `curl` 后运行 `nexime-download-model`（驰笔版可另用 `nexime-download-model chiboard`）。守护进程还需要 `pinyin_lexicon.sqlite` 和 `typo_graph.json`，请将已有文件放到同一数据目录（默认 `~/.local/share/nexime/`），再运行 `systemctl --user enable --now qwen-pinyin-daemon.service`。
+
+基础词库可从 Rime Ice 生成：运行 `bun run /usr/lib/nexime/scripts/build_dicts.ts --rime-dir /path/to/rime-ice`，然后重启 `nexime-core.service`。运行 `nexime-cli settings` 打开设置。
 
 ## 配置
 

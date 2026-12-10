@@ -1,0 +1,36 @@
+pkgbase = nexime-git
+	pkgdesc = NexIME Fcitx5 input method, Wayland overlay and local Qwen Pinyin daemon
+	pkgver = 0.1.0.r109.gb4b93cd
+	pkgrel = 1
+	url = https://github.com/jadrens/nexime
+	install = nexime-git.install
+	arch = x86_64
+	license = GPL-3.0-or-later
+	makedepends = cmake
+	makedepends = git
+	makedepends = ninja
+	makedepends = nlohmann-json
+	makedepends = wayland-protocols
+	depends = bash
+	depends = bun
+	depends = fcitx5
+	depends = gcc-libs
+	depends = glibc
+	depends = layer-shell-qt
+	depends = qt6-base
+	depends = qt6-wayland
+	depends = qt6-webengine
+	depends = sqlite
+	depends = systemd
+	depends = wayland
+	optdepends = ca-certificates: TLS trust for optional model downloads
+	optdepends = curl: optional model download helper
+	optdepends = fcitx5-configtool: graphical Fcitx5 configuration
+	provides = nexime
+	conflicts = nexime
+	source = nexime::git+https://github.com/jadrens/nexime.git#branch=main
+	source = llama.cpp-a9760f8203f648e68aa1abcbcad3529857278070.tar.gz::https://codeload.github.com/ggml-org/llama.cpp/tar.gz/a9760f8203f648e68aa1abcbcad3529857278070
+	sha256sums = SKIP
+	sha256sums = a939d23042e68687c3aac8af2ba6067acb8e55c2293d1204ec50c898f3a71892
+
+pkgname = nexime-git
