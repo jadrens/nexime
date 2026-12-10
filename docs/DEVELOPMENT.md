@@ -137,6 +137,12 @@ cmake -S daemon -B daemon/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build daemon/build -j 12
 ```
 
+### 4.5 发布 Android 版本（Cutting a release）
+
+1. 更新 `android/app/build.gradle.kts` 中未捆绑模型的 `versionCode` 和 `versionName`，并确认 `android/app/src/main/assets/dict/` 下的词库已提交。发布 APK 不包含 GGUF 模型。
+2. 在 GitHub Actions 的 **Android release** 中手动运行工作流，保留默认的 `dry_run=true`。它使用仓库配置的 Android 发布密钥签名并校验 APK，只上传 APK 和 `.sha256` 作为工作流产物，不创建 Release。
+3. 预检通过后，在要发布的提交上创建并推送与版本号对应的标签，例如 `git tag v0.7.2`、`git push origin v0.7.2`。工作流会为 `v*` 标签创建或更新 GitHub Release，并附上 APK 和 `.sha256`。如需手动重跑发布，请选择已有的 `v*` 标签并设置 `dry_run=false`。
+
 ---
 
 ## 5. 内核默认输入方案（含五笔默认支持）
