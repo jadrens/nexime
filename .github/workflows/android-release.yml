@@ -1,0 +1,131 @@
+name: Android release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Upload build artifacts without publishing a release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check release ref
+        if: github.event_name == 'workflow_dispatch' && !inputs.dry_run
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+            echo '::error::Publishing requires an existing v* tag. Use dry_run=true to build from a branch.'
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check Android assets
+        run: |
+          dict_dir=android/app/src/main/assets/dict
+          if [[ ! -d "$dict_dir" || -z "$(find "$dict_dir" -type f -size +0c -print -quit)" ]]; then
+            echo "::error::Missing or empty Android dictionary assets in $dict_dir. Commit the dictionaries before building a release."
+            exit 1
+          fi
+          if [[ -n "$(find android/app/src/main/assets -iname '*.gguf' -print -quit)" ]]; then
+            echo '::error::Remove GGUF model weights from the Android assets before building a release.'
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0 ndk;29.0.14206865 cmake;3.22.1
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and verify signed APK
+        working-directory: android
+        shell: bash
+        env:
+          NEXIME_KEYSTORE_BASE64: ${{ secrets.NEXIME_KEYSTORE_BASE64 }}
+          NEXIME_KEYSTORE_PASSWORD: ${{ secrets.NEXIME_KEYSTORE_PASSWORD }}
+          NEXIME_KEY_PASSWORD: ${{ secrets.NEXIME_KEY_PASSWORD }}
+          NEXIME_KEY_ALIAS: ${{ secrets.NEXIME_KEY_ALIAS }}
+        run: |
+          for secret in NEXIME_KEYSTORE_BASE64 NEXIME_KEYSTORE_PASSWORD NEXIME_KEY_PASSWORD NEXIME_KEY_ALIAS; do
+            if [[ -z "${!secret}" ]]; then
+              echo "::error::Missing required Android signing secret: $secret"
+              exit 1
+            fi
+          done
+
+          NEXIME_KEYSTORE_PATH=$(mktemp "$RUNNER_TEMP/nexime-release-XXXXXXXX.p12")
+          export NEXIME_KEYSTORE_PATH
+          trap 'rm -f -- "$NEXIME_KEYSTORE_PATH"' EXIT
+          if ! printf '%s' "$NEXIME_KEYSTORE_BASE64" | base64 --decode > "$NEXIME_KEYSTORE_PATH"; then
+            echo '::error::NEXIME_KEYSTORE_BASE64 is not valid base64.'
+            exit 1
+          fi
+          unset NEXIME_KEYSTORE_BASE64
+
+          expected_digest=$(keytool -exportcert -storetype PKCS12 -keystore "$NEXIME_KEYSTORE_PATH" \
+            -storepass:env NEXIME_KEYSTORE_PASSWORD -alias "$NEXIME_KEY_ALIAS" | sha256sum)
+          expected_digest=${expected_digest%% *}
+
+          ./gradlew assembleRelease -PbundleGguf=false --no-daemon --max-workers="$(nproc)"
+
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          if ! certs=$("$apksigner" verify --print-certs "$apk"); then
+            echo '::error::The release APK did not pass apksigner verification.'
+            exit 1
+          fi
+          actual_digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certs")
+          if [[ "$actual_digest" != "$expected_digest" ]]; then
+            echo '::error::The APK signer does not match the configured release keystore certificate.'
+            exit 1
+          fi
+
+          apk_entries=$(unzip -Z -1 "$apk")
+          if grep -qi '\.gguf$' <<< "$apk_entries"; then
+            echo '::error::The release APK contains GGUF model weights.'
+            exit 1
+          fi
+
+          version=$(jq -er '.elements[] | select(.outputFile == "app-release.apk") | .versionName' \
+            app/build/outputs/apk/release/output-metadata.json)
+          dest="$RUNNER_TEMP/nexime-release"
+          mkdir -p "$dest"
+          filename="nexime-$version.apk"
+          cp "$apk" "$dest/$filename"
+          cd "$dest"
+          sha256sum "$filename" > "$filename.sha256"
+
+      - name: Upload dry-run artifacts
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexime-android-release
+          path: ${{ runner.temp }}/nexime-release/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag' && (github.event_name == 'push' || !inputs.dry_run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifacts=("$RUNNER_TEMP"/nexime-release/*)
+          if gh release view -- "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload --clobber -- "$GITHUB_REF_NAME" "${artifacts[@]}"
+          else
+            gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${artifacts[@]}"
+          fi
