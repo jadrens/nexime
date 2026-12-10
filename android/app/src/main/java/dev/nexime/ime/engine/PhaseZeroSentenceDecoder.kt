@@ -537,6 +537,17 @@ fun AndroidPhaseZeroLexicon.querySync(
                 break
             }
         }
+        if (charPool.isEmpty()) {
+            for ((index, entry) in bootstrapDagCharacters[firstSyl].orEmpty().withIndex()) {
+                upsert(RichCandidate(
+                    id = "boot_char_${entry.ch}",
+                    text = entry.ch,
+                    score = (if (totalSyls == 1) 175.0 else 122.0) - index,
+                    source = "single_chars",
+                    consumedSyllables = 1
+                ))
+            }
+        }
     }
 
     // 7. Sort, cap, and attach subtle Rime-ice typo reminders (`→ $normative`)
@@ -968,16 +979,6 @@ private fun AndroidPhaseZeroLexicon.getCachedSpanWords(
 }
 
 private data class DagPath(val text: String, val score: Double)
-
-private val bootstrapDagWords by lazy { GlideTypingEngine.CORE_PINYIN_WORDS.groupBy { it.second } }
-private val bootstrapDagCharacters = mapOf(
-    "de" to "的得地", "le" to "了", "ma" to "吗嘛", "ne" to "呢", "ba" to "吧把",
-    "a" to "啊", "shi" to "是", "bu" to "不", "ye" to "也", "hen" to "很",
-    "you" to "有", "zai" to "在", "wo" to "我", "ni" to "你", "ta" to "他她",
-    "zhen" to "真", "hao" to "好", "he" to "和", "dou" to "都", "mei" to "没"
-).mapValues { (_, chars) ->
-    chars.map { SingleCharEntry(it.toString(), 10_000.0, emptyList(), emptyList(), emptyList(), emptyList()) }
-}
 
 private fun AndroidPhaseZeroLexicon.lookupBootstrapSpan(syllables: List<String>): List<AndroidPhaseZeroLexicon.WordRow> {
     if (syllables.any { it !in ShuangpinDecoder.validSyllables }) return emptyList()

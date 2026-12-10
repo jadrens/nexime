@@ -702,6 +702,34 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun switchingFromJapaneseToChineseCommitsVisibleKana() {
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        try {
+            service.assetInitJob?.cancel()
+            val editor = EditText(ApplicationProvider.getApplicationContext())
+            val connection = checkNotNull(editor.onCreateInputConnection(EditorInfo()))
+            InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply {
+                isAccessible = true
+                set(service, connection)
+            }
+            service.inputLanguage = NeximeInputLanguage.JAPANESE
+            service.inlineComposing = true
+            service.rawInput = "konnichiha"
+            service.runTranslationPipeline()
+            assertEquals("こんにちは", editor.text.toString())
+
+            service.keyboardCallbacks.onToggleLanguage()
+            assertEquals(NeximeInputLanguage.CHINESE, service.inputLanguage)
+            assertEquals("", service.rawInput)
+            assertEquals("こんにちは", editor.text.toString())
+            assertEquals(-1, android.view.inputmethod.BaseInputConnection.getComposingSpanStart(editor.text))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun quickSchemesDismissAndReselectPreserveInlineShuangpinDraft() {
         val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
         val service = controller.get()
@@ -754,6 +782,7 @@ class LatexAndTwoRowModeTest {
                     assertEquals(NeximeOverlayPanel.QUICK_SCHEMAS, service.overlayPanel)
                     assertDraft()
                 }
+                composeRule.onNodeWithText("驰笔实验").assertIsDisplayed()
             }
 
             for (dismiss in listOf<() -> Unit>(

@@ -74,6 +74,62 @@ class Wave1UserSimulationFixesTest {
     }
 
     @Test
+    fun basicLexiconOffersEverydayMicrosoftShuangpinSentencesWithoutAssets() {
+        val examples = listOf(
+            "wo jn tm hf mh" to "我今天很忙",
+            "ta zo tm mz uh bj" to "他昨天没上班",
+            "ta m; tm qy yi yr" to "她明天去医院",
+            "wo mf yi qi ii fj ba" to "我们一起吃饭吧",
+            "ni xm zl fh bm ma" to "你现在方便吗",
+            "ta mf yi j; hv jw le" to "他们已经回家了",
+            "q; dg wo yi xw" to "请等我一下",
+            "wo gh cl zl kl hv" to "我刚才在开会",
+            "wl mm xw yu le" to "外面下雨了",
+            "ni xm xq xi yi hv or" to "你先休息一会儿",
+            "wo yb dm lz" to "我有点累",
+            "jn tm hk lg oa" to "今天好冷啊",
+            "ni ba id hu gr uh" to "你把窗户关上",
+            "m; tm ke ng hv xw xt" to "明天可能会下雪",
+            "wo te bx xi hr ve ge" to "我特别喜欢这个",
+            "wo mz tm db yp ds" to "我每天都运动",
+            "ta ma uh jq hv ll" to "他马上就回来",
+            "wo qy ik ui ml uv go" to "我去超市买水果",
+            "wo wh le dl yk ui" to "我忘了带钥匙",
+            "q; ba di vi fa gz wo" to "请把地址发给我",
+            "wo mf vb mo qy gs yr" to "我们周末去公园",
+            "wo xd he dm nq nl" to "我想喝点牛奶",
+            "ve ge tl gv le" to "这个太贵了",
+            "jn tm de dm y; hf j; cl" to "今天的电影很精彩",
+            "wo dg ni xw bj" to "我等你下班",
+            "wo ma ma zl zo fj" to "我妈妈在做饭",
+            "ve bm li ie vj hf jn" to "这边离车站很近",
+            "zv jn de tm qi bu co" to "最近的天气不错",
+            "wo xm zl jq iu fa" to "我现在就出发",
+            "ni zf me hl mz uv jc" to "你怎么还没睡觉"
+        )
+        val lexicon = AndroidPhaseZeroLexicon(sqliteFile = null)
+        try {
+            val failures = examples.mapIndexedNotNull { index, (keys, expected) ->
+                val raw = keys.replace(" ", "")
+                val expanded = ShuangpinDecoder.expandInputBySchema(raw, "microsoft")
+                val candidates = lexicon.querySync(expanded, rawInput = raw, schemaId = "microsoft")
+                    .filter { it.consumedSyllables == expanded.syllables.size }
+                    .take(if (index == 0) 1 else 6)
+                    .map { it.text }
+                if (expected in candidates) null else "$keys → $expected, got $candidates"
+            }
+            assertTrue(failures.joinToString("\n"), failures.isEmpty())
+
+            val incomplete = ShuangpinDecoder.expandInputBySchema("wozz", "microsoft")
+            val prefix = lexicon.querySync(incomplete, rawInput = "wozz", schemaId = "microsoft").first()
+            assertEquals("我", prefix.text)
+            assertEquals(1, prefix.consumedSyllables)
+        } finally {
+            lexicon.close()
+        }
+    }
+
+    @Test
     fun voiceEnginePickerShowsUnabridgedNamesAndSelectsAnotherEngine() {
         var selected by mutableStateOf(VoiceAsrConfig.BACKEND_EXAPI)
         composeRule.setContent { VoiceEnginePicker(selected) { selected = it } }

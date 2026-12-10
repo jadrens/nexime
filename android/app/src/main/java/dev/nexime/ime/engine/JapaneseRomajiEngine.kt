@@ -82,6 +82,7 @@ internal object JapaneseRomajiEngine {
     private val LEXICON: Map<String, List<String>> = mapOf(
         // Greetings & common phrases
         "こんにちは" to listOf("こんにちは", "今日は"),
+        "こんにちわ" to listOf("こんにちは", "今日は"),
         "こんいちは" to listOf("こんにちは", "今日は"),
         "こんいちわ" to listOf("こんにちは", "今日は"),
         "こんばんは" to listOf("こんばんは", "今晩は"),
@@ -530,6 +531,12 @@ internal object JapaneseRomajiEngine {
         var i = 0
 
         while (i < s.length) {
+            val afterDoubleN = s.getOrNull(i + 2)
+            if (s.startsWith("nn", i) && afterDoubleN != 'n' && afterDoubleN in VOWELS_AND_Y_N) {
+                sb.append('ん')
+                i += 1
+                continue
+            }
             if (i + 1 < s.length && s[i] == s[i + 1] && s[i] in DOUBLE_CONSONANTS) {
                 sb.append('っ')
                 i += 1
