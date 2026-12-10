@@ -8,6 +8,7 @@ class JapaneseRomajiEngineTest {
 
     @Test
     fun convertRomajiToKana_handlesStandardDigraphsSokuonMoraicNAndChoonpu() {
+        assertEquals("こんにちは", JapaneseRomajiEngine.convertRomajiToKana("konnichiha").preedit)
         assertEquals("こんにちは", JapaneseRomajiEngine.convertRomajiToKana("konnnichiha").finalizedHiragana)
         assertEquals("にほんご", JapaneseRomajiEngine.convertRomajiToKana("nihongo").finalizedHiragana)
         assertEquals("とうきょう", JapaneseRomajiEngine.convertRomajiToKana("toukyou").finalizedHiragana)

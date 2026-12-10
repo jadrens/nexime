@@ -584,7 +584,8 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         dismissNextWordPredictions()
         clearPendingInputBarrier()
         if (rawInput.isNotEmpty()) {
-            commitRawBuffer()
+            val visibleText = if (japaneseMode) JapaneseRomajiEngine.convertRomajiToKana(rawInput).preedit else rawInput
+            commitRawBuffer(visibleText)
         } else {
             clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
         }

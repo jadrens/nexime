@@ -768,6 +768,8 @@ fun NeximeQuickSchemasPanel(
                     ) {
                         rowSchemas.forEach { schema ->
                             val isSelected = state.inputLanguage == NeximeInputLanguage.CHINESE && state.schema.id == schema.id
+                            val isChiboard = schema.id == "chiboard"
+                            val label = if (isChiboard) schema.shortName else schema.name
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -794,9 +796,9 @@ fun NeximeQuickSchemasPanel(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = schema.name,
+                                    text = label,
                                     color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
-                                    fontSize = if (cols == 4 && schema.name.length >= 6) 11.5.sp else 12.5.sp,
+                                    fontSize = if (cols == 4 && label.length >= 6) 11.5.sp else 12.5.sp,
                                     lineHeight = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -805,7 +807,7 @@ fun NeximeQuickSchemasPanel(
                                 )
                                 Text(
                                     text = when (schema.type) {
-                                        SchemaType.QUANPIN -> "全拼"
+                                        SchemaType.QUANPIN -> if (isChiboard) "驰笔实验" else "全拼"
                                         SchemaType.WUBI -> "五笔"
                                         SchemaType.SHUANGPIN -> "双拼"
                                         SchemaType.T9 -> "九宫格"

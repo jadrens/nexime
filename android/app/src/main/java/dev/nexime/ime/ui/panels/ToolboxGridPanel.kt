@@ -312,7 +312,7 @@ fun NeximeToolboxPanel(
                     }
                 ),
                 ToolboxTileSpec(
-                    icon = NeximeIcons.Globe,
+                    icon = NeximeIcons.InlineText,
                     title = if (state.traditionalChinese) "繁體中文" else "简体中文",
                     highlighted = state.traditionalChinese,
                     onClick = {

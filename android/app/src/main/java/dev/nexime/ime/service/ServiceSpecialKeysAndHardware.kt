@@ -88,7 +88,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import dev.nexime.ime.NeximeInputMethodService.*
 
-internal fun NeximeInputMethodService.commitRawBuffer() {
+internal fun NeximeInputMethodService.commitRawBuffer(text: String = rawInput) {
     val raw = rawInput
     showingNextWordPredictions = false
     clearEnglishAutocorrectUndo()
@@ -97,11 +97,11 @@ internal fun NeximeInputMethodService.commitRawBuffer() {
     if (raw.isNotEmpty()) {
         if (inlineTranslateActive && !isPrivacyHardened && isUserUnlocked()) {
             clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = false)
-            appendToInlineTranslateSource(raw)
+            appendToInlineTranslateSource(text)
             updateAutoShiftState()
             return
         }
-        val outText = applyFancyTextIfEligible(raw, isUtilityTool = isInActiveUtilityToolMode(raw))
+        val outText = applyFancyTextIfEligible(text, isUtilityTool = isInActiveUtilityToolMode(raw))
         safeCommitText(outText)
         hadInlineComposingInEditor = false
         hadEnglishComposingInEditor = false
