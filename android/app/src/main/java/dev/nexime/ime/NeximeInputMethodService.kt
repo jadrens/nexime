@@ -476,6 +476,7 @@ class NeximeInputMethodService :
     internal val japaneseMode: Boolean
         get() = inputLanguage == NeximeInputLanguage.JAPANESE
     internal var userPreferredInputLanguage = NeximeInputLanguage.CHINESE
+    internal var lastSystemInputSubtype: InputMethodSubtype? = null
     internal var hideJapaneseInput by mutableStateOf(false)
     internal var recentInputLanguages by mutableStateOf(DEFAULT_RECENT_INPUT_LANGUAGES)
     internal var languageBurstOrder: List<NeximeInputLanguage>? = null
@@ -754,7 +755,8 @@ class NeximeInputMethodService :
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
         super.onCurrentInputMethodSubtypeChanged(newSubtype)
-        if (newSubtype == null) return
+        if (newSubtype == null || lastSystemInputSubtype == newSubtype) return
+        lastSystemInputSubtype = newSubtype
         val nextEn = isSubtypeEnglish(newSubtype)
         val nextLanguage = if (nextEn) NeximeInputLanguage.ENGLISH else NeximeInputLanguage.CHINESE
         userPreferredInputLanguage = nextLanguage
@@ -784,8 +786,8 @@ class NeximeInputMethodService :
                 }
                 updateAutoShiftState()
             }
-            persistPreferredInputLanguage()
         }
+        persistPreferredInputLanguage(includeLanguage = true)
     }
 
 
@@ -828,6 +830,7 @@ class NeximeInputMethodService :
     }
 
     override fun onWindowHidden() {
+        gestureResetEpoch++
         clipboardSyncJob?.cancel()
         clipboardSyncJob = null
         cloudPinyinJob?.cancel()
@@ -874,6 +877,7 @@ class NeximeInputMethodService :
 
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        gestureResetEpoch++
         inlineAutofillGenCounter.incrementAndGet()
         inlineAutofillViews = emptyList()
         applyEditorInfoState(info, restarting)

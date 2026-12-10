@@ -307,6 +307,7 @@ internal fun NeximeGlobeKey(
     inputLanguage: NeximeInputLanguage = NeximeInputLanguage.CHINESE,
     recentInputLanguages: List<NeximeInputLanguage> = DEFAULT_RECENT_INPUT_LANGUAGES,
     hideJapaneseInput: Boolean = false,
+    languageSelectionEnabled: Boolean = true,
     iconSize: Dp = 20.dp,
     compactPadding: Boolean = false,
     onDownFlushOthers: () -> Unit = {},
@@ -320,6 +321,7 @@ internal fun NeximeGlobeKey(
     val currentCallbacks = rememberUpdatedState(callbacks)
     val currentFlush = rememberUpdatedState(onDownFlushOthers)
     var pressed by remember(resetEpoch) { mutableStateOf(false) }
+    var showLanguageMenu by remember(resetEpoch, languageSelectionEnabled) { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { pressed = false }
@@ -331,18 +333,21 @@ internal fun NeximeGlobeKey(
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = globeCd
-                onClick(label = globeCd) {
-                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.TAP)
-                    currentCallbacks.value.onToggleLanguage()
-                    true
-                }
-                onLongClick(label = languagePickerCd) {
-                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.LANGUAGES)
-                    true
+                if (languageSelectionEnabled) {
+                    onClick(label = globeCd) {
+                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.TAP)
+                        currentCallbacks.value.onToggleLanguage()
+                        true
+                    }
+                    onLongClick(label = languagePickerCd) {
+                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                        showLanguageMenu = true
+                        true
+                    }
                 }
             }
-            .pointerInput(resetEpoch) {
+            .pointerInput(resetEpoch, languageSelectionEnabled) {
+                if (!languageSelectionEnabled) return@pointerInput
                 coroutineScope {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -361,7 +366,7 @@ internal fun NeximeGlobeKey(
                                 if (isActive && pressed) {
                                     longPressed = true
                                     currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.LANGUAGES)
+                                    showLanguageMenu = true
                                 }
                             }
 
@@ -427,6 +432,14 @@ internal fun NeximeGlobeKey(
                     maxLines = 1
                 )
             }
+        }
+        if (showLanguageMenu) {
+            NeximeLanguageKeyMenu(
+                inputLanguage = inputLanguage,
+                hideJapaneseInput = hideJapaneseInput,
+                callbacks = callbacks,
+                onDismiss = { showLanguageMenu = false }
+            )
         }
     }
 }

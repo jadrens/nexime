@@ -275,6 +275,7 @@ internal fun NeximeT9Layer(
                     inputLanguage = slice.inputLanguage,
                     recentInputLanguages = slice.recentInputLanguages,
                     hideJapaneseInput = slice.hideJapaneseInput,
+                    languageSelectionEnabled = slice.inputMode == NeximeInputMode.NORMAL,
                     compactPadding = true,
                     callbacks = callbacks,
                     modifier = Modifier.weight(0.90f)

@@ -2,6 +2,7 @@ package dev.nexime.ime
 
 import android.inputmethodservice.InputMethodService
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodSubtype
 import android.widget.EditText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,7 @@ class LatexAndTwoRowModeTest {
     val composeRule = createComposeRule()
 
     private class FeatureCallbacks : NeximeKeyboardCallbacks {
+        val selectedInputLanguages = mutableListOf<NeximeInputLanguage>()
         var englishModeToggles = 0
         var twoRowToggles = 0
         var chineseScriptToggles = 0
@@ -103,6 +105,9 @@ class LatexAndTwoRowModeTest {
         override fun onEnterTap() { enterTaps++ }
         override fun onShiftTap() {}
         override fun onToggleLanguage() {}
+        override fun onSelectInputLanguage(language: NeximeInputLanguage) {
+            selectedInputLanguages.add(language)
+        }
         override fun onLongPressLanguagePicker() {}
         override fun onSwitchLayer(layer: NeximeLayer) {}
         override fun onCandidateTap(index: Int, candidate: RichCandidate) {
@@ -685,13 +690,72 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun globeLongPressOpensLanguagesOnly() {
+    fun globeLongPressOpensLanguagePopupAndSelectsJapanese() {
         val callbacks = FeatureCallbacks()
         composeRule.setContent { NeximeGlobeKey(callbacks = callbacks) }
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
-        assertEquals(listOf(NeximeOverlayPanel.LANGUAGES), callbacks.overlayChanges)
+        composeRule.onNodeWithText("中文").assertIsDisplayed()
+        composeRule.onNodeWithText("English").assertIsDisplayed()
+        composeRule.onNodeWithText("日本語").performClick()
+        composeRule.onNodeWithText("日本語").assertDoesNotExist()
+        assertEquals(listOf(NeximeInputLanguage.JAPANESE), callbacks.selectedInputLanguages)
+        assertTrue(callbacks.overlayChanges.isEmpty())
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
+            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        composeRule.onNodeWithText("中文手写").performClick()
+        assertEquals(listOf(NeximeOverlayPanel.HANDWRITING), callbacks.overlayChanges)
+    }
+
+    @Test
+    fun languageModeAndLayoutSurviveServiceRecreationAndTemporaryEditorOverrides() {
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        val subtype = InputMethodSubtype.InputMethodSubtypeBuilder()
+            .setLanguageTag("en-US").setSubtypeMode("keyboard").build()
+        val subtypeChanged = NeximeInputMethodService::class.java
+            .getDeclaredMethod("onCurrentInputMethodSubtypeChanged", InputMethodSubtype::class.java)
+            .apply { isAccessible = true }
+        try {
+            service.assetInitJob?.cancel()
+            subtypeChanged.invoke(service, subtype)
+            service.keyboardCallbacks.onToggleEnglishInputMode()
+            service.keyboardCallbacks.onSelectSchemaId("t9")
+            service.keyboardCallbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE)
+            subtypeChanged.invoke(service, subtype)
+            assertEquals(NeximeInputLanguage.JAPANESE, service.inputLanguage)
+        } finally {
+            controller.destroy()
+        }
+
+        val restarted = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val restored = restarted.get()
+        try {
+            restored.assetInitJob?.cancel()
+            val text = android.text.InputType.TYPE_CLASS_TEXT
+            fun startEditor(type: Int) = restored.onStartInput(EditorInfo().apply { inputType = type }, false)
+            startEditor(text)
+            assertEquals(NeximeInputLanguage.JAPANESE, restored.inputLanguage)
+            assertTrue(restored.englishLetterMode)
+            for (variation in listOf(
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            )) {
+                startEditor(text or variation)
+                assertEquals(NeximeInputLanguage.ENGLISH, restored.inputLanguage)
+                assertEquals(NeximeLayer.PRIME, restored.currentLayer)
+                restored.keyboardCallbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE)
+                startEditor(text)
+                assertEquals(NeximeInputLanguage.JAPANESE, restored.inputLanguage)
+            }
+            restored.keyboardCallbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE)
+            assertEquals("t9", restored.schemaId)
+            assertEquals(NeximeLayer.T9, restored.currentLayer)
+        } finally {
+            restarted.destroy()
+        }
     }
 
     @Test
