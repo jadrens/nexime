@@ -151,7 +151,7 @@ object ChineseScriptConverter {
     }
 
     private val bundledAssetNames = listOf(
-        "dict/opencc_compact.tsv", "dict/opencc_compact.tsv.gz", "opencc_compact.tsv", "opencc_compact.tsv.gz"
+        "dict/opencc_compact.tsv", "dict/opencc_compact.tsv.gz"
     )
 
     private fun readTables(name: String, input: InputStream): Tables =
