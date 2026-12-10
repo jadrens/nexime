@@ -89,7 +89,7 @@ jobs:
             echo '::error::The release APK did not pass apksigner verification.'
             exit 1
           fi
-          actual_digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certs")
+          actual_digest=$(awk '/^(Signer #[0-9]+ |V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?: )certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certs" | sort -u)
           if [[ "$actual_digest" != "$expected_digest" ]]; then
             echo '::error::The APK signer does not match the configured release keystore certificate.'
             exit 1
