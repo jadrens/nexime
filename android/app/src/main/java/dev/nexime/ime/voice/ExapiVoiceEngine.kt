@@ -135,7 +135,8 @@ internal class ExapiStream(
         message.optString("channel").takeIf(String::isNotBlank)?.let(onChannel)
         when (message.optString("type")) {
             "partial" -> onPartial(message.optString("text"))
-            "final" -> if (stopping) finish(VoiceAsrResult(true, message.optString("text")), true)
+            // The server can finalize on its own endpoint detection before the client sends stop.
+            "final" -> finish(VoiceAsrResult(true, message.optString("text")), true)
             "error" -> {
                 val detail = message.optString("error")
                 fail(when {

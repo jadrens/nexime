@@ -1,9 +1,38 @@
+import java.io.OutputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val v2Gguf = rootProject.file("../models/v2/gguf_p4/qwen3-0.6b-pinyin-v2-q4_k_m.gguf")
 val bundleGguf = providers.gradleProperty("bundleGguf").orNull?.toBoolean() == true
+val bundledAssets = layout.buildDirectory.dir("generated/bundledV2Assets")
+if (bundleGguf) {
+    require(v2Gguf.isFile) { "Missing NexIME v2 GGUF: ${v2Gguf.path}. Supply the model or set -PbundleGguf=false." }
+    val v2Sha256 = "7a40c2ec16e1c4b03ecbf124c0129eb2d846aa7666f01037d3737f13a30e017f"
+    val prepareBundledGguf = tasks.register<Sync>("prepareBundledGguf") {
+        inputs.property("v2Sha256", v2Sha256)
+        doFirst {
+            val digest = MessageDigest.getInstance("SHA-256")
+            DigestInputStream(v2Gguf.inputStream(), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+            check(HexFormat.of().formatHex(digest.digest()) == v2Sha256) {
+                "NexIME v2 GGUF SHA-256 mismatch: ${v2Gguf.path}"
+            }
+        }
+        from(v2Gguf) {
+            into("models")
+            rename { "nexime-bundled-pinyin-v2-q4_k_m.gguf" }
+        }
+        into(bundledAssets)
+    }
+    tasks.matching { it.name == "preBuild" }.configureEach {
+        dependsOn(prepareBundledGguf)
+    }
+}
 
 android {
     namespace = "dev.nexime.ime"
@@ -14,8 +43,8 @@ android {
         applicationId = "dev.nexime.ime"
         minSdk = 28
         targetSdk = 35
-        versionCode = if (bundleGguf) 22 else 21
-        versionName = if (bundleGguf) "0.7.2-v3" else "0.7.2"
+        versionCode = if (bundleGguf) 23 else 21
+        versionName = if (bundleGguf) "0.7.2-v2" else "0.7.2"
 
         ndk {
             abiFilters += if (bundleGguf) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
@@ -88,7 +117,7 @@ android {
     }
 
     if (bundleGguf) {
-        sourceSets.getByName("main").assets.directories.add("src/bundledModel/assets")
+        sourceSets.getByName("main").assets.directories.add(bundledAssets.get().asFile.path)
     }
 
     packaging {

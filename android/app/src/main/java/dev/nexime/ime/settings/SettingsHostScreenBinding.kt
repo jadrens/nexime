@@ -209,6 +209,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         oneHandedMode = oneHandedMode,
         showNumberRow = showNumberRow,
         showShuangpinHints = showShuangpinHints,
+        hideJapaneseInput = hideJapaneseInput,
         inlineComposing = inlineComposing,
         hapticEnabled = hapticEnabled,
         typoTolerant = typoTolerant,
@@ -752,6 +753,12 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 prefs.edit().putBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, enabled).apply()
             }
         },
+        onSetHideJapanese = { hide ->
+            if (hide != hideJapaneseInput) {
+                hideJapaneseInput = hide
+                prefs.edit().putBoolean(NeximeInputMethodService.PREF_HIDE_JAPANESE, hide).apply()
+            }
+        },
         onToggleInlineComposing = { enabled ->
             if (enabled != inlineComposing) {
                 inlineComposing = enabled
@@ -1230,9 +1237,6 @@ private fun SettingsHostState.startGgufDownload(
             }
             when (result) {
                 is GgufDownloadResult.Success -> {
-                    if (slot == GgufModelSlot.PINYIN_MAIN) {
-                        NeximeAssetInstaller.markCustomGgufImported(activity)
-                    }
                     val prefKey = if (slot == GgufModelSlot.CHIBOARD) {
                         NeximeInputMethodService.PREF_SELECTED_CHIBOARD_GGUF_FILE
                     } else {

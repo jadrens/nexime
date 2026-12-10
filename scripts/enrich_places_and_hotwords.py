@@ -33,9 +33,11 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import unicodedata
 import urllib.request
 from collections import defaultdict
 from contextlib import closing
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +53,11 @@ PINYIN_SIMP_URL = (
     "0c6861ef7420ee780270ca6d993d18d4101049d0/pinyin_simp.dict.yaml"
 )
 PINYIN_SIMP_SHA256 = "e341598343a0f0f2035bb1aafc34a7f3bb7887deeecb3f60796262aaa2983e6b"
+PHRASE_PINYIN_URL = (
+    "https://raw.githubusercontent.com/mozillazg/phrase-pinyin-data/"
+    "99b9fa87503f6598c94dd7c083c170b71675410b/pinyin.txt"
+)
+PHRASE_PINYIN_SHA256 = "8dc18f4d07772759d8a96ca3a0882d5aa8b5db012fe654c71ed5e48a6a457aa8"
 MAX_PER_PY = 34
 
 # Xiaohe / Flypy 2-letter scheme decoding for converting radical_flypy.dict.yaml -> Quanpin component splits
@@ -995,8 +1002,30 @@ def build_radical_chaizi(
 
 
 def append_pinyin_simp(conn: sqlite3.Connection, source: Path) -> int:
+    return append_pinyin_rows(conn, parse_rime_yaml(source))
+
+
+def parse_phrase_pinyin(source: str) -> Iterable[tuple[str, str, int]]:
+    from opencc import OpenCC
+
+    to_simplified = OpenCC("t2s")
+    valid_syllables = load_valid_syllables()
+    tone_marks = str.maketrans("", "", "\u0304\u0301\u030c\u0300")
+    for line in source.splitlines():
+        word, sep, reading = line.partition(": ")
+        if not sep or not re.fullmatch(r"[\u4e00-\u9fff]{2,12}", word):
+            continue
+        if to_simplified.convert(word) != word:
+            continue
+        reading = unicodedata.normalize("NFC", unicodedata.normalize("NFD", reading).translate(tone_marks))
+        syllables = [normalize_syl(syllable) for syllable in reading.split()]
+        if len(syllables) == len(word) and all(syllable in valid_syllables for syllable in syllables):
+            yield word, " ".join(syllables), 1
+
+
+def append_pinyin_rows(conn: sqlite3.Connection, rows: Iterable[tuple[str, str, int]]) -> int:
     by_py: dict[str, dict[tuple[str, str], int]] = defaultdict(dict)
-    for word, syls, weight in parse_rime_yaml(source):
+    for word, syls, weight in rows:
         bucket = by_py[syls.replace(" ", "")]
         pair = (word, syls)
         bucket[pair] = max(bucket.get(pair, 0), weight)
@@ -1029,7 +1058,7 @@ def append_pinyin_simp(conn: sqlite3.Connection, source: Path) -> int:
     return added
 
 
-def enrich_bundle(input_path: Path, output_path: Path) -> None:
+def enrich_bundle(input_path: Path, output_path: Path, phrase_pinyin: bool = False) -> None:
     if input_path.resolve() == output_path.resolve():
         raise ValueError("--input and --output must be different paths")
 
@@ -1049,6 +1078,15 @@ def enrich_bundle(input_path: Path, output_path: Path) -> None:
         with closing(sqlite3.connect(db_path)) as conn, conn:
             before = conn.execute("SELECT count(*) FROM base_words").fetchone()[0]
             added = append_pinyin_simp(conn, source_path)
+            if phrase_pinyin:
+                with urllib.request.urlopen(PHRASE_PINYIN_URL, timeout=30) as response:
+                    phrase_bytes = response.read()
+                if hashlib.sha256(phrase_bytes).hexdigest() != PHRASE_PINYIN_SHA256:
+                    raise ValueError("phrase-pinyin-data source SHA-256 mismatch")
+                phrase_added = append_pinyin_rows(conn, parse_phrase_pinyin(phrase_bytes.decode("utf-8")))
+                print(f"[enrich] phrase-pinyin-data (MIT): +{phrase_added:,} entries")
+            else:
+                phrase_added = 0
 
         output_tmp = work / "enriched.sqlite.gz"
         with db_path.open("rb") as source, output_tmp.open("wb") as dest:
@@ -1057,7 +1095,7 @@ def enrich_bundle(input_path: Path, output_path: Path) -> None:
         os.replace(output_tmp, output_path)
 
     print(f"[enrich] Rime Pinyin Simp (Apache-2.0): +{added:,} entries")
-    print(f"[enrich] base_words: {before:,} -> {before + added:,} entries")
+    print(f"[enrich] base_words: {before:,} -> {before + added + phrase_added:,} entries")
 
 
 def rebuild_local_assets() -> None:
@@ -1319,15 +1357,18 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Enrich the NexIME SQLite dictionary.")
     parser.add_argument("--input", type=Path, help="existing rime_base_words.sqlite.gz bundle")
     parser.add_argument("--output", type=Path, help="path for the enriched SQLite gzip bundle")
+    parser.add_argument("--phrase-pinyin", action="store_true", help="also add simplified phrase-pinyin-data entries")
     args = parser.parse_args(argv)
     if (args.input is None) != (args.output is None):
         parser.error("--input and --output must be supplied together")
     if args.input is None:
+        if args.phrase_pinyin:
+            parser.error("--phrase-pinyin requires --input and --output")
         rebuild_local_assets()
     else:
         try:
-            enrich_bundle(args.input, args.output)
-        except (OSError, EOFError, ValueError, sqlite3.Error) as exc:
+            enrich_bundle(args.input, args.output, args.phrase_pinyin)
+        except (OSError, EOFError, ImportError, ValueError, sqlite3.Error) as exc:
             parser.error(str(exc))
 
 

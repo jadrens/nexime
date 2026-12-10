@@ -25,10 +25,10 @@ object NeximeAssetInstaller {
     private const val MIN_SINGLE_CHARS_BYTES = 100_000L
     private const val MIN_CUSTOM_PHRASES_BYTES = 100L
     private const val MIN_TYPO_GRAPH_BYTES = 1_000L
-    internal const val BUNDLE_STAMP_NAME = ".dict_bundle_v9"
-    private const val BUNDLE_STAMP_VALUE = "9"
-    private const val GGUF_BUNDLE_STAMP_NAME = ".gguf_bundle_v3_20pct"
-    private const val GGUF_BUNDLE_STAMP_VALUE = "v3-20pct-q4_k_m"
+    internal const val BUNDLE_STAMP_NAME = ".dict_bundle_v10"
+    private const val BUNDLE_STAMP_VALUE = "10"
+    private const val GGUF_BUNDLE_STAMP_NAME = ".gguf_bundle_v2"
+    private const val GGUF_BUNDLE_STAMP_VALUE = "v2-q4_k_m"
 
     internal val ggufLock = Any()
     private val assetsLock = Any()
@@ -95,13 +95,13 @@ object NeximeAssetInstaller {
 
     fun hasBundledGgufAsset(context: Context): Boolean {
         return runCatching {
-            context.assets.list("models")?.contains("qwen3_pinyin_0.6b_q4_k_m.gguf") == true
+            context.assets.list("models")?.contains(GgufModelCatalog.BUNDLED_V2_FILE_NAME) == true
         }.getOrDefault(false)
     }
 
     fun isBundledGgufCurrent(context: Context): Boolean {
         val modelsDir = File(context.filesDir, "models")
-        val destFile = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
+        val destFile = File(modelsDir, GgufModelCatalog.BUNDLED_V2_FILE_NAME)
         val ggufStamp = File(modelsDir, GGUF_BUNDLE_STAMP_NAME)
         val stampReady = runCatching {
             ggufStamp.exists() && ggufStamp.isFile &&
@@ -116,7 +116,7 @@ object NeximeAssetInstaller {
     ): Boolean {
         val modelsDir = File(context.filesDir, "models")
         runCatching { modelsDir.mkdirs() }
-        val destFile = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")
+        val destFile = File(modelsDir, GgufModelCatalog.BUNDLED_V2_FILE_NAME)
         val hasBundled = hasBundledGgufAsset(context)
         val ggufStamp = File(modelsDir, GGUF_BUNDLE_STAMP_NAME)
         val stampReady = runCatching {
@@ -145,7 +145,7 @@ object NeximeAssetInstaller {
                     var magicCollected = 0
                     var total = 0L
 
-                    context.assets.open("models/qwen3_pinyin_0.6b_q4_k_m.gguf").use { input ->
+                    context.assets.open("models/${GgufModelCatalog.BUNDLED_V2_FILE_NAME}").use { input ->
                         FileOutputStream(tmp).use { output ->
                             val buf = ByteArray(512 * 1024)
                             var lastMb = -1
@@ -196,14 +196,6 @@ object NeximeAssetInstaller {
         }
     }
 
-    fun markCustomGgufImported(context: Context) {
-        val modelsDir = File(context.filesDir, "models")
-        runCatching {
-            modelsDir.mkdirs()
-            writeStampAtomically(File(modelsDir, GGUF_BUNDLE_STAMP_NAME), GGUF_BUNDLE_STAMP_VALUE)
-        }
-    }
-
     fun ensureBundledGgufExtractedAsync(context: Context, onComplete: ((Boolean) -> Unit)? = null) {
         runCatching {
             ggufExecutor.execute {
@@ -232,7 +224,7 @@ object NeximeAssetInstaller {
         val modelsDir = File(context.filesDir, "models")
         runCatching { modelsDir.mkdirs() }
 
-        // Lock-free warm-start fast path: never block the UI thread when bundle v5 is already ready
+        // Lock-free warm-start fast path when the bundled dictionary is already ready.
         if (areAllBundledAssetsReady(modelsDir)) {
             return modelsDir
         }
@@ -252,7 +244,7 @@ object NeximeAssetInstaller {
 
             // Never delete destFile before extraction succeeds: extract into per-call .tmp files,
             // fsync, verify minBytes, and atomically rename into place.
-            extractSmartAsset(
+            val baseSqliteReady = extractSmartAsset(
                 context = context,
                 plainAssetPath = "dict/rime_base_words.sqlite",
                 gzAssetPath = "dict/rime_base_words.sqlite.gz",
@@ -260,7 +252,7 @@ object NeximeAssetInstaller {
                 minBytes = MIN_SQLITE_BYTES,
                 forceRefresh = forceRefresh
             )
-            extractSmartAsset(
+            val singleCharsReady = extractSmartAsset(
                 context = context,
                 plainAssetPath = "dict/single_chars.json",
                 gzAssetPath = "dict/single_chars.json.gz",
@@ -268,14 +260,14 @@ object NeximeAssetInstaller {
                 minBytes = MIN_SINGLE_CHARS_BYTES,
                 forceRefresh = forceRefresh
             )
-            extractPlainAsset(
+            val customPhrasesReady = extractPlainAsset(
                 context = context,
                 assetPath = "dict/custom_phrases.json",
                 destFile = customPhrasesFile,
                 minBytes = MIN_CUSTOM_PHRASES_BYTES,
                 forceRefresh = forceRefresh
             )
-            extractPlainAsset(
+            val typoGraphReady = extractPlainAsset(
                 context = context,
                 assetPath = "dict/typo_graph.json",
                 destFile = typoGraphFile,
@@ -283,12 +275,9 @@ object NeximeAssetInstaller {
                 forceRefresh = forceRefresh
             )
 
-            val allReady = isValidAssetTarget(baseSqliteFile, MIN_SQLITE_BYTES) &&
-                isValidAssetTarget(singleCharsFile, MIN_SINGLE_CHARS_BYTES) &&
-                isValidAssetTarget(customPhrasesFile, MIN_CUSTOM_PHRASES_BYTES) &&
-                isValidAssetTarget(typoGraphFile, MIN_TYPO_GRAPH_BYTES)
-
-            if (allReady && (forceRefresh || !stamp.exists())) {
+            if (baseSqliteReady && singleCharsReady && customPhrasesReady && typoGraphReady &&
+                (forceRefresh || !stamp.exists())
+            ) {
                 writeStampAtomically(stamp, BUNDLE_STAMP_VALUE)
             }
         }

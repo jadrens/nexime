@@ -129,6 +129,9 @@ class NeximeInputMethodService :
         internal const val DEFAULT_BOTTOM_PADDING_DP = 28
 
         const val PREF_SCHEMA_ID = "schema_id"
+        const val PREF_INPUT_LANGUAGE = "input_language"
+        const val PREF_RECENT_INPUT_LANGUAGES = "recent_input_languages"
+        const val PREF_HIDE_JAPANESE = "hide_japanese_input"
         const val PREF_TYPO_TOLERANT = "typo_tolerant"
         const val PREF_TRADITIONAL_CHINESE = "traditional_chinese"
         const val PREF_HAPTIC_ENABLED = "haptic_enabled"
@@ -362,7 +365,12 @@ class NeximeInputMethodService :
     internal var clipboardSyncJob: Job? = null
     internal var assetInitJob: Job? = null
     internal var nativeInitJob: Job? = null
-    internal val cloudSuggestionEngine = CloudSuggestionEngine()
+    internal val cloudSuggestionEngine = CloudSuggestionEngine().also { engine ->
+        engine.boardSyllableOf = { ch ->
+            if (!isPhaseZeroLexiconInitialized) emptySet()
+            else phaseZeroLexicon.charToSyllables[ch].orEmpty()
+        }
+    }
     internal val llmNextWordEngine = LlmNextWordEngine()
     internal val inlineTranslationEngine = InlineTranslationEngine()
     internal var cloudSuggestionsEnabled: Boolean = true
@@ -450,6 +458,9 @@ class NeximeInputMethodService :
     internal var voiceAsrConfig: VoiceAsrConfig = VoiceAsrConfig()
     internal var voiceFallbackAsrConfig: VoiceAsrConfig? = null
     internal var voiceState by mutableStateOf(VoiceUiState())
+    internal var spaceVoiceSession = SpaceVoiceSession.NONE
+    internal var pendingHoldTranscript: Pair<String, String>? = null
+    internal var voiceEditorComposing: Pair<InputConnection, String>? = null
     internal var pendingVoiceResumeUntilMs: Long = 0L
     internal var voiceAutoResumedProtectedUntilMs: Long = 0L
     internal var voiceSystemPromptProtectedUntilMs: Long = 0L
@@ -464,6 +475,10 @@ class NeximeInputMethodService :
     internal val japaneseMode: Boolean
         get() = inputLanguage == NeximeInputLanguage.JAPANESE
     internal var userPreferredInputLanguage = NeximeInputLanguage.CHINESE
+    internal var hideJapaneseInput by mutableStateOf(false)
+    internal var recentInputLanguages by mutableStateOf(DEFAULT_RECENT_INPUT_LANGUAGES)
+    internal var languageBurstOrder: List<NeximeInputLanguage>? = null
+    internal var lastLanguageToggleElapsedMs: Long = 0L
     internal var shiftState by mutableStateOf(NeximeShiftState.OFF)
     internal var shiftTriggeredByAutoCap: Boolean = false
     internal var currentWordStartedWithAutoShift: Boolean = false
@@ -727,6 +742,8 @@ class NeximeInputMethodService :
         val nextEn = isSubtypeEnglish(newSubtype)
         val nextLanguage = if (nextEn) NeximeInputLanguage.ENGLISH else NeximeInputLanguage.CHINESE
         userPreferredInputLanguage = nextLanguage
+        recentInputLanguages = promoteRecentInputLanguage(recentInputLanguages, nextLanguage, hideJapaneseInput)
+        languageBurstOrder = null
         if (inputMode == NeximeInputMode.NORMAL) {
             if (inputLanguage != nextLanguage) {
                 if (rawInput.isNotEmpty()) {
@@ -751,6 +768,7 @@ class NeximeInputMethodService :
                 }
                 updateAutoShiftState()
             }
+            persistPreferredInputLanguage()
         }
     }
 
@@ -815,6 +833,7 @@ class NeximeInputMethodService :
             // Preserve voice callback while system recognizer dialog is active
         } else {
             voiceAutoResumedProtectedUntilMs = 0L
+            spaceVoiceSession = SpaceVoiceSession.NONE
             if (::voiceController.isInitialized) {
                 voiceController.cancelAndReset(resetLanguageOverride = true)
             }
@@ -962,6 +981,7 @@ class NeximeInputMethodService :
             // Preserve voice callback while system recognizer dialog is active
         } else {
             voiceAutoResumedProtectedUntilMs = 0L
+            spaceVoiceSession = SpaceVoiceSession.NONE
             if (::voiceController.isInitialized) {
                 voiceController.cancelAndReset(resetLanguageOverride = true)
             }

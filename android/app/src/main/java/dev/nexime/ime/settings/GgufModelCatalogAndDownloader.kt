@@ -40,12 +40,12 @@ internal data class InstalledGgufModel(
     fun displayTitle(lang: NeximeUiLang): String {
         val preset = presetId?.let { id -> GgufModelCatalog.PRESETS.firstOrNull { it.id == id } }
         if (preset != null) return preset.title(lang)
-        if (fileName == GgufModelCatalog.LEGACY_MAIN_FILE_NAME) {
+        if (fileName == GgufModelCatalog.BUNDLED_V2_FILE_NAME) {
             return NeximeUiLocale.tr(
                 lang,
-                "Qwen3-0.6B 通用主模型 (默认)",
-                "Qwen3-0.6B General Model (Default)",
-                "Qwen3-0.6B 汎用メインモデル (既定)"
+                "Qwen3-0.6B v2 通用主模型 (内置)",
+                "Qwen3-0.6B v2 General Model (Bundled)",
+                "Qwen3-0.6B v2 汎用メインモデル (内蔵)"
             )
         }
         if (fileName == GgufModelCatalog.LEGACY_CHIBOARD_FILE_NAME) {
@@ -68,6 +68,7 @@ internal data class GgufInventorySnapshot(
 
 internal object GgufModelCatalog {
     const val CDN_BASE_URL = "https://file.koi.ci/d/cdn"
+    const val BUNDLED_V2_FILE_NAME = "nexime-bundled-pinyin-v2-q4_k_m.gguf"
     const val LEGACY_MAIN_FILE_NAME = "qwen3_pinyin_0.6b_q4_k_m.gguf"
     const val LEGACY_CHIBOARD_FILE_NAME = "qwen3_chiboard_0.6b_q4_k_m.gguf"
 
@@ -138,11 +139,8 @@ internal object GgufModelCatalog {
                 GgufModelSlot.CHIBOARD -> LEGACY_CHIBOARD_FILE_NAME
             }
         }
-        return if (cleaned.endsWith(".gguf", ignoreCase = true)) {
-            cleaned
-        } else {
-            "$cleaned.gguf"
-        }
+        val fileName = if (cleaned.endsWith(".gguf", ignoreCase = true)) cleaned else "$cleaned.gguf"
+        return if (fileName.equals(BUNDLED_V2_FILE_NAME, ignoreCase = true)) "imported-$fileName" else fileName
     }
 
     fun isValidGgufFile(file: File): Boolean {
@@ -160,6 +158,10 @@ internal object GgufModelCatalog {
             if (isValidGgufFile(preferred)) {
                 return preferred
             }
+        }
+        if (slot == GgufModelSlot.PINYIN_MAIN) {
+            val bundled = File(modelsDir, BUNDLED_V2_FILE_NAME)
+            if (isValidGgufFile(bundled)) return bundled
         }
         val presetCandidates = PRESETS
             .filter { it.slot == slot }
@@ -208,7 +210,8 @@ internal object GgufModelCatalog {
                 slot = slot,
                 sizeMb = (f.length() / (1024L * 1024L)).toInt(),
                 presetId = matchedPreset?.id,
-                isLegacyBundled = f.name == LEGACY_MAIN_FILE_NAME || f.name == LEGACY_CHIBOARD_FILE_NAME,
+                isLegacyBundled = f.name == BUNDLED_V2_FILE_NAME ||
+                    f.name == LEGACY_MAIN_FILE_NAME || f.name == LEGACY_CHIBOARD_FILE_NAME,
                 isSelectedForSlot = selectedForSlot
             )
         }.sortedWith(

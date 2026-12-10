@@ -106,8 +106,8 @@ class CloudSuggestionAndPlaceNamesTest {
             limit = 8
         )
 
-        // "deepseekchat" is skipped (mid-word ASCII letter continuation), "R1"/"r1" deduplicated
-        assertEquals(listOf("网页版", "R1", "api"), cands.map { it.text })
+        // "deepseekchat" stays dropped (glued mid-token on a long stem). "app" and "wiki" are gold tails.
+        assertEquals(listOf("网页版", "R1", "app", "wiki", "api"), cands.map { it.text })
     }
 
     // ==================== 2. Google & Bing Suggest Associations ====================
@@ -135,7 +135,7 @@ class CloudSuggestionAndPlaceNamesTest {
             isEnglish = true,
             limit = 6
         )
-        assertEquals(listOf("intelligence", "flowers"), enCands.map { it.text })
+        assertEquals(listOf("intelligence", "wiki", "flowers"), enCands.map { it.text })
     }
 
     @Test
@@ -178,7 +178,7 @@ class CloudSuggestionAndPlaceNamesTest {
             isEnglish = true,
             limit = 6
         )
-        assertEquals(listOf("learning", "vision"), enCands.map { it.text })
+        assertEquals(listOf("learning", "vision", "wiki"), enCands.map { it.text })
     }
 
     // ==================== 3. Cloud Pinyin Parsers ====================

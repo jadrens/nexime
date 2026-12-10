@@ -109,6 +109,9 @@ import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_ONE_HANDED_MODE
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_PLUGIN_EPOCH
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_RECENT_LATEX_IDS
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_RESPECT_NAV_BAR_INSET
+import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_HIDE_JAPANESE
+import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_INPUT_LANGUAGE
+import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_RECENT_INPUT_LANGUAGES
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_SCHEMA_ID
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_SHOW_NUMBER_ROW
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_SHOW_SHUANGPIN_HINTS
@@ -242,11 +245,16 @@ internal fun NeximeInputMethodService.applySelectedSchemaId(requestedSchemaId: S
             .apply()
     }
     schemaId = nextSchema
-    if ((englishMode || japaneseMode) && isT9CapableInputMode(inputMode)) {
+    if (inputMode == NeximeInputMode.NORMAL && (englishMode || japaneseMode)) {
         inputLanguage = NeximeInputLanguage.CHINESE
-        if (inputMode == NeximeInputMode.NORMAL) {
-            userPreferredInputLanguage = NeximeInputLanguage.CHINESE
-        }
+        userPreferredInputLanguage = NeximeInputLanguage.CHINESE
+        recentInputLanguages = promoteRecentInputLanguage(
+            recentInputLanguages,
+            NeximeInputLanguage.CHINESE,
+            hideJapaneseInput
+        )
+        languageBurstOrder = null
+        persistPreferredInputLanguage()
     }
     val schemaDef = ShuangpinDecoder.getSchema(nextSchema)
     currentLayer = when {
@@ -263,6 +271,77 @@ internal fun NeximeInputMethodService.applySelectedSchemaId(requestedSchemaId: S
     overlayPanel = NeximeOverlayPanel.NONE
     clearPendingInputBarrier()
     clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+}
+
+internal fun NeximeInputMethodService.persistPreferredInputLanguage(includeLanguage: Boolean = inputMode == NeximeInputMode.NORMAL) {
+    if (!isPrefsInitialized) return
+    val editor = prefs.edit()
+    var changed = false
+    if (prefs.getBoolean(PREF_HIDE_JAPANESE, false) != hideJapaneseInput) {
+        editor.putBoolean(PREF_HIDE_JAPANESE, hideJapaneseInput)
+        changed = true
+    }
+    if (includeLanguage) {
+        val languageId = userPreferredInputLanguage.id
+        val recentEncoded = encodeRecentInputLanguages(recentInputLanguages)
+        if (prefs.getString(PREF_INPUT_LANGUAGE, null) != languageId) {
+            editor.putString(PREF_INPUT_LANGUAGE, languageId)
+            changed = true
+        }
+        if (prefs.getString(PREF_RECENT_INPUT_LANGUAGES, null) != recentEncoded) {
+            editor.putString(PREF_RECENT_INPUT_LANGUAGES, recentEncoded)
+            changed = true
+        }
+    }
+    if (changed) editor.apply()
+}
+
+internal fun NeximeInputMethodService.syncPersistedInputLanguage(sp: SharedPreferences) {
+    val nextHide = sp.getBoolean(PREF_HIDE_JAPANESE, false)
+    if (nextHide != hideJapaneseInput) {
+        languageBurstOrder = null
+    }
+    hideJapaneseInput = nextHide
+    val decoded = decodeRecentInputLanguages(sp.getString(PREF_RECENT_INPUT_LANGUAGES, null), nextHide)
+    recentInputLanguages = decoded
+    val saved = parseInputLanguageId(sp.getString(PREF_INPUT_LANGUAGE, null))
+    val preferred = coerceVisibleInputLanguage(saved ?: userPreferredInputLanguage, decoded, nextHide)
+    userPreferredInputLanguage = preferred
+    val storedRecent = sp.getString(PREF_RECENT_INPUT_LANGUAGES, null)
+    val recentDirty = storedRecent != null && storedRecent != encodeRecentInputLanguages(decoded)
+    val languageDirty = saved != null && saved != preferred
+    if (recentDirty || languageDirty) {
+        persistPreferredInputLanguage(includeLanguage = true)
+    }
+    val currentDisabled = inputLanguage !in decoded
+    val shouldApply = inputMode == NeximeInputMode.NORMAL &&
+        inputLanguage != preferred &&
+        (saved != null || currentDisabled)
+    if (!shouldApply) return
+    languageBurstOrder = null
+    if (rawInput.isNotEmpty()) {
+        commitRawBuffer()
+    } else {
+        clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+    }
+    inputLanguage = preferred
+    shiftState = NeximeShiftState.OFF
+    shiftTriggeredByAutoCap = false
+    lastShiftTapElapsedMs = 0L
+    if (currentLayer != NeximeLayer.DIGIT) {
+        currentLayer = if (
+            usesChineseT9(preferred, inputMode, NeximeLayer.PRIME, ShuangpinDecoder.getSchema(schemaId).type)
+        ) {
+            NeximeLayer.T9
+        } else if (currentLayer == NeximeLayer.T9) {
+            NeximeLayer.PRIME
+        } else {
+            currentLayer
+        }
+    }
+    if (saved == null) {
+        persistPreferredInputLanguage()
+    }
 }
 
 internal fun NeximeInputMethodService.recordRecentEmoji(emoji: String) {
@@ -453,16 +532,14 @@ internal fun NeximeInputMethodService.initializeStorageBackedComponents(storageC
                 }
             }
         }
-        initNativeEngineAsync(storageCtx)
-        // If this APK bundles Qwen3-0.6B GGUF inside assets/models/, extract asynchronously on IO thread
-        NeximeAssetInstaller.ensureBundledGgufExtractedAsync(applicationContext) { extracted ->
-            if (extracted) {
-                mainScope.launch {
-                    if (isEngineBridgeInitialized && !engineBridge.isInitialized) {
-                        initNativeEngineAsync(activeStorageContext())
-                    }
-                }
+        if (NeximeAssetInstaller.hasBundledGgufAsset(storageCtx) &&
+            !NeximeAssetInstaller.isBundledGgufCurrent(storageCtx)
+        ) {
+            NeximeAssetInstaller.ensureBundledGgufExtractedAsync(storageCtx) {
+                mainScope.launch { initNativeEngineAsync(activeStorageContext()) }
             }
+        } else {
+            initNativeEngineAsync(storageCtx)
         }
     }
 }
@@ -509,6 +586,7 @@ internal fun NeximeInputMethodService.performServiceOnCreate() {
         context = this,
         onStateChanged = { next ->
             voiceState = next
+            updateSpaceVoiceSession(next.status)
         },
         onCommitTranscript = { transcript, langTag ->
             commitVoiceTranscript(transcript, langTag)
@@ -522,26 +600,7 @@ internal fun NeximeInputMethodService.performServiceOnCreate() {
         onSystemPromptStarted = {
             voiceSystemPromptProtectedUntilMs = SystemClock.elapsedRealtime() + 60_000L
         },
-        onPartialComposingText = { partial ->
-            val ic = currentInputConnection
-            if (ic != null && !inlineTranslateActive) {
-                runCatching {
-                    if (partial.isNotEmpty()) {
-                        markOwnEditorMutation()
-                        ic.setComposingText(partial, 1)
-                    } else {
-                        try {
-                            ic.beginBatchEdit()
-                            markOwnEditorMutation()
-                            ic.setComposingText("", 1)
-                            ic.finishComposingText()
-                        } finally {
-                            runCatching { ic.endBatchEdit() }
-                        }
-                    }
-                }
-            }
-        }
+        onPartialComposingText = { updateVoiceEditorComposing(it) }
     )
     voiceController.setContinuousMode(voiceContinuousMode)
     voiceController.updateAsrConfig(voiceAsrConfig)
@@ -832,6 +891,8 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
         llmApiKey = llmSuggestApiKey
     )
 
+    syncPersistedInputLanguage(sp)
+
     if (isVoiceControllerInitialized) {
         voiceController.setContinuousMode(voiceContinuousMode)
         voiceController.updateAsrConfig(voiceAsrConfig)
@@ -1024,17 +1085,36 @@ internal fun NeximeInputMethodService.applyEditorInfoState(info: EditorInfo?, re
     allowAutoCapFlag = profile.allowAutoCap
     allowAutocorrectFlag = profile.allowAutocorrect
 
+    val visiblePreferred = coerceVisibleInputLanguage(
+        userPreferredInputLanguage,
+        recentInputLanguages,
+        hideJapaneseInput
+    )
+    if (visiblePreferred != userPreferredInputLanguage) {
+        userPreferredInputLanguage = visiblePreferred
+        recentInputLanguages = promoteRecentInputLanguage(
+            recentInputLanguages,
+            visiblePreferred,
+            hideJapaneseInput
+        )
+        languageBurstOrder = null
+        persistPreferredInputLanguage(includeLanguage = true)
+    }
     inputLanguage = resolveEditorInputLanguage(detectedMode, userPreferredInputLanguage)
 
-    val activeSchemaType = ShuangpinDecoder.getSchema(schemaId).type
-    currentLayer = when {
-        profile.startInDigitLayer -> NeximeLayer.DIGIT
-        usesChineseT9(inputLanguage, detectedMode, NeximeLayer.PRIME, activeSchemaType) ->
-            NeximeLayer.T9
-        else -> NeximeLayer.PRIME
+    val protectedVoice = !isPrivacyHardened && isVoiceLifecycleProtected()
+    val restartingVoice = !isPrivacyHardened && restarting &&
+        (overlayPanel == NeximeOverlayPanel.VOICE || spaceVoiceSession != SpaceVoiceSession.NONE)
+    if (!restartingVoice) {
+        val activeSchemaType = ShuangpinDecoder.getSchema(schemaId).type
+        currentLayer = when {
+            profile.startInDigitLayer -> NeximeLayer.DIGIT
+            usesChineseT9(inputLanguage, detectedMode, NeximeLayer.PRIME, activeSchemaType) ->
+                NeximeLayer.T9
+            else -> NeximeLayer.PRIME
+        }
     }
-
-    val preserveVoicePanel = !isPrivacyHardened && isVoiceLifecycleProtected()
+    val preserveVoicePanel = protectedVoice || (restartingVoice && overlayPanel == NeximeOverlayPanel.VOICE)
     if (isPrivacyHardened) {
         pendingVoiceResumeUntilMs = 0L
         voiceAutoResumedProtectedUntilMs = 0L
@@ -1073,7 +1153,8 @@ internal fun NeximeInputMethodService.applyEditorInfoState(info: EditorInfo?, re
         if (isPrivacyHardened) {
             voiceController.clearRetryableAudio()
         }
-        if (!preserveVoicePanel) {
+        if (!protectedVoice && !restartingVoice) {
+            spaceVoiceSession = SpaceVoiceSession.NONE
             voiceController.cancelAndReset(resetLanguageOverride = true)
         }
         voiceController.setContinuousMode(voiceContinuousMode)
@@ -1085,7 +1166,7 @@ internal fun NeximeInputMethodService.applyEditorInfoState(info: EditorInfo?, re
             englishMode = englishMode
         )
     }
-    lastVoiceCommittedExact = ""
+    if (!protectedVoice && !restartingVoice) lastVoiceCommittedExact = ""
 
     editorAction = when (profile.editorAction) {
         "SEARCH" -> NeximeEditorAction.SEARCH

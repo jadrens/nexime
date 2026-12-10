@@ -739,8 +739,8 @@ internal fun AndroidVoiceInputController.launchSystemActivityRecognizer(
 
     val launched = VoiceSystemRecognizerActivity.launchSystemRecognizer(context, resolvedLang) { matches, cancelled ->
         runOnMain {
-            awaitingSystemPrompt = false
             if (destroyed || sessionId != activeSessionId) return@runOnMain
+            awaitingSystemPrompt = false
             activeSessionId = 0L
             val (_, alts) = VoiceInputLogic.extractPrimaryAndAlternatives(matches, resolvedLang)
             val rawPrimary = matches?.firstOrNull {
@@ -873,7 +873,7 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
         },
         onRecordingReady = {
             runOnMain {
-                if (destroyed || sessionId != activeSessionId) return@runOnMain
+                if (destroyed || sessionId != activeSessionId || currentState.status != VoiceStatus.LISTENING) return@runOnMain
                 emitState(
                     currentState.copy(
                         status = VoiceStatus.LISTENING,
@@ -908,6 +908,7 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
         onComplete = { result ->
             runOnMain {
                 if (destroyed || sessionId != activeSessionId) return@runOnMain
+                cancelProcessingWatchdog()
                 activeSessionId = 0L
                 activeUsingCustomApi = false
                 val commitPreview = VoiceInputLogic.prepareCommitText(result.text, "", resolvedLang)
@@ -959,6 +960,7 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
         override fun onReadyForSpeech(params: Bundle?) {
             if (destroyed || sessionId != activeSessionId) return
             cancelReadyWatchdog()
+            if (currentState.status != VoiceStatus.LISTENING) return
             if (latestRmsLevel < 0.1f) {
                 updateLiveRms(0.1f)
             }
@@ -992,12 +994,14 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
             cancelReadyWatchdog()
             if (currentState.status == VoiceStatus.LISTENING) {
                 emitState(currentState.copy(status = VoiceStatus.PROCESSING, rmsLevel = 0f))
+                scheduleProcessingWatchdog()
             }
         }
 
         override fun onError(error: Int) {
             if (destroyed || sessionId != activeSessionId) return
             cancelReadyWatchdog()
+            cancelProcessingWatchdog()
             val mapped = VoiceInputLogic.mapErrorCodeToHint(error)
             val actuallyHasRecordAudio = VoicePermissionActivity.hasAudioPermission(context)
             val isBackendRejectionOrNetworkFailure = error in setOf(
@@ -1037,17 +1041,16 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
                 }
             }
 
-            // If ERROR_NO_MATCH fires after we already received useful partial text, commit the partial cleanly!
-            val salvagedPartial = if (error == SpeechRecognizer.ERROR_NO_MATCH) {
+            // System recognizers may end a live transcript with a timeout or network error.
+            val salvagedPartial = if (isImeVisible()) {
                 VoiceInputLogic.sanitizeTranscript(currentState.partialText, languageTag)
             } else {
                 ""
             }
 
             cancelPendingContinuousRestart()
-            clearPartialComposingIfNeeded()
-            destroyRecognizerLocked()
             activeSessionId = 0L
+            destroyRecognizerLocked()
 
             if (salvagedPartial.isNotEmpty()) {
                 emitState(
@@ -1061,10 +1064,11 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
                         errorHint = null
                     )
                 )
-                onCommitTranscript(salvagedPartial, languageTag)
+                commitRecognizedTranscript(salvagedPartial, languageTag)
                 return
             }
 
+            clearPartialComposingIfNeeded()
             // Distinguish missing RECORD_AUDIO permission vs OEM RecognitionService rejecting 3rd-party callers!
             val missingMicPerm = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && !actuallyHasRecordAudio
             val refinedHint = when {
@@ -1091,6 +1095,7 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
         override fun onResults(results: Bundle?) {
             if (destroyed || sessionId != activeSessionId) return
             cancelReadyWatchdog()
+            cancelProcessingWatchdog()
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
             val (_, alts) = VoiceInputLogic.extractPrimaryAndAlternatives(matches, languageTag)
             val rawPrimary = matches?.firstOrNull {
@@ -1099,9 +1104,8 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
             val rawToCommit = rawPrimary.ifEmpty { currentState.partialText }
             val finalPreview = VoiceInputLogic.prepareCommitText(rawToCommit, "", languageTag)
 
-            clearPartialComposingIfNeeded()
-            destroyRecognizerLocked()
             activeSessionId = 0L
+            destroyRecognizerLocked()
 
             if (finalPreview.isNotEmpty()) {
                 emitState(
@@ -1116,11 +1120,12 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
                         statusDetail = ""
                     )
                 )
-                onCommitTranscript(rawToCommit, languageTag)
+                commitRecognizedTranscript(rawToCommit, languageTag)
                 // Continuous dictation: automatically resume listening after a 180ms breather
                 // unless the user tapped Stop or the IME was hidden.
                 scheduleContinuousRestartIfEligible(isImeVisible)
             } else {
+                clearPartialComposingIfNeeded()
                 cancelPendingContinuousRestart()
                 emitState(
                     currentState.copy(

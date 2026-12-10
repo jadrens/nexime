@@ -72,6 +72,21 @@ class GgufModelCatalogTest {
     }
 
     @Test
+    fun bundledV2IsDefaultAndExplicitLegacyModelStillWins() {
+        val dir = tempFolder.newFolder("models_bundled")
+        val bundled = createDummyGguf(dir, GgufModelCatalog.BUNDLED_V2_FILE_NAME)
+        val legacy = createDummyGguf(dir, GgufModelCatalog.LEGACY_MAIN_FILE_NAME)
+        createDummyGguf(dir, GgufModelCatalog.PRESETS.first().targetFileName)
+
+        assertEquals(bundled, GgufModelCatalog.resolveEffectiveModelFile(dir, GgufModelSlot.PINYIN_MAIN, null))
+        assertEquals(legacy, GgufModelCatalog.resolveEffectiveModelFile(dir, GgufModelSlot.PINYIN_MAIN, legacy.name))
+        assertEquals(
+            "imported-${bundled.name}",
+            GgufModelCatalog.sanitizeGgufFileName(bundled.name, GgufModelSlot.PINYIN_MAIN)
+        )
+    }
+
+    @Test
     fun sanitizeGgufFileName_preservesReadableNameAndBlocksTraversal() {
         assertEquals(
             "my_custom_qwen.gguf",

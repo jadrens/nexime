@@ -563,9 +563,6 @@ class SettingsActivity : ComponentActivity() {
                             progressActive.set(false)
                             val lang = NeximeUiLocale.currentLang(selfActivity)
                             if (ok) {
-                                if (!isChiboardGguf) {
-                                    NeximeAssetInstaller.markCustomGgufImported(selfActivity)
-                                }
                                 val nextEpoch = prefs.getLongCompat(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
                                 prefs.edit()
                                     .putString(

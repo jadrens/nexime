@@ -623,6 +623,7 @@ internal fun NeximeInputMethodService.commitCandidate(cand: RichCandidate) {
 
     // English Autocomplete & Next-Word Association commit (`cand.text + " "` -> next-word suggestions)
     if (isEnglishAutocompleteActive) {
+        recordAcceptedCloudCandidateIfEligible(cand)
         val isStandalonePunct = cand.source == "smart_punct" || commitText in LlmNextWordEngine.ALLOWED_STANDALONE_PUNCT
         if (isStandalonePunct && rawInput.isEmpty()) {
             clearEnglishAutocorrectUndo()
@@ -789,7 +790,34 @@ internal fun NeximeInputMethodService.commitCandidate(cand: RichCandidate) {
 
     val isUtilityOutput = isSmartVModeSource(cand.source) || cand.source == "rime_tool" || cand.source.startsWith("plugin")
     recordPhoneticCommitIfEligible(cand, commitText)
+    recordAcceptedCloudCandidateIfEligible(cand)
     commitFinalText(commitText, isUtilityTool = isUtilityOutput)
+}
+
+internal fun NeximeInputMethodService.recordAcceptedCloudCandidateIfEligible(cand: RichCandidate) {
+    val previous = if (englishMode || isEnglishAutocompleteActive) lastEnglishWord else lastCommittedChineseWord
+    val key = cloudAcceptanceMemoryKey(
+        source = cand.source,
+        cleanPinyin = publishedExpanded.cleanPinyin.ifBlank { currentExpanded.cleanPinyin },
+        rawInput = rawInput,
+        previousWord = previous
+    ) ?: return
+    if (cand.source == "cloud_pinyin") {
+        val syllables = cand.matchedSyllables?.takeIf { it.isNotEmpty() }
+            ?: (if (publishedExpanded.syllables.isNotEmpty()) publishedExpanded else currentExpanded).syllables
+        cloudSuggestionEngine.recordAcceptedCloudReading(
+            key = key,
+            text = cand.text,
+            syllables = syllables,
+            privacyHardened = isPrivacyHardened
+        )
+    } else {
+        cloudSuggestionEngine.recordAcceptedCloudCandidate(
+            key = key,
+            text = cand.text,
+            privacyHardened = isPrivacyHardened
+        )
+    }
 }
 
 internal fun NeximeInputMethodService.commitFinalText(text: String, isUtilityTool: Boolean = false) {

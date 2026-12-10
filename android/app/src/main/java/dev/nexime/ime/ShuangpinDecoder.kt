@@ -441,6 +441,19 @@ object ShuangpinDecoder {
         return segmentQuanpinChunkWithSpans(chunk, 0).map { it.syllable }
     }
 
+    /**
+     * Quanpin segmentation that accepts only real syllables covering the whole key.
+     * Fallback 1-letter scraps and bare initials are not pinyin, so a short Wubi code stays null.
+     */
+    fun fullySegmentedQuanpin(rawLetters: String): List<String>? {
+        val letters = rawLetters.trim().lowercase(Locale.ROOT).filter { it in 'a'..'z' }
+        if (letters.isEmpty()) return null
+        val parts = segmentQuanpinChunk(letters)
+        if (parts.isEmpty() || parts.joinToString("") != letters) return null
+        if (parts.any { it !in validSyllables && it != "lue" && it != "nue" }) return null
+        return parts
+    }
+
     private fun segmentQuanpinChunkWithSpans(chunk: String, baseOffset: Int): List<SyllableSpan> {
         val s = normalizeQuanpinText(chunk)
         val n = s.length

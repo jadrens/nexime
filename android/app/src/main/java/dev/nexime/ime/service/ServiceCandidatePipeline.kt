@@ -862,6 +862,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                     highlightedIndex = 0
                     publishedComposeGen = gen
                     publishedExpanded = wubiExpanded
+                    scheduleCloudPinyinIfEligible(gen, wubiExpanded, rawSnapshot)
                     drainPendingInputQueue(gen)
                 }
             } catch (ce: CancellationException) {
@@ -881,6 +882,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                         highlightedIndex = 0
                         publishedComposeGen = gen
                         publishedExpanded = wubiExpanded
+                        scheduleCloudPinyinIfEligible(gen, wubiExpanded, rawSnapshot)
                         drainPendingInputQueue(gen)
                     }
                 }

@@ -1,5 +1,8 @@
 package dev.nexime.ime
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -620,6 +624,20 @@ private fun NeximeCandidatePrimaryRow(
                     key = { index, cand -> "${index}_${cand.text}" }
                 ) { index, cand ->
                     val isHighlighted = index == state.highlightedIndex && state.rawInput.isNotEmpty()
+                    val highlightBg by animateColorAsState(
+                        targetValue = if (isHighlighted) {
+                            colors.candidateHighlightText.copy(alpha = 0.13f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                        label = "candidateHighlightBg"
+                    )
+                    val highlightFg by animateColorAsState(
+                        targetValue = if (isHighlighted) colors.candidateHighlightText else colors.candidateText,
+                        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                        label = "candidateHighlightFg"
+                    )
                     val displayLabel = cand.displayText ?: cand.text
                     val labelCpCount = displayLabel.codePointCount(0, displayLabel.length)
                     val swatchColor = parseColorHexOrNull(cand.rich?.colorHex)
@@ -642,13 +660,7 @@ private fun NeximeCandidatePrimaryRow(
                                 )
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isHighlighted) {
-                                        colors.candidateHighlightText.copy(alpha = 0.13f)
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                )
+                                .background(highlightBg)
                                 .combinedClickable(
                                     onClick = {
                                         callbacks.onKeyPressHaptic()
@@ -686,7 +698,7 @@ private fun NeximeCandidatePrimaryRow(
 
                                 Text(
                                     text = displayLabel,
-                                    color = if (isHighlighted) colors.candidateHighlightText else colors.candidateText,
+                                    color = highlightFg,
                                     fontSize = candFontSp,
                                     fontWeight = if (isHighlighted) FontWeight.SemiBold else FontWeight.Normal,
                                     style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),

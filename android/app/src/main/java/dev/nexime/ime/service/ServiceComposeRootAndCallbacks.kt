@@ -199,6 +199,8 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 asyncCloudLoading = asyncCloudLoading,
                 asyncLlmLoading = asyncLlmLoading,
                 recentLatexIds = recentLatexIds,
+                hideJapaneseInput = hideJapaneseInput,
+                recentInputLanguages = recentInputLanguages,
                 latexReturnChipVisible = latexReturnChipVisible,
                 hasPartialMediaPermissionOnly = hasPartialMediaPermissionOnly,
                 activeLatexCategory = activeLatexCategory,
@@ -215,6 +217,63 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
             )
         }
     }
+}
+
+internal fun NeximeInputMethodService.applyInputLanguage(
+    language: NeximeInputLanguage,
+    recordRecent: Boolean
+) {
+    val visible = coerceVisibleInputLanguage(language, recentInputLanguages, hideJapaneseInput)
+    if (recordRecent) {
+        recentInputLanguages = promoteRecentInputLanguage(recentInputLanguages, visible, hideJapaneseInput)
+    }
+    forgetConfirmWord = null
+    clearUndoChip()
+    clearEnglishAutocorrectUndo()
+    pendingSpaceUndo = null
+    dismissNextWordPredictions()
+    clearPendingInputBarrier()
+    if (rawInput.isNotEmpty()) {
+        val visibleText = if (japaneseMode) JapaneseRomajiEngine.convertRomajiToKana(rawInput).preedit else rawInput
+        commitRawBuffer(visibleText)
+    } else {
+        clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+    }
+    lastEnglishWord = ""
+    lastCommittedChineseWord = ""
+    lastCommitWasAutoSpace = false
+    inputLanguage = visible
+    if (visible == NeximeInputLanguage.JAPANESE) {
+        val appCtx = applicationContext
+        mainScope.launch(lexiconQueryDispatcher) {
+            JapaneseRomajiEngine.ensureDictionaryLoaded(appCtx)
+        }
+    }
+    if (inputMode == NeximeInputMode.NORMAL) {
+        userPreferredInputLanguage = visible
+        persistPreferredInputLanguage()
+    }
+    if (isVoiceControllerInitialized) {
+        voiceController.updateConfiguration(
+            voiceLangMode = voiceLanguageMode,
+            preferOnDevice = voicePreferOnDevice,
+            englishMode = visible == NeximeInputLanguage.ENGLISH
+        )
+    }
+    shiftState = NeximeShiftState.OFF
+    shiftTriggeredByAutoCap = false
+    lastShiftTapElapsedMs = 0L
+    moreCandidatesExpanded = false
+    singleCharFilter = false
+    singleCharToneFilter = 0
+    candidateLengthFilter = 0
+    overlayPanel = NeximeOverlayPanel.NONE
+    currentLayer = if (usesChineseT9(visible, inputMode, NeximeLayer.PRIME, ShuangpinDecoder.getSchema(schemaId).type)) {
+        NeximeLayer.T9
+    } else {
+        NeximeLayer.PRIME
+    }
+    updateAutoShiftState()
 }
 
 internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardCallbacks = object : NeximeKeyboardCallbacks {
@@ -569,60 +628,47 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     }
 
     override fun onToggleLanguage() {
-        onSelectInputLanguage(inputLanguage.next())
+        if (inputMode != NeximeInputMode.NORMAL) return
+        val step = toggleInputLanguage(
+            current = inputLanguage,
+            recent = recentInputLanguages,
+            hideJapanese = hideJapaneseInput,
+            burstOrder = languageBurstOrder,
+            lastToggleElapsedMs = lastLanguageToggleElapsedMs,
+            nowMs = SystemClock.elapsedRealtime()
+        )
+        languageBurstOrder = step.burstOrder
+        lastLanguageToggleElapsedMs = step.lastToggleElapsedMs
+        recentInputLanguages = step.recent
+        applyInputLanguage(step.next, recordRecent = false)
     }
 
     override fun onSelectInputLanguage(language: NeximeInputLanguage) {
+        if (inputMode != NeximeInputMode.NORMAL) return
         if (overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS && inputLanguage == language) {
             onSetOverlayPanel(NeximeOverlayPanel.NONE)
             return
         }
-        forgetConfirmWord = null
-        clearUndoChip()
-        clearEnglishAutocorrectUndo()
-        pendingSpaceUndo = null
-        dismissNextWordPredictions()
-        clearPendingInputBarrier()
-        if (rawInput.isNotEmpty()) {
-            val visibleText = if (japaneseMode) JapaneseRomajiEngine.convertRomajiToKana(rawInput).preedit else rawInput
-            commitRawBuffer(visibleText)
-        } else {
-            clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
+        languageBurstOrder = null
+        applyInputLanguage(language, recordRecent = true)
+    }
+
+    override fun onSetHideJapaneseInput(hide: Boolean) {
+        if (hide == hideJapaneseInput) return
+        hideJapaneseInput = hide
+        recentInputLanguages = normalizeRecentInputLanguages(recentInputLanguages, hide)
+        languageBurstOrder = null
+        if (hide && userPreferredInputLanguage == NeximeInputLanguage.JAPANESE) {
+            userPreferredInputLanguage = recentInputLanguages.first()
         }
-        lastEnglishWord = ""
-        lastCommittedChineseWord = ""
-        lastCommitWasAutoSpace = false
-        val nextEnglish = language == NeximeInputLanguage.ENGLISH
-        inputLanguage = language
-        if (language == NeximeInputLanguage.JAPANESE) {
-            val appCtx = applicationContext
-            mainScope.launch(lexiconQueryDispatcher) {
-                JapaneseRomajiEngine.ensureDictionaryLoaded(appCtx)
-            }
+        if (hide && inputLanguage == NeximeInputLanguage.JAPANESE && inputMode == NeximeInputMode.NORMAL) {
+            applyInputLanguage(recentInputLanguages.first(), recordRecent = true)
+            return
         }
-        if (inputMode == NeximeInputMode.NORMAL) {
-            userPreferredInputLanguage = language
+        if (inputMode != NeximeInputMode.NORMAL) {
+            inputLanguage = NeximeInputLanguage.ENGLISH
         }
-        if (isVoiceControllerInitialized) {
-            voiceController.updateConfiguration(
-                voiceLangMode = voiceLanguageMode,
-                preferOnDevice = voicePreferOnDevice,
-                englishMode = nextEnglish
-            )
-        }
-        shiftState = NeximeShiftState.OFF
-        lastShiftTapElapsedMs = 0L
-        moreCandidatesExpanded = false
-        singleCharFilter = false
-        singleCharToneFilter = 0
-        candidateLengthFilter = 0
-        overlayPanel = NeximeOverlayPanel.NONE
-        currentLayer = if (usesChineseT9(language, inputMode, NeximeLayer.PRIME, ShuangpinDecoder.getSchema(schemaId).type)) {
-            NeximeLayer.T9
-        } else {
-            NeximeLayer.PRIME
-        }
-        updateAutoShiftState()
+        persistPreferredInputLanguage(includeLanguage = true)
     }
 
     override fun onLongPressLanguagePicker() {
@@ -1026,7 +1072,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onBatchPinClipboard(pin: Boolean) = handleCallbackOnBatchPinClipboard(pin)
     override fun onClearUnpinnedClips() = handleCallbackOnClearUnpinnedClips()
     override fun onRequestMediaPermission() = handleCallbackOnRequestMediaPermission()
-    override fun onSpaceVoiceHoldStart() = handleCallbackOnSpaceVoiceHoldStart()
+    override fun onSpaceVoiceHoldStart(): Boolean = handleCallbackOnSpaceVoiceHoldStart()
     override fun onSpaceVoiceHoldStop(cancelled: Boolean) = handleCallbackOnSpaceVoiceHoldStop(cancelled)
     override fun onVoiceMicTap() = handleCallbackOnVoiceMicTap()
     override fun onVoiceToggleListening() = handleCallbackOnVoiceToggleListening()

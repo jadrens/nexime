@@ -3,6 +3,7 @@ package dev.nexime.ime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -865,16 +866,33 @@ fun NeximeQuickSchemasPanel(
                     callbacks.onSelectInputLanguage(NeximeInputLanguage.ENGLISH)
                 }
             )
-            QuickSchemaToggleChip(
-                icon = null,
-                label = "日",
-                active = state.inputLanguage == NeximeInputLanguage.JAPANESE,
-                modifier = Modifier.weight(0.75f),
-                onClick = {
-                    callbacks.onKeyPressHaptic()
-                    callbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE)
-                }
-            )
+            if (state.hideJapaneseInput) {
+                QuickSchemaToggleChip(
+                    icon = null,
+                    label = "显示日语",
+                    active = false,
+                    modifier = Modifier.weight(0.95f),
+                    onClick = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onSetHideJapaneseInput(false)
+                    }
+                )
+            } else {
+                QuickSchemaToggleChip(
+                    icon = null,
+                    label = "日",
+                    active = state.inputLanguage == NeximeInputLanguage.JAPANESE,
+                    modifier = Modifier.weight(0.75f),
+                    onClick = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE)
+                    },
+                    onLongClick = {
+                        callbacks.onKeyPressHaptic()
+                        callbacks.onSetHideJapaneseInput(true)
+                    }
+                )
+            }
             QuickSchemaToggleChip(
                 icon = null,
                 label = "123",
@@ -915,16 +933,22 @@ private fun QuickSchemaToggleChip(
     label: String,
     active: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     val colors = LocalNeximeColors.current
     val tint = if (active) colors.modifierActiveContent else colors.keyLabel
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
     Row(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(50))
             .background(if (active) colors.modifierActiveBg else colors.modifierKeyBg)
-            .clickable(onClick = onClick)
+            .then(clickModifier)
             .padding(horizontal = 5.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
