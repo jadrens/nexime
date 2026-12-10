@@ -38,7 +38,7 @@ class Wave1UserSimulationFixesTest {
     @Test
     fun cleanBuildBundlesOpenCcAndNormalizesCandidateAndCommit() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertTrue(context.assets.list("").orEmpty().any { it == "opencc_compact.tsv" || it == "opencc_compact.tsv.gz" })
+        assertTrue(context.assets.list("dict").orEmpty().any { it == "opencc_compact.tsv" || it == "opencc_compact.tsv.gz" })
         ChineseScriptConverter.ensureInitialized(context)
         for ((input, expected) in listOf("测试" to "測試", "天气" to "天氣", "头发" to "頭髮")) {
             val candidate = RichCandidate(id = input, text = input, score = 188.0, source = "lexicon_exact",

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate compact, 100% OpenCC-equivalent Traditional <-> Simplified (`t2s` & `s2t`)
-conversion tables for Android (`assets/opencc_compact.tsv.gz`), Linux (`packages/core/src/chinese_script_data.json`),
+conversion tables for Android (`assets/dict/opencc_compact.tsv.gz`), Linux (`packages/core/src/chinese_script_data.json`),
 and Windows C++ (`windows/engine/chinese_script_data.inc`).
 
 Source data: BYVoid/OpenCC (Apache License 2.0).
@@ -18,7 +18,7 @@ from pathlib import Path
 import opencc
 
 ROOT = Path(__file__).resolve().parents[1]
-ANDROID_OPENCC_GZ = ROOT / "android/app/src/main/assets/opencc_compact.tsv.gz"
+ANDROID_OPENCC_GZ = ROOT / "android/app/src/main/assets/dict/opencc_compact.tsv.gz"
 CORE_JSON_PATH = ROOT / "packages/core/src/chinese_script_data.json"
 WIN_INC_PATH = ROOT / "windows/engine/chinese_script_data.inc"
 
