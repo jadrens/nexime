@@ -117,17 +117,27 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "schema_select",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "输入方案",
-        keywords = "语言切换 中英 日语 language 输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
+        keywords = "语言切换 中英 日语 隐藏日语 最近使用 language 输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
     ) {
         Gm3SectionCard(title = tr("输入方案", "Input Schema", "入力方式"), icon = NeximeIcons.Globe) {
             Text(
                 text = tr(
-                    "轻点底行的语言键切换中英；长按可选择日语、输入方案或简繁。",
-                    "Tap the language key to switch Chinese and English. Hold it for Japanese, input schemes, or script.",
-                    "言語キーをタップすると中英を切り替え、長押しすると日本語・入力方式・繁簡を選べます。"
+                    "轻点键盘底行的语言键，按最近使用的语言轮换。工具箱「语言与方案」里长按「日」可隐藏日语。",
+                    "Tap the language key to rotate through recently used languages. Long-press 日 in Language & Input to hide Japanese.",
+                    "言語キーで最近使った言語を切り替えます。言語と方式の「日」を長押しすると日本語を隠せます。"
                 ),
                 color = cs.onSurfaceVariant,
                 fontSize = 13.sp
+            )
+            Gm3SwitchRow(
+                title = tr("显示日语", "Show Japanese", "日本語を表示"),
+                subtitle = tr(
+                    "关闭后，语言键只在中文和英文之间按最近使用轮换。",
+                    "When off, the language key rotates through recently used Chinese and English only.",
+                    "オフにすると、言語キーは中国語と英語だけを最近の順で切り替えます。"
+                ),
+                checked = !hideJapaneseInput,
+                onCheckedChange = { shown -> onSetHideJapanese(!shown) }
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 schemaRows.forEach { rowPair ->

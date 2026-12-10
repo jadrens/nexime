@@ -238,9 +238,40 @@ internal fun NeximeInputMethodService.undoVoiceLastUtterance(): Boolean {
     return true
 }
 
+internal fun NeximeInputMethodService.updateVoiceEditorComposing(partial: String) {
+    val ic = currentInputConnection
+    if (partial.isEmpty()) {
+        val previous = voiceEditorComposing
+        voiceEditorComposing = null
+        if (ic != null && previous?.first === ic) {
+            runCatching {
+                ic.beginBatchEdit()
+                try {
+                    markOwnEditorMutation()
+                    ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                } finally {
+                    ic.endBatchEdit()
+                }
+            }
+        }
+    } else if (ic != null && !inlineTranslateActive && !isPrivacyHardened) {
+        markOwnEditorMutation()
+        if (runCatching { ic.setComposingText(partial, 1) }.getOrDefault(false)) {
+            voiceEditorComposing = ic to partial
+        }
+    }
+}
+
 internal fun NeximeInputMethodService.commitVoiceTranscript(transcript: String, languageTag: String) {
     if (transcript.isEmpty()) return
-    if (currentInputConnection == null && !isInlineTranslateCapturing()) {
+    if (spaceVoiceSession == SpaceVoiceSession.HELD) {
+        pendingHoldTranscript = transcript to languageTag
+        return
+    }
+    val ic = currentInputConnection
+    val capturingTranslation = isInlineTranslateCapturing()
+    if (ic == null && !capturingTranslation) {
         // System speech trampoline (VoiceSystemRecognizerActivity) may deliver onActivityResult
         // milliseconds before the underlying EditText finishes onStartInput reconnection.
         pendingDeferredVoiceTranscript = transcript to languageTag
@@ -252,10 +283,13 @@ internal fun NeximeInputMethodService.commitVoiceTranscript(transcript: String, 
     if (rawInput.isNotEmpty()) {
         clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
     }
+    val partial = voiceEditorComposing?.second.orEmpty()
     val before = if (isPrivacyHardened) {
         null
     } else {
-        runCatching { currentInputConnection?.getTextBeforeCursor(4, 0)?.toString() }.getOrNull()
+        runCatching {
+            ic?.getTextBeforeCursor(partial.length + 4, 0)?.toString()?.removeSuffix(partial)?.takeLast(4)
+        }.getOrNull()
     }
     val normTranscript = if (
         !languageTag.startsWith("ja", ignoreCase = true) &&
@@ -268,15 +302,34 @@ internal fun NeximeInputMethodService.commitVoiceTranscript(transcript: String, 
         transcript
     }
     val toCommit = VoiceInputLogic.prepareCommitText(normTranscript, before, languageTag)
-    if (toCommit.isEmpty()) return
+    if (toCommit.isEmpty()) {
+        updateVoiceEditorComposing("")
+        return
+    }
     lastCommittedChineseWord = ""
     lastEnglishWord = ""
     lastCommitWasAutoSpace = false
-    if (isInlineTranslateCapturing()) {
+    if (capturingTranslation) {
+        updateVoiceEditorComposing("")
         appendToInlineTranslateSource(toCommit)
         lastVoiceCommittedExact = ""
     } else {
-        safeCommitText(toCommit, preserveVoiceUndo = true)
+        checkNotNull(ic)
+        markOwnEditorMutation()
+        val committed = runCatching { ic.commitText(toCommit, 1) }.getOrDefault(false)
+        voiceEditorComposing = null
+        if (!committed) {
+            if (isVoiceControllerInitialized) {
+                voiceController.emitState(voiceState.copy(
+                    status = VoiceStatus.ERROR,
+                    partialText = toCommit,
+                    lastCommittedText = lastVoiceCommittedExact,
+                    lastCommittedUtterance = lastVoiceCommittedExact,
+                    errorHint = "输入框未接收语音结果"
+                ))
+            }
+            return
+        }
         appendCommittedContext(toCommit)
         lastVoiceCommittedExact = toCommit
         if (isVoiceControllerInitialized) {
@@ -459,15 +512,33 @@ internal fun NeximeInputMethodService.deriveFallbackAsrConfigFromLlm(
     }?.takeIf { it.isConfigured() }
 }
 
-internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStart() {
-    if (!isVoiceControllerInitialized) return
+internal enum class SpaceVoiceSession { NONE, HELD, FINISHING }
+
+internal fun NeximeInputMethodService.updateSpaceVoiceSession(status: VoiceStatus) {
+    if (spaceVoiceSession == SpaceVoiceSession.NONE) return
+    if (status == VoiceStatus.REQUESTING_PERMISSION && spaceVoiceSession == SpaceVoiceSession.HELD) {
+        return
+    }
+    if (status == VoiceStatus.REQUESTING_PERMISSION ||
+        (spaceVoiceSession == SpaceVoiceSession.FINISHING &&
+            (status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE))
+    ) {
+        spaceVoiceSession = SpaceVoiceSession.NONE
+        if (!isPrivacyHardened) overlayPanel = NeximeOverlayPanel.VOICE
+    } else if (spaceVoiceSession == SpaceVoiceSession.FINISHING && status == VoiceStatus.IDLE) {
+        spaceVoiceSession = SpaceVoiceSession.NONE
+    }
+}
+
+internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStart(): Boolean {
+    if (!isVoiceControllerInitialized || voiceController.isActive() || voiceController.isAwaitingPermission()) return false
     if (isPrivacyHardened) {
         Toast.makeText(
             selfService,
             "密码或无痕模式下已禁用语音输入",
             Toast.LENGTH_SHORT
         ).show()
-        return
+        return false
     }
     if (isPrefsInitialized) {
         reloadPreferences(prefs)
@@ -478,15 +549,48 @@ internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStart() {
     if (rawInput.isNotEmpty()) {
         clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
     }
+    pendingHoldTranscript = null
+    spaceVoiceSession = SpaceVoiceSession.HELD
+    voiceController.setHoldToTalkActive(true)
     voiceController.startListening(isImeVisible = { isInputViewShown && !isPrivacyHardened })
+    return true
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStop(cancelled: Boolean) {
     if (!isVoiceControllerInitialized) return
+    if (voiceController.isAwaitingPermission()) {
+        pendingHoldTranscript = null
+        spaceVoiceSession = SpaceVoiceSession.NONE
+        voiceController.setHoldToTalkActive(false)
+        voiceController.cancelAndReset(resetLanguageOverride = false)
+        if (!isPrivacyHardened) overlayPanel = NeximeOverlayPanel.VOICE
+        return
+    }
+    if (spaceVoiceSession != SpaceVoiceSession.HELD) return
+    if (voiceController.isAwaitingSystemPrompt()) {
+        spaceVoiceSession = SpaceVoiceSession.NONE
+        voiceController.setHoldToTalkActive(false)
+        if (cancelled) {
+            pendingHoldTranscript = null
+            voiceController.cancelAndReset(resetLanguageOverride = false)
+        }
+        return
+    }
     if (cancelled) {
+        pendingHoldTranscript = null
+        spaceVoiceSession = SpaceVoiceSession.NONE
+        voiceController.setHoldToTalkActive(false)
         voiceController.cancelAndReset(resetLanguageOverride = false)
     } else {
+        spaceVoiceSession = SpaceVoiceSession.FINISHING
+        voiceController.setHoldToTalkActive(false)
+        val deferred = pendingHoldTranscript
+        pendingHoldTranscript = null
+        if (deferred != null) {
+            commitVoiceTranscript(deferred.first, deferred.second)
+        }
         voiceController.stopListening()
+        updateSpaceVoiceSession(voiceState.status)
     }
 }
 

@@ -284,6 +284,7 @@ internal fun NeximeCommaQuickActionKey(
                     if (longPressActive) {
                         Row(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.popupBg)
@@ -316,6 +317,7 @@ internal fun NeximeCommaQuickActionKey(
                         val bubbleText = if (isAccent) flickUpSymbol.orEmpty() else primaryChar.toString()
                         Box(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .widthIn(min = 46.dp)
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -568,6 +570,7 @@ internal fun NeximePeriodPopupKey(
                     if (longPressActive) {
                         Row(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.popupBg)
@@ -602,6 +605,7 @@ internal fun NeximePeriodPopupKey(
                         val bubbleText = if (isAccent) flickUpSymbol.orEmpty() else primaryText
                         Box(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .widthIn(min = 46.dp)
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -917,6 +921,7 @@ internal fun NeximeTypingKey(
                         }
                         Row(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.popupBg)
@@ -958,6 +963,7 @@ internal fun NeximeTypingKey(
                         val isMultiCodePoint = activePreview.codePointCount(0, activePreview.length) > 1
                         Box(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .widthIn(min = 46.dp)
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(10.dp))

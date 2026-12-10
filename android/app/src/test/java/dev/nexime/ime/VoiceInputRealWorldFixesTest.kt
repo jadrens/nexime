@@ -32,6 +32,113 @@ import org.robolectric.annotation.Config
 class VoiceInputRealWorldFixesTest {
 
     @Test
+    fun nativeTimeoutCommitsLastPartialWithoutRemovingItFirst() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val edits = mutableListOf<String>()
+        val controller = AndroidVoiceInputController(
+            app, {}, { text, _ -> edits += "commit:$text" }, { _, _ -> },
+            onPartialComposingText = { edits += "compose:$it" }
+        )
+        try {
+            controller.activeSessionId = 42L
+            val listener = controller.createRecognitionListener(42L, "zh-CN", false) { true }
+            val partial = android.os.Bundle().apply {
+                putStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("还在这里"))
+            }
+            listener.onPartialResults(partial)
+            listener.onError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            listener.onError(android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+
+            assertEquals(listOf("compose:还在这里", "commit:还在这里"), edits)
+            assertFalse(controller.hasActivePartialComposing)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun voiceFinalReplacesTheComposingSpanWithOneEditorOperation() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val lifecycle = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = lifecycle.get()
+        try {
+            val edits = mutableListOf<String>()
+            val connection = object : BaseInputConnection(EditText(app), true) {
+                override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
+                    edits += "compose:$text"
+                    return true
+                }
+
+                override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = "Done.hello".takeLast(n)
+
+                override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+                    edits += "commit:$text"
+                    return true
+                }
+            }
+            android.inputmethodservice.InputMethodService::class.java
+                .getDeclaredField("mStartedInputConnection")
+                .apply { isAccessible = true }
+                .set(service, connection)
+            service.updateVoiceEditorComposing("hello")
+            service.commitVoiceTranscript("hello", "en-US")
+
+            assertEquals(listOf("compose:hello", "commit: Hello"), edits)
+            assertNull(service.voiceEditorComposing)
+            assertEquals(" Hello", service.lastVoiceCommittedExact)
+        } finally {
+            lifecycle.destroy()
+        }
+    }
+
+    @Test
+    fun spaceReleasePreservesPendingRecognitionAndIgnoresLateReady() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val controller = AndroidVoiceInputController(app, {}, { _, _ -> }, { _, _ -> })
+        try {
+            controller.activeSessionId = 42L
+            controller.emitState(controller.state.copy(status = VoiceStatus.PROCESSING))
+            controller.stopListening()
+            val listener = controller.createRecognitionListener(42L, "zh-CN", false) { true }
+            listener.onReadyForSpeech(null)
+
+            assertEquals(VoiceStatus.PROCESSING, controller.state.status)
+            assertEquals(42L, controller.activeSessionId)
+            assertTrue(controller.userRequestedStop)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun sameEditorRestartKeepsVoiceAndSpaceFailureOpensVoicePanel() {
+        val lifecycle = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = lifecycle.get()
+        val editor = EditorInfo().apply { inputType = android.text.InputType.TYPE_CLASS_TEXT }
+        try {
+            service.overlayPanel = NeximeOverlayPanel.VOICE
+            service.onStartInput(editor, true)
+            assertEquals(NeximeOverlayPanel.VOICE, service.overlayPanel)
+
+            service.onStartInput(editor, false)
+            assertEquals(NeximeOverlayPanel.NONE, service.overlayPanel)
+            service.spaceVoiceSession = SpaceVoiceSession.HELD
+            service.currentLayer = NeximeLayer.SYMBOL_1
+            service.onStartInput(editor, true)
+            assertEquals(SpaceVoiceSession.HELD, service.spaceVoiceSession)
+            assertEquals(NeximeLayer.SYMBOL_1, service.currentLayer)
+            assertEquals(NeximeOverlayPanel.NONE, service.overlayPanel)
+
+            service.spaceVoiceSession = SpaceVoiceSession.FINISHING
+            service.updateSpaceVoiceSession(VoiceStatus.ERROR)
+            assertEquals(NeximeOverlayPanel.VOICE, service.overlayPanel)
+            assertEquals(SpaceVoiceSession.NONE, service.spaceVoiceSession)
+        } finally {
+            lifecycle.destroy()
+        }
+    }
+
+    @Test
     fun `VoiceAsrConfig infers provider URL when user pastes API key into blank BaseUrl in AUTO mode`() {
         val emptyBoth = VoiceAsrConfig(
             backendMode = VoiceAsrConfig.BACKEND_AUTO,

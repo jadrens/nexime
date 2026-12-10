@@ -57,4 +57,112 @@ class JapaneseRomajiEngineTest {
         assertEquals(NeximeInputLanguage.CHINESE, NeximeInputLanguage.JAPANESE.next())
         assertTrue(!ShuangpinDecoder.SCHEMAS.containsKey("japanese"))
     }
+
+    @Test
+    fun inputLanguage_persistsRecentOrderAndSkipsHiddenJapanese() {
+        val recent = decodeRecentInputLanguages("en,ja,zh", hideJapanese = false)
+        assertEquals(
+            listOf(NeximeInputLanguage.ENGLISH, NeximeInputLanguage.JAPANESE, NeximeInputLanguage.CHINESE),
+            recent
+        )
+        assertEquals("en,ja,zh", encodeRecentInputLanguages(recent))
+        assertEquals(
+            listOf(NeximeInputLanguage.ENGLISH, NeximeInputLanguage.CHINESE),
+            decodeRecentInputLanguages("en,ja,nope,zh", hideJapanese = true)
+        )
+        assertEquals(
+            NeximeInputLanguage.ENGLISH,
+            coerceVisibleInputLanguage(NeximeInputLanguage.JAPANESE, recent, hideJapanese = true)
+        )
+        assertEquals(
+            listOf(NeximeInputLanguage.CHINESE, NeximeInputLanguage.ENGLISH),
+            promoteRecentInputLanguage(recent, NeximeInputLanguage.CHINESE, hideJapanese = true)
+        )
+    }
+
+    @Test
+    fun inputLanguage_rotatesThroughRecentLanguagesUntilTheBurstEnds() {
+        val first = toggleInputLanguage(
+            current = NeximeInputLanguage.CHINESE,
+            recent = DEFAULT_RECENT_INPUT_LANGUAGES,
+            hideJapanese = false,
+            burstOrder = null,
+            lastToggleElapsedMs = 0L,
+            nowMs = 1_000L
+        )
+        assertEquals(NeximeInputLanguage.ENGLISH, first.next)
+        assertEquals(
+            listOf(NeximeInputLanguage.ENGLISH, NeximeInputLanguage.CHINESE, NeximeInputLanguage.JAPANESE),
+            first.recent
+        )
+
+        val second = toggleInputLanguage(
+            current = first.next,
+            recent = first.recent,
+            hideJapanese = false,
+            burstOrder = first.burstOrder,
+            lastToggleElapsedMs = first.lastToggleElapsedMs,
+            nowMs = 1_500L
+        )
+        assertEquals(NeximeInputLanguage.JAPANESE, second.next)
+        assertEquals(first.burstOrder, second.burstOrder)
+
+        val afterBurst = toggleInputLanguage(
+            current = second.next,
+            recent = second.recent,
+            hideJapanese = false,
+            burstOrder = second.burstOrder,
+            lastToggleElapsedMs = second.lastToggleElapsedMs,
+            nowMs = second.lastToggleElapsedMs + LANGUAGE_ROTATION_BURST_MS + 1L
+        )
+        assertEquals(NeximeInputLanguage.ENGLISH, afterBurst.next)
+
+        val hidden = toggleInputLanguage(
+            current = NeximeInputLanguage.CHINESE,
+            recent = DEFAULT_RECENT_INPUT_LANGUAGES,
+            hideJapanese = true,
+            burstOrder = null,
+            lastToggleElapsedMs = 0L,
+            nowMs = 3_000L
+        )
+        assertEquals(NeximeInputLanguage.ENGLISH, hidden.next)
+        val hiddenBack = toggleInputLanguage(
+            current = hidden.next,
+            recent = hidden.recent,
+            hideJapanese = true,
+            burstOrder = hidden.burstOrder,
+            lastToggleElapsedMs = hidden.lastToggleElapsedMs,
+            nowMs = 3_200L
+        )
+        assertEquals(NeximeInputLanguage.CHINESE, hiddenBack.next)
+        assertTrue(NeximeInputLanguage.JAPANESE !in hiddenBack.recent)
+    }
+
+    @Test
+    fun globeCaption_listsUpcomingRecentLanguagesAndOmitsHiddenJapanese() {
+        assertEquals(
+            "中" to "En·日",
+            globeLanguageCaption(
+                NeximeInputLanguage.CHINESE,
+                DEFAULT_RECENT_INPUT_LANGUAGES,
+                hideJapanese = false
+            )
+        )
+        assertEquals(
+            "中" to "En",
+            globeLanguageCaption(
+                NeximeInputLanguage.CHINESE,
+                DEFAULT_RECENT_INPUT_LANGUAGES,
+                hideJapanese = true
+            )
+        )
+        assertEquals(
+            "中" to "日·En",
+            globeLanguageCaption(
+                NeximeInputLanguage.CHINESE,
+                listOf(NeximeInputLanguage.JAPANESE, NeximeInputLanguage.CHINESE, NeximeInputLanguage.ENGLISH),
+                hideJapanese = false
+            )
+        )
+    }
 }

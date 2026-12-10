@@ -2,9 +2,14 @@
 node_modules/
 third_party/
 dist/
-android/app/src/main/assets/dict/
 android/app/src/main/assets/models/
 android/app/src/bundledModel/
+/android/app/src/main/assets/dict/*
+!/android/app/src/main/assets/dict/SOURCES.md
+!/android/app/src/main/assets/dict/custom_phrases.json
+!/android/app/src/main/assets/dict/ja_kanji_dict.tsv
+!/android/app/src/main/assets/dict/typo_graph.json
+!/android/app/src/main/assets/dict/licenses/
 
 # Native & Frontend Build Outputs
 **/build/
@@ -24,6 +29,7 @@ models/
 *.dat
 *.bin
 *.sqlite
+*.sqlite.gz
 *.sqlite-*
 *.sqlite3
 *.db
@@ -31,6 +37,8 @@ models/
 # Training Corpora, Calibration & Evaluation Raw Datasets
 *.jsonl.gz
 *.tsv.gz
+!/android/app/src/main/assets/dict/opencc_compact.tsv.gz
+/corpus/
 *.parquet
 scripts/**/tg_corpus*
 scripts/**/calib_*.txt
@@ -67,6 +75,7 @@ venv/
 .codex/
 .opencode/
 .gemini/
+.ai-data/
 
 # Runtime & OS Artifacts
 *.sock

@@ -887,6 +887,9 @@ private fun PhoneticAutocorrectAndNextWordEngine.queryUserBigrams(prevWord: Stri
         .map { it.first }
 }
 
+internal fun PhoneticAutocorrectAndNextWordEngine.bundledAssociationContinuations(prev: String): List<String> =
+    withBaseDb { db -> queryNextWordsFromDb(db, prev, limit = 8).map { it.word } }
+
 private fun PhoneticAutocorrectAndNextWordEngine.queryNextWordsFromDb(
     sqlite: SQLiteDatabase?,
     prev: String,

@@ -5,12 +5,19 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +31,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -47,6 +63,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.PI
 import androidx.compose.ui.geometry.Size
@@ -56,6 +73,8 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 
 @Composable
 internal fun NeximeActionTextKey(
@@ -286,6 +305,8 @@ internal fun NeximeIconTapKey(
 @Composable
 internal fun NeximeGlobeKey(
     inputLanguage: NeximeInputLanguage = NeximeInputLanguage.CHINESE,
+    recentInputLanguages: List<NeximeInputLanguage> = DEFAULT_RECENT_INPUT_LANGUAGES,
+    hideJapaneseInput: Boolean = false,
     iconSize: Dp = 20.dp,
     compactPadding: Boolean = false,
     onDownFlushOthers: () -> Unit = {},
@@ -375,10 +396,15 @@ internal fun NeximeGlobeKey(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            val (primaryText, secondaryText, primaryColor) = when (inputLanguage) {
-                NeximeInputLanguage.CHINESE -> Triple("中", "En ▾", colors.keyLabel)
-                NeximeInputLanguage.ENGLISH -> Triple("En", "中 ▾", colors.candidateHighlightText)
-                NeximeInputLanguage.JAPANESE -> Triple("日", "中 ▾", colors.candidateHighlightText)
+            val (primaryText, secondaryText) = globeLanguageCaption(
+                current = inputLanguage,
+                recent = recentInputLanguages,
+                hideJapanese = hideJapaneseInput
+            )
+            val primaryColor = if (inputLanguage == NeximeInputLanguage.CHINESE) {
+                colors.keyLabel
+            } else {
+                colors.candidateHighlightText
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -612,6 +638,7 @@ internal fun NeximeBackspaceKey(
 internal fun NeximeSpacebarKey(
     label: String,
     isIncognito: Boolean = false,
+    voiceHoldEnabled: Boolean = !isIncognito,
     onDownFlushOthers: () -> Unit = {},
     callbacks: NeximeKeyboardCallbacks,
     modifier: Modifier = Modifier
@@ -631,16 +658,18 @@ internal fun NeximeSpacebarKey(
     var trackpadVisualActive by remember(resetEpoch) { mutableStateOf(false) }
     var voiceHoldVisualActive by remember(resetEpoch) { mutableStateOf(false) }
     var voiceCancelArmed by remember(resetEpoch) { mutableStateOf(false) }
+    var holdRecognizing by remember(resetEpoch) { mutableStateOf(false) }
+    var anchorTopInWindowPx by remember { mutableIntStateOf(0) }
+    val voiceStatus = LocalVoiceHoldMeter.current.status()
+    val showVoiceFeedback = voiceHoldVisualActive || (holdRecognizing && voiceStatus == VoiceStatus.PROCESSING)
 
-    DisposableEffect(Unit) {
-        onDispose {
-            if (voiceHoldVisualActive) {
-                currentCallbacks.value.onSpaceVoiceHoldStop(cancelled = true)
-            }
-            pressed = false
-            trackpadVisualActive = false
-            voiceHoldVisualActive = false
-            voiceCancelArmed = false
+    LaunchedEffect(voiceStatus) {
+        if (
+            voiceStatus == VoiceStatus.IDLE ||
+            voiceStatus == VoiceStatus.ERROR ||
+            voiceStatus == VoiceStatus.UNAVAILABLE
+        ) {
+            holdRecognizing = false
         }
     }
 
@@ -655,7 +684,7 @@ internal fun NeximeSpacebarKey(
                     currentCallbacks.value.onSpaceTap()
                     true
                 }
-                if (!isIncognito) {
+                if (voiceHoldEnabled) {
                     onLongClick(label = voiceCd) {
                         currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
                         currentCallbacks.value.onVoiceMicTap()
@@ -663,7 +692,10 @@ internal fun NeximeSpacebarKey(
                     }
                 }
             }
-            .pointerInput(activationSlopPx, cursorStepPx, voiceCancelSlopPx, resetEpoch) {
+            .onGloballyPositioned { coords ->
+                anchorTopInWindowPx = coords.positionInWindow().y.roundToInt()
+            }
+            .pointerInput(activationSlopPx, cursorStepPx, voiceCancelSlopPx, resetEpoch, voiceHoldEnabled) {
                 coroutineScope {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -684,13 +716,18 @@ internal fun NeximeSpacebarKey(
                         voiceHoldVisualActive = false
                         voiceCancelArmed = false
                         try {
-                            lpJob = launch {
-                                delay(320L)
-                                if (isActive && pressed && !isTrackpadMode) {
-                                    isVoiceHold = true
-                                    voiceHoldVisualActive = true
-                                    currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                                    currentCallbacks.value.onSpaceVoiceHoldStart()
+                            if (voiceHoldEnabled) {
+                                lpJob = launch {
+                                    delay(320L)
+                                    if (isActive && pressed && !isTrackpadMode) {
+                                        currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
+                                        val started = currentCallbacks.value.onSpaceVoiceHoldStart()
+                                        if (isActive && pressed && !isTrackpadMode && started) {
+                                            isVoiceHold = true
+                                            voiceHoldVisualActive = true
+                                            holdRecognizing = true
+                                        }
+                                    }
                                 }
                             }
 
@@ -707,6 +744,7 @@ internal fun NeximeSpacebarKey(
                                 }
                                 if (!change.pressed) {
                                     releasedCleanly = !change.isConsumed
+                                    if (isVoiceHold) cancelVoice = (startY - change.position.y) >= voiceCancelSlopPx
                                     change.consume()
                                     break
                                 }
@@ -749,9 +787,11 @@ internal fun NeximeSpacebarKey(
                             }
                         } finally {
                             lpJob?.cancel()
+                            val keepRecognizing = isVoiceHold && releasedCleanly && !cancelVoice
                             if (isVoiceHold) {
                                 currentCallbacks.value.onSpaceVoiceHoldStop(cancelled = cancelVoice || !releasedCleanly)
                             }
+                            if (!keepRecognizing) holdRecognizing = false
                             pressed = false
                             trackpadVisualActive = false
                             voiceHoldVisualActive = false
@@ -773,7 +813,7 @@ internal fun NeximeSpacebarKey(
         }
         val activeSpaceBg = when {
             voiceHoldVisualActive && voiceCancelArmed -> colors.modifierKeyPressedBg
-            voiceHoldVisualActive -> colors.actionKeyBg
+            showVoiceFeedback -> colors.actionKeyBg
             pressed -> colors.letterKeyPressedBg
             else -> restingSpaceBg
         }
@@ -788,12 +828,12 @@ internal fun NeximeSpacebarKey(
                     hasElevation = true,
                     showKeyBorders = true, // Keep subtle anchor surface on spacebar in borderless mode
                     pressed = pressed,
-                    isActionOrActive = voiceHoldVisualActive || !colors.showKeyBorders
+                    isActionOrActive = showVoiceFeedback || !colors.showKeyBorders
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (voiceHoldVisualActive) {
-                SpaceVoiceHoldIndicator(cancelArmed = voiceCancelArmed)
+            if (showVoiceFeedback) {
+                SpaceVoiceHoldIndicator(status = voiceStatus, cancelArmed = voiceCancelArmed)
             } else {
                 if (trackpadVisualActive) {
                     Text(
@@ -814,7 +854,7 @@ internal fun NeximeSpacebarKey(
                             .align(Alignment.CenterEnd)
                             .padding(end = 10.dp)
                     )
-                } else if (!isIncognito) {
+                } else if (voiceHoldEnabled) {
                     Icon(
                         imageVector = NeximeIcons.Mic,
                         contentDescription = null,
@@ -857,6 +897,21 @@ internal fun NeximeSpacebarKey(
                 }
             }
         }
+        if (showVoiceFeedback && canShowKeyPreviewPopup(LocalView.current)) {
+            val popupHeightPx = with(density) { SPACE_VOICE_POPUP_HEIGHT_DP.dp.roundToPx() }
+            val gapPx = with(density) { 8.dp.roundToPx() }
+            val marginPx = with(density) { 6.dp.roundToPx() }
+            Popup(
+                alignment = Alignment.TopCenter,
+                offset = IntOffset(
+                    0,
+                    -spaceVoicePopupLiftPx(anchorTopInWindowPx, popupHeightPx, gapPx, marginPx)
+                ),
+                properties = NonTouchableKeyPreviewPopupProperties
+            ) {
+                SpaceVoiceHoldPopup(status = voiceStatus, cancelArmed = voiceCancelArmed)
+            }
+        }
     }
 }
 
@@ -896,6 +951,28 @@ internal fun NeximeEnterKey(
 }
 
 internal const val SPACE_VOICE_HISTORY_SIZE = 24
+internal const val SPACE_VOICE_POPUP_HEIGHT_DP = 128
+
+internal fun spaceVoicePopupLiftPx(
+    anchorTopInWindowPx: Int,
+    popupHeightPx: Int,
+    gapPx: Int,
+    marginPx: Int
+): Int {
+    val desired = popupHeightPx + gapPx
+    if (anchorTopInWindowPx <= 0) return desired
+    val maxLift = (anchorTopInWindowPx - marginPx).coerceAtLeast(0)
+    return desired.coerceAtMost(maxLift)
+}
+
+internal fun spaceVoiceHoldPopupCopy(status: VoiceStatus, cancelArmed: Boolean): Pair<String, String> = when {
+    cancelArmed -> "松开取消" to "下滑继续录音"
+    status == VoiceStatus.PROCESSING -> "正在识别" to "请稍候，识别完成后写入文字"
+    status == VoiceStatus.REQUESTING_PERMISSION -> "需要麦克风权限" to "松开后去授权"
+    status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE -> "语音不可用" to "松开后查看原因"
+    status == VoiceStatus.LISTENING -> "正在录音" to "松开发送  ·  上滑取消"
+    else -> "准备录音" to "松开发送  ·  上滑取消"
+}
 
 /** Exponential smoothing for the hold-to-talk meter: quick attack, slower release. */
 internal fun smoothVoiceLevel(previous: Float, target: Float): Float {
@@ -904,9 +981,14 @@ internal fun smoothVoiceLevel(previous: Float, target: Float): Float {
     return previous + (clamped - previous) * factor
 }
 
-internal fun spaceVoiceHoldLabel(status: VoiceStatus, cancelArmed: Boolean): String = when {
+internal fun spaceVoiceHoldLabel(status: VoiceStatus, cancelArmed: Boolean, compact: Boolean = false): String = when {
     cancelArmed -> "松开取消"
+    compact && status == VoiceStatus.LISTENING -> "录音中"
+    compact && (status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE) -> "语音失败"
+    compact && status != VoiceStatus.PROCESSING -> "准备中"
     status == VoiceStatus.LISTENING -> "正在聆听 · 上滑取消"
+    status == VoiceStatus.PROCESSING -> "正在识别…"
+    status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE -> "语音不可用 · 松开查看"
     else -> "准备中 · 上滑取消"
 }
 
@@ -916,12 +998,12 @@ internal fun spaceVoiceHoldLabel(status: VoiceStatus, cancelArmed: Boolean): Str
  * still starting and flatten once slide-up cancel is armed.
  */
 @Composable
-private fun SpaceVoiceHoldIndicator(cancelArmed: Boolean) {
+private fun SpaceVoiceHoldIndicator(status: VoiceStatus, cancelArmed: Boolean) {
     val colors = LocalNeximeColors.current
     val meter = LocalVoiceHoldMeter.current
     val latestCancel = rememberUpdatedState(cancelArmed)
+    val listening = status == VoiceStatus.LISTENING
     val history = remember { FloatArray(SPACE_VOICE_HISTORY_SIZE) }
-    var listening by remember { mutableStateOf(meter.status() == VoiceStatus.LISTENING) }
     var phase by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(meter) {
@@ -929,8 +1011,7 @@ private fun SpaceVoiceHoldIndicator(cancelArmed: Boolean) {
         var lastShiftMs = 0L
         while (isActive) {
             withFrameMillis { now ->
-                listening = meter.status() == VoiceStatus.LISTENING
-                val target = if (listening && !latestCancel.value) meter.level() else 0f
+                val target = if (meter.status() == VoiceStatus.LISTENING && !latestCancel.value) meter.level() else 0f
                 level = smoothVoiceLevel(level, target)
                 phase = (now % 1600L) / 1600f
                 if (now - lastShiftMs >= 55L) {
@@ -943,12 +1024,11 @@ private fun SpaceVoiceHoldIndicator(cancelArmed: Boolean) {
     }
 
     val content = if (cancelArmed) colors.keyLabel else colors.actionKeyContent
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
     ) {
+        val compact = maxWidth < 145.dp
         val drawBars: DrawScope.(Boolean) -> Unit = { leftSide ->
             val barWidth = 2.5.dp.toPx()
             val gap = 2.5.dp.toPx()
@@ -971,26 +1051,155 @@ private fun SpaceVoiceHoldIndicator(cancelArmed: Boolean) {
                 )
             }
         }
-        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) { drawBars(true) }
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = if (compact) 3.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = NeximeIcons.Mic,
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = spaceVoiceHoldLabel(if (listening) VoiceStatus.LISTENING else VoiceStatus.IDLE, cancelArmed),
-                color = content,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
+            if (!compact) Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) { drawBars(true) }
+            Row(
+                modifier = Modifier.padding(horizontal = if (compact) 0.dp else 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = NeximeIcons.Mic,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(if (compact) 11.dp else 14.dp)
+                )
+                Text(
+                    text = spaceVoiceHoldLabel(status, cancelArmed, compact),
+                    color = content,
+                    fontSize = if (compact) 10.sp else 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+            if (!compact) Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) { drawBars(false) }
         }
-        Canvas(modifier = Modifier.weight(1f).fillMaxHeight()) { drawBars(false) }
+    }
+}
+
+@Composable
+private fun SpaceVoiceHoldPopup(status: VoiceStatus, cancelArmed: Boolean) {
+    val colors = LocalNeximeColors.current
+    val meter = LocalVoiceHoldMeter.current
+    val latestCancel = rememberUpdatedState(cancelArmed)
+    val listening = status == VoiceStatus.LISTENING && !cancelArmed
+    val history = remember { FloatArray(SPACE_VOICE_HISTORY_SIZE) }
+    var phase by remember { mutableFloatStateOf(0f) }
+    var pulse by remember { mutableFloatStateOf(0f) }
+    val (title, hint) = spaceVoiceHoldPopupCopy(status, cancelArmed)
+    val cardBg = if (cancelArmed) {
+        if (colors.isDark) Color(0xFF8C1D18) else Color(0xFFFFDAD6)
+    } else {
+        colors.popupBg
+    }
+    val cardFg = if (cancelArmed) {
+        if (colors.isDark) Color(0xFFFFDAD6) else Color(0xFF410E0B)
+    } else {
+        colors.popupText
+    }
+    val accent = if (cancelArmed) cardFg else colors.candidateHighlightText
+
+    LaunchedEffect(meter) {
+        var level = 0f
+        var lastShiftMs = 0L
+        while (isActive) {
+            withFrameMillis { now ->
+                val target = if (meter.status() == VoiceStatus.LISTENING && !latestCancel.value) meter.level() else 0f
+                level = smoothVoiceLevel(level, target)
+                pulse = level
+                phase = (now % 1400L) / 1400f
+                if (now - lastShiftMs >= 50L) {
+                    lastShiftMs = now
+                    System.arraycopy(history, 0, history, 1, history.size - 1)
+                }
+                history[0] = level
+            }
+        }
+    }
+
+    val cardWidth = (LocalConfiguration.current.screenWidthDp - 32).coerceIn(220, 276).dp
+    Column(
+        modifier = Modifier
+            .neximePreviewPopIn()
+            .width(cardWidth)
+            .shadow(14.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(cardBg)
+            .border(1.dp, if (cancelArmed) cardFg.copy(alpha = 0.45f) else colors.divider, RoundedCornerShape(22.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(if (cancelArmed) cardFg.copy(alpha = 0.16f) else colors.actionKeyBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (cancelArmed) NeximeIcons.CloseX else NeximeIcons.Mic,
+                    contentDescription = null,
+                    tint = if (cancelArmed) cardFg else colors.actionKeyContent,
+                    modifier = Modifier.size(if (listening) (22f + pulse * 4f).dp else 22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = cardFg,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = hint,
+                    color = cardFg.copy(alpha = 0.78f),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+        ) {
+            val barWidth = 3.dp.toPx()
+            val gap = 3.dp.toPx()
+            val minH = 3.dp.toPx()
+            val maxH = size.height
+            val count = ((size.width + gap) / (barWidth + gap)).toInt().coerceAtMost(history.size)
+            val used = count * barWidth + (count - 1).coerceAtLeast(0) * gap
+            var x = (size.width - used) / 2f
+            for (i in 0 until count) {
+                val sample = history.getOrElse(count - 1 - i) { 0f }
+                val idle = if (listening) {
+                    0.12f + 0.10f * sin((phase * 2f * PI.toFloat()) + i * 0.55f)
+                } else {
+                    0.08f
+                }
+                val level = if (cancelArmed) 0.08f else maxOf(sample, idle)
+                val h = minH + (maxH - minH) * level
+                drawRoundRect(
+                    color = accent.copy(alpha = if (cancelArmed) 0.45f else 0.55f + 0.45f * level),
+                    topLeft = Offset(x, (size.height - h) / 2f),
+                    size = Size(barWidth, h),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+                x += barWidth + gap
+            }
+        }
     }
 }

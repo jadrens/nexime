@@ -2,6 +2,17 @@ package dev.nexime.ime
 
 import android.content.res.Configuration
 import android.view.View
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -173,6 +187,11 @@ fun NeximeImeRoot(
         LocalGestureResetEpoch provides gestureResetEpoch,
         LocalVoiceHoldMeter provides voiceHoldMeter
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .neximeImeEnterMotion()
+        ) {
         if (state.floatingMode) {
             NeximeFloatingKeyboardHost(
                 state = state,
@@ -329,7 +348,39 @@ fun NeximeImeRoot(
                 }
             }
         }
+        }
     }
+}
+
+@Immutable
+private data class ImeBodyToken(
+    val panel: NeximeOverlayPanel,
+    val moreCandidates: Boolean
+)
+
+private fun imeBodyToken(state: NeximeUiState): ImeBodyToken {
+    val panel = when (state.overlayPanel) {
+        NeximeOverlayPanel.NONE, NeximeOverlayPanel.RESIZE -> NeximeOverlayPanel.NONE
+        else -> state.overlayPanel
+    }
+    val moreCandidates = panel == NeximeOverlayPanel.NONE &&
+        state.moreCandidatesExpanded &&
+        (state.candidates.isNotEmpty() || state.asyncCandidates.isNotEmpty())
+    return ImeBodyToken(panel = panel, moreCandidates = moreCandidates)
+}
+
+@Immutable
+private data class KeyLayerToken(
+    val t9: Boolean,
+    val layer: NeximeLayer
+)
+
+private fun KeyLayerToken.motionRank(): Int = when {
+    t9 -> 0
+    layer == NeximeLayer.SYMBOL_1 -> 2
+    layer == NeximeLayer.SYMBOL_2 -> 3
+    layer == NeximeLayer.DIGIT -> 4
+    else -> 1
 }
 
 @Composable
@@ -750,123 +801,149 @@ private fun NeximeDockedKeyboardColumn(
             }
         )
 
-        when {
-            state.overlayPanel == NeximeOverlayPanel.TOOLBOX -> {
-                NeximeToolboxPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.TEXT_EDIT -> {
-                NeximeTextEditPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.CLIPBOARD -> {
-                NeximeClipboardPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks,
-                    onOpenClipboardSettings = { callbacks.onOpenSettingsSection("clipboard") }
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.FULL_SYMBOLS -> {
-                NeximeFullSymbolsPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks,
-                    selectedCategoryIndex = selectedSymbolCategory,
-                    onSelectCategoryIndex = { selectedSymbolCategory = it }
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS -> {
-                NeximeQuickSchemasPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.EMOJI_KAOMOJI -> {
-                NeximeEmojiKaomojiPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.VOICE -> {
-                NeximeVoicePanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks,
-                    rmsLevelProvider = rmsLevelProvider,
-                    onOpenVoiceSettings = { callbacks.onOpenSettingsSection("voice_api") },
-                    onRetryLastUpload = { callbacks.onVoiceRetryLastUpload() }
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.HANDWRITING -> {
-                NeximeHandwritingAndStrokePanel(state, callbacks, colors, bodyHeight)
-            }
-            state.overlayPanel == NeximeOverlayPanel.QUICK_PHRASES -> {
-                NeximeQuickPhrasesPanel(
-                    state = state,
-                    callbacks = callbacks,
-                    colors = colors,
-                    bodyHeight = bodyHeight,
-                    onOpenQuickPhrasesSettings = { callbacks.onOpenSettingsSection("quick_phrases") }
-                )
-            }
-            state.overlayPanel == NeximeOverlayPanel.THEME_PICKER -> {
-                NeximeQuickThemePanel(state, callbacks, colors, bodyHeight)
-            }
-            state.overlayPanel == NeximeOverlayPanel.FANCY_TEXT -> {
-                NeximeFancyTextPanel(state, callbacks, colors, bodyHeight)
-            }
-            state.overlayPanel == NeximeOverlayPanel.LATEX -> {
-                NeximeLatexPanel(
-                    state = state,
-                    callbacks = callbacks,
-                    bodyHeight = bodyHeight,
-                    colors = colors,
-                    initialCategory = state.activeLatexCategory,
-                    onCategorySelected = { callbacks.onLatexCategoryChanged(it) },
-                    initialShowMathQwerty = state.activeLatexMathQwerty,
-                    onShowMathQwertyChanged = { callbacks.onLatexMathQwertyChanged(it) },
-                    onCommitLatexLiteral = { callbacks.onCommitLatexLiteral(it) },
-                    onLatexSmartTabJump = { callbacks.onLatexSmartTabJump() }
-                )
-            }
-            state.moreCandidatesExpanded &&
-                (state.candidates.isNotEmpty() || state.asyncCandidates.isNotEmpty()) &&
-                state.overlayPanel != NeximeOverlayPanel.RESIZE -> {
-                NeximeMoreCandidatesPanel(
-                    state = state,
-                    bodyHeight = bodyHeight,
-                    callbacks = callbacks
-                )
-            }
-            else -> {
-                // Edge padding removed from outer container so edge keys own full touch reach to screen edges
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(bodyHeight)
-                        .padding(bottom = 4.dp)
-                ) {
-                    NeximeKeyGridContainer(
-                        slice = keyGridSlice,
+        val bodyToken = imeBodyToken(state)
+        AnimatedContent(
+            targetState = bodyToken,
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter,
+            transitionSpec = {
+                fadeIn(tween(durationMillis = 160, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(durationMillis = 110, easing = FastOutSlowInEasing)) using
+                    SizeTransform(clip = false) { _, _ -> snap() }
+            },
+            label = "imeBody"
+        ) { token ->
+            when {
+                token.moreCandidates -> {
+                    NeximeMoreCandidatesPanel(
+                        state = state,
                         bodyHeight = bodyHeight,
                         callbacks = callbacks
                     )
-
-                    if (state.overlayPanel == NeximeOverlayPanel.RESIZE) {
-                        NeximeResizeOverlayPanel(
-                            state = state,
-                            baseBodyDp = baseBodyDp,
+                }
+                token.panel == NeximeOverlayPanel.TOOLBOX -> {
+                    NeximeToolboxPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks
+                    )
+                }
+                token.panel == NeximeOverlayPanel.TEXT_EDIT -> {
+                    NeximeTextEditPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks
+                    )
+                }
+                token.panel == NeximeOverlayPanel.CLIPBOARD -> {
+                    NeximeClipboardPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks,
+                        onOpenClipboardSettings = { callbacks.onOpenSettingsSection("clipboard") }
+                    )
+                }
+                token.panel == NeximeOverlayPanel.FULL_SYMBOLS -> {
+                    NeximeFullSymbolsPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks,
+                        selectedCategoryIndex = selectedSymbolCategory,
+                        onSelectCategoryIndex = { selectedSymbolCategory = it }
+                    )
+                }
+                token.panel == NeximeOverlayPanel.QUICK_SCHEMAS -> {
+                    NeximeQuickSchemasPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks
+                    )
+                }
+                token.panel == NeximeOverlayPanel.EMOJI_KAOMOJI -> {
+                    NeximeEmojiKaomojiPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks
+                    )
+                }
+                token.panel == NeximeOverlayPanel.VOICE -> {
+                    NeximeVoicePanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks,
+                        rmsLevelProvider = rmsLevelProvider,
+                        onOpenVoiceSettings = { callbacks.onOpenSettingsSection("voice_api") },
+                        onRetryLastUpload = { callbacks.onVoiceRetryLastUpload() }
+                    )
+                }
+                token.panel == NeximeOverlayPanel.HANDWRITING -> {
+                    NeximeHandwritingAndStrokePanel(state, callbacks, colors, bodyHeight)
+                }
+                token.panel == NeximeOverlayPanel.QUICK_PHRASES -> {
+                    NeximeQuickPhrasesPanel(
+                        state = state,
+                        callbacks = callbacks,
+                        colors = colors,
+                        bodyHeight = bodyHeight,
+                        onOpenQuickPhrasesSettings = { callbacks.onOpenSettingsSection("quick_phrases") }
+                    )
+                }
+                token.panel == NeximeOverlayPanel.THEME_PICKER -> {
+                    NeximeQuickThemePanel(state, callbacks, colors, bodyHeight)
+                }
+                token.panel == NeximeOverlayPanel.FANCY_TEXT -> {
+                    NeximeFancyTextPanel(state, callbacks, colors, bodyHeight)
+                }
+                token.panel == NeximeOverlayPanel.LATEX -> {
+                    NeximeLatexPanel(
+                        state = state,
+                        callbacks = callbacks,
+                        bodyHeight = bodyHeight,
+                        colors = colors,
+                        initialCategory = state.activeLatexCategory,
+                        onCategorySelected = { callbacks.onLatexCategoryChanged(it) },
+                        initialShowMathQwerty = state.activeLatexMathQwerty,
+                        onShowMathQwertyChanged = { callbacks.onLatexMathQwertyChanged(it) },
+                        onCommitLatexLiteral = { callbacks.onCommitLatexLiteral(it) },
+                        onLatexSmartTabJump = { callbacks.onLatexSmartTabJump() }
+                    )
+                }
+                else -> {
+                    // Edge padding removed from outer container so edge keys own full touch reach to screen edges
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(bodyHeight)
+                            .padding(bottom = 4.dp)
+                    ) {
+                        NeximeKeyGridContainer(
+                            slice = keyGridSlice,
+                            bodyHeight = bodyHeight,
                             callbacks = callbacks
                         )
+
+                        val resizeVisible = state.overlayPanel == NeximeOverlayPanel.RESIZE
+                        val resizeAlpha by animateFloatAsState(
+                            targetValue = if (resizeVisible) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = if (resizeVisible) 120 else 90,
+                                easing = FastOutSlowInEasing
+                            ),
+                            label = "resizeOverlay"
+                        )
+                        if (resizeVisible || resizeAlpha > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = resizeAlpha }
+                            ) {
+                                NeximeResizeOverlayPanel(
+                                    state = state,
+                                    baseBodyDp = baseBodyDp,
+                                    callbacks = callbacks
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -880,36 +957,60 @@ private fun NeximeKeyGridContainer(
     bodyHeight: Dp,
     callbacks: NeximeKeyboardCallbacks
 ) {
-    val useT9Layer = usesChineseT9(slice.inputLanguage, slice.inputMode, slice.activeLayer, slice.schema.type)
-
-    when {
-        useT9Layer -> NeximeT9Layer(
-            slice = slice,
-            bodyHeight = bodyHeight,
-            callbacks = callbacks
-        )
-        slice.activeLayer == NeximeLayer.PRIME || slice.activeLayer == NeximeLayer.T9 -> NeximePrimeLayer(
-            slice = slice,
-            bodyHeight = bodyHeight,
-            callbacks = callbacks
-        )
-        slice.activeLayer == NeximeLayer.SYMBOL_1 -> NeximeSymbolLayer(
-            slice = slice,
-            isPageTwo = false,
-            bodyHeight = bodyHeight,
-            callbacks = callbacks
-        )
-        slice.activeLayer == NeximeLayer.SYMBOL_2 -> NeximeSymbolLayer(
-            slice = slice,
-            isPageTwo = true,
-            bodyHeight = bodyHeight,
-            callbacks = callbacks
-        )
-        slice.activeLayer == NeximeLayer.DIGIT -> NeximeDigitLayer(
-            slice = slice,
-            bodyHeight = bodyHeight,
-            callbacks = callbacks
-        )
+    val token = KeyLayerToken(
+        t9 = usesChineseT9(slice.inputLanguage, slice.inputMode, slice.activeLayer, slice.schema.type),
+        layer = slice.activeLayer
+    )
+    AnimatedContent(
+        targetState = token,
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+        transitionSpec = {
+            val dir = if (targetState.motionRank() >= initialState.motionRank()) 1 else -1
+            (
+                fadeIn(tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(tween(durationMillis = 160, easing = FastOutSlowInEasing)) { full ->
+                        dir * full / 6
+                    }
+                ).togetherWith(
+                fadeOut(tween(durationMillis = 90, easing = FastOutSlowInEasing)) +
+                    slideOutHorizontally(tween(durationMillis = 130, easing = FastOutSlowInEasing)) { full ->
+                        -dir * full / 8
+                    }
+            ).using(SizeTransform(clip = false) { _, _ -> snap() })
+        },
+        label = "keyLayer"
+    ) { frame ->
+        val frameSlice = slice.copy(activeLayer = frame.layer)
+        when {
+            frame.t9 -> NeximeT9Layer(
+                slice = frameSlice,
+                bodyHeight = bodyHeight,
+                callbacks = callbacks
+            )
+            frame.layer == NeximeLayer.PRIME || frame.layer == NeximeLayer.T9 -> NeximePrimeLayer(
+                slice = frameSlice,
+                bodyHeight = bodyHeight,
+                callbacks = callbacks
+            )
+            frame.layer == NeximeLayer.SYMBOL_1 -> NeximeSymbolLayer(
+                slice = frameSlice,
+                isPageTwo = false,
+                bodyHeight = bodyHeight,
+                callbacks = callbacks
+            )
+            frame.layer == NeximeLayer.SYMBOL_2 -> NeximeSymbolLayer(
+                slice = frameSlice,
+                isPageTwo = true,
+                bodyHeight = bodyHeight,
+                callbacks = callbacks
+            )
+            frame.layer == NeximeLayer.DIGIT -> NeximeDigitLayer(
+                slice = frameSlice,
+                bodyHeight = bodyHeight,
+                callbacks = callbacks
+            )
+        }
     }
 }
 

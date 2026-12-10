@@ -48,6 +48,8 @@ class AndroidVoiceInputController(
 
     private var recognizer: SpeechRecognizer? = null
     private var readyWatchdogRunnable: Runnable? = null
+    private var processingWatchdogRunnable: Runnable? = null
+    internal var holdToTalkActive: Boolean = false
     internal val triedRecognizerKeysInSession = LinkedHashSet<String>()
     internal var awaitingSystemPrompt: Boolean = false
     internal var activeSessionId: Long = 0L
@@ -101,6 +103,13 @@ class AndroidVoiceInputController(
 
     fun isAwaitingSystemPrompt(): Boolean =
         awaitingSystemPrompt
+
+    fun setHoldToTalkActive(active: Boolean) {
+        runOnMain {
+            if (destroyed) return@runOnMain
+            holdToTalkActive = active
+        }
+    }
 
     fun isActive(): Boolean =
         currentState.status == VoiceStatus.LISTENING ||
@@ -243,9 +252,15 @@ class AndroidVoiceInputController(
             if (destroyed) return@runOnMain
             userRequestedStop = true
             cancelPendingContinuousRestart()
+            cancelReadyWatchdog()
+            if (currentState.status == VoiceStatus.PROCESSING) {
+                scheduleProcessingWatchdog()
+                return@runOnMain
+            }
             exapiEngine?.let { engine ->
                 if (currentState.status == VoiceStatus.LISTENING) {
                     emitState(currentState.copy(status = VoiceStatus.PROCESSING, statusDetail = "识别中 · 点击取消"))
+                    scheduleProcessingWatchdog()
                     engine.stop()
                 }
                 return@runOnMain
@@ -259,6 +274,7 @@ class AndroidVoiceInputController(
                         statusDetail = "API 识别中 · 点击取消"
                     )
                 )
+                scheduleProcessingWatchdog()
                 customAsrEngine.stopRecordingAndTranscribe()
                 return@runOnMain
             }
@@ -272,10 +288,11 @@ class AndroidVoiceInputController(
                         statusDetail = "识别中 · 点击取消"
                     )
                 )
+                scheduleProcessingWatchdog()
                 runCatching { rec.stopListening() }.onFailure {
                     cancelAndReset(resetLanguageOverride = false)
                 }
-            } else {
+            } else if (currentState.status != VoiceStatus.ERROR && currentState.status != VoiceStatus.UNAVAILABLE) {
                 cancelAndReset(resetLanguageOverride = false)
             }
         }
@@ -515,6 +532,7 @@ class AndroidVoiceInputController(
     fun cancelAndReset(resetLanguageOverride: Boolean = false) {
         runOnMain {
             userRequestedStop = true
+            holdToTalkActive = false
             cancelPendingContinuousRestart()
             clearPartialComposingIfNeeded()
             sessionCounter.incrementAndGet()
@@ -525,6 +543,7 @@ class AndroidVoiceInputController(
             fallbackAttemptedInSession = false
             receivedSpeechInSession = false
             cancelReadyWatchdog()
+            cancelProcessingWatchdog()
             cancelExapi()
             if (resetLanguageOverride) retryExapiWithSystem = false
             customAsrEngine.cancel()
@@ -573,6 +592,7 @@ class AndroidVoiceInputController(
             cancelExapi()
             cancelPendingContinuousRestart()
             cancelReadyWatchdog()
+            cancelProcessingWatchdog()
             clearPartialComposingIfNeeded()
             updateLiveRms(0f)
             sessionCounter.incrementAndGet()
@@ -590,6 +610,12 @@ class AndroidVoiceInputController(
         }
     }
 
+    internal fun commitRecognizedTranscript(text: String, languageTag: String) {
+        // InputConnection.commitText replaces the current composing span in one operation.
+        hasActivePartialComposing = false
+        onCommitTranscript(text, languageTag)
+    }
+
     internal fun cancelPendingContinuousRestart() {
         val pending = continuousRestartRunnable ?: return
         continuousRestartRunnable = null
@@ -600,6 +626,25 @@ class AndroidVoiceInputController(
         val pending = readyWatchdogRunnable ?: return
         readyWatchdogRunnable = null
         mainHandler.removeCallbacks(pending)
+    }
+
+    internal fun cancelProcessingWatchdog() {
+        val pending = processingWatchdogRunnable ?: return
+        processingWatchdogRunnable = null
+        mainHandler.removeCallbacks(pending)
+    }
+
+    internal fun scheduleProcessingWatchdog() {
+        cancelProcessingWatchdog()
+        val sessionId = activeSessionId
+        val runnable = Runnable {
+            processingWatchdogRunnable = null
+            if (destroyed || sessionId != activeSessionId) return@Runnable
+            if (currentState.status != VoiceStatus.PROCESSING) return@Runnable
+            cancelAndReset(resetLanguageOverride = false)
+        }
+        processingWatchdogRunnable = runnable
+        mainHandler.postDelayed(runnable, PROCESSING_TIMEOUT_MS)
     }
 
     private fun scheduleReadyWatchdog(
@@ -640,7 +685,7 @@ class AndroidVoiceInputController(
     }
 
     internal fun scheduleContinuousRestartIfEligible(isImeVisible: () -> Boolean) {
-        if (destroyed || userRequestedStop || !continuousMode) return
+        if (destroyed || userRequestedStop || holdToTalkActive || !continuousMode) return
         if (!isImeVisible()) return
         cancelPendingContinuousRestart()
         val runnable = Runnable {
@@ -672,6 +717,7 @@ class AndroidVoiceInputController(
         lastErrorHint: String,
         isImeVisible: () -> Boolean
     ): Boolean {
+        if (userRequestedStop) return false
         val hasFallback = findVoiceImeSubtype(context) != null
         val allExplicit = findAllUsableRecognitionServiceComponents(context)
         val hasUntriedStandard = isStandardRecognitionAvailable(context) &&
@@ -858,7 +904,8 @@ class AndroidVoiceInputController(
                             errorHint = null
                         )
                     )
-                    if (isImeVisible()) {
+                    val imeIsShown = (context as? NeximeInputMethodService)?.isInputViewShown ?: isImeVisible()
+                    if (imeIsShown && isImeVisible()) {
                         startListeningInternal(forceStandard = forceStandard, isImeVisible = isImeVisible)
                     } else {
                         emitState(currentState.copy(status = VoiceStatus.IDLE, errorHint = null))
@@ -1111,14 +1158,10 @@ class AndroidVoiceInputController(
                     !destroyed && isImeVisible()
                 ) {
                     val partial = VoiceInputLogic.sanitizeTranscript(text, resolvedLang)
-                    if (partial != currentState.partialText) {
+                    if (partial.isNotEmpty() && partial != currentState.partialText) {
                         emitState(currentState.copy(partialText = partial))
-                        if (partial.isEmpty()) {
-                            clearPartialComposingIfNeeded()
-                        } else {
-                            hasActivePartialComposing = true
-                            onPartialComposingText?.invoke(partial)
-                        }
+                        hasActivePartialComposing = true
+                        onPartialComposingText?.invoke(partial)
                     }
                 }
             } },
@@ -1134,15 +1177,19 @@ class AndroidVoiceInputController(
                     cancelAndReset()
                     return@runOnMain
                 }
-                clearPartialComposingIfNeeded()
-                val preview = VoiceInputLogic.prepareCommitText(result.text, "", resolvedLang)
+                val finalText = result.text.takeIf {
+                    result.ok && VoiceInputLogic.prepareCommitText(it, "", resolvedLang).isNotEmpty()
+                }
+                val preview = VoiceInputLogic.prepareCommitText(finalText.orEmpty(), "", resolvedLang)
                 val hint = if (result.httpCode == 429) "$label 语音请求过于频繁" else "$label 语音识别失败"
                 if (result.httpCode == 429) Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
                 if (result.ok && preview.isNotBlank()) {
                     emitState(currentState.copy(status = VoiceStatus.IDLE, partialText = "", statusDetail = "",
                         errorHint = null, bufferedVoiceRetry = false, lastCommittedText = preview))
-                    onCommitTranscript(result.text, resolvedLang)
+                    commitRecognizedTranscript(result.text, resolvedLang)
+                    scheduleContinuousRestartIfEligible(isImeVisible)
                 } else {
+                    clearPartialComposingIfNeeded()
                     retryExapiWithSystem = true
                     emitState(currentState.copy(
                         status = VoiceStatus.ERROR,
@@ -1183,6 +1230,7 @@ class AndroidVoiceInputController(
     companion object {
         private const val CONTINUOUS_RESTART_DELAY_MS = 180L
         private const val READY_FOR_SPEECH_TIMEOUT_MS = 4000L
+        private const val PROCESSING_TIMEOUT_MS = 12_000L
         private const val KEY_ON_DEVICE_RECOGNIZER = "__ondevice__"
         internal const val KEY_DEFAULT_RECOGNIZER = "__default__"
         private const val KEY_CUSTOM_API = "__custom_api__"

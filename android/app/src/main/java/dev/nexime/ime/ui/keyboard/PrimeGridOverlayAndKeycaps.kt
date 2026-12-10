@@ -214,10 +214,11 @@ internal fun PrimeGlideTrailAndPreviewOverlay(
                     .coerceAtLeast(-maxAboveGridPx)
                 val previewBg = if (activePreview.isAccentFlick) colors.popupSelectedBg else colors.popupBg
                 val previewFg = if (activePreview.isAccentFlick) colors.popupSelectedText else colors.popupText
-                Box(
+                    Box(
                     modifier = Modifier
                         .zIndex(25f)
                         .offset { IntOffset(leftPx.roundToInt(), topPx.roundToInt()) }
+                        .neximePreviewPopIn()
                         .widthIn(min = 46.dp)
                         .height(54.dp)
                         .shadow(6.dp, RoundedCornerShape(10.dp), clip = false)
@@ -248,6 +249,7 @@ internal fun PrimeGlideTrailAndPreviewOverlay(
                     modifier = Modifier
                         .zIndex(25f)
                         .offset { IntOffset(activePreview.stripLeftPx.roundToInt(), topPx.roundToInt()) }
+                        .neximePreviewPopIn()
                         .height(48.dp)
                         .shadow(8.dp, RoundedCornerShape(10.dp), clip = false)
                         .clip(RoundedCornerShape(10.dp))
@@ -372,6 +374,8 @@ internal fun PrimeBottomActionRow(
 
         NeximeGlobeKey(
             inputLanguage = slice.inputLanguage,
+            recentInputLanguages = slice.recentInputLanguages,
+            hideJapaneseInput = slice.hideJapaneseInput,
             iconSize = globeIconSize,
             compactPadding = isCompactRow,
             onDownFlushOthers = onFlushPendingLetters,
@@ -389,6 +393,7 @@ internal fun PrimeBottomActionRow(
         NeximeSpacebarKey(
             label = spaceLabel,
             isIncognito = slice.isIncognito,
+            voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
             onDownFlushOthers = onFlushPendingLetters,
             callbacks = callbacks,
             modifier = Modifier.weight(if (isEmailOrUri) 3.0f else 4.0f)

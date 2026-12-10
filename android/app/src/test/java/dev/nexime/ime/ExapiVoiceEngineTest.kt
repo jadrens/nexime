@@ -30,7 +30,7 @@ class ExapiVoiceEngineTest {
     }
 
     @Test
-    fun streamsPcmAndOnlyDeliversFinalAfterStop() {
+    fun streamsPcmAndDeliversFinalAfterStop() {
         val fixture = Fixture(channel = "doubao", key = "test-key")
         val stream = fixture.stream
         assertEquals("Bearer test-key", fixture.socket.request().header("Authorization"))
@@ -40,12 +40,24 @@ class ExapiVoiceEngineTest {
         assertEquals("doubao", JSONObject(fixture.socket.sent[0] as String).getString("channel"))
         assertEquals(ByteString.of(0, -1), fixture.socket.sent[1])
         fixture.message("""{"type":"partial","text":"你好"}""")
-        fixture.message("""{"type":"final","text":"过早"}""")
         assertEquals(listOf("你好"), fixture.partials)
         assertTrue(fixture.results.isEmpty())
         stream.stop()
         assertEquals("stop", JSONObject(fixture.socket.sent.last() as String).getString("type"))
         fixture.message("""{"type":"final","text":"你好世界"}""")
+        assertEquals(listOf(VoiceAsrResult(true, "你好世界")), fixture.results)
+        assertTrue(fixture.socket.closed)
+    }
+
+    @Test
+    fun serverEndpointCanFinalizeBeforeClientStops() {
+        val fixture = Fixture()
+        fixture.stream.audio(byteArrayOf(1, 2), 2)
+        fixture.message("""{"type":"partial","text":"你好"}""")
+        fixture.message("""{"type":"final","text":"你好世界"}""")
+        fixture.listener.onClosing(fixture.socket, 1000, "")
+        fixture.stream.stop()
+
         assertEquals(listOf(VoiceAsrResult(true, "你好世界")), fixture.results)
         assertTrue(fixture.socket.closed)
     }

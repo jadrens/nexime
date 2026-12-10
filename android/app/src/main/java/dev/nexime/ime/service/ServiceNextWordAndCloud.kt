@@ -374,7 +374,7 @@ internal fun NeximeInputMethodService.scheduleChineseNextWordPredictions(lastWor
             }
         }
     }
-    if (lastWord.length in 1..10) {
+    if (lastWord.length in 1..10 || isDigitHotwordKey(lastWord)) {
         scheduleCloudNextWordAssociations(nwGen = nwGen, prevWord = lastWord, isEnglish = false)
     }
     val surroundingCtx = recentContext.ifBlank { resolveEffectiveContext() }.ifBlank { lastWord }
@@ -391,8 +391,16 @@ internal fun NeximeInputMethodService.scheduleCloudNextWordAssociations(
     cloudAssocJob?.cancel()
     cloudAssocJob = null
     val cleanPrev = prevWord.trim()
-    val validLen = if (isEnglish) cleanPrev.length in 2..20 else cleanPrev.length in 1..10
+    val digitHot = isDigitHotwordKey(cleanPrev)
+    val validLen = if (isEnglish) {
+        cleanPrev.length in 2..20
+    } else if (digitHot) {
+        cleanPrev.length in 2..16
+    } else {
+        cleanPrev.length in 1..10
+    }
     if (!validLen || !canUseCloudSuggestions()) return
+    cloudSuggestionEngine.prefetchHotBoards(mainScope, applicationContext, cloudWifiOnly)
 
     val providerSnapshot = cloudProvider
     val wifiOnlySnapshot = cloudWifiOnly
@@ -414,13 +422,21 @@ internal fun NeximeInputMethodService.scheduleCloudNextWordAssociations(
                 return@launch
             }
             val fetched = runCatching {
+                val continuations = if (!isEnglish && isAutocorrectAndNextWordInitialized) {
+                    withContext(lexiconQueryDispatcher) {
+                        autocorrectAndNextWord.bundledAssociationContinuations(cleanPrev)
+                    }
+                } else {
+                    emptyList()
+                }
                 cloudSuggestionEngine.fetchOnlineNextWordAssociations(
                     context = appCtx,
                     prevWord = cleanPrev,
                     isEnglish = isEnglish,
                     provider = providerSnapshot,
                     wifiOnly = wifiOnlySnapshot,
-                    limit = 8
+                    limit = 8,
+                    localContinuations = continuations
                 )
             }.getOrDefault(emptyList())
             if (fetched.isEmpty()) return@launch
@@ -568,34 +584,24 @@ internal fun NeximeInputMethodService.scheduleCloudPinyinIfEligible(
 ) {
     cloudPinyinJob?.cancel()
     cloudPinyinJob = null
-    if (!canUseCloudSuggestions() ||
-        englishMode ||
-        expanded.auxFilter != null ||
-        expanded.syllables.size < 2 ||
-        expanded.cleanPinyin.length < 4 ||
-        isInActiveUtilityToolMode(rawSnapshot)
-    ) {
-        return
-    }
-    val cleanPinyin = expanded.cleanPinyin
-    if (!cleanPinyin.all { it in 'a'..'z' }) return
-    val expectedSyllables = expanded.syllables
-    val isInitialism = CloudSuggestionEngine.isEligibleCloudInitialism(cleanPinyin)
-    val allCompleteSyllables = expectedSyllables.all { syl ->
-        syl in ShuangpinDecoder.validSyllables || syl == "lue" || syl == "nue"
-    }
-    if (!allCompleteSyllables && !isInitialism) return
-
-    val isShuangpinSchema = !activeGlideUsesQuanpin &&
-        ShuangpinDecoder.getSchema(schemaId).type == SchemaType.SHUANGPIN
-    val hasAmbiguousZeroInitial = expectedSyllables.drop(1).any { syl ->
-        syl.isNotEmpty() && (syl[0] == 'a' || syl[0] == 'o' || syl[0] == 'e')
-    }
-    val queryWithDelim = if (rawSnapshot.contains('\'') || isShuangpinSchema || hasAmbiguousZeroInitial) {
-        expectedSyllables.joinToString("'")
-    } else {
-        cleanPinyin
-    }
+    val plan = planCloudPinyinQuery(
+        rawInput = rawSnapshot,
+        expandedCleanPinyin = expanded.cleanPinyin,
+        expandedSyllables = expanded.syllables,
+        schemaId = schemaId,
+        privacyHardened = isPrivacyHardened,
+        englishMode = englishMode,
+        utilityMode = isInActiveUtilityToolMode(rawSnapshot),
+        auxFilter = expanded.auxFilter,
+        rawContainsApostrophe = rawSnapshot.contains('\''),
+        isShuangpinSchema = !activeGlideUsesQuanpin &&
+            ShuangpinDecoder.getSchema(schemaId).type == SchemaType.SHUANGPIN
+    ) ?: return
+    if (!canUseCloudSuggestions()) return
+    cloudSuggestionEngine.prefetchHotBoards(mainScope, applicationContext, cloudWifiOnly)
+    val cleanPinyin = plan.cleanPinyin
+    val expectedSyllables = plan.syllables
+    val queryWithDelim = plan.queryWithDelimiter
     val syllableCount = expectedSyllables.size
     val providerSnapshot = cloudProvider
     val wifiOnlySnapshot = cloudWifiOnly
@@ -624,6 +630,12 @@ internal fun NeximeInputMethodService.scheduleCloudPinyinIfEligible(
             ) {
                 return@launch
             }
+            val homophoneWeights = HashMap<String, Int>(candidates.size)
+            for (cand in candidates) {
+                val score = cand.score.toInt()
+                val prev = homophoneWeights[cand.text]
+                if (prev == null || score > prev) homophoneWeights[cand.text] = score
+            }
             val fetched = runCatching {
                 cloudSuggestionEngine.fetchCloudPinyinCandidates(
                     context = appCtx,
@@ -634,7 +646,8 @@ internal fun NeximeInputMethodService.scheduleCloudPinyinIfEligible(
                     limit = 5,
                     expectedSyllables = expectedSyllables,
                     queryPinyinWithDelimiter = queryWithDelim,
-                    phoneticVerifier = verifier
+                    phoneticVerifier = verifier,
+                    homophoneWeightOf = { homophoneWeights[it] ?: 0 }
                 )
             }.getOrDefault(emptyList())
             if (fetched.isEmpty()) return@launch
@@ -652,20 +665,25 @@ internal fun NeximeInputMethodService.scheduleCloudPinyinIfEligible(
                     return@withContext
                 }
                 if (twoRowCandidateMode) {
+                    if (highlightedIndex == 0) {
+                        candidates = preemptHotwordOnPrimary(candidates, filtered)
+                    }
                     updateAsyncCandidatesForSource(filtered, isLlm = false)
                     return@withContext
                 }
-                val current = candidates
+                val current = preemptHotwordOnPrimary(candidates, filtered)
                 val existingTexts = HashSet<String>(current.size + filtered.size)
                 current.forEach { existingTexts.add(it.text) }
                 val uniqueCloud = filtered.filter { existingTexts.add(it.text) }
-                if (uniqueCloud.isEmpty()) return@withContext
+                if (uniqueCloud.isEmpty() && current === candidates) return@withContext
 
-                val topLocal = current.firstOrNull()
-                val insertIdx = if (topLocal == null || topLocal.source == "raw_fallback") {
-                    0
-                } else {
-                    current.size.coerceAtMost(3)
+                val oldTop = candidates.firstOrNull()
+                val promoted = current.firstOrNull()?.text != oldTop?.text
+                val insertIdx = when {
+                    !promoted && (oldTop == null || oldTop.source == "raw_fallback") -> 0
+                    promoted && (oldTop == null || oldTop.source == "raw_fallback") ->
+                        1.coerceAtMost(current.size)
+                    else -> current.size.coerceAtMost(3)
                 }
 
                 val prevHighlightedText = current.getOrNull(highlightedIndex)?.text

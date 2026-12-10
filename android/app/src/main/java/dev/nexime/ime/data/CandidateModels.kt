@@ -45,7 +45,10 @@ data class RichCandidate(
     val matchedSyllables: List<String>? = null,
     val consumedRawLength: Int? = null,
     val toneMask: Int = 0,
-    val strokeCount: Int = 0
+    val strokeCount: Int = 0,
+    val searchAttested: Boolean = false,
+    val boardExact: Boolean = false,
+    val acceptedMemory: Boolean = false
 )
 
 internal fun RichCandidate.prefixSyllableCount(totalSpans: Int): Int? =

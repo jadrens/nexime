@@ -4,14 +4,23 @@ import android.content.Context
 import android.graphics.Rect as AndroidRect
 import android.view.View
 import android.view.WindowManager
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -22,7 +31,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import java.util.Locale
@@ -64,6 +76,119 @@ enum class NeximeInputLanguage(val id: String, val shortLabel: String) {
         ENGLISH -> CHINESE
         JAPANESE -> CHINESE
     }
+}
+
+internal const val LANGUAGE_ROTATION_BURST_MS = 1_400L
+
+internal val DEFAULT_RECENT_INPUT_LANGUAGES = listOf(
+    NeximeInputLanguage.CHINESE,
+    NeximeInputLanguage.ENGLISH,
+    NeximeInputLanguage.JAPANESE
+)
+
+internal fun enabledInputLanguages(hideJapanese: Boolean): List<NeximeInputLanguage> =
+    if (hideJapanese) {
+        listOf(NeximeInputLanguage.CHINESE, NeximeInputLanguage.ENGLISH)
+    } else {
+        DEFAULT_RECENT_INPUT_LANGUAGES
+    }
+
+internal fun parseInputLanguageId(id: String?): NeximeInputLanguage? =
+    NeximeInputLanguage.entries.firstOrNull { it.id == id }
+
+internal fun normalizeRecentInputLanguages(
+    raw: List<NeximeInputLanguage>,
+    hideJapanese: Boolean
+): List<NeximeInputLanguage> {
+    val enabled = enabledInputLanguages(hideJapanese)
+    val ordered = LinkedHashSet<NeximeInputLanguage>()
+    for (language in raw) {
+        if (language in enabled) ordered += language
+    }
+    for (language in enabled) ordered += language
+    return ordered.toList()
+}
+
+internal fun encodeRecentInputLanguages(recent: List<NeximeInputLanguage>): String =
+    recent.joinToString(",") { it.id }
+
+internal fun decodeRecentInputLanguages(raw: String?, hideJapanese: Boolean): List<NeximeInputLanguage> {
+    val parsed = raw.orEmpty().split(',').mapNotNull { parseInputLanguageId(it.trim()) }
+    return normalizeRecentInputLanguages(parsed, hideJapanese)
+}
+
+internal fun promoteRecentInputLanguage(
+    recent: List<NeximeInputLanguage>,
+    selected: NeximeInputLanguage,
+    hideJapanese: Boolean
+): List<NeximeInputLanguage> =
+    normalizeRecentInputLanguages(listOf(selected) + recent, hideJapanese)
+
+internal fun coerceVisibleInputLanguage(
+    language: NeximeInputLanguage,
+    recent: List<NeximeInputLanguage>,
+    hideJapanese: Boolean
+): NeximeInputLanguage {
+    val enabled = normalizeRecentInputLanguages(recent, hideJapanese)
+    return if (language in enabled) language else enabled.first()
+}
+
+internal data class LanguageToggleStep(
+    val next: NeximeInputLanguage,
+    val recent: List<NeximeInputLanguage>,
+    val burstOrder: List<NeximeInputLanguage>,
+    val lastToggleElapsedMs: Long
+)
+
+/**
+ * One tap leaves the current language for the most recently used other language.
+ * Further taps inside [burstWindowMs] keep walking that same order, so a third
+ * language stays reachable. After the window, the next tap again jumps to the
+ * language used just before the one on screen.
+ */
+internal fun toggleInputLanguage(
+    current: NeximeInputLanguage,
+    recent: List<NeximeInputLanguage>,
+    hideJapanese: Boolean,
+    burstOrder: List<NeximeInputLanguage>?,
+    lastToggleElapsedMs: Long,
+    nowMs: Long,
+    burstWindowMs: Long = LANGUAGE_ROTATION_BURST_MS
+): LanguageToggleStep {
+    val normalized = normalizeRecentInputLanguages(recent, hideJapanese)
+    if (normalized.size <= 1) {
+        val only = normalized.first()
+        return LanguageToggleStep(only, normalized, normalized, nowMs)
+    }
+    val burstStillValid = burstOrder != null &&
+        burstOrder.size == normalized.size &&
+        burstOrder.containsAll(normalized) &&
+        nowMs - lastToggleElapsedMs in 0..burstWindowMs
+    val order = if (burstStillValid) {
+        burstOrder
+    } else {
+        val start = if (current in normalized) current else normalized.first()
+        listOf(start) + normalized.filter { it != start }
+    }
+    val index = order.indexOf(current).let { if (it < 0) 0 else it }
+    val next = order[(index + 1) % order.size]
+    return LanguageToggleStep(
+        next = next,
+        recent = promoteRecentInputLanguage(normalized, next, hideJapanese),
+        burstOrder = order,
+        lastToggleElapsedMs = nowMs
+    )
+}
+
+internal fun globeLanguageCaption(
+    current: NeximeInputLanguage,
+    recent: List<NeximeInputLanguage>,
+    hideJapanese: Boolean
+): Pair<String, String> {
+    val normalized = normalizeRecentInputLanguages(recent, hideJapanese)
+    val start = if (current in normalized) current else normalized.first()
+    val upcoming = (listOf(start) + normalized.filter { it != start }).drop(1)
+    return start.shortLabel to upcoming.joinToString("·") { it.shortLabel }
 }
 
 internal fun resolveEditorInputLanguage(inputMode: NeximeInputMode, preferred: NeximeInputLanguage): NeximeInputLanguage =
@@ -162,7 +287,9 @@ data class NeximeUiState(
     val activeLatexCategory: LatexCategory = LatexCategory.COMMON,
     val activeLatexMathQwerty: Boolean = false,
     val focusedSyllableRawEnd: Int = 0,
-    val traditionalChinese: Boolean = false
+    val traditionalChinese: Boolean = false,
+    val hideJapaneseInput: Boolean = false,
+    val recentInputLanguages: List<NeximeInputLanguage> = DEFAULT_RECENT_INPUT_LANGUAGES
 )
 
 @Immutable
@@ -191,7 +318,9 @@ data class NeximeKeyGridSlice(
     val isLandscape: Boolean,
     val flickUpEnabled: Boolean = true,
     val flickDownUppercaseEnabled: Boolean = false,
-    val t9IdlePunctuations: List<String> = DEFAULT_T9_IDLE_PUNCTUATIONS
+    val t9IdlePunctuations: List<String> = DEFAULT_T9_IDLE_PUNCTUATIONS,
+    val hideJapaneseInput: Boolean = false,
+    val recentInputLanguages: List<NeximeInputLanguage> = DEFAULT_RECENT_INPUT_LANGUAGES
 )
 
 internal fun NeximeUiState.toKeyGridSlice(isLandscape: Boolean): NeximeKeyGridSlice = NeximeKeyGridSlice(
@@ -219,7 +348,9 @@ internal fun NeximeUiState.toKeyGridSlice(isLandscape: Boolean): NeximeKeyGridSl
     isLandscape = isLandscape,
     flickUpEnabled = flickUpEnabled,
     flickDownUppercaseEnabled = flickDownUppercaseEnabled,
-    t9IdlePunctuations = t9IdlePunctuations
+    t9IdlePunctuations = t9IdlePunctuations,
+    hideJapaneseInput = hideJapaneseInput,
+    recentInputLanguages = recentInputLanguages
 )
 
 @Stable
@@ -232,12 +363,13 @@ interface NeximeKeyboardCallbacks {
     fun onClearComposing()
     fun onSpaceTap()
     fun onSpaceCursorMove(deltaSteps: Int)
-    fun onSpaceVoiceHoldStart() {}
+    fun onSpaceVoiceHoldStart(): Boolean = false
     fun onSpaceVoiceHoldStop(cancelled: Boolean) {}
     fun onEnterTap()
     fun onShiftTap()
     fun onToggleLanguage()
     fun onSelectInputLanguage(language: NeximeInputLanguage) {}
+    fun onSetHideJapaneseInput(hide: Boolean) {}
     fun onLongPressLanguagePicker()
     fun onSwitchLayer(layer: NeximeLayer)
     fun onCandidateTap(index: Int, candidate: RichCandidate)
@@ -724,6 +856,41 @@ internal fun editorActionContentDescription(
     NeximeEditorAction.DONE -> context.getString(R.string.cd_action_done)
 }
 
+@Composable
+internal fun Modifier.neximeImeEnterMotion(): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+        )
+    }
+    val travelPx = with(LocalDensity.current) { 18.dp.toPx() }
+    return this.graphicsLayer {
+        alpha = progress.value
+        translationY = travelPx * (1f - progress.value)
+    }
+}
+
+@Composable
+internal fun Modifier.neximePreviewPopIn(): Modifier {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+        )
+    }
+    return this.graphicsLayer {
+        val scale = 0.92f + 0.08f * progress.value
+        scaleX = scale
+        scaleY = scale
+        alpha = 0.72f + 0.28f * progress.value
+        transformOrigin = TransformOrigin(0.5f, 1f)
+    }
+}
+
+@Composable
 internal fun Modifier.drawNeximeKeySurface(
     bgColor: Color,
     shadowColor: Color,
@@ -732,39 +899,69 @@ internal fun Modifier.drawNeximeKeySurface(
     showKeyBorders: Boolean = true,
     pressed: Boolean = false,
     isActionOrActive: Boolean = false
-): Modifier = this.drawBehind {
-    if (!showKeyBorders && !pressed && !isActionOrActive) {
-        return@drawBehind
-    }
-    val r = when {
-        isPill -> size.height / 2f
-        !showKeyBorders && pressed -> 8.dp.toPx()
-        else -> 6.dp.toPx()
-    }
-    val corner = CornerRadius(r, r)
-    val shouldDrawShadow = hasElevation && showKeyBorders && shadowColor.alpha > 0f
-    if (shouldDrawShadow) {
-        val rim = 1.dp.toPx()
-        drawRoundRect(
-            color = shadowColor,
-            topLeft = Offset(0f, rim),
-            size = Size(size.width, (size.height - rim).coerceAtLeast(0f)),
-            cornerRadius = corner
-        )
-        drawRoundRect(
-            color = bgColor,
-            topLeft = Offset.Zero,
-            size = Size(size.width, (size.height - rim * 0.75f).coerceAtLeast(0f)),
-            cornerRadius = corner
-        )
-    } else {
-        drawRoundRect(
-            color = bgColor,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = corner
-        )
-    }
+): Modifier {
+    val press by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (pressed) 70 else 140,
+            easing = FastOutSlowInEasing
+        ),
+        label = "keyPress"
+    )
+    val fill by animateColorAsState(
+        targetValue = bgColor,
+        animationSpec = tween(
+            durationMillis = if (pressed) 70 else 140,
+            easing = FastOutSlowInEasing
+        ),
+        label = "keyFill"
+    )
+    var pressedTint by remember { mutableStateOf(bgColor) }
+    if (pressed) pressedTint = bgColor
+    return this
+        .graphicsLayer {
+            val scale = 1f - 0.06f * press
+            scaleX = scale
+            scaleY = scale
+        }
+        .drawBehind {
+            val borderless = !showKeyBorders && !isActionOrActive
+            if (borderless && press <= 0.01f) return@drawBehind
+            val color = if (borderless) {
+                pressedTint.copy(alpha = pressedTint.alpha * press)
+            } else {
+                fill
+            }
+            val r = when {
+                isPill -> size.height / 2f
+                borderless && press > 0.35f -> 8.dp.toPx()
+                else -> 6.dp.toPx()
+            }
+            val corner = CornerRadius(r, r)
+            val shouldDrawShadow = hasElevation && showKeyBorders && shadowColor.alpha > 0f
+            if (shouldDrawShadow) {
+                val rim = 1.dp.toPx()
+                drawRoundRect(
+                    color = shadowColor,
+                    topLeft = Offset(0f, rim),
+                    size = Size(size.width, (size.height - rim).coerceAtLeast(0f)),
+                    cornerRadius = corner
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, (size.height - rim * 0.75f).coerceAtLeast(0f)),
+                    cornerRadius = corner
+                )
+            } else {
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset.Zero,
+                    size = size,
+                    cornerRadius = corner
+                )
+            }
+        }
 }
 
 internal fun Rect.toAndroidRect(): AndroidRect = AndroidRect(

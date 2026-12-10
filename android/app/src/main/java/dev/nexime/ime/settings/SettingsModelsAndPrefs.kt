@@ -537,6 +537,9 @@ internal class SettingsHostState(
     var showShuangpinHints by run {
         mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false))
     }
+    var hideJapaneseInput by run {
+        mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_HIDE_JAPANESE, false))
+    }
     var inlineComposing by run {
         mutableStateOf(prefs.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING))
     }
@@ -895,6 +898,9 @@ internal class SettingsHostState(
             NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS -> {
                 showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
             }
+            NeximeInputMethodService.PREF_HIDE_JAPANESE -> {
+                hideJapaneseInput = sp.getBoolean(NeximeInputMethodService.PREF_HIDE_JAPANESE, false)
+            }
             NeximeInputMethodService.PREF_INLINE_COMPOSING -> {
                 inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING)
             }
@@ -1104,6 +1110,7 @@ internal class SettingsHostState(
                 oneHandedMode = if (rawOh == "left" || rawOh == "right") rawOh else "off"
                 showNumberRow = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_NUMBER_ROW, false)
                 showShuangpinHints = sp.getBoolean(NeximeInputMethodService.PREF_SHOW_SHUANGPIN_HINTS, false)
+                hideJapaneseInput = sp.getBoolean(NeximeInputMethodService.PREF_HIDE_JAPANESE, false)
                 inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING)
                 hapticEnabled = sp.getBoolean(NeximeInputMethodService.PREF_HAPTIC_ENABLED, true)
                 typoTolerant = sp.getBoolean(NeximeInputMethodService.PREF_TYPO_TOLERANT, true)

@@ -273,6 +273,8 @@ internal fun NeximeT9Layer(
 
                 NeximeGlobeKey(
                     inputLanguage = slice.inputLanguage,
+                    recentInputLanguages = slice.recentInputLanguages,
+                    hideJapaneseInput = slice.hideJapaneseInput,
                     compactPadding = true,
                     callbacks = callbacks,
                     modifier = Modifier.weight(0.90f)
@@ -281,6 +283,7 @@ internal fun NeximeT9Layer(
                 NeximeSpacebarKey(
                     label = if (!slice.rawInputEmpty) "" else "九键",
                     isIncognito = slice.isIncognito,
+                    voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
                     callbacks = callbacks,
                     modifier = Modifier.weight(1.45f)
                 )
@@ -591,6 +594,7 @@ private fun NeximeT9DigitKey(
                     if (longPressAltActive && popupAlternates.isNotEmpty()) {
                         Row(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(colors.popupBg)
@@ -622,6 +626,7 @@ private fun NeximeT9DigitKey(
                     } else {
                         Box(
                             modifier = Modifier
+                                .neximePreviewPopIn()
                                 .widthIn(min = 46.dp)
                                 .height(54.dp)
                                 .clip(RoundedCornerShape(10.dp))
@@ -866,6 +871,7 @@ internal fun NeximeSymbolLayer(
             NeximeSpacebarKey(
                 label = "",
                 isIncognito = slice.isIncognito,
+                voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
                 callbacks = callbacks,
                 modifier = Modifier.weight(2.8f)
             )
