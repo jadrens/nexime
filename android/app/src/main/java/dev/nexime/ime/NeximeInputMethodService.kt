@@ -327,7 +327,8 @@ class NeximeInputMethodService :
         NONE,
         SWIPE_DELETE_RESTORE,
         GLIDE_UNDO,
-        COMPOSING_RESTORE
+        COMPOSING_RESTORE,
+        CANDIDATE_RESTORE
     }
 
     // Compose hosting owners for InputMethodService window
@@ -575,6 +576,7 @@ class NeximeInputMethodService :
     internal var lastSwipeDeletedText: String = ""
     internal var lastGlideCommittedText: String = ""
     internal var lastClearedComposingRaw: String = ""
+    internal var lastBlockedCandidate: String? = null
     internal var lastClearedComposingT9Locks: List<T9PinyinEngine.T9SyllableOption> = emptyList()
     internal var undoChipMode: UndoChipMode = UndoChipMode.NONE
     internal var lastKnownSelStart: Int = -1
@@ -627,6 +629,7 @@ class NeximeInputMethodService :
         lastSwipeDeletedText = ""
         lastGlideCommittedText = ""
         lastClearedComposingRaw = ""
+        lastBlockedCandidate = null
         lastClearedComposingT9Locks = emptyList()
     }
 

@@ -48,7 +48,8 @@
     <!-- Accessibility descriptions: incognito & privacy -->
     <string name="cd_incognito_active">无痕输入模式已开启</string>
     <string name="cd_incognito_banner">无痕模式：不学习词频，不保存剪贴板历史</string>
-    <string name="cd_forget_word_confirm">遗忘该词条</string>
+    <string name="cd_forget_word_confirm">屏蔽该词条</string>
+    <string name="candidate_blocked_undo">已屏蔽 · 撤销</string>
 
     <!-- Accessibility descriptions: panels & symbol categories -->
     <string name="cd_panel_back">返回主键盘</string>

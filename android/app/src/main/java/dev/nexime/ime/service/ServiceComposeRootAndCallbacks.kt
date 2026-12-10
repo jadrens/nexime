@@ -37,7 +37,6 @@ import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
-import android.widget.Toast
 import android.widget.inline.InlinePresentationSpec
 import androidx.annotation.RequiresApi
 import androidx.autofill.inline.UiVersions
@@ -561,6 +560,15 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
                     }
                 }
             }
+            UndoChipMode.CANDIDATE_RESTORE -> {
+                val word = lastBlockedCandidate
+                clearUndoChip()
+                if (word != null && isUserDictInitialized) {
+                    userDict.unblockWord(word)
+                    publishBlockedWordsChange(userDict)
+                    refreshCandidatesAfterBlockChange()
+                }
+            }
             UndoChipMode.NONE -> {
                 clearUndoChip()
             }
@@ -709,49 +717,41 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         val clean = word.trim()
         forgetConfirmWord = null
         forgetConfirmCandidate = null
-        if (clean.isEmpty()) return
-        val dictRef = if (isUserDictInitialized) userDict else null
-        if (dictRef != null) {
-            dictRef.deleteWord(currentExpanded.cleanPinyin, clean)
-            dictRef.deleteEnglishWord(clean)
-            dictRef.blockWord(clean)
+        if (clean.isEmpty() || !isUserDictInitialized || userDict.isBlocked(clean)) return
+        userDict.blockWord(clean)
+        publishBlockedWordsChange(userDict)
+        clearUndoChip()
+        lastBlockedCandidate = clean
+        undoChipMode = UndoChipMode.CANDIDATE_RESTORE
+        undoChipLabel = selfService.getString(R.string.candidate_blocked_undo)
+        val keepNextWord = showingNextWordPredictions
+        candidates = candidates.filterNot { it.text.equals(clean, ignoreCase = true) }
+        latestAsyncCloudCandidates = latestAsyncCloudCandidates.filterNot { it.text.equals(clean, ignoreCase = true) }
+        latestAsyncLlmCandidates = latestAsyncLlmCandidates.filterNot { it.text.equals(clean, ignoreCase = true) }
+        asyncCandidates = asyncCandidates.filterNot { it.text.equals(clean, ignoreCase = true) }
+        highlightedIndex = 0
+        refreshCandidatesAfterBlockChange(keepNextWord)
+    }
+
+    private fun publishBlockedWordsChange(dict: AndroidUserDict) {
+        if (!isPrefsInitialized) return
+        mainScope.launch {
+            withContext(Dispatchers.IO) { dict.awaitPendingWritesIo() }
+            val nextEpoch = prefs.getLongCompat(PREF_SHORTCUTS_EPOCH, 0L) + 1L
+            lastSelfShortcutsEpoch = nextEpoch
+            prefs.edit().putLong(PREF_SHORTCUTS_EPOCH, nextEpoch).apply()
         }
-        if (isAutocorrectAndNextWordInitialized) {
-            autocorrectAndNextWord.deleteUserBigramsForWord(clean)
-        }
-        if (isPrefsInitialized) {
-            mainScope.launch {
-                withContext(Dispatchers.IO) {
-                    dictRef?.awaitPendingWritesIo()
-                }
-                if (isPrefsInitialized) {
-                    val nextEpoch = prefs.getLongCompat(PREF_SHORTCUTS_EPOCH, 0L) + 1L
-                    lastSelfShortcutsEpoch = nextEpoch
-                    prefs.edit().putLong(PREF_SHORTCUTS_EPOCH, nextEpoch).apply()
-                }
-            }
-        }
-        if (asyncCandidates.any { it.text.equals(clean, ignoreCase = true) }) {
-            latestAsyncCloudCandidates = latestAsyncCloudCandidates.filterNot { it.text.equals(clean, ignoreCase = true) }
-            latestAsyncLlmCandidates = latestAsyncLlmCandidates.filterNot { it.text.equals(clean, ignoreCase = true) }
-            asyncCandidates = asyncCandidates.filterNot { it.text.equals(clean, ignoreCase = true) }
-        }
-        Toast.makeText(
-            selfService,
-            "已遗忘并屏蔽：$clean",
-            Toast.LENGTH_SHORT
-        ).show()
+    }
+
+    private fun refreshCandidatesAfterBlockChange(refreshNextWord: Boolean = true) {
         when {
             rawInput.isNotEmpty() && isEnglishAutocompleteActive -> updateEnglishComposing()
             rawInput.isNotEmpty() && isT9Active -> runT9TranslationPipeline()
             rawInput.isNotEmpty() -> runTranslationPipeline()
-            showingNextWordPredictions -> {
-                val remaining = candidates.filterNot { it.text.equals(clean, ignoreCase = true) }
-                candidates = remaining
-                highlightedIndex = 0
-                if (remaining.isEmpty() && asyncCandidates.isEmpty()) {
-                    dismissNextWordPredictions()
-                }
+            refreshNextWord && englishMode && lastEnglishWord.isNotEmpty() ->
+                scheduleEnglishNextWordPredictions(lastEnglishWord)
+            refreshNextWord && !japaneseMode && lastCommittedChineseWord.isNotEmpty() -> {
+                scheduleChineseNextWordPredictions(lastCommittedChineseWord, resolveEffectiveContext())
             }
         }
     }

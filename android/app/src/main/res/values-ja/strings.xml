@@ -48,7 +48,8 @@
     <!-- Accessibility descriptions: incognito & privacy -->
     <string name="cd_incognito_active">シークレットモード有効</string>
     <string name="cd_incognito_banner">シークレットモード：学習とクリップボード履歴を一時停止中</string>
-    <string name="cd_forget_word_confirm">この単語を忘れる</string>
+    <string name="cd_forget_word_confirm">この単語を候補から非表示にする</string>
+    <string name="candidate_blocked_undo">非表示 · 元に戻す</string>
 
     <!-- Accessibility descriptions: panels & symbol categories -->
     <string name="cd_panel_back">キーボードに戻る</string>
