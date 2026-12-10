@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -11,6 +12,8 @@ import { NeximePipeline, type StateUpdatePayload } from "../src/pipeline";
 import { PluginHost } from "../src/plugin_host";
 import { fixtureLexicon } from "./lexicon_fixture";
 import { UserDictTranslator } from "../src/translators/user_dict";
+
+useIsolatedEnvironment();
 
 function makeOpenAiCompletion(content: string): string {
   return JSON.stringify({

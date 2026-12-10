@@ -1,9 +1,12 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { describe, expect, test } from "bun:test";
 import { expandInputBySchema, getSchema, hasSchema, SCHEMAS } from "../src/schemas";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureLexicon } from "./lexicon_fixture";
+
+useIsolatedEnvironment();
 
 describe("Core kernel default Wubi 86 & Wubi-Pinyin support", () => {
   test("wubi86 and wubi_pinyin are registered by default in core SCHEMAS", () => {

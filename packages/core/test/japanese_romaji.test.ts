@@ -1,6 +1,9 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { describe, expect, test } from "bun:test";
 import { convertRomajiToKana, hiraganaToKatakana, translateJapaneseRomaji } from "../src/japanese_romaji";
 import { expandInputBySchema, getSchema } from "../src/schemas";
+
+useIsolatedEnvironment();
 
 describe("Japanese Romaji core engine", () => {
   test("converts standard romaji, sokuon, moraic n, digraphs and choonpu", () => {

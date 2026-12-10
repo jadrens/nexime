@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -22,6 +23,8 @@ import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
 import { UserDictTranslator } from "../src/translators/user_dict";
 import { JsonLineSocketClient } from "./verify_core_helpers";
+
+useIsolatedEnvironment();
 
 describe("Cross-Platform Plugin SDK, Settings Store, Bundler & Unified Settings API", () => {
   test("definePlugin registers into globalThis.__neximeRegisterPlugin when present", () => {

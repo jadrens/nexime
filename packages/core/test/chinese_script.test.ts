@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,8 @@ import { deduplicateAndRankCandidates } from "../src/pipeline/candidate_ranking"
 import { Session } from "../src/session";
 import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
 import { UserDictTranslator } from "../src/translators/user_dict";
+
+useIsolatedEnvironment();
 
 describe("Centralized Output-Stage Chinese Script Normalization", () => {
   test("OpenCC-exact T2S and S2T phrase disambiguation", () => {

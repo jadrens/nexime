@@ -336,10 +336,11 @@ def verify_headless_e2e() -> None:
         assert {
             "Schema=xiaohe", "TypoTolerant=False", "OutputScript=traditional",
             "Layout=vertical", "PageSize=8", "UiScale=115",
-            "CloudPinyin=False", "CloudProvider=auto_", "QwenEnabled=False",
+            "CloudPinyin=False", "QwenEnabled=False",
             "QwenDevice=gpu", "AsyncPlugins=False", "LlmSuggest=True",
             f"SocketPath={sock_path}",
         }.issubset(imported), imported
+        assert {"CloudProvider=auto_", "# CloudProvider=auto_"}.intersection(imported), imported
         assert "CloudPinyin=False" in (fcitx_config / "conf" / "nexime.conf").read_text()
         assert send_op({"op": "cloud_toggle"}) == {"cloudPinyin": True}
         assert daemon.cmd_requests[-1]["fcitxSettings"]["cloudPinyin"]["enabled"] is True

@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import {
@@ -5,6 +6,8 @@ import {
   expandInputBySchema,
   shouldConsumeSemicolonAsShuangpin,
 } from "../src/schemas";
+
+useIsolatedEnvironment();
 
 interface GoldenSuite {
   version: number;
