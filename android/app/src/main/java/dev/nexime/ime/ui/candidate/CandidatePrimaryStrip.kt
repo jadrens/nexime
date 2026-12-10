@@ -47,7 +47,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -143,7 +142,6 @@ private fun NeximeCandidatePrimaryRow(
     val pasteTextCd = stringResource(R.string.cd_paste_text)
     val translateSwapCd = stringResource(R.string.cd_translate_swap)
     val translateCommitCd = stringResource(R.string.cd_translate_commit)
-    val enModeToggleCd = stringResource(R.string.cd_en_mode_toggle)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
     val undoLabel = state.undoChipLabel
     val showComposingTranslatePill = state.inlineTranslateActive &&
@@ -184,6 +182,9 @@ private fun NeximeCandidatePrimaryRow(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (state.inputMode == NeximeInputMode.NORMAL && state.overlayPanel == NeximeOverlayPanel.NONE) {
+            NeximeKeyboardLayoutButton(state, callbacks, buttonSize = leadChipHeight)
+        }
         if (showLeadingToolbox) {
             NeximeToolboxCircleButton(
                 active = state.overlayPanel == NeximeOverlayPanel.TOOLBOX,
@@ -194,45 +195,6 @@ private fun NeximeCandidatePrimaryRow(
                     else -> 36.dp
                 }
             )
-            if (state.englishMode) {
-                val isLetterMode = state.englishLetterMode
-                Box(
-                    modifier = Modifier
-                        .padding(end = 2.dp)
-                        .height(leadChipHeight)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (isLetterMode) colors.modifierActiveBg.copy(alpha = 0.24f) else colors.pillKeyBg
-                        )
-                        .border(
-                            width = if (isLetterMode) 0.8.dp else 0.55.dp,
-                            color = if (isLetterMode) colors.candidateHighlightText.copy(alpha = 0.72f) else colors.divider.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(50)
-                        )
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            contentDescription = enModeToggleCd
-                            selected = isLetterMode
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                            callbacks.onToggleEnglishInputMode()
-                        }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (isLetterMode) "字母" else "词汇",
-                        color = if (isLetterMode) colors.candidateHighlightText else colors.pillKeyContent,
-                        fontSize = leadChipFontSp,
-                        fontWeight = if (isLetterMode) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
             if (state.latexReturnChipVisible && state.inputMode == NeximeInputMode.NORMAL) {
                 Box(
                     modifier = Modifier

@@ -56,7 +56,8 @@ enum class NeximeOverlayPanel {
     CLIPBOARD,
     TEXT_EDIT,
     FULL_SYMBOLS,
-    QUICK_SCHEMAS,
+    LANGUAGES,
+    KEYBOARD_LAYOUT,
     EMOJI_KAOMOJI,
     VOICE,
     HANDWRITING,
@@ -442,7 +443,6 @@ interface NeximeKeyboardCallbacks {
     fun onBatchPinClipboard(pin: Boolean) {}
     fun onVoiceUndoLastUtterance() {}
     fun onVoiceToggleContinuous() {}
-    fun onToggleT9Layout() {}
     fun onFloatingBoundsChanged(bounds: AndroidRect?) {}
 
     // Extended gesture & utility callbacks with safe defaults

@@ -1073,14 +1073,11 @@ internal fun toolbarToolMeta(toolId: String): Pair<String, ImageVector> = when (
     "fancy_text" -> "花漾字" to NeximeIcons.FancyText
     "latex" -> "LaTeX" to NeximeIcons.LatexMath
     "two_row_candidates" -> "双行" to NeximeIcons.TwoRowSplit
-    "en_input_mode" -> "字母/词" to NeximeIcons.EnglishModeAbc
     "resize" -> "尺寸" to NeximeIcons.MoveFourWay
     "floating", "float_kb" -> "悬浮" to NeximeIcons.FloatingMode
-    "t9_toggle" -> "九键" to NeximeIcons.Grid9
     "one_handed" -> "单手" to NeximeIcons.OneHanded
     "theme" -> "主题" to NeximeIcons.ThemePalette
     "voice" -> "语音" to NeximeIcons.Mic
-    "quick_schemas" -> "方案" to NeximeIcons.Globe
     "tools" -> "工具箱" to NeximeIcons.AppsGrid
     "settings" -> "设置" to NeximeIcons.SettingsGear
     else -> toolId to NeximeIcons.AppsGrid

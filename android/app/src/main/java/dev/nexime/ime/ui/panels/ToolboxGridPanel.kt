@@ -289,7 +289,6 @@ fun NeximeToolboxPanel(
             }
 
         if (!reorderMode) {
-            val isT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
             val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
             val toolHandwritingCd = stringResource(R.string.cd_tool_handwriting)
             val toolQuickPhrasesCd = stringResource(R.string.cd_tool_quick_phrases)
@@ -298,18 +297,14 @@ fun NeximeToolboxPanel(
             val toolThemePickerCd = stringResource(R.string.cd_tool_theme_picker)
             val toolLatexTitle = stringResource(R.string.kb_tool_latex)
             val toolTwoRowTitle = stringResource(R.string.kb_tool_two_row)
-            val toolEnModeTitle = stringResource(
-                if (state.englishLetterMode) R.string.kb_tool_en_mode_letter else R.string.kb_tool_en_mode_word
-            )
-            val toolEnModeCd = stringResource(R.string.cd_en_mode_toggle)
             val tileSpecs = listOf(
                 ToolboxTileSpec(
                     icon = NeximeIcons.Globe,
-                    title = "语言与方案",
+                    title = "语言",
                     highlighted = false,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
+                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.LANGUAGES)
                     }
                 ),
                 ToolboxTileSpec(
@@ -446,27 +441,6 @@ fun NeximeToolboxPanel(
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
                         callbacks.onToggleTwoRowCandidateMode()
-                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
-                    }
-                ),
-                ToolboxTileSpec(
-                    icon = NeximeIcons.EnglishModeAbc,
-                    title = toolEnModeTitle,
-                    contentDescription = toolEnModeCd,
-                    highlighted = state.englishLetterMode,
-                    onClick = {
-                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onToggleEnglishInputMode()
-                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
-                    }
-                ),
-                ToolboxTileSpec(
-                    icon = NeximeIcons.Grid9,
-                    title = "九键",
-                    highlighted = isT9Active,
-                    onClick = {
-                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onToggleT9Layout()
                         callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
                     }
                 ),

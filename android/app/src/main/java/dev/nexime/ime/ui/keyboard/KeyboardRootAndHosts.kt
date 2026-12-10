@@ -852,8 +852,15 @@ private fun NeximeDockedKeyboardColumn(
                         onSelectCategoryIndex = { selectedSymbolCategory = it }
                     )
                 }
-                token.panel == NeximeOverlayPanel.QUICK_SCHEMAS -> {
-                    NeximeQuickSchemasPanel(
+                token.panel == NeximeOverlayPanel.LANGUAGES -> {
+                    NeximeLanguagesPanel(
+                        state = state,
+                        bodyHeight = bodyHeight,
+                        callbacks = callbacks
+                    )
+                }
+                token.panel == NeximeOverlayPanel.KEYBOARD_LAYOUT -> {
+                    NeximeKeyboardLayoutPanel(
                         state = state,
                         bodyHeight = bodyHeight,
                         callbacks = callbacks

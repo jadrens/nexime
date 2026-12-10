@@ -526,22 +526,6 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         runT9TranslationPipeline()
     }
 
-    override fun onToggleT9Layout() {
-        forgetConfirmWord = null
-        forgetConfirmCandidate = null
-        clearUndoChip()
-        val nextSchema = if (schemaId == "t9" || currentLayer == NeximeLayer.T9) {
-            lastNonT9SchemaId.takeIf { it != "t9" && ShuangpinDecoder.SCHEMAS.containsKey(it) }
-                ?: "microsoft"
-        } else {
-            if (schemaId != "t9") {
-                lastNonT9SchemaId = schemaId
-            }
-            "t9"
-        }
-        applySelectedSchemaId(nextSchema)
-    }
-
     override fun onUndoChipTap() {
         val mode = undoChipMode
         when (mode) {
@@ -645,7 +629,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
 
     override fun onSelectInputLanguage(language: NeximeInputLanguage) {
         if (inputMode != NeximeInputMode.NORMAL) return
-        if (overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS && inputLanguage == language) {
+        if (overlayPanel == NeximeOverlayPanel.LANGUAGES && inputLanguage == language) {
             onSetOverlayPanel(NeximeOverlayPanel.NONE)
             return
         }
@@ -988,7 +972,9 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             clipboardMultiSelectMode = false
             selectedClipIds = emptySet()
         }
-        if (next != NeximeOverlayPanel.NONE && next != NeximeOverlayPanel.QUICK_SCHEMAS) {
+        if (next != NeximeOverlayPanel.NONE && next != NeximeOverlayPanel.LANGUAGES &&
+            next != NeximeOverlayPanel.KEYBOARD_LAYOUT
+        ) {
             if (rawInput.isNotEmpty() && next != NeximeOverlayPanel.RESIZE) {
                 clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
             }
@@ -1031,8 +1017,8 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onTextEditRedo() = handleCallbackOnTextEditRedo()
     override fun onTextContextAction(action: String) = handleCallbackOnTextContextAction(action)
     override fun onSelectSchemaId(schemaId: String) {
-        if (overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS) {
-            if (this@createKeyboardCallbacks.schemaId == schemaId) {
+        if (overlayPanel == NeximeOverlayPanel.KEYBOARD_LAYOUT) {
+            if (inputLanguage == NeximeInputLanguage.CHINESE && this@createKeyboardCallbacks.schemaId == schemaId) {
                 onSetOverlayPanel(NeximeOverlayPanel.NONE)
                 return
             }

@@ -47,9 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -649,11 +647,8 @@ private fun ResizeIconStepperGroup(
     }
 }
 
-/**
- * Minimalist 1-Tap Quick-Schema Switcher & Keyboard Toggles Panel (`NeximeOverlayPanel.QUICK_SCHEMAS`).
- */
 @Composable
-fun NeximeQuickSchemasPanel(
+internal fun NeximeLanguagesPanel(
     state: NeximeUiState,
     bodyHeight: Dp,
     callbacks: NeximeKeyboardCallbacks,
@@ -661,7 +656,6 @@ fun NeximeQuickSchemasPanel(
 ) {
     val colors = LocalNeximeColors.current
     val closeCd = stringResource(R.string.cd_close)
-    val allSchemas = remember { ShuangpinDecoder.SCHEMAS.values.toList() }
 
     Column(
         modifier = modifier
@@ -669,7 +663,7 @@ fun NeximeQuickSchemasPanel(
             .height(bodyHeight)
             .background(colors.keyboardBg)
             .padding(horizontal = 6.dp, vertical = 3.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier
@@ -679,11 +673,7 @@ fun NeximeQuickSchemasPanel(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                text = when (state.inputLanguage) {
-                    NeximeInputLanguage.ENGLISH -> "语言与方案 · English"
-                    NeximeInputLanguage.JAPANESE -> "语言与方案 · 日本語"
-                    NeximeInputLanguage.CHINESE -> "语言与方案 · ${state.schema.name}"
-                },
+                text = tr("语言", "Languages", "言語"),
                 color = colors.keyLabel,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -740,104 +730,6 @@ fun NeximeQuickSchemasPanel(
             }
         }
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = 2.dp)
-        ) {
-            val cols = if (maxWidth < 310.dp) 2 else 4
-            val schemaRows = remember(allSchemas, cols) { allSchemas.chunked(cols) }
-            val rowSpacing = 4.dp
-            val totalSpacing = rowSpacing * (schemaRows.size - 1).coerceAtLeast(0)
-            val minRowHeight = if (cols == 4) 36.dp else 34.dp
-            val rowHeight = ((maxHeight - totalSpacing) / schemaRows.size.coerceAtLeast(1))
-                .coerceAtLeast(minRowHeight)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(rowSpacing)
-            ) {
-                schemaRows.forEach { rowSchemas ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(rowHeight),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        rowSchemas.forEach { schema ->
-                            val isSelected = state.inputLanguage == NeximeInputLanguage.CHINESE && state.schema.id == schema.id
-                            val isChiboard = schema.id == "chiboard"
-                            val label = if (isChiboard) schema.shortName else schema.name
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (isSelected) colors.modifierActiveBg else colors.letterKeyBg
-                                    )
-                                    .border(
-                                        width = if (isSelected) 1.2.dp else 0.5.dp,
-                                        color = if (isSelected) colors.actionKeyBg else colors.divider,
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable {
-                                        callbacks.onKeyPressHaptic()
-                                        if (state.inputLanguage != NeximeInputLanguage.CHINESE) {
-                                            callbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE)
-                                        }
-                                        callbacks.onSelectSchemaId(schema.id)
-                                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
-                                    }
-                                    .padding(horizontal = 5.dp, vertical = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
-                                    fontSize = if (cols == 4 && label.length >= 6) 11.5.sp else 12.5.sp,
-                                    lineHeight = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = when (schema.type) {
-                                        SchemaType.QUANPIN -> if (isChiboard) "驰笔实验" else "全拼"
-                                        SchemaType.WUBI -> "五笔"
-                                        SchemaType.SHUANGPIN -> "双拼"
-                                        SchemaType.T9 -> "九宫格"
-                                        SchemaType.JAPANESE -> "日本語"
-                                    },
-                                    color = if (isSelected) {
-                                        colors.modifierActiveContent.copy(alpha = 0.8f)
-                                    } else {
-                                        colors.keyHintLabel
-                                    },
-                                    fontSize = 9.5.sp,
-                                    lineHeight = 11.sp,
-                                    maxLines = 1,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                        if (rowSchemas.size < cols) {
-                            Spacer(
-                                modifier = Modifier
-                                    .weight((cols - rowSchemas.size).toFloat())
-                                    .fillMaxHeight()
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         // Compact 3-way Language Switcher (中 / En / 日) + Keyboard toggles row
         Row(
             modifier = Modifier
@@ -846,8 +738,7 @@ fun NeximeQuickSchemasPanel(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            QuickSchemaToggleChip(
-                icon = null,
+            LanguageToggleChip(
                 label = "中",
                 active = state.inputLanguage == NeximeInputLanguage.CHINESE,
                 modifier = Modifier.weight(0.75f),
@@ -856,8 +747,7 @@ fun NeximeQuickSchemasPanel(
                     callbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE)
                 }
             )
-            QuickSchemaToggleChip(
-                icon = null,
+            LanguageToggleChip(
                 label = "En",
                 active = state.inputLanguage == NeximeInputLanguage.ENGLISH,
                 modifier = Modifier.weight(0.75f),
@@ -867,8 +757,7 @@ fun NeximeQuickSchemasPanel(
                 }
             )
             if (state.hideJapaneseInput) {
-                QuickSchemaToggleChip(
-                    icon = null,
+                LanguageToggleChip(
                     label = "显示日语",
                     active = false,
                     modifier = Modifier.weight(0.95f),
@@ -878,8 +767,7 @@ fun NeximeQuickSchemasPanel(
                     }
                 )
             } else {
-                QuickSchemaToggleChip(
-                    icon = null,
+                LanguageToggleChip(
                     label = "日",
                     active = state.inputLanguage == NeximeInputLanguage.JAPANESE,
                     modifier = Modifier.weight(0.75f),
@@ -893,8 +781,7 @@ fun NeximeQuickSchemasPanel(
                     }
                 )
             }
-            QuickSchemaToggleChip(
-                icon = null,
+            LanguageToggleChip(
                 label = "123",
                 active = state.showNumberRow,
                 modifier = Modifier.weight(0.8f),
@@ -903,8 +790,7 @@ fun NeximeQuickSchemasPanel(
                     callbacks.onToggleNumberRow()
                 }
             )
-            QuickSchemaToggleChip(
-                icon = null,
+            LanguageToggleChip(
                 label = if (state.traditionalChinese) "繁體" else "简体",
                 active = state.traditionalChinese,
                 modifier = Modifier.weight(1.15f),
@@ -913,8 +799,7 @@ fun NeximeQuickSchemasPanel(
                     callbacks.onToggleChineseScript()
                 }
             )
-            QuickSchemaToggleChip(
-                icon = null,
+            LanguageToggleChip(
                 label = "提示",
                 active = state.showShuangpinHints,
                 modifier = Modifier.weight(0.95f),
@@ -928,8 +813,7 @@ fun NeximeQuickSchemasPanel(
 }
 
 @Composable
-private fun QuickSchemaToggleChip(
-    icon: ImageVector?,
+private fun LanguageToggleChip(
     label: String,
     active: Boolean,
     modifier: Modifier = Modifier,
@@ -953,15 +837,6 @@ private fun QuickSchemaToggleChip(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(13.5.dp)
-            )
-            Spacer(modifier = Modifier.width(3.dp))
-        }
         Text(
             text = label,
             color = tint,

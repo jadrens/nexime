@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,9 +68,8 @@ internal fun NeximeTwoRowIdleHeader(
     val dismissSmartChipsCd = stringResource(R.string.cd_dismiss_smart_chips)
     val clipCd = stringResource(R.string.cd_toolbar_clipboard)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
-    val enModeToggleCd = stringResource(R.string.cd_en_mode_toggle)
 
-    if (!state.isIncognito && !state.englishMode && !isFancyActive && !showLatexReturnChip &&
+    if (!state.isIncognito && !isFancyActive && !showLatexReturnChip &&
         undoLabel == null && smartEntities.isEmpty() && suggestion == null
     ) {
         NeximeIdleToolbar(
@@ -104,46 +102,6 @@ internal fun NeximeTwoRowIdleHeader(
             ) {
                 if (state.isIncognito) {
                     NeximeIncognitoBadgePill()
-                }
-
-                // [词汇/字母] English mode toggle pill
-                if (state.englishMode) {
-                    val isLetterMode = state.englishLetterMode
-                    Box(
-                        modifier = Modifier
-                            .height(chipH)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (isLetterMode) colors.modifierActiveBg.copy(alpha = 0.24f) else colors.pillKeyBg
-                            )
-                            .border(
-                                width = if (isLetterMode) 0.8.dp else 0.55.dp,
-                                color = if (isLetterMode) colors.candidateHighlightText.copy(alpha = 0.72f) else colors.divider.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(50)
-                            )
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = enModeToggleCd
-                                selected = isLetterMode
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                                callbacks.onToggleEnglishInputMode()
-                            }
-                            .padding(horizontal = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isLetterMode) "字母" else "词汇",
-                            color = if (isLetterMode) colors.candidateHighlightText else colors.pillKeyContent,
-                            fontSize = chipFontSp,
-                            fontWeight = if (isLetterMode) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
                 }
 
                 // [∑公式] Sticky LaTeX return pill

@@ -42,7 +42,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +82,6 @@ internal fun NeximeIdleToolbar(
     val clipCd = stringResource(R.string.cd_toolbar_clipboard)
     val appsCd = stringResource(R.string.cd_toolbar_apps)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
-    val enModeToggleCd = stringResource(R.string.cd_en_mode_toggle)
     val isFancyActive = state.fancyTextStyle != FancyTextStyle.OFF
     val showLatexReturnChip = state.latexReturnChipVisible && state.overlayPanel != NeximeOverlayPanel.LATEX
 
@@ -95,12 +93,12 @@ internal fun NeximeIdleToolbar(
             (
                 rawAvailWidthDp -
                     (if (state.isIncognito) 36f else 0f) -
-                    (if (state.englishMode) 44f else 0f) -
                     (if (isFancyActive) 66f else 0f) -
                     (if (showLatexReturnChip) 64f else 0f)
                 ).coerceAtLeast(0f)
         }
-        val maxSlots = computeMaxVisibleToolbarSlots(availWidthDp)
+        val showLayoutButton = state.inputMode == NeximeInputMode.NORMAL
+        val maxSlots = computeMaxVisibleToolbarSlots(availWidthDp) - if (showLayoutButton) 1 else 0
         val visibleSlots = remember(state.toolbarOrder, maxSlots) {
             resolveVisibleToolbarSlots(state.toolbarOrder, maxCount = maxSlots)
         }
@@ -142,60 +140,15 @@ internal fun NeximeIdleToolbar(
                 )
             }
 
+            if (showLayoutButton) {
+                NeximeKeyboardLayoutButton(state, callbacks)
+            }
+
             if (!omitStatusChipsMovedToTopRow) {
                 // 2. Incognito visual indicator badge when Incognito is active
                 if (state.isIncognito) {
                     NeximeIncognitoBadgePill()
                     Spacer(modifier = Modifier.width(3.dp))
-                }
-
-                // 3a. English mode quick toggle pill (`词汇` word-predictive vs `字母` letter-by-letter)
-                if (state.englishMode) {
-                    val isLetterMode = state.englishLetterMode
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 3.dp)
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (isLetterMode) {
-                                    colors.modifierActiveBg.copy(alpha = 0.24f)
-                                } else {
-                                    colors.pillKeyBg
-                                }
-                            )
-                            .border(
-                                width = if (isLetterMode) 0.85.dp else 0.6.dp,
-                                color = if (isLetterMode) {
-                                    colors.candidateHighlightText.copy(alpha = 0.72f)
-                                } else {
-                                    colors.divider.copy(alpha = 0.6f)
-                                },
-                                shape = RoundedCornerShape(50)
-                            )
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = enModeToggleCd
-                                selected = isLetterMode
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                                callbacks.onToggleEnglishInputMode()
-                            }
-                            .padding(horizontal = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isLetterMode) "字母" else "词汇",
-                            color = if (isLetterMode) colors.candidateHighlightText else colors.pillKeyContent,
-                            fontSize = 11.sp,
-                            fontWeight = if (isLetterMode) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
                 }
 
                 // 3b. Active Fancy Text (`花漾字`) compact tonal pill (tap turns off, long-press opens style picker)
@@ -757,11 +710,12 @@ internal fun NeximeIdleToolbar(
 }
 
 @Composable
-private fun HeaderAccessPointIconButton(
+internal fun HeaderAccessPointIconButton(
     icon: ImageVector,
     contentDescription: String,
     active: Boolean,
     showDotBadge: Boolean = false,
+    buttonSize: Dp = 34.dp,
     onClick: () -> Unit
 ) {
     val colors = LocalNeximeColors.current
@@ -769,7 +723,7 @@ private fun HeaderAccessPointIconButton(
     val tint = if (active) colors.modifierActiveContent else colors.headerIcon
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(buttonSize)
             .clip(CircleShape)
             .background(bg)
             .semantics(mergeDescendants = true) {
