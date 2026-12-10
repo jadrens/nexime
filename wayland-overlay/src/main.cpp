@@ -43,15 +43,55 @@ bool hasPlatformArg(int argc, char *argv[]) {
   return false;
 }
 
-void applyLayerShellScreen(LayerShellQt::Window *ls, QScreen *targetScreen) {
-  if (!ls) {
-    return;
-  }
-  if (targetScreen) {
-    ls->setWantsToBeOnActiveScreen(false);
-    ls->setScreen(targetScreen);
+template <typename LayerWindow>
+void applyLayerShellScreen(LayerWindow *ls, QScreen *targetScreen) {
+  if constexpr (requires { ls->setScreen(targetScreen); }) {
+    if (targetScreen) {
+      ls->setWantsToBeOnActiveScreen(false);
+      ls->setScreen(targetScreen);
+    } else {
+      ls->setWantsToBeOnActiveScreen(true);
+    }
+  } else if constexpr (requires { LayerWindow::ScreenFromQWindow; }) {
+    ls->setScreenConfiguration(targetScreen ? LayerWindow::ScreenFromQWindow
+                                           : LayerWindow::ScreenFromCompositor);
   } else {
-    ls->setWantsToBeOnActiveScreen(true);
+    ls->setDesiredOutput(targetScreen);
+  }
+}
+
+template <typename LayerWindow>
+bool layerShellScreenMatches(LayerWindow *ls, QScreen *targetScreen) {
+  if (!ls) {
+    return true;
+  }
+  if constexpr (requires { ls->wantsToBeOnActiveScreen(); }) {
+    return targetScreen ? (!ls->wantsToBeOnActiveScreen() &&
+                           ls->screen() == targetScreen)
+                        : ls->wantsToBeOnActiveScreen();
+  } else if constexpr (requires { LayerWindow::ScreenFromQWindow; }) {
+    return ls->screenConfiguration() ==
+           (targetScreen ? LayerWindow::ScreenFromQWindow
+                         : LayerWindow::ScreenFromCompositor);
+  } else {
+    return ls->desiredOutput() == targetScreen;
+  }
+}
+
+template <typename LayerWindow>
+void configureLayerShellBehavior(LayerWindow *ls) {
+  if constexpr (requires { ls->setActivateOnShow(false); }) {
+    ls->setActivateOnShow(false);
+  }
+  if constexpr (requires { ls->setCloseOnDismissed(false); }) {
+    ls->setCloseOnDismissed(false);
+  }
+}
+
+template <typename LayerWindow>
+void setLayerShellSize(LayerWindow *ls, const QSize &size) {
+  if constexpr (requires { ls->setDesiredSize(size); }) {
+    ls->setDesiredSize(size);
   }
 }
 
@@ -76,10 +116,9 @@ LayerShellQt::Window *configureLayerShell(QWidget *win,
   ls->setAnchors(LayerShellQt::Window::Anchors(
       LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft));
   ls->setExclusiveZone(-1);
-  ls->setActivateOnShow(false);
+  configureLayerShellBehavior(ls);
   ls->setScope(QStringLiteral("nexime-overlay"));
   applyLayerShellScreen(ls, targetScreen);
-  ls->setCloseOnDismissed(false);
   return ls;
 }
 
@@ -204,10 +243,10 @@ public:
         ls_ = configureLayerShell(win_, boundScreen_.data());
         if (ls_) {
           ls_->setMargins(QMargins(lastVisibleX_, lastVisibleY_, 0, 0));
-          ls_->setDesiredSize(currentlyVisible_
-                                  ? QSize(std::max(1, lastVisibleW_),
-                                          std::max(1, lastVisibleH_))
-                                  : QSize(1, 1));
+          setLayerShellSize(ls_.data(), currentlyVisible_
+                              ? QSize(std::max(1, lastVisibleW_),
+                                      std::max(1, lastVisibleH_))
+                              : QSize(1, 1));
         }
       }
     }
@@ -241,10 +280,9 @@ public:
         targetScreen
             ? ((boundScreen_ == targetScreen) &&
                (wh && wh->screen() == targetScreen) &&
-               (!ls || (!ls->wantsToBeOnActiveScreen() &&
-                        ls->screen() == targetScreen)))
+               layerShellScreenMatches(ls, targetScreen))
             : (boundScreen_.isNull() &&
-               (!ls || ls->wantsToBeOnActiveScreen()));
+               layerShellScreenMatches(ls, nullptr));
     if (alreadyMatches) {
       return false;
     }
@@ -253,7 +291,7 @@ public:
     if (ls) {
       applyLayerShellScreen(ls, targetScreen);
       ls->setMargins(QMargins(marginX, marginY, 0, 0));
-      ls->setDesiredSize(QSize(desiredW, desiredH));
+      setLayerShellSize(ls, QSize(desiredW, desiredH));
     }
 
     const bool wasVisible = win_->isVisible();
@@ -272,7 +310,7 @@ public:
     if (auto *nextLs = ensureLayerShell()) {
       applyLayerShellScreen(nextLs, targetScreen);
       nextLs->setMargins(QMargins(marginX, marginY, 0, 0));
-      nextLs->setDesiredSize(QSize(desiredW, desiredH));
+      setLayerShellSize(nextLs, QSize(desiredW, desiredH));
     }
     win_->resize(desiredW, desiredH);
 
@@ -300,7 +338,7 @@ public:
 
     if (auto *ls = ensureLayerShell()) {
       ls->setMargins(QMargins(lastVisibleX_, lastVisibleY_, 0, 0));
-      ls->setDesiredSize(QSize(1, 1));
+      setLayerShellSize(ls, QSize(1, 1));
     }
     win_->resize(1, 1);
 
@@ -352,7 +390,7 @@ public:
     if (!syncMonitorBinding(targetScreen, safeX, safeY, safeW, safeH)) {
       if (auto *ls = ensureLayerShell()) {
         ls->setMargins(QMargins(safeX, safeY, 0, 0));
-        ls->setDesiredSize(QSize(safeW, safeH));
+        setLayerShellSize(ls, QSize(safeW, safeH));
       }
       win_->resize(safeW, safeH);
     }

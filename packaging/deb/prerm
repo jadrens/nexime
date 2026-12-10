@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+    printf '%s\n' 'As your desktop user, stop and disable any enabled NexIME user services. User dictionaries and models are not removed.'
+fi

@@ -18,8 +18,19 @@ NexIME is in early development. You can type with the dictionary right after ins
 | Platform | Install and enable |
 | --- | --- |
 | Android 9+ | Install the APK, open NexIME, and follow the setup prompts to enable and select the keyboard. If you do not have an APK, [build one from source](#build-from-source). |
-| Linux (Wayland + Fcitx5) | [Build from source](#build-from-source), run `./scripts/install.sh`, then add and select NexIME in Fcitx5. The installer uses `sudo` to register the Fcitx5 addon. |
+| Linux (Wayland + Fcitx5) | Install a [Linux package](#linux-packages), or [build from source](#build-from-source) and run `./scripts/install.sh`. |
 | Windows 10/11 (TSF) | Prepare the files using the [Windows installation guide](windows/README.md#installation--uninstallation-on-windows-1011). Run `install.ps1` as administrator, then use `Win + Space` to select NexIME. |
+
+### Linux packages
+
+- **Ubuntu 24.04:** Download the matching `.deb` and `.sha256` from [GitHub Releases](https://github.com/jadrens/nexime/releases), then run `sha256sum -c nexime_*.deb.sha256` and `sudo apt install ./nexime_*.deb`. Install [Bun](https://bun.sh/docs/installation) separately. For Debian 13 or Ubuntu 26.04, [build the package](packaging/deb/README.md) on the target distro instead.
+- **Arch Linux:** Clone this repository and enter `packaging/aur/nexime-git`. With `base-devel` and `git` installed, run `makepkg -si` under the cgroup limits in [AGENTS.md](AGENTS.md). The recipe can be used directly; it is not published to the AUR.
+
+As your desktop user in the Wayland session (without `sudo`), run `systemctl --user daemon-reload` then `systemctl --user enable --now nexime-core.service nexime-overlay.service`. Restart Fcitx5 and add NexIME in its configuration.
+
+Model weights are not bundled. For local AI, install `curl` and run `nexime-download-model` (optionally also `nexime-download-model chiboard`). The daemon also needs an existing `pinyin_lexicon.sqlite` and `typo_graph.json` in the same data directory (default `~/.local/share/nexime/`). Then run `systemctl --user enable --now qwen-pinyin-daemon.service`.
+
+To generate the basic dictionary from Rime Ice, run `bun run /usr/lib/nexime/scripts/build_dicts.ts --rime-dir /path/to/rime-ice` and restart `nexime-core.service`. Run `nexime-cli settings` to open settings.
 
 ## Settings
 

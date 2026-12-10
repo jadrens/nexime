@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case ${1:-4scheme} in
+  4scheme) model=qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf ;;
+  chiboard) model=qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf ;;
+  -h|--help) echo "Usage: nexime-download-model [4scheme|chiboard]"; exit 0 ;;
+  *) echo "Usage: nexime-download-model [4scheme|chiboard]" >&2; exit 2 ;;
+esac
+
+dest=${XDG_DATA_HOME:-$HOME/.local/share}/nexime
+mkdir -p "$dest"
+if [[ -s "$dest/$model" ]]; then
+  printf 'Already downloaded: %s\n' "$dest/$model"
+  exit 0
+fi
+temp=$(mktemp "$dest/.nexime-model-XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+curl --fail --location --retry 3 --output "$temp" \
+  "https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/$model"
+test -s "$temp"
+mv -fT "$temp" "$dest/$model"
+printf 'Downloaded: %s\n' "$dest/$model"

@@ -452,12 +452,20 @@ async function cmdDoctor(): Promise<void> {
   report(true, "Bun Runtime", `v${Bun.version} (${process.execPath})`);
 
   // 2. fcitx5 bridge addon
-  const bridgeSo = "/usr/lib/fcitx5/libnexime.so";
+  const bridgePaths = ["/usr/lib/fcitx5/libnexime.so"];
+  if (process.platform === "linux") {
+    for (const entry of readdirSync("/usr/lib")) {
+      if (entry.includes("-linux-gnu")) {
+        bridgePaths.push(path.join("/usr/lib", entry, "fcitx5/libnexime.so"));
+      }
+    }
+  }
+  const bridgeSo = bridgePaths.find((file) => existsSync(file));
   const addonConf = "/usr/share/fcitx5/addon/nexime.conf";
   report(
-    existsSync(bridgeSo) && existsSync(addonConf),
+    Boolean(bridgeSo) && existsSync(addonConf),
     "fcitx5 Bridge Addon",
-    existsSync(bridgeSo) ? `${bridgeSo} installed` : `${bridgeSo} not installed (run scripts/install.sh)`,
+    bridgeSo ? `${bridgeSo} installed` : "libnexime.so not installed",
     true
   );
 
