@@ -73,9 +73,8 @@ class Wave1UserSimulationFixesTest {
         }
     }
 
-    @Test
-    fun basicLexiconOffersEverydayMicrosoftShuangpinSentencesWithoutAssets() {
-        val examples = listOf(
+    companion object {
+        internal val everydayMicrosoftShuangpinExamples = listOf(
             "wo jn tm hf mh" to "我今天很忙",
             "ta zo tm mz uh bj" to "他昨天没上班",
             "ta m; tm qy yi yr" to "她明天去医院",
@@ -107,6 +106,11 @@ class Wave1UserSimulationFixesTest {
             "wo xm zl jq iu fa" to "我现在就出发",
             "ni zf me hl mz uv jc" to "你怎么还没睡觉"
         )
+    }
+
+    @Test
+    fun basicLexiconOffersEverydayMicrosoftShuangpinSentencesWithoutAssets() {
+        val examples = everydayMicrosoftShuangpinExamples
         val lexicon = AndroidPhaseZeroLexicon(sqliteFile = null)
         try {
             val failures = examples.mapIndexedNotNull { index, (keys, expected) ->

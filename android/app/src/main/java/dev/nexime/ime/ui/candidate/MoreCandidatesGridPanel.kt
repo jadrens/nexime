@@ -119,6 +119,7 @@ fun NeximeMoreCandidatesPanel(
     val packed = remember(
         mergedOrigins,
         mergedExpandedCandidates,
+        state.composingSpans,
         colsPerRow,
         state.singleCharFilter,
         state.singleCharToneFilter,
@@ -133,7 +134,8 @@ fun NeximeMoreCandidatesPanel(
             candidateLengthFilter = if (showFilterRow) state.candidateLengthFilter else 0,
             useToneFilter = showToneFilters,
             colsPerRow = colsPerRow,
-            origins = mergedOrigins
+            origins = mergedOrigins,
+            composingSpans = state.composingSpans
         )
     }
     val gridRows = packed.rows
@@ -582,9 +584,11 @@ fun NeximeMoreCandidatesPanel(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        val isPillBadgeTag = isPillBadgeCandidateSource(entry.candidate.source) &&
+                                        val compositionHint = if (entry.isAsync) null else
+                                            candidateCompositionHint(entry.candidate, state.composingSpans)
+                                        val isPillBadgeTag = compositionHint == null && isPillBadgeCandidateSource(entry.candidate.source) &&
                                             badgeColor != null
-                                        val badgeTagText = entry.candidate.comment.ifEmpty {
+                                        val badgeTagText = compositionHint ?: entry.candidate.comment.ifEmpty {
                                             if (entry.isAsync && isPillBadgeTag) {
                                                 if (entry.candidate.source.lowercase().startsWith("cloud")) "云" else "AI"
                                             } else {

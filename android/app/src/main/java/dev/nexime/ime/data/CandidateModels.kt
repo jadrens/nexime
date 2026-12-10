@@ -48,6 +48,24 @@ data class RichCandidate(
     val strokeCount: Int = 0
 )
 
+internal fun RichCandidate.prefixSyllableCount(totalSpans: Int): Int? =
+    (matchedSyllables?.size ?: consumedSyllables)?.takeIf { it in 1 until totalSpans }
+
+internal fun prioritizeCompleteChineseCandidates(
+    candidates: List<RichCandidate>,
+    totalSpans: Int
+): List<RichCandidate> {
+    if (totalSpans < 2 || candidates.none {
+            it.source != "sentence_segmented" && it.source != "raw_fallback" &&
+                (it.matchedSyllables?.size ?: it.consumedSyllables) == totalSpans &&
+                it.text.codePoints().anyMatch { cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN }
+        }) return candidates
+    val (incomplete, complete) = candidates.partition {
+        it.prefixSyllableCount(totalSpans) != null || it.source == "sentence_segmented" || it.source == "raw_fallback"
+    }
+    return complete + incomplete
+}
+
 /**
  * Interleaves async Row 2 Cloud Pinyin and on-device LLM candidates as:
  * `[云 #1, AI #1, AI #2, 云 #2, AI #3, 云 #3, ...]` (deduplicated by `text`, capped at [maxItems]).

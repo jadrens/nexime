@@ -303,12 +303,8 @@ internal fun NeximeInputMethodService.handleCallbackOnTruncateToSyllable(rawEndI
         0
     }
     if (targetSpanCount > 0 && candidates.isNotEmpty()) {
-        val (focused, rest) = candidates.partition { cand ->
-            val cSyls = cand.matchedSyllables?.size ?: cand.consumedSyllables
-            cSyls == targetSpanCount
-        }
-        if (focused.isNotEmpty()) {
-            candidates = focused + rest
+        if (candidates.any { it.prefixSyllableCount(activeSpans.size) == targetSpanCount }) {
+            candidates = applyFocusedSyllableOrdering(candidates, activeSpans)
             highlightedIndex = 0
             return
         }

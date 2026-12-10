@@ -812,6 +812,37 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun completeChineseCandidatesPrecedeMarkedFallbacksInStripAndGrid() {
+        val expanded = ShuangpinDecoder.expandInputBySchema("wofihk", "microsoft")
+        val prefix = RichCandidate("prefix", "我", score = 210.0, consumedSyllables = 1)
+        val segmented = RichCandidate("segmented", "我fi好", score = 200.0, source = "sentence_segmented", consumedSyllables = 3)
+        val full = RichCandidate("full", "我很好", score = 188.0, source = "sentence_dag", consumedSyllables = 3)
+        val raw = RichCandidate("raw", "wofihao", score = 10.0, source = "raw_fallback", consumedSyllables = 3)
+        val ranked = prioritizeCompleteChineseCandidates(listOf(prefix, segmented, full, raw), expanded.spans.size)
+        assertEquals(listOf(full, prefix, segmented, raw), ranked)
+        assertEquals(listOf(segmented, prefix, raw), prioritizeCompleteChineseCandidates(listOf(segmented, prefix, raw), 3))
+        var showGrid by mutableStateOf(false)
+        composeRule.setContent {
+            NeximeImeRoot(
+                state = baseState().copy(
+                    rawInput = "wofihk",
+                    composingSpans = expanded.spans,
+                    candidates = ranked,
+                    moreCandidatesExpanded = showGrid
+                ),
+                callbacks = FeatureCallbacks()
+            )
+        }
+        fun assertHints() {
+            composeRule.onAllNodesWithText("分段 · fi hao", useUnmergedTree = true).onFirst().assertIsDisplayed()
+            composeRule.onAllNodesWithText("含原码", useUnmergedTree = true).onFirst().assertIsDisplayed()
+        }
+        assertHints()
+        composeRule.runOnIdle { showGrid = true }
+        assertHints()
+    }
+
+    @Test
     fun toolbox_rendersAll20ToolsIncludingLatexTwoRowEnglishModeAndChineseScript() {
         val callbacks = FeatureCallbacks()
         val uiState = baseState(overlayPanel = NeximeOverlayPanel.TOOLBOX)
