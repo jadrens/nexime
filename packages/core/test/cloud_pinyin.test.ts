@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +8,8 @@ import { NeximePipeline, type StateUpdatePayload } from "../src/pipeline";
 import { NeximeServer } from "../src/server";
 import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { UserDictTranslator } from "../src/translators/user_dict";
+
+useIsolatedEnvironment();
 
 test("cloud pinyin tries Baidu, Bing, Google in order and keeps the Google syllable delimiter", async () => {
   const urls: URL[] = [];

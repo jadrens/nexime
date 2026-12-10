@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import net from "node:net";
@@ -9,6 +10,8 @@ import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
 import { SqliteLexiconTranslator } from "../src/translators/sqlite_lexicon";
 import { UserDictTranslator } from "../src/translators/user_dict";
 import { fixtureLexicon } from "./lexicon_fixture";
+
+useIsolatedEnvironment();
 
 interface MockDaemonRequest {
   op?: string;

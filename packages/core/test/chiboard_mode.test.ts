@@ -1,3 +1,4 @@
+import { useIsolatedEnvironment } from "./isolated_environment";
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import net from "node:net";
@@ -6,6 +7,8 @@ import path from "node:path";
 import { NeximePipeline } from "../src/pipeline";
 import { expandInputBySchema, hasSchema } from "../src/schemas";
 import { QwenDaemonTranslator } from "../src/translators/qwen_daemon";
+
+useIsolatedEnvironment();
 
 describe("Chiboard (全拼音2汉字) continuous whole-sentence mode", () => {
   test("schema registry & expandInputBySchema preserve raw continuous input", () => {
