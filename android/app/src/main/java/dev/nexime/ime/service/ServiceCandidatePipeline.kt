@@ -1151,7 +1151,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
 
                 // Live inline translation preview when translator bar is active
                 if (inlineTranslateActive && !isPrivacyHardened && isUserUnlocked()) {
-                    val topPreview = publishedCands.firstOrNull()?.takeIf { it.source != "raw_fallback" }?.text
+                    val topPreview = candidates.firstOrNull()?.takeIf { it.source != "raw_fallback" }?.text
                     if (!topPreview.isNullOrEmpty()) {
                         scheduleInlineTranslation(inlineTranslateSourceText + topPreview, debounceMs = 220L)
                     }

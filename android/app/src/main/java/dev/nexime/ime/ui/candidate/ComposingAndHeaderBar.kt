@@ -147,6 +147,12 @@ internal data class PackedCandidateGrid(
     val filteredCount: Int
 )
 
+internal fun candidateCompositionHint(candidate: RichCandidate, spans: List<SyllableSpan>): String? {
+    if (candidate.source == "sentence_segmented") return "含原码"
+    val consumed = candidate.prefixSyllableCount(spans.size) ?: return null
+    return spans.drop(consumed).joinToString(" ", prefix = "分段 · ") { it.syllable }
+}
+
 internal fun packCandidateRows(
     candidates: List<RichCandidate>,
     singleCharOnly: Boolean,
@@ -154,7 +160,8 @@ internal fun packCandidateRows(
     candidateLengthFilter: Int = 0,
     useToneFilter: Boolean = singleCharOnly,
     colsPerRow: Int = 5,
-    origins: List<CandidateWithOrigin>? = null
+    origins: List<CandidateWithOrigin>? = null,
+    composingSpans: List<SyllableSpan> = emptyList()
 ): PackedCandidateGrid {
     val safeCols = colsPerRow.coerceAtLeast(1)
     val count = origins?.size ?: candidates.size
@@ -182,6 +189,7 @@ internal fun packCandidateRows(
         val commentLen = cand.comment.codePointCount(0, cand.comment.length)
         val hasSwatch = !cand.rich?.colorHex.isNullOrBlank()
         val extraSpan = when {
+            !isAsync && (cand.source == "sentence_segmented" || cand.prefixSyllableCount(composingSpans.size) != null) -> 1
             commentLen > 8 -> 2
             commentLen > 3 || (cpCount <= 1 && hasSwatch && commentLen > 0) -> 1
             else -> 0

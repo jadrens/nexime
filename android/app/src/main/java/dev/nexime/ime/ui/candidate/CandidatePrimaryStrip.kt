@@ -624,6 +624,8 @@ private fun NeximeCandidatePrimaryRow(
                     val labelCpCount = displayLabel.codePointCount(0, displayLabel.length)
                     val swatchColor = parseColorHexOrNull(cand.rich?.colorHex)
                     val badgeColor = candidateSourceBadgeColor(cand, colors)
+                    val compositionHint = candidateCompositionHint(cand, state.composingSpans)
+                    val candidateComment = compositionHint ?: cand.comment
 
                     Row(
                         modifier = Modifier.fillMaxHeight(),
@@ -691,9 +693,9 @@ private fun NeximeCandidatePrimaryRow(
                                     maxLines = 1
                                 )
 
-                                if (cand.comment.isNotEmpty()) {
+                                if (candidateComment.isNotEmpty()) {
                                     Spacer(modifier = Modifier.width(3.dp))
-                                    val isPillBadgeTag = isPillBadgeCandidateSource(cand.source) &&
+                                    val isPillBadgeTag = compositionHint == null && isPillBadgeCandidateSource(cand.source) &&
                                         badgeColor != null
                                     if (isPillBadgeTag) {
                                         Box(
@@ -704,7 +706,7 @@ private fun NeximeCandidatePrimaryRow(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
-                                                text = cand.comment,
+                                                text = candidateComment,
                                                 color = badgeColor,
                                                 fontSize = 9.5.sp,
                                                 fontWeight = FontWeight.Medium,
@@ -713,7 +715,7 @@ private fun NeximeCandidatePrimaryRow(
                                         }
                                     } else {
                                         Text(
-                                            text = cand.comment,
+                                            text = candidateComment,
                                             color = colors.keyHintLabel,
                                             fontSize = 10.5.sp,
                                             maxLines = 1,

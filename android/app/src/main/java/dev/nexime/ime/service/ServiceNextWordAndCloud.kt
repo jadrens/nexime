@@ -127,14 +127,12 @@ internal fun NeximeInputMethodService.applyFocusedSyllableOrdering(
     spans: List<SyllableSpan>,
     focusedRawEnd: Int = focusedSyllableRawEnd
 ): List<RichCandidate> {
-    if (focusedRawEnd <= 0 || cands.isEmpty() || spans.isEmpty()) return cands
-    val targetSpanCount = spans.count { it.rawEnd <= focusedRawEnd }.coerceAtLeast(1)
-    if (targetSpanCount >= spans.size) return cands
-    val (focused, rest) = cands.partition { cand ->
-        val cSyls = cand.matchedSyllables?.size ?: cand.consumedSyllables
-        cSyls == targetSpanCount
-    }
-    return if (focused.isNotEmpty()) focused + rest else cands
+    val focusedOrder = if (focusedRawEnd > 0 && spans.size > 1) {
+        val targetSpanCount = spans.count { it.rawEnd <= focusedRawEnd }.coerceAtLeast(1)
+        val (focused, rest) = cands.partition { it.prefixSyllableCount(spans.size) == targetSpanCount }
+        if (focused.isNotEmpty()) focused + rest else cands
+    } else cands
+    return prioritizeCompleteChineseCandidates(focusedOrder, spans.size)
 }
 
 internal fun NeximeInputMethodService.triggerClausePunctLlmContinuationIfEligible(punct: String) {
