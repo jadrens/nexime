@@ -850,6 +850,32 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun candidateBlockUndoRestoresLearnedEnglishWordAndBigram() {
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        try {
+            service.assetInitJob?.cancel()
+            service.userDict = AndroidUserDict(java.io.File(service.cacheDir, "candidate-undo.sqlite"))
+            service.userDict.recordEnglishCommit("Nexime", protectFromAutocorrect = true)
+            service.userDict.recordEnglishBigram("hello", "Nexime")
+            service.candidates = listOf(RichCandidate(id = "test", text = "Nexime", score = 1.0))
+            service.keyboardCallbacks.onForgetWordConfirm("Nexime")
+            assertTrue(service.userDict.isBlocked("nexime"))
+            assertTrue(service.candidates.isEmpty())
+            assertTrue(service.userDict.queryEnglishNextWords("hello").isEmpty())
+            assertEquals(service.getString(R.string.candidate_blocked_undo), service.undoChipLabel)
+
+            service.keyboardCallbacks.onUndoChipTap()
+            assertFalse(service.userDict.isBlocked("Nexime"))
+            assertEquals("Nexime" to 1, service.userDict.getLearnedEnglishWords()["nexime"])
+            assertEquals(listOf("Nexime" to 1), service.userDict.queryEnglishNextWords("hello"))
+            assertEquals(null, service.undoChipLabel)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun languageModeAndLayoutSurviveServiceRecreationAndTemporaryEditorOverrides() {
         val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
         val service = controller.get()

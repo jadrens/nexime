@@ -565,7 +565,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                         )
                     )
                 }
-                val finalCands = filterBlockedCandidates(combined, userDictRef).ifEmpty { combined }
+                val finalCands = filterBlockedCandidates(combined, userDictRef)
                 withContext(Dispatchers.Main.immediate) {
                     if (composeGenCounter.get() != gen) return@withContext
                     candidates = finalCands
@@ -711,6 +711,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
         syncEditorComposing(jaExpanded.inlinePreedit.ifEmpty { rawSnapshot })
 
         val appCtx = applicationContext
+        val userDictRef = if (isUserDictInitialized) userDict else null
         val cloudEnabledSnapshot = cloudSuggestionsEnabled && !isPrivacyHardened
         val wifiOnlySnapshot = cloudWifiOnly
         val twoRowSnapshot = twoRowCandidateMode
@@ -721,6 +722,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                 JapaneseRomajiEngine.ensureDictionaryLoaded(appCtx)
                 if (composeGenCounter.get() != gen) return@launch
                 val jaCands = JapaneseRomajiEngine.queryCandidates(rawSnapshot, limit = 40)
+                    .filterNot { userDictRef?.isBlocked(it.text) == true }
                 val finalCands = if (jaCands.isNotEmpty()) {
                     jaCands
                 } else {
@@ -748,6 +750,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                 withContext(Dispatchers.Main.immediate) {
                     if (composeGenCounter.get() == gen) {
                         val fallback = JapaneseRomajiEngine.queryCandidates(rawSnapshot, limit = 40)
+                            .filterNot { userDictRef?.isBlocked(it.text) == true }
                         candidates = fallback.ifEmpty {
                             listOf(
                                 RichCandidate(
@@ -782,7 +785,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                         wifiOnly = wifiOnlySnapshot,
                         limit = 6
                     )
-                }.getOrDefault(emptyList())
+                }.getOrDefault(emptyList()).filterNot { userDictRef?.isBlocked(it.text) == true }
                 if (composeGenCounter.get() != gen) return@launch
                 asyncCloudLoading = false
                 if (cloudJa.isEmpty()) return@launch

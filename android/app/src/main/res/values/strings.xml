@@ -48,7 +48,8 @@
     <!-- Accessibility descriptions: incognito & privacy -->
     <string name="cd_incognito_active">Incognito mode active</string>
     <string name="cd_incognito_banner">Incognito mode: learning and clipboard history paused</string>
-    <string name="cd_forget_word_confirm">Forget this word</string>
+    <string name="cd_forget_word_confirm">Hide this word from suggestions</string>
+    <string name="candidate_blocked_undo">Hidden · Undo</string>
 
     <!-- Accessibility descriptions: panels & symbol categories -->
     <string name="cd_panel_back">Back to keyboard</string>
