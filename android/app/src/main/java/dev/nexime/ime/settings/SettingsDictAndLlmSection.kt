@@ -938,7 +938,9 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     )
                 } else {
                     Text(
-                        text = tr(
+                        text = if (BuildConfig.OFFLINE) {
+                            tr("通用主模型：未安装", "General: Not installed", "汎用メイン：未導入")
+                        } else tr(
                             "通用主模型：未安装（请从下方下载或导入本地 GGUF）",
                             "General: Not installed (download or import a local GGUF below)",
                             "汎用メイン：未導入（下からダウンロードまたはインポート）"
