@@ -1,5 +1,5 @@
 #pragma once
-// Force-included compatibility shim when compiling daemon/src/*.cpp under MinGW-w64 / MSVC.
+// Force-included compatibility shim when compiling core/native/*.cpp under MinGW-w64 / MSVC.
 #ifdef _WIN32
 #include <cstdio>
 #include <malloc.h>

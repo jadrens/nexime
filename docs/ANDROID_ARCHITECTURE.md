@@ -49,7 +49,7 @@ To maintain strict file-size modularity (`<= 1,200` lines per file), the Android
 └────────────────────────────────────────────────────────┼─────────────────────┘
                                                          │ JNI (libnexime_jni.so)
 ┌────────────────────────────────────────────────────────▼─────────────────────┐
-│             Shared C++20 Inference Core (`daemon/src/` via NDK)              │
+│             Shared C++20 Inference Core (`core/native/` via NDK)              │
 │                                                                              │
 │  • nexime_jni.cpp (UTF-16 <-> UTF-8, atomic cancel_epoch, JNI lifecycle)     │
 │  • llama_engine.cpp (`qwen_pinyin::LlamaPinyinEngine`, KV prefix reuse)      │
@@ -65,7 +65,7 @@ To maintain strict file-size modularity (`<= 1,200` lines per file), the Android
 
 | Subsystem | Desktop Linux (`x86_64` / Wayland) | Android (`arm64-v8a` / `x86_64`) | Reuse Ratio & Parity Mechanism |
 | :--- | :--- | :--- | :--- |
-| **C++ Neural & Lexicon Core** | `daemon/src/{llama_engine,lexicon_db,pinyin_segment}.cpp` | Linked directly in `android/app/src/main/cpp/CMakeLists.txt` | **100% shared C++20 source** (`android_bionic_compat.h` maps `malloc_trim(0)` to Bionic `mallopt(M_PURGE, 0)` with zero diffs to `daemon/src`). |
+| **C++ Neural & Lexicon Core** | `core/native/{llama_engine,lexicon_db,pinyin_segment}.cpp` | Linked directly in `android/app/src/main/cpp/CMakeLists.txt` | **100% shared C++20 source** (`android_bionic_compat.h` maps `malloc_trim(0)` to Bionic `mallopt(M_PURGE, 0)` with zero diffs to `core/native`). |
 | **Qwen3-0.6B Model Weights** | `qwen3_pinyin_0.6b_q4_k_m.gguf` / `iq4_xs.gguf` | Identical GGUF file (`noCompress += "gguf"` for zero-copy `mmap`) | **100% binary identical** (~380 MB `Q4_K_M` or ~310 MB `IQ4_XS`). |
 | **Lexicon & Typo Graph** | `rime_base_words.sqlite` + `single_chars.json` + `typo_graph.json` | Identical SQLite & JSON files under `filesDir/models/` | **100% binary identical**; queried in Phase 0 (`AndroidPhaseZeroLexicon`) and Phase 1 (`qwen_pinyin::LexiconDB`). |
 | **Shuangpin Algebra & `spans`** | `packages/core/src/schemas.ts` | `ShuangpinDecoder.kt` | **100% behavioral parity**, verified in CI against 44+12 golden vectors in `packages/sdk/test-vectors/shuangpin_vectors.json`. |

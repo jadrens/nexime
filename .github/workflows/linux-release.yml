@@ -11,6 +11,7 @@ on:
       - 'packages/**'
       - 'panel-ui/**'
       - 'daemon/**'
+      - 'core/native/**'
       - 'scripts/**'
       - 'package.json'
       - 'bun.lock'

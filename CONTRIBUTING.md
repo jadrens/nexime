@@ -157,4 +157,4 @@ Please preserve these invariants across all contributions:
 
 - Use **Conventional Commits** (`feat(core): ...`, `fix(android): ...`, `feat(windows): ...`, `perf(daemon): ...`, `docs: ...`).
 - Keep TypeScript `strict: true` clean—avoid `any`; prefer explicit types from `@nexime/sdk`.
-- Include unit or headless simulation tests (`packages/core/test/`, `windows/tests/`, `daemon/src/test_units.cpp`, or `android/app/src/test/`) for bug fixes, Shuangpin table changes, or protocol updates.
+- Include unit or headless simulation tests (`packages/core/test/`, `windows/tests/`, `core/native/test_units.cpp`, or `android/app/src/test/`) for bug fixes, Shuangpin table changes, or protocol updates.

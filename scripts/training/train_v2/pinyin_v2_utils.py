@@ -2,7 +2,7 @@
 
 Used identically during model initialization, dataset generation, training,
 evaluation, and inference to guarantee 100% bit-exact train-inference consistency
-with `packages/core/src/schemas.ts` and `daemon/src/pinyin_segment.cpp`.
+with `packages/core/src/schemas.ts` and `core/native/pinyin_segment.cpp`.
 
 Prompt format:
     <|ctx|>{ctx}<|scheme:{scheme}|><|py|>{py_tokens}<|out|>{target}<|endoftext|>
@@ -467,7 +467,7 @@ def inject_keystroke_typos(
 
 
 # ---------------------------------------------------------------------------
-# Vocabulary & Plan A Segmentation (aligned with daemon/src/pinyin_segment.cpp)
+# Vocabulary & Plan A Segmentation (aligned with core/native/pinyin_segment.cpp)
 # ---------------------------------------------------------------------------
 _DICTS_LOADED = False
 _CACHED_VOCAB: tuple[set[str], list[str], list[str]] | None = None
@@ -540,7 +540,7 @@ def get_pinyin_vocab() -> tuple[set[str], list[str], list[str]]:
 def segment_pinyin(
     raw_str: str, syllable_set: set[str] | None = None
 ) -> list[str]:
-    """Exact Python mirror of `segment_pinyin` in daemon/src/pinyin_segment.cpp."""
+    """Exact Python mirror of `segment_pinyin` in core/native/pinyin_segment.cpp."""
     if syllable_set is None:
         syllable_set, _, _ = get_pinyin_vocab()
 

@@ -38,7 +38,7 @@ option(NEXIME_WITH_LLAMA   "Build embedded Qwen3-0.6B neural refinement via llam
 option(NEXIME_BUILD_TESTS  "Build unit test executables" ${NEXIME_DEFAULT_TESTS})
 
 get_filename_component(NEXIME_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-set(NEXIME_DAEMON_SRC_DIR "${NEXIME_REPO_ROOT}/daemon/src")
+set(NEXIME_DAEMON_SRC_DIR "${NEXIME_REPO_ROOT}/core/native")
 set(NEXIME_SQLITE3_DIR    "${NEXIME_REPO_ROOT}/third_party/sqlite3")
 set(NEXIME_JSON_INC_DIR   "${NEXIME_REPO_ROOT}/third_party/nlohmann_json/include")
 set(NEXIME_LLAMA_DIR      "${NEXIME_REPO_ROOT}/third_party/llama.cpp" CACHE PATH "Path to llama.cpp source tree")
