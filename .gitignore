@@ -8,6 +8,7 @@ android/app/src/bundledModel/
 !/android/app/src/main/assets/dict/SOURCES.md
 !/android/app/src/main/assets/dict/custom_phrases.json
 !/android/app/src/main/assets/dict/ja_kanji_dict.tsv
+!/android/app/src/main/assets/dict/single_chars.json.gz
 !/android/app/src/main/assets/dict/typo_graph.json
 !/android/app/src/main/assets/dict/licenses/
 
@@ -30,6 +31,7 @@ models/
 *.bin
 *.sqlite
 *.sqlite.gz
+!/android/app/src/main/assets/dict/rime_base_words.sqlite.gz
 *.sqlite-*
 *.sqlite3
 *.db
