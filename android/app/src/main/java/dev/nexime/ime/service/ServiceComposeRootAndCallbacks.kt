@@ -573,6 +573,10 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     }
 
     override fun onSelectInputLanguage(language: NeximeInputLanguage) {
+        if (overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS && inputLanguage == language) {
+            onSetOverlayPanel(NeximeOverlayPanel.NONE)
+            return
+        }
         forgetConfirmWord = null
         clearUndoChip()
         clearEnglishAutocorrectUndo()
@@ -958,7 +962,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             clipboardMultiSelectMode = false
             selectedClipIds = emptySet()
         }
-        if (next != NeximeOverlayPanel.NONE) {
+        if (next != NeximeOverlayPanel.NONE && next != NeximeOverlayPanel.QUICK_SCHEMAS) {
             if (rawInput.isNotEmpty() && next != NeximeOverlayPanel.RESIZE) {
                 clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)
             }
@@ -1000,7 +1004,16 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onTextEditUndo() = handleCallbackOnTextEditUndo()
     override fun onTextEditRedo() = handleCallbackOnTextEditRedo()
     override fun onTextContextAction(action: String) = handleCallbackOnTextContextAction(action)
-    override fun onSelectSchemaId(schemaId: String) = handleCallbackOnSelectSchemaId(schemaId)
+    override fun onSelectSchemaId(schemaId: String) {
+        if (overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS) {
+            if (this@createKeyboardCallbacks.schemaId == schemaId) {
+                onSetOverlayPanel(NeximeOverlayPanel.NONE)
+                return
+            }
+            if (rawInput.isNotEmpty()) commitRawBuffer()
+        }
+        handleCallbackOnSelectSchemaId(schemaId)
+    }
     override fun onCommitClipboardClip(clip: ClipboardClipItem) = handleCallbackOnCommitClipboardClip(clip)
     override fun onAddPinnedClip(text: String) = handleCallbackOnAddPinnedClip(text)
     override fun onDismissClipboardSuggestion(clipId: String) = handleCallbackOnDismissClipboardSuggestion(clipId)
