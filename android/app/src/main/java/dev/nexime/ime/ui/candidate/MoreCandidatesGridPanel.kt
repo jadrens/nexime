@@ -540,7 +540,7 @@ fun NeximeMoreCandidatesPanel(
                                             onClick = {
                                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
                                                 if (entry.isAsync) {
-                                                    callbacks.onAsyncCandidateClick(entry.sourceIndex)
+                                                    callbacks.onAsyncCandidateClick(entry.sourceIndex, entry.candidate)
                                                 } else {
                                                     callbacks.onCandidateTap(entry.sourceIndex, entry.candidate)
                                                 }

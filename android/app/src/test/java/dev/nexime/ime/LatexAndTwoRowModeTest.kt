@@ -199,7 +199,7 @@ class LatexAndTwoRowModeTest {
         override fun onToggleEnglishInputMode() { englishModeToggles++ }
         override fun onToggleTwoRowCandidateMode() { twoRowToggles++ }
         override fun onToggleChineseScript() { chineseScriptToggles++ }
-        override fun onAsyncCandidateClick(index: Int) { asyncCandidateClicks.add(index) }
+        override fun onAsyncCandidateClick(index: Int, candidate: RichCandidate) { asyncCandidateClicks.add(index) }
         override fun onCommitLatexSnippet(beforeCursor: String, afterCursor: String, snippetId: String) {
             latexCommits.add(Triple(beforeCursor, afterCursor, snippetId))
         }

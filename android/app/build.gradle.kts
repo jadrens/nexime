@@ -43,6 +43,7 @@ android {
         applicationId = "dev.nexime.ime"
         minSdk = 28
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = if (bundleGguf) 23 else 21
         versionName = if (bundleGguf) "0.7.2-v2" else "0.7.2"
 
@@ -159,5 +160,8 @@ dependencies {
     testImplementation("org.json:json:20240303")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

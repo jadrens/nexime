@@ -279,8 +279,8 @@ internal fun NeximeInputMethodService.safeCommitText(text: String, preserveVoice
     }
 }
 
-internal fun NeximeInputMethodService.selectCandidateAt(index: Int, expectedText: String? = null) {
-    if (armCommitBarrierAndEnqueue(PendingInputEvent.SelectCandidate(index, expectedText))) {
+internal fun NeximeInputMethodService.selectCandidateAt(index: Int) {
+    if (armCommitBarrierAndEnqueue(PendingInputEvent.SelectCandidate(index))) {
         return
     }
     val currentCands = if (rawInput.isEmpty() || publishedComposeGen == composeGenCounter.get()) {
@@ -289,14 +289,7 @@ internal fun NeximeInputMethodService.selectCandidateAt(index: Int, expectedText
         emptyList()
     }
     val activeExpanded = if (publishedExpanded.spans.isNotEmpty()) publishedExpanded else currentExpanded
-    val cand = (if (expectedText != null) {
-        currentCands.getOrNull(index)?.takeIf { it.text == expectedText }
-            ?: currentCands.firstOrNull { it.text == expectedText }
-            ?: asyncCandidates.firstOrNull { it.text == expectedText }
-    } else {
-        currentCands.getOrNull(index)
-    })
-        ?: currentCands.getOrNull(index)
+    val cand = currentCands.getOrNull(index)
         ?: currentCands.firstOrNull()
         ?: if (rawInput.isNotEmpty()) {
             injectUserShortcuts(
@@ -314,6 +307,19 @@ internal fun NeximeInputMethodService.selectCandidateAt(index: Int, expectedText
     } else {
         commitCandidate(cand)
     }
+}
+
+internal fun NeximeInputMethodService.handleCandidateTap(candidate: RichCandidate, isAsync: Boolean) {
+    val event = PendingInputEvent.TapCandidate(candidate, composeGenCounter.get(), isAsync)
+    if (!enqueueBehindCommitBarrier(event)) commitTappedCandidate(event)
+}
+
+internal fun NeximeInputMethodService.commitTappedCandidate(event: PendingInputEvent.TapCandidate) {
+    val generation = composeGenCounter.get()
+    if (event.generation != generation || (rawInput.isNotEmpty() && publishedComposeGen != generation)) return
+    val visible = if (event.isAsync) asyncCandidates else candidates
+    if (visible.none { it === event.candidate }) return
+    commitCandidate(event.candidate)
 }
 
 internal fun NeximeInputMethodService.recordPhoneticCommitIfEligible(cand: RichCandidate, commitText: String) {

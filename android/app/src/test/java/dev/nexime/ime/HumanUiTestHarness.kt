@@ -391,7 +391,7 @@ abstract class HumanUiTestHarness {
         override fun onSetKeyboardThemeModeAndPreset(mode: String, preset: String) {}
         override fun onToggleEnglishInputMode() { toolTaps.add("en_input_mode") }
         override fun onToggleTwoRowCandidateMode() { toolTaps.add("two_row_candidates") }
-        override fun onAsyncCandidateClick(index: Int) {}
+        override fun onAsyncCandidateClick(index: Int, candidate: RichCandidate) {}
         override fun onCommitLatexSnippet(beforeCursor: String, afterCursor: String, snippetId: String) {}
     }
 

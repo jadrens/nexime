@@ -375,7 +375,7 @@ class Wave1UserSimulationFixesTest {
             override fun onCandidateTap(index: Int, candidate: RichCandidate) {
                 localTapped.add(index to candidate.text)
             }
-            override fun onAsyncCandidateClick(index: Int) {
+            override fun onAsyncCandidateClick(index: Int, candidate: RichCandidate) {
                 asyncTapped.add(index)
             }
         }
