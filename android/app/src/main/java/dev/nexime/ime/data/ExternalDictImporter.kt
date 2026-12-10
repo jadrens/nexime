@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteException
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
@@ -128,12 +129,14 @@ object ExternalDictImporter {
     private const val SQLITE_INSERT_BATCH_SIZE = 2_000
 
     private val JQXY_UMLAUT_REGEX = Regex("([jqxy])v")
+    private val PINYIN_DIACRITIC_REGEX = Regex("\\p{M}+")
 
     internal data class ParsedWordEntry(
         val kind: String,
         val code: String,
         val word: String,
-        val weight: Long
+        val weight: Long,
+        val shortcut: String = ""
     )
 
     internal data class BoundedReadResult(
@@ -141,7 +144,7 @@ object ExternalDictImporter {
         val exceededLimit: Boolean
     )
 
-    internal class CharPinyinRomanizer(private val baseSqliteFile: File) {
+    internal class CharPinyinRomanizer(private val baseSqliteFile: File, private val completeOnly: Boolean = false) {
         private var loaded = false
         private val map = HashMap<String, String>(24_000)
 
@@ -199,6 +202,8 @@ object ExternalDictImporter {
                     val py = map[chStr]
                     if (!py.isNullOrEmpty()) {
                         sb.append(py)
+                    } else if (completeOnly && isCjkCodePoint(cp)) {
+                        return ""
                     }
                 }
                 i += charCount
@@ -250,17 +255,29 @@ object ExternalDictImporter {
             )
         }
 
+        return dispatchDictionary(rawBytes, fileName, CharPinyinRomanizer(baseSqliteFile)) { entries, format, source ->
+            persistParsedEntries(entries, format, source, userSqliteFile, onProgressCount)
+        }
+    }
+
+    internal fun dispatchDictionary(
+        rawBytes: ByteArray,
+        fileName: String,
+        romanizer: CharPinyinRomanizer,
+        onRecord: (() -> Unit)? = null,
+        persist: (List<ParsedWordEntry>, String, String) -> DictImportSummary
+    ): DictImportSummary {
+        val defaultSource = deriveSourceName(fileName)
         val lowerFileName = fileName.lowercase(Locale.ROOT)
-        val romanizer = CharPinyinRomanizer(baseSqliteFile)
 
         // 1. Cell Lexicon `.scel` binary format
         if (hasScelMagic(rawBytes) || lowerFileName.endsWith(".scel")) {
-            return importScelBytes(rawBytes, defaultSource, romanizer, userSqliteFile, onProgressCount)
+            return importScelBytes(rawBytes, defaultSource, romanizer, onRecord, persist)
         }
 
         // 2. Personal / IME Dictionary `.zip` (`PK\x03\x04` magic)
         if (hasZipMagic(rawBytes) || lowerFileName.endsWith(".zip")) {
-            return importZipBytes(rawBytes, defaultSource, romanizer, userSqliteFile, onProgressCount)
+            return importZipBytes(rawBytes, defaultSource, romanizer, onRecord, persist)
         }
 
         // Decode text with BOM / UTF-8 / UTF-16 / GB18030 auto-detection & binary rejection
@@ -280,21 +297,25 @@ object ExternalDictImporter {
         }
 
         val trimmedStart = decodedText.trimStart()
+        if (looksLikeAospDictionary(decodedText)) {
+            return persist(parseAospDictionary(decodedText, romanizer, onRecord), "AOSP User Dictionary", defaultSource)
+        }
+        if (looksLikeRimeUserDb(decodedText)) {
+            return persist(parseRimeUserDb(decodedText, romanizer, onRecord), "Rime User DB TXT", defaultSource)
+        }
 
         // 3. Personal Dictionary `dictionary.txt` TSV export
         if (
             trimmedStart.startsWith("# Gboard Dictionary", ignoreCase = true) ||
-            lowerFileName == "dictionary.txt" ||
-            lowerFileName.endsWith("/dictionary.txt")
+            looksLikeHeaderlessPersonalDict(lowerFileName, decodedText)
         ) {
-            val entries = parsePersonalDictTsvText(decodedText, romanizer)
-            return persistParsedEntries(
-                entries = entries,
-                formatName = "Personal Dictionary TSV",
-                sourceName = defaultSource,
-                userSqliteFile = userSqliteFile,
-                onProgressCount = onProgressCount
-            )
+            val entries = parsePersonalDictTsvText(decodedText, romanizer, onRecord)
+            val format = if (trimmedStart.startsWith("# Gboard Dictionary", ignoreCase = true)) {
+                "Gboard Dictionary TSV"
+            } else {
+                "Personal Dictionary TSV"
+            }
+            return persist(entries, format, defaultSource)
         }
 
         // 4. Rime `.dict.yaml` / `.yaml`
@@ -303,25 +324,13 @@ object ExternalDictImporter {
             lowerFileName.endsWith(".yml") ||
             looksLikeRimeYaml(trimmedStart)
         ) {
-            val (rimeSource, entries) = parseRimeDictYaml(decodedText, defaultSource, romanizer)
-            return persistParsedEntries(
-                entries = entries,
-                formatName = "Rime Dict YAML",
-                sourceName = rimeSource,
-                userSqliteFile = userSqliteFile,
-                onProgressCount = onProgressCount
-            )
+            val (rimeSource, entries) = parseRimeDictYaml(decodedText, defaultSource, romanizer, onRecord)
+            return persist(entries, "Rime Dict YAML", rimeSource)
         }
 
         // 5. Plain & annotated `.txt` word list
-        val entries = parsePlainOrImeTxt(decodedText, romanizer)
-        return persistParsedEntries(
-            entries = entries,
-            formatName = "TXT Word List ($detectedCharset)",
-            sourceName = defaultSource,
-            userSqliteFile = userSqliteFile,
-            onProgressCount = onProgressCount
-        )
+        val entries = parsePlainOrImeTxt(decodedText, romanizer, onRecord)
+        return persist(entries, "TXT Word List ($detectedCharset)", defaultSource)
     }
 
     fun countExternalWords(userSqliteFile: File): Int {
@@ -564,10 +573,14 @@ object ExternalDictImporter {
     }
 
     internal fun normalizePinyinCode(raw: String): String {
-        return raw.lowercase(Locale.ROOT)
-            .replace("u:", "v")
-            .replace("ü", "v")
-            .replace(JQXY_UMLAUT_REGEX, "$1u")
+        val lower = raw.lowercase(Locale.ROOT).replace("u:", "v")
+        val letters = if (lower.any { it > '\u007f' }) {
+            Normalizer.normalize(lower, Normalizer.Form.NFD).replace("u\u0308", "v")
+                .replace(PINYIN_DIACRITIC_REGEX, "")
+        } else {
+            lower
+        }
+        return letters.replace(JQXY_UMLAUT_REGEX, "$1u")
             .replace("lue", "lve")
             .replace("nue", "nve")
             .filter { it in 'a'..'z' }

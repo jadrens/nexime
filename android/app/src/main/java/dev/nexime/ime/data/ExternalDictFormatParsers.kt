@@ -1,7 +1,6 @@
 package dev.nexime.ime
 
 import java.io.ByteArrayInputStream
-import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
@@ -82,8 +81,8 @@ internal fun ExternalDictImporter.importScelBytes(
     bytes: ByteArray,
     fallbackSource: String,
     romanizer: ExternalDictImporter.CharPinyinRomanizer,
-    userSqliteFile: File,
-    onProgressCount: ((Int) -> Unit)?
+    onRecord: (() -> Unit)?,
+    persist: (List<ExternalDictImporter.ParsedWordEntry>, String, String) -> DictImportSummary
 ): DictImportSummary {
     if (!hasScelMagic(bytes)) {
         return DictImportSummary(
@@ -140,7 +139,7 @@ internal fun ExternalDictImporter.importScelBytes(
     pos = wordTableOffset
     val end = bytes.size
 
-    while (end - pos >= 4 && entries.size < MAX_PARSED_ENTRIES) {
+    while (end - pos >= 4 && (onRecord != null || entries.size < MAX_PARSED_ENTRIES)) {
         if (isDelTblFooter(bytes, pos, end)) {
             break
         }
@@ -177,6 +176,7 @@ internal fun ExternalDictImporter.importScelBytes(
 
         var malformedRecord = false
         for (w in 0 until samePyCount) {
+            onRecord?.invoke()
             if (end - pos < 2) {
                 malformedRecord = true
                 break
@@ -223,13 +223,7 @@ internal fun ExternalDictImporter.importScelBytes(
         if (malformedRecord) break
     }
 
-    return persistParsedEntries(
-        entries = entries,
-        formatName = "SCEL 细胞词库",
-        sourceName = sourceName,
-        userSqliteFile = userSqliteFile,
-        onProgressCount = onProgressCount
-    )
+    return persist(entries, "SCEL 细胞词库", sourceName)
 }
 
 // =========================================================================
@@ -248,11 +242,12 @@ internal fun ExternalDictImporter.importZipBytes(
     bytes: ByteArray,
     sourceName: String,
     romanizer: ExternalDictImporter.CharPinyinRomanizer,
-    userSqliteFile: File,
-    onProgressCount: ((Int) -> Unit)?
+    onRecord: (() -> Unit)?,
+    persist: (List<ExternalDictImporter.ParsedWordEntry>, String, String) -> DictImportSummary
 ): DictImportSummary {
     val allEntries = ArrayList<ExternalDictImporter.ParsedWordEntry>()
     var limitExceededMessage: String? = null
+    var hasGboardDictionary = false
 
     val zipOk = runCatching {
         ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
@@ -267,10 +262,6 @@ internal fun ExternalDictImporter.importZipBytes(
                     limitExceededMessage = ".zip 压缩包内文件数量超出安全上限 ($MAX_ZIP_ENTRIES)"
                     break
                 }
-                if (entry.isDirectory) {
-                    continue
-                }
-
                 val declaredSize = entry.size
                 if (
                     declaredSize > MAX_ZIP_ENTRY_BYTES ||
@@ -316,21 +307,26 @@ internal fun ExternalDictImporter.importZipBytes(
                 totalUncompressedBytes += entryBytes.size
                 zis.closeEntry()
 
-                if (entryBytes.isNotEmpty() && allEntries.size < MAX_PARSED_ENTRIES) {
+                if (entryBytes.isNotEmpty() && (onRecord != null || allEntries.size < MAX_PARSED_ENTRIES)) {
                     val (text, _) = decodeTextAutoCharset(entryBytes)
                     if (text.isNotBlank()) {
                         val trimmedStart = text.trimStart()
+                        val isGboard = trimmedStart.startsWith("# Gboard Dictionary", ignoreCase = true)
+                        hasGboardDictionary = hasGboardDictionary || isGboard
                         val parsed = when {
                             entryName.endsWith(".yaml") ||
                                 entryName.endsWith(".yml") ||
                                 looksLikeRimeYaml(trimmedStart) ->
-                                parseRimeDictYaml(text, sourceName, romanizer).second
-                            trimmedStart.startsWith("# Gboard Dictionary", ignoreCase = true) ||
-                                entryName == "dictionary.txt" ||
-                                entryName.endsWith("/dictionary.txt") ->
-                                parsePersonalDictTsvText(text, romanizer)
+                                parseRimeDictYaml(text, sourceName, romanizer, onRecord).second
+                            looksLikeAospDictionary(text) ->
+                                parseAospDictionary(text, romanizer, onRecord)
+                            looksLikeRimeUserDb(text) ->
+                                parseRimeUserDb(text, romanizer, onRecord)
+                            isGboard ||
+                                looksLikeHeaderlessPersonalDict(entryName, text) ->
+                                parsePersonalDictTsvText(text, romanizer, onRecord)
                             else ->
-                                parsePlainOrImeTxt(text, romanizer)
+                                parsePlainOrImeTxt(text, romanizer, onRecord)
                         }
                         val spaceLeft = MAX_PARSED_ENTRIES - allEntries.size
                         if (spaceLeft > 0) {
@@ -367,18 +363,19 @@ internal fun ExternalDictImporter.importZipBytes(
         )
     }
 
-    return persistParsedEntries(
-        entries = allEntries,
-        formatName = "Personal Dict ZIP",
-        sourceName = sourceName,
-        userSqliteFile = userSqliteFile,
-        onProgressCount = onProgressCount
-    )
+    return persist(allEntries, if (hasGboardDictionary) "Gboard Dictionary ZIP" else "Personal Dict ZIP", sourceName)
 }
+
+internal fun ExternalDictImporter.looksLikeHeaderlessPersonalDict(fileName: String, text: String): Boolean =
+    fileName.substringAfterLast('/') == "dictionary.txt" && text.lineSequence().take(32).any { line ->
+        val fields = line.split('\t')
+        fields.size in 2..3 && fields.none { isNumericWeightToken(it) }
+    }
 
 internal fun ExternalDictImporter.parsePersonalDictTsvText(
     text: String,
-    romanizer: ExternalDictImporter.CharPinyinRomanizer
+    romanizer: ExternalDictImporter.CharPinyinRomanizer,
+    onRecord: (() -> Unit)? = null
 ): List<ExternalDictImporter.ParsedWordEntry> {
     val entries = ArrayList<ExternalDictImporter.ParsedWordEntry>()
     val hasPersonalDictHeader = text.lineSequence()
@@ -386,9 +383,13 @@ internal fun ExternalDictImporter.parsePersonalDictTsvText(
         .any { it.trim().startsWith("# Gboard Dictionary", ignoreCase = true) }
 
     for (rawLine in text.lineSequence()) {
-        if (entries.size >= MAX_PARSED_ENTRIES) break
         val trimmed = rawLine.trim()
         if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+        onRecord?.invoke()
+        if (entries.size >= MAX_PARSED_ENTRIES) {
+            if (onRecord == null) break
+            continue
+        }
 
         val cols = rawLine.trimEnd('\r', '\n').split('\t')
         var shortcut = ""
@@ -398,6 +399,10 @@ internal fun ExternalDictImporter.parsePersonalDictTsvText(
             val c0 = cols[0].trim()
             val c1 = cols[1].trim()
             when {
+                hasPersonalDictHeader -> {
+                    shortcut = c0
+                    rawWord = c1
+                }
                 c0.isEmpty() && c1.isNotEmpty() -> {
                     rawWord = c1
                     shortcut = ""
@@ -422,7 +427,7 @@ internal fun ExternalDictImporter.parsePersonalDictTsvText(
                     rawWord = c0
                     shortcut = c1
                 }
-                hasPersonalDictHeader || cols.size >= 3 -> {
+                cols.size >= 3 -> {
                     shortcut = c0
                     rawWord = c1
                 }
@@ -439,20 +444,17 @@ internal fun ExternalDictImporter.parsePersonalDictTsvText(
         if (word.isEmpty()) continue
 
         if (isAsciiLettersWord(word) || (!containsCjk(word) && word.any { it.isLetter() })) {
-            val code = (if (shortcut.isNotEmpty()) shortcut else word)
-                .lowercase(Locale.ROOT)
-                .filter { it in 'a'..'z' }
+            val code = shortcut.lowercase(Locale.ROOT).filter { it in 'a'..'z' }
+                .ifEmpty { word.lowercase(Locale.ROOT).filter { it in 'a'..'z' } }
             if (code.isNotEmpty()) {
-                entries.add(ExternalDictImporter.ParsedWordEntry(kind = "en", code = code, word = word, weight = 500L))
+                entries.add(ExternalDictImporter.ParsedWordEntry("en", code, word, 500L, shortcut))
             }
         } else {
-            val code = if (shortcut.isNotEmpty()) {
-                normalizePinyinCode(shortcut)
-            } else {
-                romanizer.romanizeWord(word)
-            }
+            val code = normalizePinyinCode(shortcut).ifEmpty { romanizer.romanizeWord(word) }
             if (code.isNotEmpty()) {
-                entries.add(ExternalDictImporter.ParsedWordEntry(kind = "pinyin", code = code, word = word, weight = 500L))
+                entries.add(ExternalDictImporter.ParsedWordEntry("pinyin", code, word, 500L, shortcut))
+            } else if (shortcut.isNotEmpty()) {
+                entries.add(ExternalDictImporter.ParsedWordEntry("shortcut", "", word, 500L, shortcut))
             }
         }
     }
@@ -474,7 +476,8 @@ internal fun ExternalDictImporter.looksLikeRimeYaml(trimmedStart: String): Boole
 internal fun ExternalDictImporter.parseRimeDictYaml(
     text: String,
     fallbackSource: String,
-    romanizer: ExternalDictImporter.CharPinyinRomanizer
+    romanizer: ExternalDictImporter.CharPinyinRomanizer,
+    onRecord: (() -> Unit)? = null
 ): Pair<String, List<ExternalDictImporter.ParsedWordEntry>> {
     val lines = text.lines()
     val headerEndIdx = lines.indexOfFirst { it.trim() == "..." }
@@ -512,9 +515,7 @@ internal fun ExternalDictImporter.parseRimeDictYaml(
 
     val effectiveColumns = if (columns.isNotEmpty()) columns else listOf("text", "code", "weight")
     val textColIdx = effectiveColumns.indexOf("text").let { if (it >= 0) it else 0 }
-    val codeColIdx = effectiveColumns.indexOf("code").let {
-        if (it >= 0) it else if (textColIdx == 0) 1 else 0
-    }
+    val codeColIdx = effectiveColumns.indexOf("code")
     val weightColIdx = effectiveColumns.indexOf("weight")
 
     val lowerName = dictName.lowercase(Locale.ROOT)
@@ -532,11 +533,15 @@ internal fun ExternalDictImporter.parseRimeDictYaml(
     val startLine = if (headerEndIdx >= 0) headerEndIdx + 1 else 0
 
     for (i in startLine until lines.size) {
-        if (entries.size >= MAX_PARSED_ENTRIES) break
         val line = lines[i].trimEnd('\r', '\n')
         val trimmed = line.trim()
         if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed == "---" || trimmed == "...") continue
         if (headerEndIdx < 0 && !line.contains('\t') && trimmed.contains(":")) continue
+        onRecord?.invoke()
+        if (entries.size >= MAX_PARSED_ENTRIES) {
+            if (onRecord == null) break
+            continue
+        }
 
         val cols = line.split('\t')
         val word = sanitizeImportedWord(cols.getOrNull(textColIdx)?.trim().orEmpty())
@@ -804,15 +809,71 @@ internal fun ExternalDictImporter.decodeTextAutoCharset(bytes: ByteArray): Pair<
 }
 
 private val EXTERNAL_DICT_PAREN_PINYIN_REGEX = Regex("^([^\\s()]+)\\(([a-zA-Z'|:üÜ\\s0-9]+)\\)(?:\\s+(\\d+))?$")
+private val TEXT_WORD_SEPARATOR = Regex("[\\s,;，；]+")
+private val AOSP_WORD_FIELD = Regex("[,;](?=(?:f|frequency|locale|shortcut|not_a_word|possibly_offensive)=)")
+private val AOSP_WORD_START = Regex("^word=.+[,;](?:f|frequency|locale|shortcut)=")
+private val RIME_COMMIT_COUNT = Regex("(?:^|\\s)c=(-?\\d+)(?:\\s|$)")
+
+internal fun ExternalDictImporter.looksLikeAospDictionary(text: String): Boolean =
+    text.lineSequence().take(32).any { AOSP_WORD_START.containsMatchIn(it.trim()) }
+
+internal fun ExternalDictImporter.parseAospDictionary(
+    text: String,
+    romanizer: ExternalDictImporter.CharPinyinRomanizer,
+    onRecord: (() -> Unit)?
+): List<ExternalDictImporter.ParsedWordEntry> = buildList {
+    for (raw in text.lineSequence()) {
+        val line = raw.trim()
+        if (!line.startsWith("word=")) continue
+        onRecord?.invoke()
+        if (size >= MAX_PARSED_ENTRIES) continue
+        val fields = line.split(AOSP_WORD_FIELD)
+        val word = sanitizeImportedWord(fields[0].removePrefix("word="))
+        if (word.isEmpty()) continue
+        val attributes = fields.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
+        if (attributes["not_a_word"] == "true") continue
+        val shortcut = attributes["shortcut"].orEmpty()
+        val weight = parseWeightValue((attributes["f"] ?: attributes["frequency"]).orEmpty(), 150L)
+        val entry = classifySingleWord(word, weight, romanizer)
+        if (entry != null) {
+            add(entry.copy(shortcut = shortcut))
+        } else if (shortcut.isNotBlank()) {
+            add(ExternalDictImporter.ParsedWordEntry("shortcut", "", word, weight, shortcut))
+        }
+    }
+}
+
+internal fun ExternalDictImporter.looksLikeRimeUserDb(text: String): Boolean =
+    text.lineSequence().take(16).any {
+        it.startsWith("# Rime user dictionary", ignoreCase = true) ||
+            it.startsWith("#@/db_type") && it.substringAfter("#@/db_type").trim() == "userdb"
+    }
+
+internal fun ExternalDictImporter.parseRimeUserDb(
+    text: String,
+    romanizer: ExternalDictImporter.CharPinyinRomanizer,
+    onRecord: (() -> Unit)?
+): List<ExternalDictImporter.ParsedWordEntry> = buildList {
+    for (raw in text.lineSequence()) {
+        if (raw.isBlank() || raw.trimStart().startsWith("#")) continue
+        onRecord?.invoke()
+        if (size >= MAX_PARSED_ENTRIES) continue
+        val cols = raw.split('\t', limit = 3)
+        if (cols.size != 3) continue
+        val hits = RIME_COMMIT_COUNT.find(cols[2])?.groupValues?.get(1)?.toLongOrNull() ?: continue
+        if (hits <= 0L) continue
+        buildCodeAndCjkEntry(cols[1], cols[0], hits, romanizer)?.let(::add)
+    }
+}
 
 internal fun ExternalDictImporter.parsePlainOrImeTxt(
     text: String,
-    romanizer: ExternalDictImporter.CharPinyinRomanizer
+    romanizer: ExternalDictImporter.CharPinyinRomanizer,
+    onRecord: (() -> Unit)? = null
 ): List<ExternalDictImporter.ParsedWordEntry> {
     val entries = ArrayList<ExternalDictImporter.ParsedWordEntry>()
 
     for (rawLine in text.lineSequence()) {
-        if (entries.size >= MAX_PARSED_ENTRIES) break
         val trimmed = rawLine.trim().trimStart('\uFEFF')
         if (
             trimmed.isEmpty() ||
@@ -820,6 +881,11 @@ internal fun ExternalDictImporter.parsePlainOrImeTxt(
             trimmed.startsWith(";") ||
             trimmed.startsWith("//")
         ) {
+            continue
+        }
+        onRecord?.invoke()
+        if (entries.size >= MAX_PARSED_ENTRIES) {
+            if (onRecord == null) break
             continue
         }
 
@@ -842,7 +908,7 @@ internal fun ExternalDictImporter.parsePlainOrImeTxt(
         }
 
         // Whitespace-separated or single-word lines (`'ni'hao 你好`, `你好 ni hao 100`, `wqvb 你好`, `香风智乃`)
-        val tokens = trimmed.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = trimmed.split(TEXT_WORD_SEPARATOR).filter { it.isNotEmpty() }
         parseSpaceTokens(tokens, romanizer)?.let { entries.add(it) }
     }
 
@@ -857,6 +923,11 @@ private fun ExternalDictImporter.parseTabColumns(
     if (cols.size == 1) {
         return classifySingleWord(cols[0], 150L, romanizer)
     }
+    if (cols.size in 2..3 && isNumericWeightToken(cols[0]) && !isNumericWeightToken(cols[1])) {
+        val weight = parseWeightValue(cols[0], 150L)
+        return if (cols.size == 2) classifySingleWord(cols[1], weight, romanizer)
+        else parseTabColumns(listOf(cols[1], cols[2], cols[0]), romanizer)
+    }
 
     val c0 = cols[0]
     val c1 = cols[1]
@@ -865,6 +936,9 @@ private fun ExternalDictImporter.parseTabColumns(
     // `word\t100`
     if (cols.size == 2 && isNumericWeightToken(c1) && !isNumericWeightToken(c0)) {
         return classifySingleWord(c0, parseWeightValue(c1, 150L), romanizer)
+    }
+    if (cols.size == 3 && isNumericWeightToken(c1) && !isNumericWeightToken(c0) && !isNumericWeightToken(cols[2])) {
+        return parseTabColumns(listOf(c0, cols[2], c1), romanizer)
     }
 
     // `你好\tni hao\t100` or `你好\twqvb`
@@ -895,6 +969,9 @@ private fun ExternalDictImporter.parseSpaceTokens(
     romanizer: ExternalDictImporter.CharPinyinRomanizer
 ): ExternalDictImporter.ParsedWordEntry? {
     if (tokens.isEmpty()) return null
+    if (tokens.size > 1 && isNumericWeightToken(tokens.first()) && !isNumericWeightToken(tokens.last())) {
+        return parseSpaceTokens(tokens.drop(1) + tokens.first(), romanizer)
+    }
     if (tokens.size == 1) {
         return classifySingleWord(tokens[0], 150L, romanizer)
     }

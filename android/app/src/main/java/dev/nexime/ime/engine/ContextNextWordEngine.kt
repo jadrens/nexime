@@ -320,20 +320,7 @@ internal fun PhoneticAutocorrectAndNextWordEngine.ensureUserDbOpenLocked(allowFl
             }
             if (!tableExists(opened, "user_bigrams") || !indexExists(opened, "idx_user_bigrams_prev")) {
                 execSqlWithBusyRetry {
-                    opened.execSQL(
-                        """
-                        CREATE TABLE IF NOT EXISTS user_bigrams (
-                            prev_word TEXT NOT NULL,
-                            next_word TEXT NOT NULL,
-                            hits INTEGER NOT NULL,
-                            updated_at INTEGER NOT NULL,
-                            PRIMARY KEY (prev_word, next_word)
-                        ) WITHOUT ROWID;
-                        """.trimIndent()
-                    )
-                    opened.execSQL(
-                        "CREATE INDEX IF NOT EXISTS idx_user_bigrams_prev ON user_bigrams (prev_word, hits DESC, updated_at DESC);"
-                    )
+                    ensureChineseUserBigramSchema(opened)
                 }
             }
             userDb = opened
@@ -343,6 +330,23 @@ internal fun PhoneticAutocorrectAndNextWordEngine.ensureUserDbOpenLocked(allowFl
             throw t
         }
     }.getOrNull()
+}
+
+internal fun ensureChineseUserBigramSchema(db: SQLiteDatabase) {
+    db.execSQL(
+        """
+        CREATE TABLE IF NOT EXISTS user_bigrams (
+            prev_word TEXT NOT NULL,
+            next_word TEXT NOT NULL,
+            hits INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (prev_word, next_word)
+        ) WITHOUT ROWID;
+        """.trimIndent()
+    )
+    db.execSQL(
+        "CREATE INDEX IF NOT EXISTS idx_user_bigrams_prev ON user_bigrams (prev_word, hits DESC, updated_at DESC);"
+    )
 }
 
 /**
