@@ -52,7 +52,7 @@ data class RichCandidate(
 )
 
 internal fun RichCandidate.prefixSyllableCount(totalSpans: Int): Int? =
-    (matchedSyllables?.size ?: consumedSyllables)?.takeIf { it in 1 until totalSpans }
+    (matchedSyllables?.size ?: consumedSyllables)?.takeIf { !isT9Supplement() && it in 1 until totalSpans }
 
 internal fun prioritizeCompleteChineseCandidates(
     candidates: List<RichCandidate>,

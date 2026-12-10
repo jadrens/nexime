@@ -629,7 +629,8 @@ fun AndroidPhaseZeroLexicon.queryT9Sync(
     fuzzyConfig: FuzzyPinyinConfig = FuzzyPinyinConfig.DEFAULT,
     lockedOptions: List<T9PinyinEngine.T9SyllableOption>? = null,
     userSpanLookup: ((String, Int) -> List<Pair<String, Double>>)? = null,
-    singleCharPriority: Boolean = false
+    singleCharPriority: Boolean = false,
+    deferSupplementRanking: Boolean = false
 ): Pair<T9PinyinEngine.T9ParseResult, List<RichCandidate>> {
     val parsed = if (lockedOptions != null) {
         T9PinyinEngine.parseWithLockedOptions(digits, lockedOptions)
@@ -891,7 +892,15 @@ fun AndroidPhaseZeroLexicon.queryT9Sync(
         }
     }
 
-    val sorted = out.values.sortedByDescending { it.score }
-    val capped = if (sorted.size > maxResults) sorted.subList(0, maxResults) else sorted
-    return parsed to capped
+    val typed = out.values.sortedByDescending { it.score }.take(maxResults)
+    val supplements = if (singleCharPriority) {
+        emptyList()
+    } else {
+        val corrections = if (parsed.lockedSyllables.isEmpty() && !parsed.hasExplicitDelimiter) {
+            t9Corrections(cleanDigits)
+        } else emptyList()
+        corrections + t9WholeSentences(cleanDigits, parsed, typed.firstOrNull()?.text)
+    }
+    val candidates = typed + supplements
+    return parsed to if (deferSupplementRanking) candidates else rankT9Suggestions(candidates).take(maxResults)
 }

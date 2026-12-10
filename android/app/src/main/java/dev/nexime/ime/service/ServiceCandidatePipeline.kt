@@ -173,6 +173,7 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
     syncEditorComposing(preedit)
 
     val totalSpans = spans.size.coerceAtLeast(1)
+    val maxT9Results = if (expandAllFirstSylChars) 240 else 80
     lexiconQueryJob = mainScope.launch(lexiconQueryDispatcher) {
         try {
             if (composeGenCounter.get() != gen) return@launch
@@ -186,7 +187,7 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
                         } else {
                             { exp -> userDictRef.querySync(exp, limit = 16) }
                         },
-                        maxResults = if (expandAllFirstSylChars) 240 else 80,
+                        maxResults = maxT9Results,
                         fuzzyConfig = fuzzyCfgSnapshot,
                         lockedOptions = lockedOptsSnapshot,
                         userSpanLookup = if (privacyHardenedSnapshot || userDictRef == null) {
@@ -194,7 +195,8 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
                         } else {
                             { py, chars -> userDictRef.querySpanWords(py, chars).map { (w, s) -> w to s.toDouble() } }
                         },
-                        singleCharPriority = expandAllFirstSylChars
+                        singleCharPriority = expandAllFirstSylChars,
+                        deferSupplementRanking = true
                     ).second
                 }.getOrDefault(emptyList())
             } else {
@@ -211,7 +213,8 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
             } else {
                 emptyMap()
             }
-            val boosted = applyContextualBoosts(t9Cands, ctxBoosts)
+            val supplements = t9Cands.filter { it.isT9Supplement() }
+            val boosted = applyContextualBoosts(t9Cands.filterNot { it.isT9Supplement() }, ctxBoosts)
             if (composeGenCounter.get() != gen) return@launch
             val withShortcuts = injectUserShortcuts(
                 raw = rawSnapshot,
@@ -222,7 +225,8 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
                 userDictRef = userDictRef,
                 t9Mode = true
             )
-            val filtered = filterBlockedCandidates(withShortcuts, userDictRef)
+            val filtered = filterBlockedCandidates(withShortcuts, userDictRef) +
+                filterBlockedCandidates(supplements, userDictRef)
             val finalCands = filtered.ifEmpty {
                 listOf(
                     RichCandidate(
@@ -236,7 +240,7 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
             }
             withContext(Dispatchers.Main.immediate) {
                 if (composeGenCounter.get() != gen) return@withContext
-                candidates = applyFocusedSyllableOrdering(finalCands, t9Expanded.spans)
+                candidates = applyFocusedSyllableOrdering(finalCands, t9Expanded.spans).take(maxT9Results)
                 highlightedIndex = 0
                 publishedComposeGen = gen
                 publishedExpanded = t9Expanded
@@ -245,7 +249,7 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
                 if (!hadPendingInput && composeGenCounter.get() == gen) {
                     scheduleCloudPinyinIfEligible(gen, t9Expanded, rawSnapshot)
                     if (inlineTranslateActive && !isPrivacyHardened && isUserUnlocked()) {
-                        val topPreview = finalCands.firstOrNull()?.takeIf { it.source != "raw_fallback" }?.text
+                        val topPreview = candidates.firstOrNull()?.takeIf { it.source != "raw_fallback" }?.text
                         if (!topPreview.isNullOrEmpty()) {
                             scheduleInlineTranslation(inlineTranslateSourceText + topPreview, debounceMs = 220L)
                         }
