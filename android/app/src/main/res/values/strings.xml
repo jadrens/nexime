@@ -129,6 +129,4 @@
     <string name="cd_latex_close">Back to keyboard</string>
     <string name="cd_en_mode_toggle">Toggle English word/letter mode</string>
     <string name="cd_two_row_toggle">Toggle two-row async candidates</string>
-    <string name="two_row_async_loading">Cloud / AI predicting…</string>
-    <string name="two_row_async_idle">Cloud / AI async row</string>
 </resources>

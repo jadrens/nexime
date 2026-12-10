@@ -156,6 +156,29 @@ import dev.nexime.ime.SettingsActivity.*
 import kotlinx.coroutines.CoroutineScope
 
 @Composable
+internal fun VoiceEnginePicker(selectedMode: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = VOICE_BACKEND_OPTIONS.firstOrNull { it.first == selectedMode } ?: VOICE_BACKEND_OPTIONS.first()
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(text = current.second, modifier = Modifier.weight(1f))
+            Text("▾")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for ((id, label) in VOICE_BACKEND_OPTIONS) {
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    onClick = {
+                        expanded = false
+                        onSelect(id)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ExapiSettings() {
     val context = LocalContext.current
     val prefs = remember(context) {
@@ -403,48 +426,13 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Text(
-                text = "语音识别引擎（解决系统无语音服务/无法联网问题）",
+                text = "语音识别引擎",
                 color = cs.onSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cs.surfaceVariant)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                for ((modeId, label) in VOICE_BACKEND_OPTIONS) {
-                    val selected = voiceBackendMode == modeId
-                    val tint = if (selected) cs.onPrimaryContainer else cs.onSurface
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) cs.primaryContainer else Color.Transparent)
-                            .border(
-                                width = if (selected) 1.dp else 0.dp,
-                                color = if (selected) cs.primary else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable { onSelectVoiceBackendMode(modeId) }
-                            .padding(horizontal = 4.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = tint,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+            VoiceEnginePicker(voiceBackendMode, onSelectVoiceBackendMode)
 
             if (voiceBackendMode == VoiceAsrConfig.BACKEND_EXAPI) {
                 ExapiSettings()

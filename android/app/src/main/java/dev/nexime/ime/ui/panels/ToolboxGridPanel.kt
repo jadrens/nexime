@@ -303,6 +303,24 @@ fun NeximeToolboxPanel(
             val toolEnModeCd = stringResource(R.string.cd_en_mode_toggle)
             val tileSpecs = listOf(
                 ToolboxTileSpec(
+                    icon = NeximeIcons.Globe,
+                    title = "语言与方案",
+                    highlighted = false,
+                    onClick = {
+                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
+                    }
+                ),
+                ToolboxTileSpec(
+                    icon = NeximeIcons.Globe,
+                    title = if (state.traditionalChinese) "繁體中文" else "简体中文",
+                    highlighted = state.traditionalChinese,
+                    onClick = {
+                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                        callbacks.onToggleChineseScript()
+                    }
+                ),
+                ToolboxTileSpec(
                     icon = NeximeIcons.Mic,
                     title = "语音",
                     highlighted = state.voiceState.status == VoiceStatus.LISTENING,
@@ -430,15 +448,6 @@ fun NeximeToolboxPanel(
                     }
                 ),
                 ToolboxTileSpec(
-                    icon = NeximeIcons.Globe,
-                    title = if (state.traditionalChinese) "繁體中文" else "简体中文",
-                    highlighted = state.traditionalChinese,
-                    onClick = {
-                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onToggleChineseScript()
-                    }
-                ),
-                ToolboxTileSpec(
                     icon = NeximeIcons.EnglishModeAbc,
                     title = toolEnModeTitle,
                     contentDescription = toolEnModeCd,
@@ -467,15 +476,6 @@ fun NeximeToolboxPanel(
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
                         callbacks.onToggleFloatingMode()
                         callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
-                    }
-                ),
-                ToolboxTileSpec(
-                    icon = NeximeIcons.Globe,
-                    title = "语言与方案",
-                    highlighted = false,
-                    onClick = {
-                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
                     }
                 ),
                 ToolboxTileSpec(

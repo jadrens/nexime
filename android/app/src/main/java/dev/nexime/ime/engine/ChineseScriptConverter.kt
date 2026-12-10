@@ -119,12 +119,9 @@ object ChineseScriptConverter {
         synchronized(loadLock) {
             if (cachedTables != null) return
             if (context != null) {
-                runCatching {
-                    context.assets.open("dict/opencc_compact.tsv.gz").use { raw ->
-                        GZIPInputStream(raw).use { gz ->
-                            cachedTables = parseTables(gz)
-                        }
-                    }
+                for (name in bundledAssetNames) {
+                    cachedTables = runCatching { context.assets.open(name).use { readTables(name, it) } }.getOrNull()
+                    if (cachedTables != null) break
                 }
             }
             if (cachedTables == null) {
@@ -143,20 +140,22 @@ object ChineseScriptConverter {
     }
 
     private fun tryLoadFromJvmFilesystemLocked() {
-        val candidates = listOf(
-            File("src/main/assets/dict/opencc_compact.tsv.gz"),
-            File("app/src/main/assets/dict/opencc_compact.tsv.gz"),
-            File("android/app/src/main/assets/dict/opencc_compact.tsv.gz")
-        )
-        val f = candidates.firstOrNull { it.exists() && it.isFile } ?: return
-        runCatching {
-            FileInputStream(f).use { fis ->
-                GZIPInputStream(fis).use { gz ->
-                    cachedTables = parseTables(gz)
-                }
+        for (dir in listOf("src/main/assets", "app/src/main/assets", "android/app/src/main/assets")) {
+            for (name in bundledAssetNames) {
+                val file = File(dir, name)
+                if (!file.isFile) continue
+                cachedTables = runCatching { FileInputStream(file).use { readTables(name, it) } }.getOrNull()
+                if (cachedTables != null) return
             }
         }
     }
+
+    private val bundledAssetNames = listOf(
+        "dict/opencc_compact.tsv", "dict/opencc_compact.tsv.gz", "opencc_compact.tsv", "opencc_compact.tsv.gz"
+    )
+
+    private fun readTables(name: String, input: InputStream): Tables =
+        if (name.endsWith(".gz")) GZIPInputStream(input).use(::parseTables) else parseTables(input)
 
     private fun parseTables(stream: InputStream): Tables {
         val tsChar = HashMap<Int, String>(4600)

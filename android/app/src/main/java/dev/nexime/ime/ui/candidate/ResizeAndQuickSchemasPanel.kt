@@ -874,17 +874,27 @@ fun NeximeQuickSchemasPanel(
                 }
             )
             QuickSchemaToggleChip(
-                icon = NeximeIcons.NumberRowIcon,
+                icon = null,
                 label = "123",
                 active = state.showNumberRow,
-                modifier = Modifier.weight(0.95f),
+                modifier = Modifier.weight(0.8f),
                 onClick = {
                     callbacks.onKeyPressHaptic()
                     callbacks.onToggleNumberRow()
                 }
             )
             QuickSchemaToggleChip(
-                icon = NeximeIcons.TuneSliders,
+                icon = null,
+                label = if (state.traditionalChinese) "繁體" else "简体",
+                active = state.traditionalChinese,
+                modifier = Modifier.weight(1.15f),
+                onClick = {
+                    callbacks.onKeyPressHaptic()
+                    callbacks.onToggleChineseScript()
+                }
+            )
+            QuickSchemaToggleChip(
+                icon = null,
                 label = "提示",
                 active = state.showShuangpinHints,
                 modifier = Modifier.weight(0.95f),

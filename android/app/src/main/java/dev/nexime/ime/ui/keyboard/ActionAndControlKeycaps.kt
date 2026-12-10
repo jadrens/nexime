@@ -295,6 +295,7 @@ internal fun NeximeGlobeKey(
     val colors = LocalNeximeColors.current
     val resetEpoch = LocalGestureResetEpoch.current
     val globeCd = stringResource(R.string.cd_key_globe)
+    val languagePickerCd = tr("语言与方案", "Languages and input schemes", "言語と入力方式")
     val currentCallbacks = rememberUpdatedState(callbacks)
     val currentFlush = rememberUpdatedState(onDownFlushOthers)
     var pressed by remember(resetEpoch) { mutableStateOf(false) }
@@ -314,9 +315,9 @@ internal fun NeximeGlobeKey(
                     currentCallbacks.value.onToggleLanguage()
                     true
                 }
-                onLongClick(label = globeCd) {
+                onLongClick(label = languagePickerCd) {
                     currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                    currentCallbacks.value.onLongPressLanguagePicker()
+                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
                     true
                 }
             }
@@ -339,7 +340,7 @@ internal fun NeximeGlobeKey(
                                 if (isActive && pressed) {
                                     longPressed = true
                                     currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                                    currentCallbacks.value.onLongPressLanguagePicker()
+                                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
                                 }
                             }
 
@@ -375,9 +376,9 @@ internal fun NeximeGlobeKey(
             contentAlignment = Alignment.Center
         ) {
             val (primaryText, secondaryText, primaryColor) = when (inputLanguage) {
-                NeximeInputLanguage.CHINESE -> Triple("中", "En·日", colors.keyLabel)
-                NeximeInputLanguage.ENGLISH -> Triple("En", "中·日", colors.candidateHighlightText)
-                NeximeInputLanguage.JAPANESE -> Triple("日", "中·En", colors.candidateHighlightText)
+                NeximeInputLanguage.CHINESE -> Triple("中", "En ▾", colors.keyLabel)
+                NeximeInputLanguage.ENGLISH -> Triple("En", "中 ▾", colors.candidateHighlightText)
+                NeximeInputLanguage.JAPANESE -> Triple("日", "中 ▾", colors.candidateHighlightText)
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -393,7 +394,7 @@ internal fun NeximeGlobeKey(
                 )
                 Text(
                     text = secondaryText,
-                    color = colors.keyHintLabel.copy(alpha = 0.68f),
+                    color = colors.keyHintLabel,
                     fontSize = if (compactPadding) 7.5.sp else 8.sp,
                     lineHeight = if (compactPadding) 8.5.sp else 9.sp,
                     fontWeight = FontWeight.Normal,
@@ -840,9 +841,9 @@ internal fun NeximeSpacebarKey(
                     if (label.isNotEmpty()) {
                         Text(
                             text = label,
-                            color = colors.keyHintLabel.copy(alpha = 0.72f),
+                            color = colors.readableKeyHint,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     } else if (!isIncognito) {

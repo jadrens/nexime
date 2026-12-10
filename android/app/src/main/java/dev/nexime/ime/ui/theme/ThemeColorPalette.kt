@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.lerp
 import java.util.Locale
 
 /**
@@ -72,7 +73,10 @@ data class NeximeColorPalette(
     val isIncognito: Boolean = false,
     val incognitoBannerBg: Color = Color(0xFF262C38),
     val incognitoBannerContent: Color = Color(0xFFDCE3F0)
-)
+) {
+    val readableKeyHint: Color
+        get() = if (isDark) lerp(keyHintLabel, keyLabel, 0.50f) else keyHintLabel
+}
 
 typealias NeximePalette = NeximeColorPalette
 

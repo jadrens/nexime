@@ -99,6 +99,41 @@ fun AndroidPhaseZeroLexicon.querySync(
         }
     }
 
+    fun emitComposedSentences(sqlite: SQLiteDatabase?) {
+        if (totalSyls !in 2..14) return
+        val composed = composeSentencesDag(
+            sqlite = sqlite,
+            expanded = expanded,
+            schemaId = schemaId,
+            aux = aux,
+            topK = if (aux.isNotEmpty()) 12 else 6,
+            userSpanLookup = userSpanLookup,
+            fuzzyConfig = if (sqlite != null && fuzzyActive) fuzzyConfig else FuzzyPinyinConfig.DISABLED
+        )
+        var dagEmitted = 0
+        for (sentence in composed) {
+            if (aux.isNotEmpty() && !matchesWordAux(sentence, aux, schemaId)) continue
+            if (!out.containsKey(sentence)) {
+                val dagScore = when {
+                    aux.isNotEmpty() -> 226.0 - dagEmitted * 2.5
+                    dagEmitted == 0 -> 188.0
+                    else -> 136.0 - dagEmitted * 1.5
+                }
+                upsert(
+                    RichCandidate(
+                        id = "dag_${dagEmitted}_$sentence",
+                        text = sentence,
+                        score = dagScore,
+                        source = "sentence_dag",
+                        consumedSyllables = totalSyls
+                    )
+                )
+            }
+            dagEmitted++
+            if (dagEmitted >= 6) break
+        }
+    }
+
     // 0. Rime date / time / week phonetic shortcuts + mixed-case identifier preservation (`useState`, `iPhone`, `GitHub`, `MySQL`)
     if (aux.isEmpty()) {
         val trimmedRaw = rawInput.trim()
@@ -310,39 +345,7 @@ fun AndroidPhaseZeroLexicon.querySync(
             // Only `dagEmitted == 0` gets top-bar sentence priority (`188.0`); secondary
             // compositions stay below real progressive prefix words so the 4-slot top bar
             // matches NexIME/Rime ergonomics while still enriching the expanded candidate grid.
-            if (totalSyls in 2..14) {
-                val composed = composeSentencesDag(
-                    sqlite = sqlite,
-                    expanded = expanded,
-                    schemaId = schemaId,
-                    aux = aux,
-                    topK = if (aux.isNotEmpty()) 12 else 6,
-                    userSpanLookup = userSpanLookup,
-                    fuzzyConfig = if (fuzzyActive) fuzzyConfig else FuzzyPinyinConfig.DISABLED
-                )
-                var dagEmitted = 0
-                for (sentence in composed) {
-                    if (aux.isNotEmpty() && !matchesWordAux(sentence, aux, schemaId)) continue
-                    if (!out.containsKey(sentence)) {
-                        val dagScore = when {
-                            aux.isNotEmpty() -> 226.0 - dagEmitted * 2.5
-                            dagEmitted == 0 -> 188.0
-                            else -> 136.0 - dagEmitted * 1.5
-                        }
-                        upsert(
-                            RichCandidate(
-                                id = "dag_${dagEmitted}_$sentence",
-                                text = sentence,
-                                score = dagScore,
-                                source = "sentence_dag",
-                                consumedSyllables = totalSyls
-                            )
-                        )
-                    }
-                    dagEmitted++
-                    if (dagEmitted >= 6) break
-                }
-            }
+            emitComposedSentences(sqlite)
 
             // 4. Progressive partial selection prefixes (`k = min(4, totalSyls - 1)` down to 2)
             // with strict syllable boundary validation so expanded candidate grids offer rich
@@ -513,6 +516,25 @@ fun AndroidPhaseZeroLexicon.querySync(
                         bootRank++
                     }
                 }
+            }
+        }
+    }
+    if (sqlite == null && aux.isEmpty() && bootstrapDict[fullKey].isNullOrEmpty()) {
+        emitComposedSentences(null)
+        if (out.values.none { it.consumedSyllables == totalSyls }) {
+            for (end in min(6, totalSyls - 1) downTo 2) {
+                val hits = lookupBootstrapSpan(expanded.syllables.subList(0, end))
+                if (hits.isEmpty()) continue
+                for ((index, hit) in hits.withIndex()) {
+                    upsert(RichCandidate(
+                        id = "boot_prefix_${hit.word}",
+                        text = hit.word,
+                        score = 170.0 - index,
+                        source = "lexicon_exact",
+                        consumedSyllables = end
+                    ))
+                }
+                break
             }
         }
     }
@@ -947,8 +969,32 @@ private fun AndroidPhaseZeroLexicon.getCachedSpanWords(
 
 private data class DagPath(val text: String, val score: Double)
 
+private val bootstrapDagWords by lazy { GlideTypingEngine.CORE_PINYIN_WORDS.groupBy { it.second } }
+private val bootstrapDagCharacters = mapOf(
+    "de" to "的得地", "le" to "了", "ma" to "吗嘛", "ne" to "呢", "ba" to "吧把",
+    "a" to "啊", "shi" to "是", "bu" to "不", "ye" to "也", "hen" to "很",
+    "you" to "有", "zai" to "在", "wo" to "我", "ni" to "你", "ta" to "他她",
+    "zhen" to "真", "hao" to "好", "he" to "和", "dou" to "都", "mei" to "没"
+).mapValues { (_, chars) ->
+    chars.map { SingleCharEntry(it.toString(), 10_000.0, emptyList(), emptyList(), emptyList(), emptyList()) }
+}
+
+private fun AndroidPhaseZeroLexicon.lookupBootstrapSpan(syllables: List<String>): List<AndroidPhaseZeroLexicon.WordRow> {
+    if (syllables.any { it !in ShuangpinDecoder.validSyllables }) return emptyList()
+    val key = syllables.joinToString("")
+    val reading = syllables.joinToString(" ")
+    val glide = bootstrapDagWords[key].orEmpty().map { (word, _, weight) ->
+        AndroidPhaseZeroLexicon.WordRow(word, weight, reading)
+    }
+    val direct = bootstrapDict[key].orEmpty().map { (word, _) ->
+        AndroidPhaseZeroLexicon.WordRow(word, 100_000L, reading)
+    }
+    return (glide + direct).filter { it.word.codePointCount(0, it.word.length) == syllables.size }
+        .distinctBy { it.word }
+}
+
 private fun AndroidPhaseZeroLexicon.composeSentencesDag(
-    sqlite: SQLiteDatabase,
+    sqlite: SQLiteDatabase?,
     expanded: ExpandedInput,
     schemaId: String = "microsoft",
     aux: String = "",
@@ -978,7 +1024,7 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
 
             if (span == 1) {
                 val syl = syllables[i]
-                val rawPool = lookupSingleCharPool(syl)
+                val rawPool = lookupSingleCharPool(syl).ifEmpty { bootstrapDagCharacters[syl].orEmpty() }
                 if (rawPool.isEmpty()) continue
 
                 val selectedChars = if (aux.isEmpty()) {
@@ -1018,7 +1064,11 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
             } else {
                 val subSyls = syllables.subList(i, j)
                 val subAposKey = if (isShuangpin) "" else buildSubSpanAposKey(syllables, spans, i, j)
-                var spanHits = getCachedSpanWords(sqlite, subSyls, subAposKey, isShuangpin)
+                var spanHits = if (sqlite != null) {
+                    getCachedSpanWords(sqlite, subSyls, subAposKey, isShuangpin)
+                } else {
+                    lookupBootstrapSpan(subSyls)
+                }
                 val userHits = if (userSpanLookup != null && (j < n || !tailIncomplete)) {
                     userSpanLookup.invoke(subSyls.joinToString(""), span)
                 } else {
@@ -1042,7 +1092,7 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
                 }
 
                 // Odd-initial trailing lookahead on the final span (`viyuruh -> 至于如何`), capped to span 2..3
-                if (spanHits.isEmpty() && userHits.isEmpty() && j == n && tailIncomplete && span in 2..3) {
+                if (sqlite != null && spanHits.isEmpty() && userHits.isEmpty() && j == n && tailIncomplete && span in 2..3) {
                     spanHits = queryBaseWordsTrailingInitial(
                         sqlite = sqlite,
                         prefixSyllables = subSyls.dropLast(1),
@@ -1056,7 +1106,7 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
                 // Fuzzy Pinyin DAG edges (when enabled, always emit fuzzy edges on 2..3-syllable
                 // sub-spans even when exact hits exist, e.g. `woxihuanzishi` -> `我喜欢知识`,
                 // while keeping fuzzy edge quality cleanly below exact spans so exact stays #1).
-                val fuzzySpanHits = if (fuzzyConfig.enabled && !isJianpinEdge && !isTrailingLookahead && span in 2..3) {
+                val fuzzySpanHits = if (sqlite != null && fuzzyConfig.enabled && !isJianpinEdge && !isTrailingLookahead && span in 2..3) {
                     val fVars = FuzzyPinyinConfig.expandFuzzyPinyinVariants(subSyls, fuzzyConfig, maxVariants = 2)
                     val collected = ArrayList<AndroidPhaseZeroLexicon.WordRow>(4)
                     for (fv in fVars) {

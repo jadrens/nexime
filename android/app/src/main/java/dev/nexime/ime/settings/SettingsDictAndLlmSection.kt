@@ -396,54 +396,15 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
     SettingsSectionEntry(
         id = "typo_fuzzy",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
-        title = "纠错、繁简与模糊音",
-        keywords = "纠错 邻键 容错 繁体 简体 简繁 繁简 opencc 转换 模糊音 fuzzy 前后鼻音 平翘舌 z zh c ch s sh l n f h r l an ang en eng in ing ian iang uan uang"
+        title = "纠错与模糊音",
+        keywords = "纠错 邻键 容错 模糊音 fuzzy 前后鼻音 平翘舌 z zh c ch s sh l n f h r l an ang en eng in ing ian iang uan uang"
     ) {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val sp = remember(ctx) {
-            val storageCtx = runCatching {
-                if (ctx.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked != false) ctx
-                else ctx.createDeviceProtectedStorageContext()
-            }.getOrDefault(ctx)
-            storageCtx.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, android.content.Context.MODE_PRIVATE)
-        }
-        var tradChinese by androidx.compose.runtime.remember(sp) {
-            androidx.compose.runtime.mutableStateOf(
-                sp.getBoolean(NeximeInputMethodService.PREF_TRADITIONAL_CHINESE, false)
-            )
-        }
-        androidx.compose.runtime.DisposableEffect(sp) {
-            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-                if (key == NeximeInputMethodService.PREF_TRADITIONAL_CHINESE) {
-                    tradChinese = prefs.getBoolean(NeximeInputMethodService.PREF_TRADITIONAL_CHINESE, false)
-                }
-            }
-            sp.registerOnSharedPreferenceChangeListener(listener)
-            onDispose { sp.unregisterOnSharedPreferenceChangeListener(listener) }
-        }
-
-        Gm3SectionCard(title = tr("纠错、繁简与模糊音", "Correction, Script & Fuzzy Pinyin", "補正・繁簡変換・あいまい音"), icon = NeximeIcons.SpellCheck) {
+        Gm3SectionCard(title = tr("纠错与模糊音", "Correction & Fuzzy Pinyin", "補正・あいまい音"), icon = NeximeIcons.SpellCheck) {
             Gm3SwitchRow(
                 title = "邻键容错",
                 subtitle = "中英文自动纠错与邻键容错",
                 checked = typoTolerant,
                 onCheckedChange = onToggleTypo
-            )
-
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-
-            Gm3SwitchRow(
-                title = "繁体中文输出（输出端集中转换）",
-                subtitle = if (tradChinese) {
-                    "当前：繁體中文 — 所有词库与大模型候选在输出端统一转为繁体"
-                } else {
-                    "当前：简体中文 — 在输出端自动将模型混出的繁体字统一转为简体"
-                },
-                checked = tradChinese,
-                onCheckedChange = { enabled ->
-                    tradChinese = enabled
-                    sp.edit().putBoolean(NeximeInputMethodService.PREF_TRADITIONAL_CHINESE, enabled).apply()
-                }
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
@@ -631,6 +592,17 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 dictionary blocked"
     ) {
         Gm3SectionCard(title = tr("词库管理", "Dictionary Management", "辞書管理"), icon = NeximeIcons.DictBook) {
+            if (!sqlitePresent) {
+                Text(
+                    text = tr(
+                        "完整词库不可用，当前使用基础词库，候选可能较少。",
+                        "The full dictionary is unavailable. The basic dictionary may offer fewer candidates.",
+                        "完全版の辞書を利用できません。基本辞書では候補が少なくなることがあります。"
+                    ),
+                    color = cs.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)

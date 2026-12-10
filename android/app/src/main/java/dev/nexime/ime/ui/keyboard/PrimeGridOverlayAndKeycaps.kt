@@ -523,7 +523,7 @@ internal fun UnifiedGridLetterKeycap(
             if (!meta.hint.isNullOrEmpty()) {
                 Text(
                     text = meta.hint,
-                    color = colors.keyHintLabel,
+                    color = colors.readableKeyHint,
                     fontSize = if (compactPadding) 8.sp else if (meta.hint.length >= 4) 8.5.sp else 9.5.sp,
                     lineHeight = if (compactPadding) 9.sp else 10.sp,
                     fontWeight = FontWeight.Normal,

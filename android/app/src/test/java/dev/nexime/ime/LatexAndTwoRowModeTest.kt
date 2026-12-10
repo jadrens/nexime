@@ -23,6 +23,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -524,11 +526,11 @@ class LatexAndTwoRowModeTest {
         // Verify loading placeholder & measure exact Row 1 "你好" bounds and header geometry before async arrives
         assertTrue(
             "Expected async loading placeholder in Row 2",
-            composeRule.onAllNodesWithText("云拼音 / AI 推理中…").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("正在获取…").fetchSemanticsNodes().isNotEmpty()
         )
         val imeBefore = composeRule.onNodeWithTag("ime_two_row_root").fetchSemanticsNode().boundsInRoot
         val row1Before = composeRule.onNodeWithText("你好").fetchSemanticsNode().boundsInRoot
-        val loadingNodeBounds = composeRule.onNodeWithText("云拼音 / AI 推理中…").fetchSemanticsNode().boundsInRoot
+        val loadingNodeBounds = composeRule.onNodeWithText("正在获取…").fetchSemanticsNode().boundsInRoot
         // Verify Row 1 is strictly above Row 2 and both fit cleanly inside the fixed 67dp two-row header
         assertTrue("Row 1 should be strictly above Row 2", row1Before.bottom <= loadingNodeBounds.bottom)
         val expectedHeaderPx = with(composeRule.density) { 67.dp.toPx() }
@@ -537,6 +539,10 @@ class LatexAndTwoRowModeTest {
             "Expected two-row header content span to fit within fixed 67dp (~$expectedHeaderPx px), got $twoRowVerticalSpan",
             twoRowVerticalSpan in (expectedHeaderPx * 0.5f)..(expectedHeaderPx + 4f)
         )
+
+        composeRule.runOnIdle { uiState = uiState.copy(asyncCloudLoading = false) }
+        assertTrue(composeRule.onAllNodesWithText("暂无云端或 AI 候选").fetchSemanticsNodes().isNotEmpty())
+        assertEquals(imeBefore, composeRule.onNodeWithTag("ime_two_row_root").fetchSemanticsNode().boundsInRoot)
 
         // Now populate asyncCandidates with Qwen3 LLM + Cloud Pinyin (simulating delayed arrival)
         uiState = uiState.copy(
@@ -681,6 +687,16 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun globeLongPressOpensLanguagesAndSchemes() {
+        val callbacks = FeatureCallbacks()
+        composeRule.setContent { NeximeGlobeKey(callbacks = callbacks) }
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
+            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        assertEquals(listOf(NeximeOverlayPanel.QUICK_SCHEMAS), callbacks.overlayChanges)
+    }
+
+    @Test
     fun toolbox_rendersAll20ToolsIncludingLatexTwoRowEnglishModeAndChineseScript() {
         val callbacks = FeatureCallbacks()
         val uiState = baseState(overlayPanel = NeximeOverlayPanel.TOOLBOX)
@@ -694,6 +710,9 @@ class LatexAndTwoRowModeTest {
             }
         }
         composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithText("语言与方案").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("简体中文").onFirst().assertIsDisplayed()
 
         val expectedLabels = listOf(
             "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
