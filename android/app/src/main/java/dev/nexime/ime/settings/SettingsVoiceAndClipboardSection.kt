@@ -192,7 +192,7 @@ private fun ExapiSettings() {
         channels = withContext(Dispatchers.IO) { ExapiVoiceSettings.channels() }
     }
     Text(
-        "exapi.jadren.cn 仅供测试，不保证可用性。录音将发送至该服务进行识别；日常使用建议配置自己的语音 API。",
+        "exapi.jadren.cn 仅供测试，不保证可用性。录音将发送至该服务进行识别；如果请求受限，可能改用你已配置的自备服务。日常使用建议配置自己的语音 API。",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 12.sp,
         lineHeight = 17.sp

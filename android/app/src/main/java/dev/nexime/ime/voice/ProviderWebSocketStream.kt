@@ -72,8 +72,14 @@ internal class ProviderWebSocketStream(
     @Synchronized
     override fun onMessage(webSocket: WebSocket, text: String) {
         if (terminal) return
-        val event = runCatching { protocol.parse(JSONObject(text)) }.getOrElse { return fail() }
-        event.error?.let { return fail(it) }
+        val message = runCatching { JSONObject(text) }.getOrElse { return fail() }
+        val event = runCatching { protocol.parse(message) }.getOrElse { return fail() }
+        event.error?.let {
+            val rateLimited = listOf("code", "err_code", "status", "status_code").any { field ->
+                message.optInt(field) == 429
+            }
+            return fail(if (rateLimited) 429 else it)
+        }
         if (event.ready && !ready) markReady()
         if (terminal) return
         event.text?.takeIf { it.isNotBlank() }?.let { transcript ->

@@ -61,7 +61,7 @@ internal fun SpeechProviderSettings() {
         }
     }
     Text(
-        "使用此服务时，音频将发送至 ${provider.host}。凭据加密保存在本机，测试连接只发送合成静音，可能消耗额度。",
+        "使用此服务时，音频将发送至 ${provider.host}。如果重试仍失败，刚才的录音可能发送至 exapi.jadren.cn 识别。凭据加密保存在本机，测试连接只发送合成静音，可能消耗额度。",
         style = MaterialTheme.typography.bodySmall
     )
     if (provider == SpeechProvider.GOOGLE) {

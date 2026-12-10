@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -552,6 +553,24 @@ fun NeximeHeaderBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         when {
+            !isPrivacyBlocked && state.overlayPanel != NeximeOverlayPanel.VOICE &&
+                state.voiceState.bufferedVoiceRetry -> {
+                val failed = state.voiceState.status == VoiceStatus.ERROR
+                Text(
+                    text = if (failed) {
+                        if (state.voiceState.errorHint?.contains("过于频繁") == true) "语音请求过于频繁，点此重试"
+                        else "${state.voiceState.errorHint ?: "识别失败"}，点此重试"
+                    } else state.voiceState.statusDetail,
+                    color = colors.keyHintLabel,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (failed) Modifier.clickable(role = Role.Button) {
+                            callbacks.onVoiceToggleListening()
+                        } else Modifier)
+                        .padding(vertical = 8.dp)
+                )
+            }
             state.overlayPanel == NeximeOverlayPanel.VOICE -> {
                 NeximeVoiceHeaderBar(
                     state = state,

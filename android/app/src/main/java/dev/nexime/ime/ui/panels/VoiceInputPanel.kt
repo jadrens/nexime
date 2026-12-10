@@ -572,7 +572,7 @@ fun NeximeVoicePanel(
                                     )
                                 }
                                 VoiceCompactActionPill(
-                                    label = "重新说话",
+                                    label = if (voice.bufferedVoiceRetry) "用系统语音重试" else "重新说话",
                                     accent = !voice.canRetryUpload && !isConfigError,
                                     onClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)

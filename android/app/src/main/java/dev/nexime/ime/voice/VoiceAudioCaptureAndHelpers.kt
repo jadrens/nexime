@@ -52,7 +52,8 @@ data class VoiceUiState(
     val continuousMode: Boolean = true,
     val statusDetail: String = "",
     val canRetryUpload: Boolean = false,
-    val hasActivityRecognizerFallback: Boolean = false
+    val hasActivityRecognizerFallback: Boolean = false,
+    val bufferedVoiceRetry: Boolean = false
 )
 
 typealias VoiceInputUiState = VoiceUiState
