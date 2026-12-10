@@ -89,8 +89,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class ToolboxTileSpec(
-    val icon: ImageVector,
+    val icon: ImageVector? = null,
     val title: String,
+    val glyph: String? = null,
     val contentDescription: String = title,
     val highlighted: Boolean,
     val badgeDot: Boolean = false,
@@ -312,8 +313,9 @@ fun NeximeToolboxPanel(
                     }
                 ),
                 ToolboxTileSpec(
-                    icon = NeximeIcons.InlineText,
                     title = if (state.traditionalChinese) "繁體中文" else "简体中文",
+                    glyph = "简↔繁",
+                    contentDescription = if (state.traditionalChinese) "简繁切换，当前繁體中文" else "简繁切换，当前简体中文",
                     highlighted = state.traditionalChinese,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -547,6 +549,7 @@ fun NeximeToolboxPanel(
                                 ToolboxFeatureTile(
                                     icon = spec.icon,
                                     title = spec.title,
+                                    glyph = spec.glyph,
                                     contentDescription = spec.contentDescription,
                                     highlighted = spec.highlighted,
                                     badgeDot = spec.badgeDot,
@@ -775,8 +778,9 @@ fun NeximeToolboxPanel(
 
 @Composable
 private fun ToolboxFeatureTile(
-    icon: ImageVector,
+    icon: ImageVector?,
     title: String,
+    glyph: String? = null,
     contentDescription: String = title,
     highlighted: Boolean,
     badgeDot: Boolean = false,
@@ -816,19 +820,32 @@ private fun ToolboxFeatureTile(
             Box(contentAlignment = Alignment.TopEnd) {
                 Box(
                     modifier = Modifier
-                        .size(iconBoxSize)
+                        .size(width = if (glyph == null) iconBoxSize else maxOf(iconBoxSize, 34.dp), height = iconBoxSize)
                         .clip(RoundedCornerShape(if (iconBoxSize <= 24.dp) 7.dp else 9.dp))
                         .background(
                             if (highlighted) colors.actionKeyBg else colors.modifierKeyBg
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (highlighted) colors.actionKeyContent else colors.keyLabel,
-                        modifier = Modifier.size(iconSize)
-                    )
+                    val iconColor = if (highlighted) colors.actionKeyContent else colors.keyLabel
+                    if (glyph != null) {
+                        Text(
+                            text = glyph,
+                            color = iconColor,
+                            fontSize = 9.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            softWrap = false,
+                            maxLines = 1
+                        )
+                    } else if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(iconSize)
+                        )
+                    }
                 }
                 if (badgeDot) {
                     Box(

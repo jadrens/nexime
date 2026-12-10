@@ -130,6 +130,32 @@ class Wave1UserSimulationFixesTest {
     }
 
     @Test
+    fun sentenceFallbackRecoversWordsAfterUnavailableSyllablesAndKeepsLatinLast() {
+        val lexicon = AndroidPhaseZeroLexicon(sqliteFile = null)
+        try {
+            for ((raw, knownWord) in listOf(
+                "bhwojcldiuzuie" to "我叫",
+                "zzjntmzzhk" to "今天",
+                ("zz" + "jntm".repeat(7) + "zzhk") to "今天"
+            )) {
+                val expanded = ShuangpinDecoder.expandInputBySchema(raw, "microsoft")
+                val candidates = lexicon.querySync(expanded, rawInput = raw, schemaId = "microsoft")
+                val segmented = candidates.first { it.source == "sentence_segmented" }
+                assertTrue(segmented.text, knownWord in segmented.text)
+                assertEquals(expanded.syllables.size, segmented.consumedSyllables)
+                assertEquals("raw_fallback", candidates.last().source)
+                assertEquals(expanded.cleanPinyin, candidates.last().text)
+                if (raw.startsWith("zz")) assertTrue(segmented.text.startsWith("zz"))
+            }
+
+            val whollyUnknown = ShuangpinDecoder.expandInputBySchema("zzzz", "microsoft")
+            assertTrue(lexicon.querySync(whollyUnknown, rawInput = "zzzz").isEmpty())
+        } finally {
+            lexicon.close()
+        }
+    }
+
+    @Test
     fun voiceEnginePickerShowsUnabridgedNamesAndSelectsAnotherEngine() {
         var selected by mutableStateOf(VoiceAsrConfig.BACKEND_EXAPI)
         composeRule.setContent { VoiceEnginePicker(selected) { selected = it } }
