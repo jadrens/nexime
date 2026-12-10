@@ -12,12 +12,12 @@ class ShuangpinDecoderTest {
 
     private fun locateGoldenVectorsFile(): File {
         val candidates = listOf(
-            File("../../packages/sdk/test-vectors/shuangpin_vectors.json"),
-            File("../packages/sdk/test-vectors/shuangpin_vectors.json"),
-            File("packages/sdk/test-vectors/shuangpin_vectors.json")
+            File("../../package/sdk/test-vectors/shuangpin_vectors.json"),
+            File("../package/sdk/test-vectors/shuangpin_vectors.json"),
+            File("package/sdk/test-vectors/shuangpin_vectors.json")
         )
         return candidates.firstOrNull { it.exists() }
-            ?: error("Cannot find packages/sdk/test-vectors/shuangpin_vectors.json from ${File(".").absolutePath}")
+            ?: error("Cannot find package/sdk/test-vectors/shuangpin_vectors.json from ${File(".").absolutePath}")
     }
 
     @Test

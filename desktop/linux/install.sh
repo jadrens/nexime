@@ -9,7 +9,7 @@ ADDON_CONF="${BASE}/desktop/linux/fcitx5-bridge/data/nexime-addon.conf"
 IM_CONF="${BASE}/desktop/linux/fcitx5-bridge/data/nexime-im.conf"
 OVERLAY_BIN="${BASE}/desktop/linux/wayland-overlay/build/nexime-overlay"
 DAEMON_BIN="${BASE}/desktop/linux/daemon/cpp/build/qwen-pinyin-daemon"
-CORE_ENTRY="${BASE}/packages/core/src/main.ts"
+CORE_ENTRY="${BASE}/core/runtime/src/main.ts"
 
 for f in "$BRIDGE_SO" "$ADDON_CONF" "$IM_CONF" "$OVERLAY_BIN" "$CORE_ENTRY"; do
   if [ ! -e "$f" ]; then

@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { getConfigPath, loadUserConfig, saveUserConfig } from "../../packages/core/src/config";
+import { getConfigPath, loadUserConfig, saveUserConfig } from "../../core/runtime/src/config";
 import {
   getDefaultBaseWordsPath,
   getDefaultCustomPhrasesPath,
@@ -12,8 +12,8 @@ import {
   getDefaultTypoGraphPath,
   getUserPluginsDir,
   getXdgRuntimeDir,
-} from "../../packages/core/src/paths";
-import { SCHEMAS, type SchemaId } from "../../packages/core/src/schemas";
+} from "../../core/runtime/src/paths";
+import { SCHEMAS, type SchemaId } from "../../core/runtime/src/schemas";
 
 interface QwenSockResponse {
   ok: boolean;
@@ -561,7 +561,7 @@ export async function bundlePortablePlugin(
     ? path.resolve(explicitOutFile)
     : path.join(path.dirname(resolvedEntry), defaultOutName);
 
-  const sdkIndexPath = path.resolve(import.meta.dir, "../../packages/sdk/src/index.ts");
+  const sdkIndexPath = path.resolve(import.meta.dir, "../../package/sdk/src/index.ts");
   const virtualEntryNamespace = "nexime-portable-entry";
 
   const buildRes = await Bun.build({

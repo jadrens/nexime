@@ -68,7 +68,7 @@ To maintain strict file-size modularity (`<= 1,200` lines per file), the Android
 | **C++ Neural & Lexicon Core** | `core/native/{llama_engine,lexicon_db,pinyin_segment}.cpp` | Linked directly in `android/app/src/main/cpp/CMakeLists.txt` | **100% shared C++20 source** (`android_bionic_compat.h` maps `malloc_trim(0)` to Bionic `mallopt(M_PURGE, 0)` with zero diffs to `core/native`). |
 | **Qwen3-0.6B Model Weights** | `qwen3_pinyin_0.6b_q4_k_m.gguf` / `iq4_xs.gguf` | Identical GGUF file (`noCompress += "gguf"` for zero-copy `mmap`) | **100% binary identical** (~380 MB `Q4_K_M` or ~310 MB `IQ4_XS`). |
 | **Lexicon & Typo Graph** | `rime_base_words.sqlite` + `single_chars.json` + `typo_graph.json` | Identical SQLite & JSON files under `filesDir/models/` | **100% binary identical**; queried in Phase 0 (`AndroidPhaseZeroLexicon`) and Phase 1 (`qwen_pinyin::LexiconDB`). |
-| **Shuangpin Algebra & `spans`** | `packages/core/src/schemas.ts` | `ShuangpinDecoder.kt` | **100% behavioral parity**, verified in CI against 44+12 golden vectors in `packages/sdk/test-vectors/shuangpin_vectors.json`. |
+| **Shuangpin Algebra & `spans`** | `core/runtime/src/schemas.ts` | `ShuangpinDecoder.kt` | **100% behavioral parity**, verified in CI against 44+12 golden vectors in `package/sdk/test-vectors/shuangpin_vectors.json`. |
 | **`@nexime/sdk` Plugins** | Bun native TypeScript loader (`PluginHost`) | `QuickJsPluginBridge.kt` (QuickJS JNI + headless `WebView` fallback) | **Shared `.ts` -> `.js` ESM/IIFE bundles** (`bun build --target=browser`), plus `ClipboardManager` + `FileProvider` sticker copying. |
 | **Frontend IME Integration** | `fcitx5-bridge` (`libnexime.so`) + `nexime-overlay` (Layer-Shell) | `NeximeInputMethodService` + Jetpack Compose Candidate Bar & 26-Key Touch UI | Platform-native UI following identical design tokens (`#202226` pill bar, `#2f65f5` active pill, source background tints, `ni hk` inline preedit, 96-char context). |
 
@@ -77,7 +77,7 @@ To maintain strict file-size modularity (`<= 1,200` lines per file), the Android
 ## 3. Core Android Subsystem Details
 
 ### 3.1 Shuangpin Decoding & Golden Vector Parity (`ShuangpinDecoder.kt`)
-`ShuangpinDecoder.kt` mirrors `packages/core/src/schemas.ts` across all 6 built-in schemas (`microsoft`, `xiaohe`, `moqi`, `ziranma`, `sogou`, `quanpin`):
+`ShuangpinDecoder.kt` mirrors `core/runtime/src/schemas.ts` across all 6 built-in schemas (`microsoft`, `xiaohe`, `moqi`, `ziranma`, `sogou`, `quanpin`):
 - **Semicolon `ing` Disambiguation (`shouldConsumeSemicolonAsShuangpin`)**: In Microsoft and Sogou Shuangpin, `;` is consumed as the `ing` final (`bzj;` -> `bei'jing`, `yij;xplmwjle` -> `yi'jing'xun'lian'wan'le`) **only** when the current syllable tail has odd length and ends in a Mandarin initial capable of taking `-ing` (`b, p, m, d, t, n, l, j, q, x, y`). Otherwise (even syllable boundary or empty buffer), `;` commits Chinese punctuation `；`.
 - **Schema-Specific `ü` / `ve` Rules**:
   - `microsoft`: `jy/qy/xy/yy` -> `ju/qu/xu/yu`; `jv` -> `jue` (`v = [ui, ve, ue]`); `ly` -> `lv`; `lt` / `lv` -> `lve`.
@@ -113,8 +113,8 @@ An Android IME process stays resident for hours, so holding ~350 MB of resident 
    - As a backup safety net, `idle_sleep_sec = 90` hibernates the model automatically even if an app holds the soft keyboard open while the user reads.
 
 ### 3.5 `@nexime/sdk` Plugin Portability (`QuickJsPluginBridge.kt`)
-Desktop plugins in `packages/core/src/plugins/*.ts` (`calc.ts`, `stickers.ts`, `widgets.ts`, `schema_cmd.ts`, `kaomoji.ts`) target the pure TypeScript `@nexime/sdk` interface (`definePlugin`). On Android:
-- Build-time bundling (`bun build packages/core/src/plugins/*.ts --outdir android/app/src/main/assets/plugins --target=browser`) strips TypeScript types into zero-dependency `.js` bundles.
+Desktop plugins in `core/runtime/src/plugins/*.ts` (`calc.ts`, `stickers.ts`, `widgets.ts`, `schema_cmd.ts`, `kaomoji.ts`) target the pure TypeScript `@nexime/sdk` interface (`definePlugin`). On Android:
+- Build-time bundling (`bun build core/runtime/src/plugins/*.ts --outdir android/app/src/main/assets/plugins --target=browser`) strips TypeScript types into zero-dependency `.js` bundles.
 - `QuickJsPluginBridge` loads `assets/plugins/*.js` into an embedded QuickJS runtime (`QuickJsReflectiveEvaluator`, `< 1.5 MB` RAM) or falls back cleanly to a sandboxed offscreen `WebView` (`HeadlessWebViewJsEvaluator` with network/file access disabled).
 - Rich attachments (`RichAttachment` color swatches, cards, and `/bqb` stickers) map directly to Compose pills/drawers, and `CandidateActionType.COPY_IMAGE` exports sticker URIs to Android's `ClipboardManager` via `androidx.core.content.FileProvider` (`res/xml/file_paths.xml`).
 
@@ -123,7 +123,7 @@ Desktop plugins in `packages/core/src/plugins/*.ts` (`calc.ts`, `stickers.ts`, `
 ## 4. Building & Running Verification
 
 ### 4.1 Cross-Platform Golden Shuangpin Vector Suite
-Run the Android JVM JUnit suite to verify 100% keystroke decoding parity against `packages/sdk/test-vectors/shuangpin_vectors.json`:
+Run the Android JVM JUnit suite to verify 100% keystroke decoding parity against `package/sdk/test-vectors/shuangpin_vectors.json`:
 
 ```bash
 cd android

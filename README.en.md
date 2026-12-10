@@ -23,8 +23,8 @@ NexIME is in early development. You can type with the dictionary right after ins
 
 ### Linux packages
 
-- **Ubuntu 24.04:** Download the matching `.deb` and `.sha256` from [GitHub Releases](https://github.com/jadrens/nexime/releases), then run `sha256sum -c nexime_*.deb.sha256` and `sudo apt install ./nexime_*.deb`. Install [Bun](https://bun.sh/docs/installation) separately. For Debian 13 or Ubuntu 26.04, [build the package](packaging/deb/README.md) on the target distro instead.
-- **Arch Linux:** Clone this repository and enter `packaging/aur/nexime-git`. With `base-devel` and `git` installed, run `makepkg -si` under the cgroup limits in [AGENTS.md](AGENTS.md). The recipe can be used directly; it is not published to the AUR.
+- **Ubuntu 24.04:** Download the matching `.deb` and `.sha256` from [GitHub Releases](https://github.com/jadrens/nexime/releases), then run `sha256sum -c nexime_*.deb.sha256` and `sudo apt install ./nexime_*.deb`. Install [Bun](https://bun.sh/docs/installation) separately. For Debian 13 or Ubuntu 26.04, [build the package](package/linux/deb/README.md) on the target distro instead.
+- **Arch Linux:** Clone this repository and enter `package/linux/aur/nexime-git`. With `base-devel` and `git` installed, run `makepkg -si` under the cgroup limits in [AGENTS.md](AGENTS.md). The recipe can be used directly; it is not published to the AUR.
 
 As your desktop user in the Wayland session (without `sudo`), run `systemctl --user daemon-reload` then `systemctl --user enable --now nexime-core.service nexime-overlay.service`. Restart Fcitx5 and add NexIME in its configuration.
 

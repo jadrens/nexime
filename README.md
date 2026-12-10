@@ -23,8 +23,8 @@
 
 ### Linux 软件包
 
-- **Ubuntu 24.04**：从 [GitHub Releases](https://github.com/jadrens/nexime/releases) 下载与你的架构匹配的 `.deb` 和 `.sha256`；在下载目录运行 `sha256sum -c nexime_*.deb.sha256`、`sudo apt install ./nexime_*.deb`。另需安装 [Bun](https://bun.sh/docs/installation)。Debian 13 或 Ubuntu 26.04 请在目标发行版上[构建自己的包](packaging/deb/README.md)，不要跨版本混装。
-- **Arch Linux**：本仓库提供 [AUR 格式的 PKGBUILD](packaging/aur/nexime-git)，无需等到发布到 AUR。克隆本仓库，进入 `packaging/aur/nexime-git`，安装 `base-devel` 和 `git` 后，按 [AGENTS.md](AGENTS.md) 在 cgroup v2 限额内运行 `makepkg -si`。
+- **Ubuntu 24.04**：从 [GitHub Releases](https://github.com/jadrens/nexime/releases) 下载与你的架构匹配的 `.deb` 和 `.sha256`；在下载目录运行 `sha256sum -c nexime_*.deb.sha256`、`sudo apt install ./nexime_*.deb`。另需安装 [Bun](https://bun.sh/docs/installation)。Debian 13 或 Ubuntu 26.04 请在目标发行版上[构建自己的包](package/linux/deb/README.md)，不要跨版本混装。
+- **Arch Linux**：本仓库提供 [AUR 格式的 PKGBUILD](package/linux/aur/nexime-git)，无需等到发布到 AUR。克隆本仓库，进入 `package/linux/aur/nexime-git`，安装 `base-devel` 和 `git` 后，按 [AGENTS.md](AGENTS.md) 在 cgroup v2 限额内运行 `makepkg -si`。
 
 在 Wayland 图形会话内，以桌面用户身份执行（不要加 `sudo`），然后重启 Fcitx5 并在配置里添加 NexIME：
 

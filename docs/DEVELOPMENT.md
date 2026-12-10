@@ -6,7 +6,7 @@
 > - Android 详细架构：[ANDROID_ARCHITECTURE.md](./ANDROID_ARCHITECTURE.md)
 > - 跨平台插件 SDK 与 `.nexplugin.js` 规范：[PLUGIN_SDK.md](./PLUGIN_SDK.md)
 > - 通信协议（Unix Socket / WebSocket / HTTP）：[../PROTOCOL.md](../PROTOCOL.md)
-> - 模型训练逐行说明：[train_v2_line_by_line.md](./train_v2_line_by_line.md)
+> - 模型训练逐行说明：[train_v2_line_by_line.md](../models/docs/train_v2_line_by_line.md)
 
 ---
 
@@ -75,7 +75,7 @@ flowchart LR
 
 | 模块 | 依赖工具 | 说明 |
 | :--- | :--- | :--- |
-| `packages/sdk`, `packages/core`, `panel-ui` | **Bun >= 1.2** | TypeScript 运行时、打包器与测试框架 |
+| `package/sdk`, `core/runtime`, `panel-ui` | **Bun >= 1.2** | TypeScript 运行时、打包器与测试框架 |
 | `daemon`, `fcitx5-bridge` | **CMake >= 3.20**, **Ninja**, **GCC/Clang (C++20)**, `sqlite3` | 本地编译 C++ 守护进程与 Fcitx5 桥接 |
 | `android` | **JDK 17+**, **Android SDK (API 35)**, **Android NDK**, **Gradle 9** | 需设置 `ANDROID_HOME`（如 `/home/dragonren/Android/Sdk`） |
 | 词库/训练脚本 | **Python 3.10+** | 生成 SQLite 词库与 OpenCC 繁简表 |
@@ -94,7 +94,7 @@ bun install
 
 ```bash
 # 运行全部核心单元测试（含双拼向量、长句重排、五笔默认支持、插件与繁简规范化）
-bun test packages/core
+bun test core/runtime
 
 # 类型与打包检查
 bun run typecheck
@@ -169,7 +169,7 @@ cmake --build desktop/linux/daemon/cpp/build -j 12
 
 ## 5. 内核默认输入方案（含五笔默认支持）
 
-`@nexime/core`（[packages/core/src/schemas.ts](../packages/core/src/schemas.ts)）与 Android（[ShuangpinDecoder.kt](../android/app/src/main/java/dev/nexime/ime/ShuangpinDecoder.kt)）默认内置以下输入方案：
+`@nexime/core`（[core/runtime/src/schemas.ts](../core/runtime/src/schemas.ts)）与 Android（[ShuangpinDecoder.kt](../android/app/src/main/java/dev/nexime/ime/ShuangpinDecoder.kt)）默认内置以下输入方案：
 
 | `schemaId` | 名称 | 类型 (`type`) | 特点 |
 | :--- | :--- | :--- | :--- |
@@ -188,7 +188,7 @@ cmake --build desktop/linux/daemon/cpp/build -j 12
 
 - **数据表**：`rime_base_words.sqlite` 内置 `wubi_words(code TEXT, rank INTEGER, word TEXT, weight INTEGER)`（`WITHOUT ROWID` 主键 `(code, rank)`），桌面端（`~/.local/share/nexime/rime_base_words.sqlite`）与 Android（`assets/dict/rime_base_words.sqlite.gz`）共用同一份结构。
 - **核心翻译器**：
-  - Desktop/Core：[packages/core/src/translators/sqlite_lexicon.ts](../packages/core/src/translators/sqlite_lexicon.ts) 中的 `translateWubi()` 实现精确查表、1~3 码前缀补全、`z` 键拼音反查、`wubi_pinyin` 混输以及无库内置回退表。
+  - Desktop/Core：[core/runtime/src/translators/sqlite_lexicon.ts](../core/runtime/src/translators/sqlite_lexicon.ts) 中的 `translateWubi()` 实现精确查表、1~3 码前缀补全、`z` 键拼音反查、`wubi_pinyin` 混输以及无库内置回退表。
   - Android：[WubiAndStrokeEngine.kt](../android/app/src/main/java/dev/nexime/ime/engine/WubiAndStrokeEngine.kt) 负责本地查表与扩展词库合并。
 
 ### 扩充 Android 默认拼音词库
@@ -196,7 +196,7 @@ cmake --build desktop/linux/daemon/cpp/build -j 12
 在仓库根目录运行以下命令。需要已有的词库 `rime_base_words.sqlite.gz`、Python 3 和网络连接：
 
 ```bash
-python3 scripts/dicts/enrich_places_and_hotwords.py \
+python3 package/dicts/enrich_places_and_hotwords.py \
   --input android/app/src/main/assets/dict/rime_base_words.sqlite.gz \
   --output android/app/src/main/assets/dict/rime_base_words.enriched.sqlite.gz
 ```
@@ -272,7 +272,7 @@ NexIME Android 设置界面遵循 `calibox`（`proxy/calibox/mihomo-android`）�
 
 提交变更前请至少完成以下验证：
 
-1. **Core 单元测试**：`bun test packages/core` 全部通过。
+1. **Core 单元测试**：`bun test core/runtime` 全部通过。
 2. **UI 打包一致性**：若修改了 `desktop/panel-ui/`，重新运行 `bun run build:ui` 并将 `desktop/panel-ui/dist/settings.html` 同步到 `android/app/src/main/assets/ui/settings.html`。
 3. **Android 编译校验**：`./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --no-daemon --max-workers=12` 零错误。
 4. **代码规范**：保持单文件职责聚焦；避免把大体积模型文件（`*.gguf`）或构建产物提交至 Git。
