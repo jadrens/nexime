@@ -53,7 +53,7 @@ internal fun NeximeKeyboardLayoutButton(
     }
 }
 
-private enum class LayoutGroup { PINYIN, WUBI }
+private enum class LayoutGroup { PINYIN, WUBI, HANDWRITING }
 
 @Composable
 internal fun NeximeKeyboardLayoutPanel(
@@ -121,11 +121,33 @@ internal fun NeximeKeyboardLayoutPanel(
                     }
                 }
                 LayoutChoice("九键", activeSchema?.type == SchemaType.T9, Modifier.weight(1f)) { select("t9") }
+                val handwritingExpanded = expandedGroup == LayoutGroup.HANDWRITING
+                LayoutChoice(
+                    label = "手写",
+                    active = state.inputLanguage.isHandwriting,
+                    modifier = Modifier.weight(1f),
+                    icon = if (handwritingExpanded) NeximeIcons.ChevronUp else NeximeIcons.ChevronDown
+                ) {
+                    callbacks.onKeyPressHaptic()
+                    expandedGroup = if (handwritingExpanded) null else LayoutGroup.HANDWRITING
+                }
+            }
+            if (expandedGroup == LayoutGroup.HANDWRITING) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for (language in handwritingInputLanguages(state.hideJapaneseInput)) {
+                        LayoutChoice(language.menuLabel, state.inputLanguage == language, Modifier.weight(1f)) {
+                            callbacks.onKeyPressHaptic()
+                            callbacks.onSelectInputLanguage(language)
+                            callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
+                        }
+                    }
+                    if (state.hideJapaneseInput) Spacer(Modifier.weight(1f))
+                }
             }
             val choices = when (expandedGroup) {
                 LayoutGroup.PINYIN -> pinyin
                 LayoutGroup.WUBI -> wubi
-                null -> emptyList()
+                LayoutGroup.HANDWRITING, null -> emptyList()
             }
             choices.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

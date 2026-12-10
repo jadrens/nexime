@@ -70,12 +70,22 @@ enum class NeximeOverlayPanel {
 enum class NeximeInputLanguage(val id: String, val shortLabel: String) {
     CHINESE("zh", "中"),
     ENGLISH("en", "En"),
-    JAPANESE("ja", "日");
+    JAPANESE("ja", "日"),
+    CHINESE_HANDWRITING("zh_hw", "手写"),
+    JAPANESE_HANDWRITING("ja_hw", "手書");
+
+    val isHandwriting: Boolean get() = handwritingScript() != null
+
+    fun handwritingScript(): HandwritingScript? = when (this) {
+        CHINESE_HANDWRITING -> HandwritingScript.CHINESE
+        JAPANESE_HANDWRITING -> HandwritingScript.JAPANESE
+        else -> null
+    }
 
     fun next(): NeximeInputLanguage = when (this) {
         CHINESE -> ENGLISH
         ENGLISH -> CHINESE
-        JAPANESE -> CHINESE
+        JAPANESE, CHINESE_HANDWRITING, JAPANESE_HANDWRITING -> CHINESE
     }
 }
 
@@ -93,6 +103,18 @@ internal fun enabledInputLanguages(hideJapanese: Boolean): List<NeximeInputLangu
     } else {
         DEFAULT_RECENT_INPUT_LANGUAGES
     }
+
+internal fun handwritingInputLanguages(hideJapanese: Boolean): List<NeximeInputLanguage> =
+    if (hideJapanese) listOf(NeximeInputLanguage.CHINESE_HANDWRITING)
+    else listOf(NeximeInputLanguage.CHINESE_HANDWRITING, NeximeInputLanguage.JAPANESE_HANDWRITING)
+
+internal val NeximeInputLanguage.menuLabel: String get() = when (this) {
+    NeximeInputLanguage.CHINESE -> "中文"
+    NeximeInputLanguage.ENGLISH -> "English"
+    NeximeInputLanguage.JAPANESE -> "日本語"
+    NeximeInputLanguage.CHINESE_HANDWRITING -> "中文手写"
+    NeximeInputLanguage.JAPANESE_HANDWRITING -> "日本語手書き"
+}
 
 internal fun parseInputLanguageId(id: String?): NeximeInputLanguage? =
     NeximeInputLanguage.entries.firstOrNull { it.id == id }
@@ -130,6 +152,10 @@ internal fun coerceVisibleInputLanguage(
     recent: List<NeximeInputLanguage>,
     hideJapanese: Boolean
 ): NeximeInputLanguage {
+    if (language == NeximeInputLanguage.JAPANESE_HANDWRITING && hideJapanese) {
+        return NeximeInputLanguage.CHINESE_HANDWRITING
+    }
+    if (language.isHandwriting) return language
     val enabled = normalizeRecentInputLanguages(recent, hideJapanese)
     return if (language in enabled) language else enabled.first()
 }
@@ -157,6 +183,9 @@ internal fun toggleInputLanguage(
     burstWindowMs: Long = LANGUAGE_ROTATION_BURST_MS
 ): LanguageToggleStep {
     val normalized = normalizeRecentInputLanguages(recent, hideJapanese)
+    if (current.isHandwriting) {
+        return LanguageToggleStep(normalized.first(), normalized, normalized, nowMs)
+    }
     if (normalized.size <= 1) {
         val only = normalized.first()
         return LanguageToggleStep(only, normalized, normalized, nowMs)
@@ -273,6 +302,7 @@ data class NeximeUiState(
     val inlineTranslateOfflineFallback: Boolean = false,
     val inlineTranslateErrorMessage: String? = null,
     val handwritingCandidates: List<RichCandidate> = emptyList(),
+    val handwritingClearEpoch: Int = 0,
     val strokeInputCode: String = "",
     val recentKaomoji: List<String> = emptyList(),
     // Wave 2: English Letter Mode, Two-Row Async Candidate Strip (enabled by default) & LaTeX Keyboard

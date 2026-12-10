@@ -1,6 +1,7 @@
 package dev.nexime.ime
 
 import android.inputmethodservice.InputMethodService
+import android.os.Looper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.EditText
@@ -44,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.math.abs
 
@@ -692,7 +694,8 @@ class LatexAndTwoRowModeTest {
     @Test
     fun globeLongPressOpensLanguagePopupAndSelectsJapanese() {
         val callbacks = FeatureCallbacks()
-        composeRule.setContent { NeximeGlobeKey(callbacks = callbacks) }
+        var hideJapanese by mutableStateOf(false)
+        composeRule.setContent { NeximeGlobeKey(callbacks = callbacks, hideJapaneseInput = hideJapanese) }
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
@@ -704,8 +707,146 @@ class LatexAndTwoRowModeTest {
         assertTrue(callbacks.overlayChanges.isEmpty())
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        composeRule.onNodeWithText("日本語手書き").performClick()
+        composeRule.runOnIdle { hideJapanese = true }
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
+            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        composeRule.onNodeWithText("日本語手書き").assertDoesNotExist()
         composeRule.onNodeWithText("中文手写").performClick()
-        assertEquals(listOf(NeximeOverlayPanel.HANDWRITING), callbacks.overlayChanges)
+        assertEquals(
+            listOf(
+                NeximeInputLanguage.JAPANESE,
+                NeximeInputLanguage.JAPANESE_HANDWRITING,
+                NeximeInputLanguage.CHINESE_HANDWRITING
+            ),
+            callbacks.selectedInputLanguages
+        )
+        assertEquals(listOf(NeximeOverlayPanel.NONE, NeximeOverlayPanel.NONE), callbacks.overlayChanges)
+    }
+
+    @Test
+    fun keyboardLayoutSelectsHandwritingAndHidesJapaneseOptionWhenDisabled() {
+        var state by mutableStateOf(baseState())
+        val callbacks = FeatureCallbacks()
+        composeRule.setContent {
+            NeximeKeyboardLayoutPanel(state, bodyHeight = 230.dp, callbacks = callbacks)
+        }
+
+        composeRule.onNodeWithText("中文手写").assertDoesNotExist()
+        composeRule.onNodeWithText("手写").performClick()
+        composeRule.onNodeWithText("中文手写").performClick()
+        composeRule.onNodeWithText("日本語手書き").performClick()
+        assertEquals(
+            listOf(NeximeInputLanguage.CHINESE_HANDWRITING, NeximeInputLanguage.JAPANESE_HANDWRITING),
+            callbacks.selectedInputLanguages
+        )
+        assertEquals(listOf(NeximeOverlayPanel.NONE, NeximeOverlayPanel.NONE), callbacks.overlayChanges)
+
+        composeRule.runOnIdle {
+            state = state.copy(inputLanguage = NeximeInputLanguage.CHINESE_HANDWRITING, hideJapaneseInput = true)
+        }
+        assertTrue(composeRule.onNodeWithText("手写").fetchSemanticsNode().config[SemanticsProperties.Selected])
+        composeRule.onNodeWithText("中文手写").assertIsDisplayed()
+        composeRule.onNodeWithText("日本語手書き").assertDoesNotExist()
+    }
+
+    @Test
+    fun handwritingCanvasPublishesAndCommitsInNormalCandidateRow() {
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        try {
+            service.assetInitJob?.cancel()
+            val editor = EditText(ApplicationProvider.getApplicationContext())
+            val connection = checkNotNull(editor.onCreateInputConnection(EditorInfo()))
+            InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply {
+                isAccessible = true
+                set(service, connection)
+            }
+            val callbacks = service.keyboardCallbacks
+            var dispatchedStrokeCount = 0
+            val recordingCallbacks = object : NeximeKeyboardCallbacks by callbacks {
+                override fun onHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {
+                    dispatchedStrokeCount = strokes.size
+                    callbacks.onHandwritingStrokesUpdated(strokes)
+                }
+            }
+            callbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE_HANDWRITING)
+            composeRule.setContent {
+                NeximeImeRoot(
+                    state = baseState().copy(
+                        inputLanguage = service.inputLanguage,
+                        rawInput = service.rawInput,
+                        candidates = service.candidates,
+                        handwritingCandidates = service.handwritingCandidates,
+                        handwritingClearEpoch = service.handwritingClearEpoch
+                    ),
+                    callbacks = recordingCallbacks
+                )
+            }
+            val canvas = composeRule.onNodeWithTag("handwriting_canvas")
+            canvas.assertIsDisplayed()
+            composeRule.onNodeWithText("手写区").assertIsDisplayed()
+            composeRule.onNodeWithText("清空").assertIsDisplayed()
+            composeRule.onNodeWithText("撤销").assertIsDisplayed()
+
+            fun draw(vararg coordinates: Int) {
+                canvas.performTouchInput {
+                    val scale = minOf(width, height) / 100f
+                    val origin = center - Offset(50f * scale, 50f * scale)
+                    val points = coordinates.toList().chunked(2).map { (x, y) ->
+                        origin + Offset(x * scale, y * scale)
+                    }
+                    down(points.first())
+                    for (point in points.drop(1)) moveTo(point)
+                    up()
+                }
+            }
+            fun awaitCandidate(expected: String, strokeCount: Int) {
+                composeRule.runOnIdle { assertEquals(strokeCount, dispatchedStrokeCount) }
+                composeRule.waitUntil(timeoutMillis = 10_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    service.handwritingQueryJob?.isCompleted == true
+                }
+                assertTrue(
+                    "Expected $expected in the first three handwriting candidates, got ${service.candidates.map { it.text }}",
+                    service.candidates.take(3).any { it.text == expected && it.source == "handwriting" }
+                )
+            }
+            draw(19, 32, 23, 46, 26, 65)
+            draw(23, 33, 51, 32, 78, 30, 78, 42, 73, 59)
+            draw(27, 61, 50, 60, 76, 58)
+            draw(48, 9, 50, 30, 50, 60, 49, 89)
+            awaitCandidate("中", 4)
+            val epoch = service.handwritingClearEpoch
+            assertEquals("", service.rawInput)
+            assertEquals(service.candidates, service.handwritingCandidates)
+            composeRule.onNodeWithText("手写区").assertDoesNotExist()
+            composeRule.onNodeWithText("中").assertIsDisplayed().performClick()
+            composeRule.runOnIdle {
+                assertEquals("中", editor.text.toString())
+                assertTrue(service.candidates.none { it.source == "handwriting" })
+                assertTrue(service.handwritingCandidates.isEmpty())
+                assertEquals(epoch + 1, service.handwritingClearEpoch)
+            }
+            composeRule.onNodeWithText("手写区").assertIsDisplayed()
+
+            composeRule.runOnIdle { callbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE_HANDWRITING) }
+            composeRule.onNodeWithText("、").assertIsDisplayed()
+            composeRule.onNodeWithText("手書き").assertIsDisplayed()
+            draw(30, 32, 45, 34, 62, 31, 74, 28)
+            draw(50, 17, 48, 41, 45, 67, 48, 91)
+            draw(66, 43, 59, 66, 48, 78, 31, 88, 27, 75, 40, 56, 64, 49, 80, 56, 88, 73, 79, 87, 64, 95)
+            awaitCandidate("あ", 3)
+            composeRule.onNodeWithText("あ").assertIsDisplayed().performClick()
+            composeRule.onNodeWithText("手書き").assertIsDisplayed()
+            assertEquals("中あ", editor.text.toString())
+
+            composeRule.onNodeWithText("键盘").performClick()
+            canvas.assertDoesNotExist()
+            assertEquals(NeximeInputLanguage.CHINESE, service.inputLanguage)
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test

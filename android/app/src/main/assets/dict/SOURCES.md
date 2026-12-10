@@ -17,3 +17,23 @@
 - [Rime Pinyin Simp](https://github.com/rime/rime-pinyin-simp/blob/0c6861ef7420ee780270ca6d993d18d4101049d0/pinyin_simp.dict.yaml)，源自 Android Open Source Project PinyinIME，Apache 2.0。此快照去重后新增 0 条。
 
 已知来源的许可和声明随 APK 一起打包，见本目录 `licenses/`。
+
+## 离线手写模板
+
+手写识别完全在设备上运行，不下载模型，不上传笔画。运行
+`python3 package/dicts/build_handwriting_templates.py` 可重新生成以下 `assets/handwriting/` 数据；
+上游版本在脚本中固定。生成器保留每笔等弧长采样的 5 个坐标点，等比例归一化并量化为 8 位。
+
+- `zh_handwriting.bin.gz`：2026-12-10 从 [MakeMeAHanzi graphics.txt](https://github.com/skishore/makemeahanzi/blob/bddc96d41bef78427ed0e034e9f7e31d71fd1b92/graphics.txt)
+  选取 6,500 个字（用 `single_chars.json.gz` 排序），翻转 Y 轴后归一化及重采样中心线。
+  原始字形来自 Arphic Technology Co., Ltd. 的 AR PL KaitiM GB 和 AR PL UKai；
+  此数据按 [Arphic Public License](licenses/ARPHICPL.TXT) 分发。MakeMeAHanzi 的 LGPL
+  只适用于未使用的 `dictionary.txt`，不适用于 `graphics.txt`。
+- `ja_handwriting.bin.gz`：笔画数据来自 [KanjiVG](https://kanjivg.tagaini.net/)（Copyright © Ulrich Apel，后续
+  贡献者见[项目记录](https://github.com/KanjiVG/kanjivg/graphs/contributors)），按
+  [CC BY-SA 3.0](licenses/KanjiVG-CC-BY-SA-3.0.txt) 分发。假名和部分汉字使用
+  [CyIME 的 KanjiVG 笔画及其增强变体](https://github.com/Cyletix/CyIME/tree/608b73fd2afa0861c7c98b6155250dbdef38d505/app/src/main/assets/handwriting)
+  （CyIME 项目许可 [GPL-3.0](licenses/GPL-3.0.txt)，未复用应用代码或模型）；余下字形采样自
+  [KanjiVG SVG](https://github.com/KanjiVG/kanjivg/tree/9b39713b8901dbd8ac7fc69d27935168e3e44553/kanji)。
+  常用汉字范围（2,136 字）使用 [kanji-data](https://github.com/davidluzgouveia/kanji-data/tree/00fd7079c3890f430759536f91aa5e854ec0ca4f)
+  （[MIT](licenses/kanji-data-MIT.txt)）所汇总的 EDRDG KANJIDIC 年级分类；不包含其读音、释义等数据。

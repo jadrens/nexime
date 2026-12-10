@@ -81,6 +81,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -95,8 +96,15 @@ internal fun NeximeInputMethodService.clearHandwritingState() {
     handwritingQueryJob?.cancel()
     handwritingQueryJob = null
     handwritingGenCounter.incrementAndGet()
+    hasHandwritingStrokes = false
+    handwritingClearEpoch++
     strokeInputCode = ""
     handwritingCandidates = emptyList()
+    if (candidates.any { it.source == "handwriting" }) {
+        candidates = emptyList()
+        highlightedIndex = 0
+        moreCandidatesExpanded = false
+    }
 }
 
 internal fun NeximeInputMethodService.runStrokeCodeLookup(code: String) {
@@ -523,44 +531,43 @@ internal fun NeximeInputMethodService.handleCallbackOnRetryInlineTranslation() {
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {
-    handwritingQueryJob?.cancel()
-    handwritingQueryJob = null
-    val hwGen = handwritingGenCounter.incrementAndGet()
-    if (strokes.isEmpty()) {
-        strokeInputCode = ""
-        handwritingCandidates = emptyList()
+    if (strokes.none { it.isNotEmpty() }) {
+        clearHandwritingState()
         return
     }
-    strokeInputCode = HandwritingStrokeRecognizer.strokesToCode(strokes)
-    val lexiconRef = if (isPhaseZeroLexiconInitialized) phaseZeroLexicon else null
+    handwritingQueryJob?.cancel()
+    val hwGen = handwritingGenCounter.incrementAndGet()
+    if (!hasHandwritingStrokes) {
+        dismissNextWordPredictions()
+    }
+    hasHandwritingStrokes = true
+    val script = when (inputLanguage) {
+        NeximeInputLanguage.JAPANESE, NeximeInputLanguage.JAPANESE_HANDWRITING -> HandwritingScript.JAPANESE
+        else -> HandwritingScript.CHINESE
+    }
     val strokesCopy = strokes.map { it.toList() }
     handwritingQueryJob = mainScope.launch(lexiconQueryDispatcher) {
-        try {
-            if (handwritingGenCounter.get() != hwGen) return@launch
-            val hits = if (lexiconRef != null) {
-                runCatching {
-                    HandwritingStrokeRecognizer.recognize(
-                        strokes = strokesCopy,
-                        strokeLookup = { p, l -> lexiconRef.lookupCharStrokes(p, l) },
-                        exactStrokeCountLookup = { cnt, p, l -> lexiconRef.lookupCharStrokesNearCount(cnt, p, l) },
-                        toneLookup = { ch -> lexiconRef.lookupCharToneReadings(ch) }
-                    )
-                }.getOrDefault(emptyList())
-            } else {
-                emptyList()
-            }
-            withContext(Dispatchers.Main.immediate) {
-                if (handwritingGenCounter.get() != hwGen) return@withContext
-                handwritingCandidates = hits
+        if (handwritingGenCounter.get() != hwGen) return@launch
+        val hits = try {
+            handwritingRecognizer.recognize(strokesCopy, script, limit = 16).map { match ->
+                RichCandidate(
+                    id = "handwriting_${match.character}",
+                    text = match.character,
+                    source = "handwriting",
+                    score = 1.0 - match.score
+                )
             }
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
-            withContext(Dispatchers.Main.immediate) {
-                if (handwritingGenCounter.get() == hwGen) {
-                    handwritingCandidates = emptyList()
-                }
-            }
+        } catch (_: IOException) {
+            emptyList()
+        }
+        withContext(Dispatchers.Main.immediate) {
+            if (handwritingGenCounter.get() != hwGen) return@withContext
+            handwritingCandidates = hits
+            candidates = hits
+            highlightedIndex = 0
+            if (hits.isEmpty()) moreCandidatesExpanded = false
         }
     }
 }
