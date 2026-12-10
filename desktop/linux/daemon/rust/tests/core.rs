@@ -165,7 +165,8 @@ fn serves_on_owner_only_socket_and_removes_it_on_shutdown() {
 fn matches_cpp_reference() {
     let fixture = Fixture::new();
     let lex = fixture.lex();
-    let reference = std::env::var_os("NEXIME_CPP_PARITY").expect("run desktop/linux/daemon/rust/parity.sh");
+    let reference =
+        std::env::var_os("NEXIME_CPP_PARITY").expect("run desktop/linux/daemon/rust/parity.sh");
     let result = Command::new(Path::new(&reference))
         .arg(fixture.db())
         .arg(fixture.typo())

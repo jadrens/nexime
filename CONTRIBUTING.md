@@ -15,20 +15,18 @@ Thank you for your interest in contributing to **NexIME (`千韵`)**! Whether yo
 
 ```text
 nexime/
-├── fcitx5-bridge/       # Linux Tier 1: C++20 Fcitx5 thin addon + Wayland v2 popup cursor probe
-├── packages/
-│   ├── sdk/             # @nexime/sdk — Zero-dependency TypeScript interfaces, settings & test vectors
-│   └── core/            # Linux Tier 2: Bun/TS async pipeline, SQLite DAG, PluginHost, HTTP/WS server
-├── daemon/              # Shared C++20 Core: llama.cpp Qwen3-0.6B worker, lexicon DB & auto-hibernate
-├── wayland-overlay/     # Linux Tier 4: Qt6 LayerShellQt + QWebEngineView frameless Wayland overlay
-├── panel-ui/            # Shared UI: TypeScript + CSS bundle for /panel, /playground & settings.html
-├── windows/             # Windows 10/11: TSF DLLs (tsf/), Named Pipe server & D2D UI (server/), engine/
-├── android/             # Android IME: Jetpack Compose + NDK KleidiAI JNI (service/, settings/, ui/,
-│                        #              engine/, data/, voice/, plugin/)
-├── examples/plugins/    # Reference hot-reloadable & portable @nexime/sdk plugins
-├── docs/                # Plugin SDK, Android architecture & training pipeline documentation
-├── scripts/             # nexime-cli, dictionary builders, systemd installers & training scripts
-└── PROTOCOL.md          # Authoritative IPC & wire-protocol specification
+├── android/             # Android IME, JNI bridge and bundled runtime dictionaries
+├── desktop/
+│   ├── linux/           # Fcitx5 bridge, Wayland overlay, daemon, CLI and systemd units
+│   ├── windows/         # Windows TSF, Named Pipe server and engines
+│   └── panel-ui/        # Shared desktop panel, playground and settings HTML
+├── core/
+│   ├── native/          # Shared C++ segmentation, lexicon and inference
+│   └── runtime/         # @nexime/core — Bun input pipeline, plugin host and HTTP/WS server
+├── package/             # @nexime/sdk, dictionary tools, and Linux distribution packaging
+├── models/              # Tracked training tools and docs; untracked corpora, weights and outputs
+├── docs/                # Architecture, development and plugin SDK documentation
+└── examples/plugins/    # Reference portable @nexime/sdk plugins
 ```
 
 ---

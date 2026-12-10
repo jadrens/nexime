@@ -14,18 +14,18 @@
 
 ```text
 nexime/
-├── packages/
-│   ├── sdk/                # @nexime/sdk：跨端插件接口、Segment/Candidate/RenderState 类型定义
-│   └── core/               # @nexime/core：Rime 风格 4 阶段异步输入内核（Bun / TypeScript）
-├── daemon/                 # C++ llama.cpp 推理守护进程（Qwen3-0.6B 音字重排与整句解码）
-├── panel-ui/               # 共用 WebView UI（候选浮层 panel.html、Playground、设置中心 settings.html）
-├── fcitx5-bridge/          # Linux Fcitx5 C++ 桥接插件
-├── wayland-overlay/        # Linux Wayland Layer-Shell 候选面板渲染进程
-├── windows/                # Windows TSF 输入法客户端
-├── android/                # Android Jetpack Compose IME + JNI/NDK llama.cpp + 离线词库引擎
-├── models/                 # 本地量化权重与评估产物（v3 4scheme / chiboard）
-├── scripts/                # 词库构建、OpenCC 表生成、模型训练脚本（train_v1/v2/v3）与 CLI
-└── docs/                   # 架构、插件与开发文档
+├── android/                # Android 输入法、JNI 桥接与随包词库
+├── desktop/
+│   ├── linux/              # Fcitx5、Wayland 浮层、Qwen daemon、CLI 和 systemd
+│   ├── windows/            # Windows TSF、服务器及引擎
+│   └── panel-ui/           # 桌面共用面板、Playground 和设置页生成
+├── core/
+│   ├── native/             # 三端共用的 C++ 分词、词库与推理
+│   └── runtime/            # @nexime/core：Bun / TypeScript 异步输入内核
+├── package/                # SDK、词库构建工具与 AUR/DEB 打包
+├── models/                 # 训练脚本和文档；语料、权重及产物不入库
+├── docs/                   # 架构、插件与开发文档
+└── examples/               # 插件示例
 ```
 
 ---
