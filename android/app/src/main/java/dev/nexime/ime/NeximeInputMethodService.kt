@@ -350,6 +350,7 @@ class NeximeInputMethodService :
     internal val inlineTranslateGenCounter = AtomicLong(0L)
     internal val handwritingGenCounter = AtomicLong(0L)
     internal var publishedComposeGen: Long = 0L
+    internal val prefixCandidateRanking = PrefixCandidateRanking()
     internal var awaitingCommitGen: Long = 0L
     internal val pendingInputQueue: ArrayDeque<PendingInputEvent> = ArrayDeque(16)
     internal var isReplayingPendingQueue: Boolean = false

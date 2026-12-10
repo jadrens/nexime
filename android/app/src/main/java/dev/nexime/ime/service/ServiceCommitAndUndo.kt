@@ -336,6 +336,7 @@ internal fun NeximeInputMethodService.recordPhoneticCommitIfEligible(cand: RichC
         cand.source.startsWith("plugin") ||
         cand.source == "raw_fallback" ||
         cand.source == "rime_tool" ||
+        cand.source == "lexicon_completion" ||
         isSmartVModeSource(cand.source) ||
         isSmartUModeSource(cand.source) ||
         cand.source == "handwriting" ||

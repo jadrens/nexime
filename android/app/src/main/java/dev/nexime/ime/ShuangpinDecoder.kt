@@ -169,9 +169,19 @@ object ShuangpinDecoder {
         "za", "zai", "zan", "zang", "zao", "ze", "zei", "zen", "zeng", "zha", "zhai", "zhan", "zhang", "zhao", "zhe", "zhei", "zhen", "zheng", "zhi", "zhong", "zhou", "zhu", "zhua", "zhuai", "zhuan", "zhuang", "zhui", "zhun", "zhuo", "zi", "zong", "zou", "zu", "zuan", "zui", "zun", "zuo"
     )
 
+    private data class SyllableInventory(
+        val exact: Set<String>,
+        val completions: Map<String, List<String>> = exact.flatMap { syllable ->
+            (1 until syllable.length).map { syllable.take(it) to syllable }
+        }.groupBy({ it.first }, { it.second })
+    )
+
     @Volatile
-    var validSyllables: Set<String> = BASE_SYLLABLES
-        private set
+    private var inventory = SyllableInventory(BASE_SYLLABLES)
+
+    val validSyllables: Set<String> get() = inventory.exact
+
+    internal fun syllableCompletions(prefix: String): List<String> = inventory.completions[prefix].orEmpty()
 
     fun registerExtraSyllables(extra: Iterable<String>) {
         val merged = BASE_SYLLABLES.toMutableSet()
@@ -181,7 +191,7 @@ object ShuangpinDecoder {
                 merged.add(s)
             }
         }
-        validSyllables = merged
+        inventory = SyllableInventory(merged)
     }
 
     private val SHUANGPIN_INITIALS: Map<Char, String> = mapOf(
@@ -454,12 +464,16 @@ object ShuangpinDecoder {
         return parts
     }
 
-    private fun segmentQuanpinChunkWithSpans(chunk: String, baseOffset: Int): List<SyllableSpan> {
+    private fun segmentQuanpinChunkWithSpans(
+        chunk: String,
+        baseOffset: Int,
+        allowTrailingCompletion: Boolean = false
+    ): List<SyllableSpan> {
         val s = normalizeQuanpinText(chunk)
         val n = s.length
         if (n == 0) return emptyList()
 
-        val syllables = validSyllables
+        val (syllables, completions) = inventory
         val bestCost = IntArray(n + 1) { 1_000_000_000 }
         val nextLen = IntArray(n + 1) { 1 }
         bestCost[n] = 0
@@ -473,6 +487,11 @@ object ShuangpinDecoder {
                     val candidateCost = tokenCost + bestCost[i + w]
                     if (candidateCost < bestCost[i]) {
                         bestCost[i] = candidateCost
+                        nextLen[i] = w
+                    }
+                } else if (allowTrailingCompletion && i + w == n && w >= 2 && completions.containsKey(sub)) {
+                    if (22 < bestCost[i]) {
+                        bestCost[i] = 22
                         nextLen[i] = w
                     }
                 }
@@ -814,7 +833,9 @@ object ShuangpinDecoder {
                     }
                 }
             } else {
-                val qSpans = segmentQuanpinChunkWithSpans(part.text, part.start)
+                val qSpans = segmentQuanpinChunkWithSpans(
+                    part.text, part.start, allowTrailingCompletion = part === partRanges.last() && !hasTrailingApos
+                )
                 allSpans.addAll(qSpans)
                 for (sp in qSpans) {
                     rawTokens.add(sp.syllable)

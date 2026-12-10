@@ -827,7 +827,8 @@ fun AndroidPhaseZeroLexicon.queryT9Sync(
             typoTolerant = (pIdx == 0),
             userSpanLookup = longUserSpanLookup,
             singleCharPriority = singleCharPriority,
-            fuzzyConfig = if (pIdx == 0) fuzzyConfig else FuzzyPinyinConfig.DISABLED
+            fuzzyConfig = if (pIdx == 0) fuzzyConfig else FuzzyPinyinConfig.DISABLED,
+            quanpinCompletion = false
         )
         for (c in pathCands) {
             val consumedSyls = (c.consumedSyllables ?: path.size).coerceIn(1, path.size)

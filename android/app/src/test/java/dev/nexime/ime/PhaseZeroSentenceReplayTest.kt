@@ -121,13 +121,13 @@ class PhaseZeroSentenceReplayTest {
                     assertEquals("$label baseline key count", prior.keys, actual.keys)
                     assertEquals("$label baseline transition count", prior.transitions, actual.transitions)
                     val latencyLimit = maxOf(prior.p95Ms * 3, prior.p95Ms + 50)
-                    if ((prior.top1Hits - actual.top1Hits) * 20 > actual.keys) {
+                    if ((prior.top1Hits - actual.top1Hits) * 100 > actual.keys) {
                         add("$label Top-1: ${prior.top1} -> ${actual.top1}")
                     }
-                    if ((prior.top5Hits - actual.top5Hits) * 20 > actual.keys) {
+                    if ((prior.top5Hits - actual.top5Hits) * 100 > actual.keys) {
                         add("$label Top-5: ${prior.top5} -> ${actual.top5}")
                     }
-                    if ((actual.changes - prior.changes) * 20 > actual.transitions) {
+                    if (actual.changes > prior.changes) {
                         add("$label flicker: ${prior.flicker} -> ${actual.flicker}")
                     }
                     if (actual.p95Ms > latencyLimit) add("$label p95: ${actual.p95Ms} ms > $latencyLimit ms")
@@ -148,11 +148,12 @@ class PhaseZeroSentenceReplayTest {
         var changes = 0
         val elapsed = mutableListOf<Long>()
         for (case in suite.cases) {
+            val ranking = PrefixCandidateRanking()
             var previous: String? = null
             for ((index, step) in case.steps().withIndex()) {
                 val (raw, expected) = step
                 val start = System.nanoTime()
-                val list = candidates(suite, raw, lexicon, autocorrect)
+                val list = ranking.rank(candidates(suite, raw, lexicon, autocorrect), raw, suite.schema, index.toLong())
                 val ns = System.nanoTime() - start
                 elapsed.add(ns)
                 val top = list.firstOrNull()?.text
