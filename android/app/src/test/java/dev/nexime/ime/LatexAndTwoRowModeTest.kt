@@ -827,6 +827,7 @@ class LatexAndTwoRowModeTest {
         composeRule.waitForIdle()
 
         composeRule.onAllNodesWithText("语言与方案").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("简↔繁").onFirst().assertIsDisplayed()
         composeRule.onAllNodesWithText("简体中文").onFirst().assertIsDisplayed()
 
         val expectedLabels = listOf(
@@ -858,7 +859,7 @@ class LatexAndTwoRowModeTest {
         composeRule.waitForIdle()
         assertEquals(1, callbacks.twoRowToggles)
 
-        composeRule.onAllNodesWithContentDescription("简体中文").onFirst().performScrollTo().performClick()
+        composeRule.onAllNodesWithContentDescription("简繁切换，当前简体中文").onFirst().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, callbacks.chineseScriptToggles)
 

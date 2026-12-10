@@ -82,6 +82,7 @@ fun AndroidPhaseZeroLexicon.querySync(
     val aux = expanded.auxFilter?.trim()?.lowercase(Locale.ROOT).orEmpty()
     val out = LinkedHashMap<String, RichCandidate>(if (totalSyls == 1) 256 else 128)
     val fuzzyActive = fuzzyConfig.enabled
+    var segmentedFallback: RichCandidate? = null
 
     fun upsert(cand: RichCandidate) {
         val prev = out[cand.text]
@@ -100,18 +101,33 @@ fun AndroidPhaseZeroLexicon.querySync(
     }
 
     fun emitComposedSentences(sqlite: SQLiteDatabase?) {
-        if (totalSyls !in 2..14) return
+        if (totalSyls < 2 || (totalSyls > 14 && (aux.isNotEmpty() ||
+                out.values.any { it.consumedSyllables == totalSyls }))) return
         val composed = composeSentencesDag(
             sqlite = sqlite,
             expanded = expanded,
+            rawInput = rawInput,
             schemaId = schemaId,
             aux = aux,
-            topK = if (aux.isNotEmpty()) 12 else 6,
+            topK = if (totalSyls > 14) 1 else if (aux.isNotEmpty()) 12 else 6,
             userSpanLookup = userSpanLookup,
             fuzzyConfig = if (sqlite != null && fuzzyActive) fuzzyConfig else FuzzyPinyinConfig.DISABLED
         )
         var dagEmitted = 0
-        for (sentence in composed) {
+        for (path in composed) {
+            val sentence = path.text
+            if (path.literalCount > 0) {
+                if (dagEmitted == 0 && path.literalCount < totalSyls) {
+                    segmentedFallback = RichCandidate(
+                        id = "dag_segmented_$sentence",
+                        text = sentence,
+                        score = if (path.lastMatchedEnd + path.literalCount == totalSyls) 110.0 else 130.0,
+                        source = "sentence_segmented",
+                        consumedSyllables = totalSyls
+                    )
+                }
+                break
+            }
             if (aux.isNotEmpty() && !matchesWordAux(sentence, aux, schemaId)) continue
             if (!out.containsKey(sentence)) {
                 val dagScore = when {
@@ -550,6 +566,21 @@ fun AndroidPhaseZeroLexicon.querySync(
         }
     }
 
+    val fallback = segmentedFallback
+    if (fallback != null && out.values.none { it.consumedSyllables == totalSyls && it.text.any { ch -> ch in '\u3400'..'\u9fff' } }) {
+        upsert(fallback)
+        val literal = if (rawInput.any { it.isUpperCase() }) rawInput else fullKey.ifEmpty { rawInput }
+        if (literal.isNotEmpty() && literal != fallback.text && literal !in out) {
+            upsert(RichCandidate(
+                id = "fallback_raw",
+                text = literal,
+                score = 10.0,
+                source = "raw_fallback",
+                consumedSyllables = totalSyls
+            ))
+        }
+    }
+
     // 7. Sort, cap, and attach subtle Rime-ice typo reminders (`→ $normative`)
     val sorted = out.values.sortedByDescending { it.score }
     val capped = if (sorted.size > limit) sorted.subList(0, limit) else sorted
@@ -978,7 +1009,14 @@ private fun AndroidPhaseZeroLexicon.getCachedSpanWords(
     return filtered
 }
 
-private data class DagPath(val text: String, val score: Double)
+private data class DagPath(
+    val text: String,
+    val score: Double,
+    val literalCount: Int = 0,
+    val lastMatchedEnd: Int = 0
+)
+
+private val dagPathOrder = compareBy<DagPath> { it.literalCount }.thenByDescending { it.score }
 
 private fun AndroidPhaseZeroLexicon.lookupBootstrapSpan(syllables: List<String>): List<AndroidPhaseZeroLexicon.WordRow> {
     if (syllables.any { it !in ShuangpinDecoder.validSyllables }) return emptyList()
@@ -997,12 +1035,13 @@ private fun AndroidPhaseZeroLexicon.lookupBootstrapSpan(syllables: List<String>)
 private fun AndroidPhaseZeroLexicon.composeSentencesDag(
     sqlite: SQLiteDatabase?,
     expanded: ExpandedInput,
+    rawInput: String,
     schemaId: String = "microsoft",
     aux: String = "",
     topK: Int = 4,
     userSpanLookup: ((String, Int) -> List<Pair<String, Long>>)? = null,
     fuzzyConfig: FuzzyPinyinConfig = FuzzyPinyinConfig.DEFAULT
-): List<String> {
+): List<DagPath> {
     val syllables = expanded.syllables
     val spans = expanded.spans
     val n = syllables.size
@@ -1017,6 +1056,25 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
     for (j in 1..n) {
         val maxSpan = min(6, j)
         val nextByText = LinkedHashMap<String, DagPath>(topK * 4)
+
+        fun add(path: DagPath) {
+            val existing = nextByText[path.text]
+            if (existing == null || dagPathOrder.compare(path, existing) < 0) {
+                nextByText[path.text] = path
+            }
+        }
+
+        if (aux.isEmpty() && dp[j - 1].isNotEmpty()) {
+            val span = spans.getOrNull(j - 1)
+            val literal = if (span != null && span.rawStart in 0 until span.rawEnd && span.rawEnd <= rawInput.length) {
+                rawInput.substring(span.rawStart, span.rawEnd)
+            } else {
+                syllables[j - 1]
+            }
+            for (prev in dp[j - 1]) {
+                add(prev.copy(text = prev.text + literal, literalCount = prev.literalCount + 1))
+            }
+        }
 
         for (span in 1..maxSpan) {
             val i = j - span
@@ -1054,20 +1112,13 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
                         edgeScore += 2.2
                     }
                     for (prev in prevBeam) {
-                        val nextText = prev.text + entry.ch
-                        val nextScore = prev.score + edgeScore
-                        val existing = nextByText[nextText]
-                        if (existing == null || nextScore > existing.score) {
-                            nextByText[nextText] = DagPath(nextText, nextScore)
-                        }
+                        add(prev.copy(text = prev.text + entry.ch, score = prev.score + edgeScore, lastMatchedEnd = j))
                     }
                 }
             } else {
                 val subSyls = syllables.subList(i, j)
                 val subAposKey = if (isShuangpin) "" else buildSubSpanAposKey(syllables, spans, i, j)
-                var spanHits = if (sqlite != null) {
-                    getCachedSpanWords(sqlite, subSyls, subAposKey, isShuangpin)
-                } else {
+                var spanHits = (sqlite?.let { getCachedSpanWords(it, subSyls, subAposKey, isShuangpin) } ?: emptyList()).ifEmpty {
                     lookupBootstrapSpan(subSyls)
                 }
                 val userHits = if (userSpanLookup != null && (j < n || !tailIncomplete)) {
@@ -1166,12 +1217,7 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
                     val auxBonus = if (auxMatch) 2.4 else 0.0
                     val edgeScore = span * quality + auxBonus - AndroidPhaseZeroLexicon.DAG_STEP_PENALTY - wIdx * 0.05
                     for (prev in prevBeam) {
-                        val nextText = prev.text + word
-                        val nextScore = prev.score + edgeScore
-                        val existing = nextByText[nextText]
-                        if (existing == null || nextScore > existing.score) {
-                            nextByText[nextText] = DagPath(nextText, nextScore)
-                        }
+                        add(prev.copy(text = prev.text + word, score = prev.score + edgeScore, lastMatchedEnd = j))
                     }
                 }
             }
@@ -1179,12 +1225,10 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
 
         if (nextByText.isNotEmpty()) {
             dp[j] = nextByText.values
-                .sortedByDescending { it.score }
+                .sortedWith(dagPathOrder)
                 .take(topK)
         }
     }
 
     return dp[n]
-        .filter { it.text.isNotEmpty() }
-        .map { it.text }
 }
