@@ -65,20 +65,25 @@ class ExapiVoiceEngineTest {
     }
 
     @Test
-    fun websocketErrorsSelectImmediateOrNextAttemptFallback() {
+    fun websocketErrorsKeepTheirHttpStatusForRetry() {
         for (code in listOf(401, 429, 504, 0)) {
             val fixture = Fixture()
             fixture.listener.onFailure(fixture.socket, IOException(), if (code == 0) null else fixture.response(code))
             val result = fixture.results.single()
             assertEquals(code, result.httpCode)
-            assertEquals(ExapiFallbackAction.START_NOW, exapiFallbackAction(result, released = false))
-            assertEquals(ExapiFallbackAction.NEXT_ATTEMPT, exapiFallbackAction(result, released = true))
         }
         val limited = Fixture()
         limited.message("""{"type":"error","error":"rate limit exceeded, retry after 5s"}""")
         assertEquals(429, limited.results.single().httpCode)
-        assertEquals(ExapiFallbackAction.NONE, exapiFallbackAction(VoiceAsrResult(true), released = true))
-        assertEquals(ExapiFallbackAction.NONE, exapiFallbackAction(VoiceAsrResult(false, errorHint = "too short"), released = true))
+    }
+
+    @Test
+    fun websocketCloseBeforeFinalIsAFailure() {
+        val fixture = Fixture()
+        fixture.stream.audio(byteArrayOf(1, 2), 2)
+        fixture.stream.stop()
+        fixture.listener.onClosing(fixture.socket, 1000, "closed before final")
+        assertFalse(fixture.results.single().hasVoiceText())
     }
 
     private class Fixture(channel: String = "", key: String = "") {

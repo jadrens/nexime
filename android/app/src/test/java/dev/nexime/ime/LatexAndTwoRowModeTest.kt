@@ -57,6 +57,7 @@ class LatexAndTwoRowModeTest {
         var englishModeToggles = 0
         var twoRowToggles = 0
         var chineseScriptToggles = 0
+        var voiceToggles = 0
         val asyncCandidateClicks = mutableListOf<Int>()
         val candidateTaps = mutableListOf<Pair<Int, RichCandidate>>()
         val latexCommits = mutableListOf<Triple<String, String, String>>()
@@ -137,7 +138,7 @@ class LatexAndTwoRowModeTest {
         override fun onCursorDpad(keyCode: Int) {}
         override fun onTextContextAction(action: String) {}
         override fun onVoiceMicTap() {}
-        override fun onVoiceToggleListening() {}
+        override fun onVoiceToggleListening() { voiceToggles++ }
         override fun onVoiceToggleLanguage() {}
         override fun onVoiceSelectAlternative(text: String) {}
         override fun onVoiceClose() {}
@@ -809,6 +810,23 @@ class LatexAndTwoRowModeTest {
         } finally {
             controller.destroy()
         }
+    }
+
+    @Test
+    fun voiceRetryHeaderShowsProgressAndAnExplicitRetryAction() {
+        val callbacks = FeatureCallbacks()
+        var voice by mutableStateOf(VoiceUiState(
+            status = VoiceStatus.PROCESSING, statusDetail = "重试中…", bufferedVoiceRetry = true
+        ))
+        composeRule.setContent {
+            NeximeImeRoot(state = baseState().copy(voiceState = voice), callbacks = callbacks)
+        }
+        composeRule.onNodeWithText("重试中…").assertIsDisplayed()
+        composeRule.runOnIdle {
+            voice = voice.copy(status = VoiceStatus.ERROR, statusDetail = "", errorHint = "识别失败")
+        }
+        composeRule.onNodeWithText("识别失败，点此重试").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, callbacks.voiceToggles) }
     }
 
     @Test
