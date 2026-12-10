@@ -1,5 +1,6 @@
 package dev.nexime.ime
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +73,47 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
 
     // ==================== CATEGORY 1: 方案与布局 ====================
     SettingsSectionEntry(
+        id = "chinese_output",
+        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
+        title = "中文输出",
+        keywords = "简体 繁体 简繁 繁简 opencc 内嵌拼音 行内拼音 preedit traditional simplified"
+    ) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val prefs = remember(ctx) {
+            val storage = if (ctx.getSystemService(android.os.UserManager::class.java)?.isUserUnlocked == false) {
+                ctx.createDeviceProtectedStorageContext()
+            } else {
+                ctx
+            }
+            storage.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+        }
+        val key = NeximeInputMethodService.PREF_TRADITIONAL_CHINESE
+        val traditional = remember(prefs) { mutableStateOf(prefs.getBoolean(key, false)) }
+        androidx.compose.runtime.DisposableEffect(prefs) {
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { updated, changed ->
+                if (changed == key) traditional.value = updated.getBoolean(key, false)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        Gm3SectionCard(title = tr("中文输出", "Chinese output", "中国語の出力"), icon = NeximeIcons.Globe) {
+            Gm3SwitchRow(
+                title = tr("繁体中文输出", "Traditional Chinese", "繁体字で出力"),
+                checked = traditional.value,
+                onCheckedChange = {
+                    traditional.value = it
+                    prefs.edit().putBoolean(key, it).apply()
+                }
+            )
+            Gm3SwitchRow(
+                title = tr("内嵌拼音", "Inline pinyin", "インライン拼音"),
+                subtitle = tr("在文本框内显示正在输入的拼音", "Show composing pinyin in the text field", "入力中の拼音をテキスト欄に表示"),
+                checked = inlineComposing,
+                onCheckedChange = onToggleInlineComposing
+            )
+        }
+    },
+    SettingsSectionEntry(
         id = "schema_select",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "输入方案",
@@ -79,9 +122,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         Gm3SectionCard(title = tr("输入方案", "Input Schema", "入力方式"), icon = NeximeIcons.Globe) {
             Text(
                 text = tr(
-                    "轻点键盘底行的「中 / En / 日」切换语言，或在工具箱的「语言与方案」中直接选择。",
-                    "Tap 中 / En / 日 on the keyboard to switch languages, or choose one under Language & Input in the toolbox.",
-                    "キーボードの「中 / En / 日」をタップするか、ツールボックスから言語を選べます。"
+                    "轻点底行的语言键切换中英；长按可选择日语、输入方案或简繁。",
+                    "Tap the language key to switch Chinese and English. Hold it for Japanese, input schemes, or script.",
+                    "言語キーをタップすると中英を切り替え、長押しすると日本語・入力方式・繁簡を選べます。"
                 ),
                 color = cs.onSurfaceVariant,
                 fontSize = 13.sp

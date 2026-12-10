@@ -50,9 +50,9 @@ class JapaneseRomajiEngineTest {
     }
 
     @Test
-    fun inputLanguage_cyclesChineseEnglishJapaneseAndExcludesJapaneseFromChineseSchemas() {
+    fun languageTap_switchesChineseAndEnglishOrReturnsFromJapanese() {
         assertEquals(NeximeInputLanguage.ENGLISH, NeximeInputLanguage.CHINESE.next())
-        assertEquals(NeximeInputLanguage.JAPANESE, NeximeInputLanguage.ENGLISH.next())
+        assertEquals(NeximeInputLanguage.CHINESE, NeximeInputLanguage.ENGLISH.next())
         assertEquals(NeximeInputLanguage.CHINESE, NeximeInputLanguage.JAPANESE.next())
         assertTrue(!ShuangpinDecoder.SCHEMAS.containsKey("japanese"))
     }

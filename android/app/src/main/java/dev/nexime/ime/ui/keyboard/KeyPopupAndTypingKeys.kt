@@ -539,7 +539,7 @@ internal fun NeximePeriodPopupKey(
             if (!defaultHint.isNullOrEmpty()) {
                 Text(
                     text = defaultHint,
-                    color = colors.keyHintLabel,
+                    color = colors.readableKeyHint,
                     fontSize = 9.5.sp,
                     lineHeight = 10.sp,
                     maxLines = 1,
@@ -871,7 +871,7 @@ internal fun NeximeTypingKey(
             if (!hint.isNullOrEmpty()) {
                 Text(
                     text = hint,
-                    color = colors.keyHintLabel,
+                    color = colors.readableKeyHint,
                     fontSize = if (hint.length >= 4) 8.5.sp else 9.5.sp,
                     lineHeight = 10.sp,
                     fontWeight = FontWeight.Normal,

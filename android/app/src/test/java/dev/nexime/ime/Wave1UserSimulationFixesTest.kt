@@ -36,6 +36,54 @@ class Wave1UserSimulationFixesTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun cleanBuildBundlesOpenCcAndNormalizesCandidateAndCommit() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(context.assets.list("").orEmpty().any { it == "opencc_compact.tsv" || it == "opencc_compact.tsv.gz" })
+        ChineseScriptConverter.ensureInitialized(context)
+        for ((input, expected) in listOf("测试" to "測試", "天气" to "天氣", "头发" to "頭髮")) {
+            val candidate = RichCandidate(id = input, text = input, score = 188.0, source = "lexicon_exact",
+                action = CandidateAction(commitText = input))
+            val converted = ChineseScriptConverter.normalizeCandidate(candidate, traditionalMode = true)
+            assertEquals(expected, converted.text)
+            assertEquals(expected, converted.action?.commitText)
+        }
+    }
+
+    @Test
+    fun bootstrapDictionaryComposesAcrossNeutralToneParticles() {
+        val lexicon = AndroidPhaseZeroLexicon(sqliteFile = null)
+        try {
+            for ((input, schema, expected) in listOf(
+                Triple("jntmdetmqivfhk", "microsoft", "今天的天气真好"),
+                Triple("mingtiandetianqi", "quanpin", "明天的天气"),
+                Triple("tianqihenhao", "quanpin", "天气很好")
+            )) {
+                val expanded = ShuangpinDecoder.expandInputBySchema(input, schema)
+                val candidate = lexicon.querySync(expanded, rawInput = input, schemaId = schema).first()
+                assertEquals(expected, candidate.text)
+                assertEquals(expanded.syllables.size, candidate.consumedSyllables)
+            }
+            val incompleteRaw = "jntmdezz"
+            val incomplete = ShuangpinDecoder.expandInputBySchema(incompleteRaw, "microsoft")
+            val prefix = lexicon.querySync(incomplete, rawInput = incompleteRaw, schemaId = "microsoft").first()
+            assertEquals("今天", prefix.text)
+            assertEquals(2, prefix.consumedSyllables)
+        } finally {
+            lexicon.close()
+        }
+    }
+
+    @Test
+    fun voiceEnginePickerShowsUnabridgedNamesAndSelectsAnotherEngine() {
+        var selected by mutableStateOf(VoiceAsrConfig.BACKEND_EXAPI)
+        composeRule.setContent { VoiceEnginePicker(selected) { selected = it } }
+        composeRule.onAllNodesWithText("NexIME 测试").onLast().performClick()
+        composeRule.onAllNodesWithText("自定义 API").onLast().performClick()
+        composeRule.runOnIdle { assertEquals(VoiceAsrConfig.BACKEND_API, selected) }
+        assertEquals(1, composeRule.onAllNodesWithText("自定义 API").fetchSemanticsNodes().size)
+    }
+
+    @Test
     fun microsoftAndSogouShuangpin_oSemicolonExpandsToYingWithoutPrematurePunctuation() {
         assertTrue(ShuangpinDecoder.shouldConsumeSemicolonAsShuangpin("o", "microsoft"))
         assertTrue(ShuangpinDecoder.shouldConsumeSemicolonAsShuangpin("o", "sogou"))

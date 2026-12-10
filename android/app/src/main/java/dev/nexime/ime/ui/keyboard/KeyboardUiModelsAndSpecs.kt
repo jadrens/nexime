@@ -61,7 +61,7 @@ enum class NeximeInputLanguage(val id: String, val shortLabel: String) {
 
     fun next(): NeximeInputLanguage = when (this) {
         CHINESE -> ENGLISH
-        ENGLISH -> JAPANESE
+        ENGLISH -> CHINESE
         JAPANESE -> CHINESE
     }
 }

@@ -810,7 +810,7 @@ object GlideTypingEngine {
         "yellow" to 290_000L, "butter" to 280_000L
     )
 
-    private val CORE_PINYIN_WORDS: List<Triple<String, String, Long>> = listOf(
+    internal val CORE_PINYIN_WORDS: List<Triple<String, String, Long>> = listOf(
         Triple("你好", "nihao", 980_000L),
         Triple("中国", "zhongguo", 970_000L),
         Triple("谢谢", "xiexie", 960_000L),

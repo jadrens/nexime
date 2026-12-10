@@ -1,9 +1,12 @@
 package dev.nexime.ime
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
 
 enum class NeximeUiLang {
@@ -24,16 +27,26 @@ object NeximeUiLocale {
 
     fun currentLang(configuration: Configuration?): NeximeUiLang {
         val locale = configuration?.locales?.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
-        return when {
-            locale.language.equals("zh", ignoreCase = true) -> NeximeUiLang.ZH
-            locale.language.equals("ja", ignoreCase = true) -> NeximeUiLang.JA
-            else -> NeximeUiLang.EN
-        }
+        return languageOf(locale)
     }
 
-    fun currentLang(context: Context? = null): NeximeUiLang {
-        return currentLang(context?.resources?.configuration)
+    private fun languageOf(locale: Locale): NeximeUiLang =
+        when (locale.language) {
+            "zh" -> NeximeUiLang.ZH
+            "ja" -> NeximeUiLang.JA
+            else -> NeximeUiLang.EN
+        }
+
+    internal fun applicationLang(context: Context?): NeximeUiLang? {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val locales = context?.getSystemService(LocaleManager::class.java)?.applicationLocales
+            if (locales != null && !locales.isEmpty) return languageOf(locales[0])
+        }
+        return null
     }
+
+    fun currentLang(context: Context? = null): NeximeUiLang =
+        applicationLang(context) ?: currentLang(context?.resources?.configuration)
 
     fun isEnglish(configuration: Configuration?): Boolean = currentLang(configuration) == NeximeUiLang.EN
 
@@ -53,7 +66,8 @@ object NeximeUiLocale {
 
 @Composable
 internal fun currentUiLang(): NeximeUiLang {
-    return NeximeUiLocale.currentLang(LocalConfiguration.current)
+    val configuration = LocalConfiguration.current
+    return NeximeUiLocale.applicationLang(LocalContext.current) ?: NeximeUiLocale.currentLang(configuration)
 }
 
 @Composable

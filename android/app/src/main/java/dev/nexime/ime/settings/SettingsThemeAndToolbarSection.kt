@@ -152,7 +152,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         id = "appearance_theme",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
         title = "外观与主题",
-        keywords = "外观 主题 配色 动态取色 默认蓝 纯黑 amoled 护眼 青黛绿 暮光粉 暖沙金 深色 浅色 边框 气泡 数字行 双拼韵母 五笔字根 提示 内嵌拼音 theme border wubi shuangpin"
+        keywords = "外观 主题 配色 动态取色 默认蓝 纯黑 amoled 护眼 青黛绿 暮光粉 暖沙金 深色 浅色 边框 气泡 数字行 双拼韵母 五笔字根 提示 theme border wubi shuangpin"
     ) {
         Gm3SectionCard(title = tr("外观与主题", "Appearance & Theme", "外観とテーマ"), icon = NeximeIcons.ThemePalette) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -286,13 +286,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                 subtitle = "在键帽右上角显示双拼韵母或 86 五笔字根助记提示",
                 checked = showShuangpinHints,
                 onCheckedChange = onToggleShuangpinHints
-            )
-
-            Gm3SwitchRow(
-                title = "内嵌拼音",
-                subtitle = "文本框内直接显示拼音",
-                checked = inlineComposing,
-                onCheckedChange = onToggleInlineComposing
             )
         }
     },
