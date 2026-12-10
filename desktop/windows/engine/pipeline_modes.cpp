@@ -915,7 +915,7 @@ void NeximeEngine::run_command_mode_locked(Session &s) {
     if (cmd_name == "ai") {
 #ifdef NEXIME_WITH_LLAMA
         if (!ai_available_ || !llama_) {
-            push_cand("ai_unavail", "Qwen3 AI \xE6\xA8\xA1\xE5\x9E\x8B\xE6\x9C\xAA\xE6\x89\xBE\xE5\x88\xB0", "\xE8\xAF\xB7\xE6\x94\xBE\xE7\xBD\xAE qwen3-0.6b-pinyin-v3-q4_k_m.gguf", "noop");
+            push_cand("ai_unavail", "Qwen3 AI \xE6\xA8\xA1\xE5\x9E\x8B\xE6\x9C\xAA\xE6\x89\xBE\xE5\x88\xB0", "\xE8\xAF\xB7\xE6\x94\xBE\xE7\xBD\xAE qwen3-0.6b-pinyin-v2-q4_k_m.gguf", "noop");
         } else {
             bool sleeping = llama_->is_sleeping();
             std::string state_txt = !cfg_.ai_enabled

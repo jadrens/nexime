@@ -28,7 +28,7 @@ NexIME is in early development. You can type with the dictionary right after ins
 
 As your desktop user in the Wayland session (without `sudo`), run `systemctl --user daemon-reload` then `systemctl --user enable --now nexime-core.service nexime-overlay.service`. Restart Fcitx5 and add NexIME in its configuration.
 
-Model weights are not bundled. For local AI, install `curl` and run `nexime-download-model` (optionally also `nexime-download-model chiboard`). The daemon also needs an existing `pinyin_lexicon.sqlite` and `typo_graph.json` in the same data directory (default `~/.local/share/nexime/`). Then run `systemctl --user enable --now qwen-pinyin-daemon.service`.
+Model weights are not bundled. For local AI, install `curl` and run `nexime-download-model` to download Pinyin v2 Q4_K_M. The daemon also needs an existing `pinyin_lexicon.sqlite` and `typo_graph.json` in the same data directory (default `~/.local/share/nexime/`). Then run `systemctl --user enable --now qwen-pinyin-daemon.service`.
 
 To generate the basic dictionary from Rime Ice, run `bun run /usr/lib/nexime/scripts/dicts/build_dicts.ts --rime-dir /path/to/rime-ice` and restart `nexime-core.service`. Run `nexime-cli settings` to open settings.
 
@@ -56,10 +56,13 @@ Check each provider's dashboard for quotas. The table describes the API used by 
 
 ## Local models
 
-Download Qwen3-0.6B GGUF weights from the [Hugging Face model repository](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin). Dictionary-based typing does not require a model download.
+**Qwen3-0.6B Pinyin v2** is the recommended model for local AI. Dictionary-based typing does not require a model download.
 
-- **Android:** Open the local model settings to download or import a GGUF file. For ordinary Pinyin, use the [four-layout 10% Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf).
-- **Desktop:** Choose the [four-layout 5% Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf) or the [Chiboard 5% Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf). See the model card and platform docs for paths and compatible layouts.
+- **Android:** Open local model settings to download v2. The app activates it after the download. You can also import a local GGUF.
+- **Linux:** Run `nexime-download-model`; optionally pass `q5_k_m` or `q8_0`.
+- **Windows:** Place the download in the data directory's `models` folder as described in the [Windows guide](desktop/windows/README.md).
+
+CDN downloads: [Q4_K_M (recommended)](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q4_k_m.gguf) · [Q5_K_M](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q5_k_m.gguf) · [Q8_0](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q8_0.gguf). See also the [Hugging Face model repository](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin).
 
 ## Build from source
 

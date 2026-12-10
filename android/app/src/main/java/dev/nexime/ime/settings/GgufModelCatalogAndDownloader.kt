@@ -74,43 +74,43 @@ internal object GgufModelCatalog {
 
     val PRESETS: List<GgufModelPreset> = listOf(
         GgufModelPreset(
-            id = "4scheme_10pct_q4",
+            id = "v2_q4_k_m",
             slot = GgufModelSlot.PINYIN_MAIN,
-            titleZh = "Qwen3-0.6B 四方案通用 (10% 容错 · 推荐)",
-            titleEn = "Qwen3-0.6B 4-Scheme (10% Typo · Recommended)",
-            titleJa = "Qwen3-0.6B 4方式汎用 (10% 誤入力補正・推奨)",
-            descZh = "全拼 / 双拼 / 九宫格通用端侧神经重排与纠错",
-            descEn = "General Pinyin / Shuangpin / T9 on-device neural rerank & typo fix",
-            descJa = "ピンイン / 双拼 / テンキー対応のオンデバイスAI再ランキング・誤入力補正",
-            sizeMb = 379,
-            url = "$CDN_BASE_URL/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf",
-            targetFileName = "qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf"
+            titleZh = "Qwen3-0.6B 拼音 v2 · Q4_K_M（推荐）",
+            titleEn = "Qwen3-0.6B Pinyin v2 · Q4_K_M (Recommended)",
+            titleJa = "Qwen3-0.6B ピンイン v2 · Q4_K_M（推奨）",
+            descZh = "体积最小，优先推荐",
+            descEn = "Smallest download; recommended",
+            descJa = "最小サイズ・推奨",
+            sizeMb = 378,
+            url = "$CDN_BASE_URL/qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
+            targetFileName = "qwen3-0.6b-pinyin-v2-q4_k_m.gguf"
         ),
         GgufModelPreset(
-            id = "4scheme_20pct_q4",
+            id = "v2_q5_k_m",
             slot = GgufModelSlot.PINYIN_MAIN,
-            titleZh = "Qwen3-0.6B 触屏高容错 (20% 容错)",
-            titleEn = "Qwen3-0.6B Mobile High-Typo (20% Typo)",
-            titleJa = "Qwen3-0.6B モバイル高補正 (20% 誤入力補正)",
-            descZh = "针对手机高速盲打与高频邻键误触加强容错",
-            descEn = "Enhanced adjacent-key typo tolerance for fast mobile touch typing",
-            descJa = "スマホ高速入力や隣接キー誤タップ向けの強化モデル",
-            sizeMb = 379,
-            url = "$CDN_BASE_URL/qwen3-0.6b-v3-4scheme-20pct-q4_k_m.gguf",
-            targetFileName = "qwen3-0.6b-v3-4scheme-20pct-q4_k_m.gguf"
+            titleZh = "Qwen3-0.6B 拼音 v2 · Q5_K_M",
+            titleEn = "Qwen3-0.6B Pinyin v2 · Q5_K_M",
+            titleJa = "Qwen3-0.6B ピンイン v2 · Q5_K_M",
+            descZh = "中等体积",
+            descEn = "Medium download size",
+            descJa = "中サイズ",
+            sizeMb = 424,
+            url = "$CDN_BASE_URL/qwen3-0.6b-pinyin-v2-q5_k_m.gguf",
+            targetFileName = "qwen3-0.6b-pinyin-v2-q5_k_m.gguf"
         ),
         GgufModelPreset(
-            id = "chiboard_20pct_q4",
-            slot = GgufModelSlot.CHIBOARD,
-            titleZh = "Qwen3-0.6B 驰笔整句 (Chiboard 20%)",
-            titleEn = "Qwen3-0.6B Chiboard Whole-Sentence (20%)",
-            titleJa = "Qwen3-0.6B Chiboard 連文節変換 (20%)",
-            descZh = "专用于全拼整句流式输入模式",
-            descEn = "Dedicated continuous whole-sentence Pinyin-to-Hanzi model",
-            descJa = "連続ピンイン一括変換（Chiboard）専用モデル",
-            sizeMb = 379,
-            url = "$CDN_BASE_URL/qwen3-0.6b-v3-chiboard-20pct-q4_k_m.gguf",
-            targetFileName = "qwen3-0.6b-v3-chiboard-20pct-q4_k_m.gguf"
+            id = "v2_q8_0",
+            slot = GgufModelSlot.PINYIN_MAIN,
+            titleZh = "Qwen3-0.6B 拼音 v2 · Q8_0",
+            titleEn = "Qwen3-0.6B Pinyin v2 · Q8_0",
+            titleJa = "Qwen3-0.6B ピンイン v2 · Q8_0",
+            descZh = "体积最大",
+            descEn = "Largest download",
+            descJa = "最大サイズ",
+            sizeMb = 610,
+            url = "$CDN_BASE_URL/qwen3-0.6b-pinyin-v2-q8_0.gguf",
+            targetFileName = "qwen3-0.6b-pinyin-v2-q8_0.gguf"
         )
     )
 

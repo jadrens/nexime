@@ -383,12 +383,13 @@ void run_benchmark(qwen_pinyin::LlamaPinyinEngine &engine) {
 
 int main(int argc, char **argv) {
     qwen_pinyin::EngineConfig cfg;
-    // Prefer v3 Desktop 5% 4-scheme GGUF (Q8_0 or Q4_K_M), falling back to v2/legacy GGUFs
-    cfg.model_path = resolve_data_asset("qwen3-0.6b-v3-4scheme-5pct-q8_0.gguf", "NEXIME_MODEL_PATH");
+    cfg.model_path = resolve_data_asset("qwen3-0.6b-pinyin-v2-q4_k_m.gguf", "NEXIME_MODEL_PATH");
     if (!std::filesystem::exists(cfg.model_path)) {
         for (const char *cand : {
+                 "qwen3-0.6b-pinyin-v2-q5_k_m.gguf",
+                 "qwen3-0.6b-pinyin-v2-q8_0.gguf",
+                 "qwen3-0.6b-v3-4scheme-5pct-q8_0.gguf",
                  "qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf",
-                 "qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
                  "qwen3-0.6b-pinyin-v3-q4_k_m.gguf"}) {
             const std::string p = resolve_data_asset(cand, nullptr);
             if (std::filesystem::exists(p)) {

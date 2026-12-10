@@ -5,6 +5,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import type { RenderState } from "@nexime/sdk";
 import type { NeximePipeline } from "../src/pipeline";
+import { getDefaultModelPath } from "../src/paths";
 import { BUILTIN_PLUGINS, type PluginHost } from "../src/plugin_host";
 import correctorPlugin from "../src/plugins/corrector";
 
@@ -152,7 +153,9 @@ export async function spawnTempQwenWorkerIfNeeded(liveSock: string): Promise<{
       "--socket",
       tempSock,
       "--model",
-      `${dataDir}/qwen3-0.6b-pinyin-v3-q4_k_m.gguf`,
+      process.env.QWEN_PINYIN_DATA_DIR
+        ? path.join(dataDir, "qwen3-0.6b-pinyin-v2-q4_k_m.gguf")
+        : getDefaultModelPath(),
       "--lexicon",
       `${dataDir}/pinyin_lexicon.sqlite`,
       "--typo-graph",

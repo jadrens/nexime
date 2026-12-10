@@ -216,15 +216,17 @@ Android 端同时支持**本地选择 `.gguf` 导入**与**在线下载安装**�
 
 ### 手动下载与本地导入
 
-在 [Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)选择量化版本。Android 可直接下载[四方案 10% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf)后本地导入；驰笔可下载[驰笔 5% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf)后导入到驰笔模型槽位。
+推荐从下表的 CDN 下载拼音 v2 Q4_K_M，也可访问 [Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)。Android 可在设置中直接下载或导入；Linux 使用 `nexime-download-model [q4_k_m|q5_k_m|q8_0]`，默认 Q4_K_M。已有的驰笔专用模型仍可单独导入，拼音 v2 不作为驰笔下载预设。
 
 ### Android 应用内 CDN 预设 (`https://file.koi.ci/d/cdn/`)
 
-| 预设 ID | 文件名 | 大小 | 写入槽位 (`filesDir/models/`) | 用途 |
-| :--- | :--- | :--- | :--- | :--- |
-| `4scheme_10pct_q4` | `qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf` | 379 MB | `qwen3_pinyin_0.6b_q4_k_m.gguf` | 全拼/双拼/九宫格通用（推荐） |
-| `4scheme_20pct_q4` | `qwen3-0.6b-v3-4scheme-20pct-q4_k_m.gguf` | 379 MB | `qwen3_pinyin_0.6b_q4_k_m.gguf` | 手机高频误触高容错 |
-| `chiboard_20pct_q4` | `qwen3-0.6b-v3-chiboard-20pct-q4_k_m.gguf` | 379 MB | `qwen3_chiboard_0.6b_q4_k_m.gguf` | 驰笔全拼整句模式 |
+三个预设都写入 `filesDir/models/`，使用下载文件的原名，占用拼音主模型槽位。
+
+| 预设 ID | CDN 文件 | 大小 | 备注 |
+| :--- | :--- | :--- | :--- |
+| `v2_q4_k_m` | [qwen3-0.6b-pinyin-v2-q4_k_m.gguf](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q4_k_m.gguf) | 396,869,088 字节（约 378 MiB） | 推荐 |
+| `v2_q5_k_m` | [qwen3-0.6b-pinyin-v2-q5_k_m.gguf](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q5_k_m.gguf) | 444,579,296 字节（约 424 MiB） | |
+| `v2_q8_0` | [qwen3-0.6b-pinyin-v2-q8_0.gguf](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q8_0.gguf) | 639,658,976 字节（约 610 MiB） | |
 
 ### 校验与热切换机制
 
