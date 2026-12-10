@@ -7,12 +7,13 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(NEXIME_DAEMON_BUILD_ENGINE "Build llama.cpp Qwen3 inference daemon executable" ON)
 set(LLAMA_CPP_DIR "$ENV{LLAMA_CPP_DIR}" CACHE PATH "Path to llama.cpp directory (source + build)")
+get_filename_component(NEXIME_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
 
 if(NOT LLAMA_CPP_DIR)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llama.cpp/include/llama.h")
-        set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llama.cpp")
-    elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../qwen-pinyin-fcitx5/third_party/llama.cpp/include/llama.h")
-        set(LLAMA_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../qwen-pinyin-fcitx5/third_party/llama.cpp")
+    if(EXISTS "${NEXIME_REPO_ROOT}/third_party/llama.cpp/include/llama.h")
+        set(LLAMA_CPP_DIR "${NEXIME_REPO_ROOT}/third_party/llama.cpp")
+    elseif(EXISTS "${NEXIME_REPO_ROOT}/../qwen-pinyin-fcitx5/third_party/llama.cpp/include/llama.h")
+        set(LLAMA_CPP_DIR "${NEXIME_REPO_ROOT}/../qwen-pinyin-fcitx5/third_party/llama.cpp")
     endif()
 endif()
 
@@ -20,7 +21,7 @@ find_package(Threads REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
-set(NEXIME_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../core/native")
+set(NEXIME_NATIVE_DIR "${NEXIME_REPO_ROOT}/core/native")
 
 add_library(qwen_pinyin_core STATIC
     "${NEXIME_NATIVE_DIR}/pinyin_segment.cpp"

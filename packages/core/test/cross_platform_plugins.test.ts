@@ -8,8 +8,8 @@ import {
   type PluginSettingValue,
   type RenderState,
 } from "@nexime/sdk";
-import { CrossPlatformSettingsClient } from "../../../panel-ui/src/settings_bridge";
-import { bundlePortablePlugin } from "../../../scripts/nexime-cli";
+import { CrossPlatformSettingsClient } from "../../../desktop/panel-ui/src/settings_bridge";
+import { bundlePortablePlugin } from "../../../desktop/linux/nexime-cli";
 import { loadUserConfig } from "../src/config";
 import { NeximePipeline } from "../src/pipeline";
 import { PluginHost, type PluginDiagnosticInfo } from "../src/plugin_host";

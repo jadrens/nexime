@@ -14,10 +14,11 @@ android/app/src/bundledModel/
 
 # Native & Frontend Build Outputs
 **/build/
-windows/build/
-windows/build-*/
+desktop/windows/build/
+desktop/windows/build-*/
 cmake-build-*/
-panel-ui/dist/
+desktop/panel-ui/dist/
+/target/
 compile_commands.json
 
 # Model Weights, Quantization & Databases

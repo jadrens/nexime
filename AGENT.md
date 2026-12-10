@@ -13,7 +13,7 @@ If running on a host with a different core count `N` (check via `nproc` once), s
 
 1. **Desktop C++ (`daemon`, `fcitx5-bridge`, `wayland-overlay`, `third_party/llama.cpp`)**:
    ```bash
-   systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build daemon/build -j 12
+   systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build desktop/linux/daemon/cpp/build -j 12
    ```
 2. **Android Gradle + NDK (`android/`)**:
    Always pass `--no-daemon --max-workers=12` so `GradleDaemon`, `KotlinCompileDaemon`, `R8`, and `CMake/Clang` stay inside the transient cgroup scope and release RAM immediately upon completion:

@@ -13,27 +13,29 @@ install -Dm755 "$build/overlay/nexime-overlay" "$dest/usr/bin/nexime-overlay"
 install -Dm755 "$build/daemon/qwen-pinyin-daemon" "$dest/usr/bin/qwen-pinyin-daemon"
 install -Dm755 "$root/packaging/common/nexime-cli" "$dest/usr/bin/nexime-cli"
 install -Dm755 "$root/packaging/common/nexime-download-model" "$dest/usr/bin/nexime-download-model"
-install -Dm644 "$root/fcitx5-bridge/data/nexime-addon.conf" "$dest/usr/share/fcitx5/addon/nexime.conf"
-install -Dm644 "$root/fcitx5-bridge/data/nexime-im.conf" "$dest/usr/share/fcitx5/inputmethod/nexime.conf"
+install -Dm644 "$root/desktop/linux/fcitx5-bridge/data/nexime-addon.conf" "$dest/usr/share/fcitx5/addon/nexime.conf"
+install -Dm644 "$root/desktop/linux/fcitx5-bridge/data/nexime-im.conf" "$dest/usr/share/fcitx5/inputmethod/nexime.conf"
 
 install -Dm644 "$root/package.json" "$app/package.json"
-install -Dm644 "$root/scripts/nexime-cli.ts" "$app/scripts/nexime-cli.ts"
+install -Dm644 "$root/desktop/linux/nexime-cli.ts" "$app/desktop/linux/nexime-cli.ts"
 install -Dm644 "$root/scripts/dicts/build_dicts.ts" "$app/scripts/dicts/build_dicts.ts"
+ln -s ../desktop/linux/nexime-cli.ts "$app/scripts/nexime-cli.ts"
 for workspace in core sdk; do
   install -Dm644 "$root/packages/$workspace/package.json" "$app/packages/$workspace/package.json"
   cp -R "$root/packages/$workspace/src" "$app/packages/$workspace/"
 done
 install -Dm644 "$root/packages/core/data/ja_kanji_dict.tsv" "$app/packages/core/data/ja_kanji_dict.tsv"
-install -d "$app/node_modules/@nexime" "$app/panel-ui" "$units"
+install -d "$app/node_modules/@nexime" "$app/desktop/panel-ui" "$units"
 ln -s ../../packages/sdk "$app/node_modules/@nexime/sdk"
-cp -R "$root/panel-ui/dist" "$app/panel-ui/"
+cp -R "$root/desktop/panel-ui/dist" "$app/desktop/panel-ui/"
+ln -s desktop/panel-ui "$app/panel-ui"
 
 for unit in nexime-core nexime-overlay qwen-pinyin-daemon; do
-  sed -e 's|@NEXIME_ROOT@/wayland-overlay/build/|/usr/bin/|g' \
-    -e 's|@NEXIME_ROOT@/daemon/build/|/usr/bin/|g' \
+  sed -e 's|@NEXIME_ROOT@/desktop/linux/wayland-overlay/build/|/usr/bin/|g' \
+    -e 's|@NEXIME_ROOT@/desktop/linux/daemon/cpp/build/|/usr/bin/|g' \
     -e 's|@NEXIME_ROOT@|/usr/lib/nexime|g' \
     -e 's|@BUN_BIN@|/usr/bin/env bun|g' \
-    "$root/scripts/$unit.service.in" > "$units/$unit.service"
+    "$root/desktop/linux/systemd/$unit.service.in" > "$units/$unit.service"
 done
 
 if [[ -n $(find "$dest" -iname '*.gguf' -print -quit) ]]; then

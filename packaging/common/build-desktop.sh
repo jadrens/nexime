@@ -19,9 +19,9 @@ compile() {
   cmake --build "$build/$target" --parallel "$jobs" "$@"
 }
 
-configure "$root/fcitx5-bridge" bridge
+configure "$root/desktop/linux/fcitx5-bridge" bridge
 compile bridge
-configure "$root/wayland-overlay" overlay -DCMAKE_PREFIX_PATH="${NEXIME_LAYER_PREFIX:-}"
+configure "$root/desktop/linux/wayland-overlay" overlay -DCMAKE_PREFIX_PATH="${NEXIME_LAYER_PREFIX:-}"
 compile overlay
 configure "$llama_src" llama -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
   -DGGML_AVX=OFF -DGGML_AVX2=OFF -DGGML_BMI2=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF \
@@ -32,7 +32,7 @@ configure "$llama_src" llama -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
 compile llama
 mkdir -p "$build/llama-prefix/bin"
 cmake --install "$build/llama"
-configure "$root/daemon" daemon -DLLAMA_CPP_DIR= -DCMAKE_PREFIX_PATH="$build/llama-prefix"
+configure "$root/desktop/linux/daemon/cpp" daemon -DLLAMA_CPP_DIR= -DCMAKE_PREFIX_PATH="$build/llama-prefix"
 compile daemon
 
 cd "$root"

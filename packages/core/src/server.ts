@@ -115,7 +115,7 @@ export class NeximeServer {
         ? parsedEnvPort
         : 18990);
     this.panelDistDir =
-      options?.panelDistDir || path.resolve(import.meta.dir, "../../../panel-ui/dist");
+      options?.panelDistDir || path.resolve(import.meta.dir, "../../../desktop/panel-ui/dist");
     this.pipeline = options?.pipeline ?? new NeximePipeline();
 
     this.pipeline.getOverlayCount = () => this.getOverlayClientCount();
@@ -608,7 +608,7 @@ export class NeximeServer {
         return new Response("Sticker not found", { status: 404, headers: CORS_HEADERS });
       }
 
-      // 4. Dynamic Panel & Playground HTML (reads from panel-ui/dist on disk dynamically!)
+      // 4. Dynamic Panel & Playground HTML (reads from desktop/panel-ui/dist on disk dynamically!)
       const noCacheHeaders = {
         ...CORS_HEADERS,
         "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -643,7 +643,7 @@ export class NeximeServer {
         });
       }
 
-      // 5. Static UI bundles (/ui/*, /assets/*, or any built file in panel-ui/dist)
+      // 5. Static UI bundles (/ui/*, /assets/*, or any built file in desktop/panel-ui/dist)
       const strippedRel = pathname.startsWith("/ui/")
         ? pathname.slice("/ui/".length)
         : pathname.slice(1);

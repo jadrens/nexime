@@ -128,7 +128,7 @@ export async function spawnTempQwenWorkerIfNeeded(liveSock: string): Promise<{
 
   const repoDaemonBin = path.resolve(
     import.meta.dir,
-    "../../../daemon/build/qwen-pinyin-daemon"
+    "../../../desktop/linux/daemon/cpp/build/qwen-pinyin-daemon"
   );
   const siblingDaemonBin = path.resolve(
     import.meta.dir,

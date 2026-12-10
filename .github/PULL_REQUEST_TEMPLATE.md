@@ -8,7 +8,7 @@
 - [ ] `panel-ui` (Candidate overlay, `/playground`, or shared `settings.html`)
 - [ ] `daemon` (Shared C++20 `llama.cpp` engine & SQLite lexicon)
 - [ ] `fcitx5-bridge` / `wayland-overlay` (Linux Wayland frontend)
-- [ ] `windows/` (Windows 10/11 TSF & Named Pipe server)
+- [ ] `desktop/windows/` (Windows 10/11 TSF & Named Pipe server)
 - [ ] `android/` (Android Compose IME & NDK JNI)
 - [ ] `docs/` / `PROTOCOL.md` / `scripts/`
 

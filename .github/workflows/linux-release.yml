@@ -6,11 +6,9 @@ on:
     branches: [main]
     paths: &linux-paths
       - 'packaging/**'
-      - 'fcitx5-bridge/**'
-      - 'wayland-overlay/**'
+      - 'desktop/linux/**'
       - 'packages/**'
-      - 'panel-ui/**'
-      - 'daemon/**'
+      - 'desktop/panel-ui/**'
       - 'core/native/**'
       - 'scripts/**'
       - 'package.json'

@@ -1,4 +1,4 @@
 #!/bin/sh
 PATH="$HOME/.bun/bin:$PATH"
 export PATH
-exec bun run /usr/lib/nexime/scripts/nexime-cli.ts "$@"
+exec bun run /usr/lib/nexime/desktop/linux/nexime-cli.ts "$@"

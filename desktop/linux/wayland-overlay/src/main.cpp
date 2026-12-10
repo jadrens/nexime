@@ -518,7 +518,7 @@ private:
 
     const QString appDir = QCoreApplication::applicationDirPath();
     const QString localPanelPath =
-        QDir(appDir).filePath(QStringLiteral("../../panel-ui/dist/panel.html"));
+        QDir(appDir).filePath(QStringLiteral("../../../panel-ui/dist/panel.html"));
     if (QFileInfo::exists(localPanelPath)) {
       view_->load(
           QUrl::fromLocalFile(QFileInfo(localPanelPath).absoluteFilePath()));
