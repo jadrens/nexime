@@ -132,14 +132,14 @@ systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% 
 ```
 
 ### 4.2 Provisioning Shared Qwen3 & SQLite Assets onto an Android Device
-Download the [four-scheme Q4_K_M GGUF](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf) from [Hugging Face](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin) for manual provisioning. Save it as `qwen3_pinyin_0.6b_q4_k_m.gguf` at the path used below, then push it and the lexicon assets to the app's sandboxed `files/models/` directory:
+Download the [Pinyin v2 Q4_K_M GGUF](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q4_k_m.gguf) from the CDN for manual provisioning. Push it and the lexicon assets to the app's sandboxed `files/models/` directory:
 
 ```bash
 adb shell run-as dev.nexime.ime mkdir -p files/models
-adb push ~/.local/share/qwen-pinyin/qwen3_pinyin_0.6b_q4_k_m.gguf /data/local/tmp/
+adb push ~/.local/share/nexime/qwen3-0.6b-pinyin-v2-q4_k_m.gguf /data/local/tmp/
 adb push ~/.local/share/qwen-pinyin/rime_base_words.sqlite /data/local/tmp/
 adb push ~/.local/share/qwen-pinyin/typo_graph.json /data/local/tmp/
-adb shell run-as dev.nexime.ime cp /data/local/tmp/qwen3_pinyin_0.6b_q4_k_m.gguf files/models/
+adb shell run-as dev.nexime.ime cp /data/local/tmp/qwen3-0.6b-pinyin-v2-q4_k_m.gguf files/models/
 adb shell run-as dev.nexime.ime cp /data/local/tmp/rime_base_words.sqlite files/models/
 adb shell run-as dev.nexime.ime cp /data/local/tmp/typo_graph.json files/models/
 ```

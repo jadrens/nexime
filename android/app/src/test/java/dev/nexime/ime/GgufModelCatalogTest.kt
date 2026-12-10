@@ -28,11 +28,11 @@ class GgufModelCatalogTest {
         val dir = tempFolder.newFolder("models")
         val p1 = GgufModelCatalog.PRESETS[0]
         val p2 = GgufModelCatalog.PRESETS[1]
-        val cb = GgufModelCatalog.PRESETS[2]
+        val cb = GgufModelCatalog.LEGACY_CHIBOARD_FILE_NAME
 
         createDummyGguf(dir, p1.targetFileName)
         createDummyGguf(dir, p2.targetFileName)
-        createDummyGguf(dir, cb.targetFileName)
+        createDummyGguf(dir, cb)
         // Small invalid/temp files must be ignored
         File(dir, "partial.gguf.downloading").writeText("tmp")
         File(dir, "tiny.gguf").writeText("GGUF")
@@ -40,14 +40,27 @@ class GgufModelCatalogTest {
         val snap = GgufModelCatalog.scanInstalledModels(
             modelsDir = dir,
             selectedMainFileName = p2.targetFileName,
-            selectedChiboardFileName = cb.targetFileName
+            selectedChiboardFileName = cb
         )
 
         assertEquals(3, snap.models.size)
         assertEquals(p2.targetFileName, snap.activeMainModel?.fileName)
-        assertEquals(cb.targetFileName, snap.activeChiboardModel?.fileName)
+        assertEquals(cb, snap.activeChiboardModel?.fileName)
         assertTrue(snap.models.first { it.fileName == p2.targetFileName }.isSelectedForSlot)
         assertTrue(!snap.models.first { it.fileName == p1.targetFileName }.isSelectedForSlot)
+    }
+
+    @Test
+    fun onlinePresetsUseV2AndPreferQ4OverAnInstalledV3() {
+        val dir = tempFolder.newFolder("models_v2")
+        val expectedFiles = listOf("q4_k_m", "q5_k_m", "q8_0").map { "qwen3-0.6b-pinyin-v2-$it.gguf" }
+        assertEquals(expectedFiles, GgufModelCatalog.PRESETS.map { it.targetFileName })
+        assertEquals(expectedFiles.map { "${GgufModelCatalog.CDN_BASE_URL}/$it" }, GgufModelCatalog.PRESETS.map { it.url })
+        assertTrue(GgufModelCatalog.PRESETS.all { it.slot == GgufModelSlot.PINYIN_MAIN })
+        val v3 = createDummyGguf(dir, "qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf")
+        val v2 = createDummyGguf(dir, expectedFiles.first())
+        assertEquals(v2, GgufModelCatalog.resolveEffectiveModelFile(dir, GgufModelSlot.PINYIN_MAIN, null))
+        assertEquals(v3, GgufModelCatalog.resolveEffectiveModelFile(dir, GgufModelSlot.PINYIN_MAIN, v3.name))
     }
 
     @Test

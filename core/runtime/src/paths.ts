@@ -5,7 +5,6 @@ import path from "node:path";
 const ASSET_ENV_VARS: Record<string, string[]> = {
   "pinyin_lexicon.sqlite": ["NEXIME_LEXICON_PATH"],
   "typo_graph.json": ["NEXIME_TYPO_GRAPH_PATH"],
-  "qwen3-0.6b-pinyin-v3-q4_k_m.gguf": ["NEXIME_MODEL_PATH", "QWEN_PINYIN_MODEL_PATH"],
   "single_chars.json": ["NEXIME_SINGLE_CHARS_PATH"],
   "custom_phrases.json": ["NEXIME_CUSTOM_PHRASES_PATH"],
   "rime_base_words.sqlite": ["NEXIME_BASE_WORDS_PATH"],
@@ -81,18 +80,24 @@ export function getDefaultTypoGraphPath(): string {
 }
 
 export function getDefaultModelPath(): string {
+  const defaultModel = "qwen3-0.6b-pinyin-v2-q4_k_m.gguf";
+  const override = [process.env.NEXIME_MODEL_PATH, process.env.QWEN_PINYIN_MODEL_PATH]
+    .find((value) => value?.trim());
+  if (override) return override;
   for (const cand of [
+    defaultModel,
+    "qwen3-0.6b-pinyin-v2-q5_k_m.gguf",
+    "qwen3-0.6b-pinyin-v2-q8_0.gguf",
     "qwen3-0.6b-v3-4scheme-5pct-q8_0.gguf",
     "qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf",
-    "qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
     "qwen3-0.6b-pinyin-v3-q4_k_m.gguf",
   ]) {
-    const resolved = resolveDataAsset(cand, "NEXIME_MODEL_PATH");
+    const resolved = resolveDataAsset(cand);
     if (existsSync(resolved)) {
       return resolved;
     }
   }
-  return resolveDataAsset("qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf", "NEXIME_MODEL_PATH");
+  return resolveDataAsset(defaultModel);
 }
 
 export function getDefaultSingleCharsPath(): string {

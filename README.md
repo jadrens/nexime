@@ -33,7 +33,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now nexime-core.service nexime-overlay.service
 ```
 
-软件包不含 GGUF 权重。需要本地 AI 时，安装 `curl` 后运行 `nexime-download-model`（驰笔版可另用 `nexime-download-model chiboard`）。守护进程还需要 `pinyin_lexicon.sqlite` 和 `typo_graph.json`，请将已有文件放到同一数据目录（默认 `~/.local/share/nexime/`），再运行 `systemctl --user enable --now qwen-pinyin-daemon.service`。
+软件包不含 GGUF 权重。需要本地 AI 时，安装 `curl` 后运行 `nexime-download-model`，默认下载拼音 v2 Q4_K_M。守护进程还需要 `pinyin_lexicon.sqlite` 和 `typo_graph.json`，请将已有文件放到同一数据目录（默认 `~/.local/share/nexime/`），再运行 `systemctl --user enable --now qwen-pinyin-daemon.service`。
 
 基础词库可从 Rime Ice 生成：运行 `bun run /usr/lib/nexime/scripts/dicts/build_dicts.ts --rime-dir /path/to/rime-ice`，然后重启 `nexime-core.service`。运行 `nexime-cli settings` 打开设置。
 
@@ -61,10 +61,13 @@ systemctl --user enable --now nexime-core.service nexime-overlay.service
 
 ## 本地模型
 
-[Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)提供 Qwen3-0.6B 的 GGUF 权重。普通词库输入不需要下载模型。
+本地 AI 推荐 **Qwen3-0.6B 拼音 v2**。普通词库输入不需要下载模型。
 
-- **Android**：在设置里搜索「本地模型」，在线下载或导入 GGUF。一般拼音可用[四方案 10% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf)。
-- **桌面**：可下载[四方案 5% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf)或[驰笔 5% Q4_K_M](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf)。模型路径和方案匹配见模型卡及各平台文档。
+- **Android**：在设置里搜索「本地模型」，在线下载 v2，完成后会自动启用。也可导入本地 GGUF。
+- **Linux**：运行 `nexime-download-model`；也可传入 `q5_k_m` 或 `q8_0`。
+- **Windows**：下载后按 [Windows 文档](desktop/windows/README.md)放入数据目录的 `models` 文件夹。
+
+CDN 直链：[Q4_K_M（推荐）](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q4_k_m.gguf) · [Q5_K_M](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q5_k_m.gguf) · [Q8_0](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q8_0.gguf)。另见 [Hugging Face 模型仓库](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin)。
 
 ## 从源码构建
 

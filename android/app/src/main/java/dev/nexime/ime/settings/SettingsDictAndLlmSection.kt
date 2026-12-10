@@ -1332,7 +1332,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     enabled = !isGgufBusy,
                     placeholder = {
                         Text(
-                            text = "${GgufModelCatalog.CDN_BASE_URL}/qwen3-0.6b-v3-4scheme-10pct-q4_k_m.gguf",
+                            text = GgufModelCatalog.PRESETS.first().url,
                             fontSize = 11.5.sp
                         )
                     },

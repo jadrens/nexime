@@ -194,9 +194,9 @@ Set-ExecutionPolicy -Scope Process Bypass
 | `custom_phrases.json` | User-defined custom static phrases |
 | `typo_graph.json` | Neighbor-key / fuzzy typo tolerance graph |
 | `user_dict.sqlite` | Adaptive personal learning & frequency database (auto-created) |
-| `models\qwen3-0.6b-pinyin-v3-q4_k_m.gguf` | Optional local Qwen3-0.6B GGUF model for Phase-1 AI refinement |
+| `models\qwen3-0.6b-pinyin-v2-q4_k_m.gguf` | Recommended local Qwen3-0.6B GGUF model for Phase-1 AI refinement (optional) |
 
-For manual setup, download the [four-scheme desktop Q4_K_M model](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf) from [Hugging Face](https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin) and save it as `models\qwen3-0.6b-pinyin-v3-q4_k_m.gguf` under the data directory.
+For manual setup, download [Pinyin v2 Q4_K_M](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q4_k_m.gguf) and save it under the data directory's `models` folder without renaming it. [Q5_K_M](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q5_k_m.gguf) and [Q8_0](https://file.koi.ci/d/cdn/qwen3-0.6b-pinyin-v2-q8_0.gguf) are also supported.
 
 ### User Configuration: `%APPDATA%\Nexime\config.json`
 *(Override directory via environment variable `NEXIME_CONFIG_DIR`.)*

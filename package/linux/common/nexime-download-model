@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case ${1:-4scheme} in
-  4scheme) model=qwen3-0.6b-v3-4scheme-5pct-q4_k_m.gguf ;;
-  chiboard) model=qwen3-0.6b-v3-chiboard-5pct-q4_k_m.gguf ;;
-  -h|--help) echo "Usage: nexime-download-model [4scheme|chiboard]"; exit 0 ;;
-  *) echo "Usage: nexime-download-model [4scheme|chiboard]" >&2; exit 2 ;;
+usage="Usage: nexime-download-model [q4_k_m|q5_k_m|q8_0]"
+case ${1:-q4_k_m} in
+  q4_k_m|4scheme) quant=q4_k_m ;;
+  q5_k_m|q8_0) quant=$1 ;;
+  -h|--help) echo "$usage"; exit 0 ;;
+  *) echo "$usage" >&2; exit 2 ;;
 esac
 
+model=qwen3-0.6b-pinyin-v2-$quant.gguf
 dest=${XDG_DATA_HOME:-$HOME/.local/share}/nexime
 mkdir -p "$dest"
 if [[ -s "$dest/$model" ]]; then
@@ -17,7 +19,7 @@ fi
 temp=$(mktemp "$dest/.nexime-model-XXXXXXXX")
 trap 'rm -f -- "$temp"' EXIT
 curl --fail --location --retry 3 --output "$temp" \
-  "https://huggingface.co/jadrens/nexime-qwen3-0.6b-pinyin/resolve/main/$model"
+  "https://file.koi.ci/d/cdn/$model"
 test -s "$temp"
 mv -fT "$temp" "$dest/$model"
 printf 'Downloaded: %s\n' "$dest/$model"

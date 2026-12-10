@@ -157,9 +157,12 @@ bool NeximeEngine::init(const std::filesystem::path &data_dir, const std::filesy
 #ifdef _WIN32
             if (!exe_dir.empty()) model_dirs.push_back(exe_dir / "models");
 #endif
-            model_file = find_first_existing(model_dirs, "qwen3-0.6b-pinyin-v3-q4_k_m.gguf");
-            if (model_file.empty()) {
-                model_file = find_first_existing(model_dirs, "qwen3-0.6b-pinyin-v2-q4_k_m.gguf");
+            for (const char *name : {"qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
+                                     "qwen3-0.6b-pinyin-v2-q5_k_m.gguf",
+                                     "qwen3-0.6b-pinyin-v2-q8_0.gguf",
+                                     "qwen3-0.6b-pinyin-v3-q4_k_m.gguf"}) {
+                model_file = find_first_existing(model_dirs, name);
+                if (!model_file.empty()) break;
             }
         }
         if (!model_file.empty()) {
