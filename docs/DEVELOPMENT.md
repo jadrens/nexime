@@ -130,6 +130,8 @@ ANDROID_HOME="$HOME/Android/Sdk" ./gradlew :app:assembleDebug --no-daemon --max-
 ANDROID_HOME="$HOME/Android/Sdk" ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=12
 ```
 
+离线 APK 使用 `assembleOffline`（仍须在上文规定的 cgroup 范围内构建），产物为 `app/build/outputs/apk/offline/app-offline.apk`。GitHub 的 Android 发布工作流用同一个发布证书签署标准版和 `NexIME-offline-<版本>.apk`，两者使用同一包名，不能同时安装。离线版不申请网络或麦克风权限，不提供云拼音、云端 AI、翻译、语音输入和应用内模型下载；可从文件导入 GGUF。
+
 #### Android Phase 0 逐键回放
 
 CI 的 **Android Keystroke Replay** 使用 Robolectric、随 APK 提交的 SQLite / 单字 / 自定义短语词库和少量手写样例，覆盖全拼、微软双拼、九键、全拼错键和不完整拼音（含简拼）。只测本地同步词库、纠错和候选排序，不加载个人词库或模型，也不发起云端请求。

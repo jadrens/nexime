@@ -236,6 +236,10 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
         title = "默认行内翻译方向",
         keywords = "翻译 translate 行内翻译 方向 中英 英中 日语 韩语 自动 auto zh en ja ko"
     ) {
+        if (BuildConfig.OFFLINE) {
+            Text(stringResource(R.string.offline_network_features_unavailable), color = cs.onSurfaceVariant, fontSize = 12.sp)
+            return@SettingsSectionEntry
+        }
         TranslateDirectionCard(
             selectedDirectionId = translateDirectionId,
             onSelectTranslateDirection = onSelectTranslateDirection
@@ -313,6 +317,10 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
         keywords = "语音 voice asr whisper sensevoice groq 麦克风 听写 硅基流动 siliconflow 免费 离线 连续 识别 热词 api"
     ) {
         Gm3SectionCard(title = tr("语音输入", "Voice Input", "音声入力"), icon = NeximeIcons.Mic) {
+            if (BuildConfig.OFFLINE) {
+                Text(stringResource(R.string.offline_voice_unavailable), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                return@Gm3SectionCard
+            }
             val effectiveVoiceUrl = VoiceAsrConfig(
                 backendMode = voiceBackendMode,
                 apiFormat = voiceApiFormat,

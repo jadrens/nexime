@@ -284,7 +284,7 @@ internal fun NeximeT9Layer(
                 NeximeSpacebarKey(
                     label = if (!slice.rawInputEmpty) "" else "九键",
                     isIncognito = slice.isIncognito,
-                    voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
+                    allowVoiceHold = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
                     callbacks = callbacks,
                     modifier = Modifier.weight(1.45f)
                 )
@@ -861,7 +861,7 @@ internal fun NeximeSymbolLayer(
             NeximeSpacebarKey(
                 label = "",
                 isIncognito = slice.isIncognito,
-                voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
+                allowVoiceHold = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
                 callbacks = callbacks,
                 modifier = Modifier.weight(2.8f)
             )

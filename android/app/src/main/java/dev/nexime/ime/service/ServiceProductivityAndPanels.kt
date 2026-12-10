@@ -429,7 +429,7 @@ internal fun NeximeInputMethodService.handleCallbackOnTogglePinQuickPhrase(id: S
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnToggleInlineTranslate() {
-    if (isPrivacyHardened || !isUserUnlocked()) {
+    if (BuildConfig.OFFLINE || isPrivacyHardened || !isUserUnlocked()) {
         closeInlineTranslate()
         return
     }

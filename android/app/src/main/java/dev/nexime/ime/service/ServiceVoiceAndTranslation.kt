@@ -531,6 +531,7 @@ internal fun NeximeInputMethodService.updateSpaceVoiceSession(status: VoiceStatu
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStart(): Boolean {
+    if (BuildConfig.OFFLINE) return false
     if (!isVoiceControllerInitialized || voiceController.isActive() || voiceController.isAwaitingPermission()) return false
     if (isPrivacyHardened) {
         Toast.makeText(
@@ -595,6 +596,7 @@ internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStop(cancell
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnVoiceMicTap() {
+    if (BuildConfig.OFFLINE) return
     if (!isVoiceControllerInitialized) return
     if (isPrivacyHardened) {
         Toast.makeText(

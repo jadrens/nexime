@@ -52,7 +52,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build and verify signed APK
+      - name: Build and verify signed standard and offline APKs
         working-directory: android
         shell: bash
         env:
@@ -81,34 +81,54 @@ jobs:
             -storepass:env NEXIME_KEYSTORE_PASSWORD -alias "$NEXIME_KEY_ALIAS" | sha256sum)
           expected_digest=${expected_digest%% *}
 
-          ./gradlew assembleRelease -PbundleGguf=false --no-daemon --max-workers="$(nproc)"
+          sudo loginctl enable-linger "$USER"
+          uid=$(id -u)
+          sudo systemctl start "user@$uid.service"
+          export XDG_RUNTIME_DIR="/run/user/$uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          cpus=$(nproc)
+          systemd-run --user --scope -p "CPUQuota=$((cpus * 80))%" -p MemoryHigh=75% -p MemoryMax=80% \
+            ./gradlew assembleRelease assembleOffline -PbundleGguf=false --no-daemon --max-workers="$((cpus * 8 / 10))"
 
-          apk=app/build/outputs/apk/release/app-release.apk
           apksigner="$ANDROID_HOME/build-tools/37.0.0/apksigner"
-          if ! certs=$("$apksigner" verify --print-certs "$apk"); then
-            echo '::error::The release APK did not pass apksigner verification.'
-            exit 1
-          fi
-          actual_digest=$(awk '/^(Signer #[0-9]+ |V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?: )certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certs" | sort -u)
-          if [[ "$actual_digest" != "$expected_digest" ]]; then
-            echo '::error::The APK signer does not match the configured release keystore certificate.'
-            exit 1
-          fi
-
-          apk_entries=$(unzip -Z -1 "$apk")
-          if grep -qi '\.gguf$' <<< "$apk_entries"; then
-            echo '::error::The release APK contains GGUF model weights.'
-            exit 1
-          fi
-
-          version=$(jq -er '.elements[] | select(.outputFile == "app-release.apk") | .versionName' \
-            app/build/outputs/apk/release/output-metadata.json)
+          aapt="$ANDROID_HOME/build-tools/37.0.0/aapt"
           dest="$RUNNER_TEMP/nexime-release"
           mkdir -p "$dest"
-          filename="nexime-$version.apk"
-          cp "$apk" "$dest/$filename"
-          cd "$dest"
-          sha256sum "$filename" > "$filename.sha256"
+          for variant in release offline; do
+            apk_dir="app/build/outputs/apk/$variant"
+            apk_name="app-$variant.apk"
+            apk="$apk_dir/$apk_name"
+            if ! certs=$("$apksigner" verify --print-certs "$apk"); then
+              echo "::error::The $variant APK did not pass apksigner verification."
+              exit 1
+            fi
+            actual_digest=$(awk '/^(Signer #[0-9]+ |V[0-9]+(\.[0-9]+)? Signer( #[0-9]+)?: )certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certs" | sort -u)
+            if [[ "$actual_digest" != "$expected_digest" ]]; then
+              echo "::error::The $variant APK signer does not match the configured release keystore certificate."
+              exit 1
+            fi
+
+            apk_entries=$(unzip -Z -1 "$apk")
+            if grep -qi '\.gguf$' <<< "$apk_entries"; then
+              echo "::error::The $variant APK contains GGUF model weights."
+              exit 1
+            fi
+            apk_permissions=$("$aapt" dump permissions "$apk")
+            if [[ "$variant" == offline ]] && grep -Eq "android\.permission\.(INTERNET|RECORD_AUDIO|ACCESS_NETWORK_STATE)'" <<< "$apk_permissions"; then
+              echo '::error::The offline APK requests network or microphone permissions.'
+              exit 1
+            fi
+
+            version=$(jq -er --arg apk "$apk_name" '.elements[] | select(.outputFile == $apk) | .versionName' "$apk_dir/output-metadata.json")
+            if [[ "$variant" == offline ]]; then
+              filename="NexIME-offline-$version.apk"
+            else
+              filename="nexime-$version.apk"
+            fi
+            cp "$apk" "$dest/$filename"
+            (cd "$dest" && sha256sum "$filename" > "$filename.sha256")
+            echo "Verified $filename"
+          done
 
       - name: Upload dry-run artifacts
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run

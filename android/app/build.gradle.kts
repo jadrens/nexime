@@ -85,6 +85,7 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("boolean", "OFFLINE", "false")
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = if (releaseKeystorePath != null) {
@@ -98,7 +99,13 @@ android {
             )
         }
         debug {
+            buildConfigField("boolean", "OFFLINE", "false")
             isMinifyEnabled = false
+        }
+        create("offline") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "OFFLINE", "true")
         }
     }
 

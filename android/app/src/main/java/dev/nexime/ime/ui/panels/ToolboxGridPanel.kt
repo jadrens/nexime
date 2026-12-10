@@ -479,7 +479,7 @@ fun NeximeToolboxPanel(
                         callbacks.onOpenSettings()
                     }
                 )
-            )
+            ).filterNot { BuildConfig.OFFLINE && (it.icon == NeximeIcons.Mic || it.icon == NeximeIcons.Translate) }
 
             BoxWithConstraints(
                 modifier = Modifier

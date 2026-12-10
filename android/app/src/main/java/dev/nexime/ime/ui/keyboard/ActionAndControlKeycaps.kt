@@ -651,11 +651,12 @@ internal fun NeximeBackspaceKey(
 internal fun NeximeSpacebarKey(
     label: String,
     isIncognito: Boolean = false,
-    voiceHoldEnabled: Boolean = !isIncognito,
+    allowVoiceHold: Boolean = !isIncognito,
     onDownFlushOthers: () -> Unit = {},
     callbacks: NeximeKeyboardCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val voiceHoldEnabled = !BuildConfig.OFFLINE && allowVoiceHold
     val colors = LocalNeximeColors.current
     val resetEpoch = LocalGestureResetEpoch.current
     val density = LocalDensity.current

@@ -832,7 +832,11 @@ private fun NeximeAsyncCandidateRow(
     val colors = LocalNeximeColors.current
     val asyncListState = rememberLazyListState()
     val loadingLabel = tr("正在获取…", "Fetching suggestions…", "候補を取得中…")
-    val idleLabel = tr("暂无云端或 AI 候选", "No cloud or AI suggestions", "クラウド・AI 候補なし")
+    val idleLabel = if (BuildConfig.OFFLINE) {
+        tr("暂无本地 AI 候选", "No local AI suggestions", "ローカル AI 候補なし")
+    } else {
+        tr("暂无云端或 AI 候选", "No cloud or AI suggestions", "クラウド・AI 候補なし")
+    }
 
     LaunchedEffect(state.rawInput, state.showingNextWordPredictions) {
         asyncListState.scrollToItem(0)
@@ -854,7 +858,7 @@ private fun NeximeAsyncCandidateRow(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "云/AI",
+                text = if (BuildConfig.OFFLINE) "AI" else "云/AI",
                 color = colors.keyHintLabel,
                 fontSize = if (isCompact) 9.5.sp else 10.sp,
                 fontWeight = FontWeight.SemiBold,
