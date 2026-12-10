@@ -412,7 +412,7 @@ internal fun PrimeBottomActionRow(
         NeximeSpacebarKey(
             label = spaceLabel,
             isIncognito = slice.isIncognito,
-            voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
+            allowVoiceHold = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
             onDownFlushOthers = onFlushPendingLetters,
             callbacks = callbacks,
             modifier = Modifier.weight(if (isEmailOrUri || showEnglishModeKey) 3.0f else 4.0f)

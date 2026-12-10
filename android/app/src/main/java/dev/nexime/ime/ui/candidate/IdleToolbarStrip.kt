@@ -671,15 +671,17 @@ internal fun NeximeIdleToolbar(
             // 5. Right-side Material 3 Mic button + far-right keyboard hide icon
             val voiceActive = state.overlayPanel == NeximeOverlayPanel.VOICE ||
                 state.voiceState.status == VoiceStatus.LISTENING
-            HeaderAccessPointIconButton(
-                icon = NeximeIcons.Mic,
-                contentDescription = voiceCd,
-                active = voiceActive,
-                onClick = {
-                    callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                    callbacks.onVoiceMicTap()
-                }
-            )
+            if (!BuildConfig.OFFLINE) {
+                HeaderAccessPointIconButton(
+                    icon = NeximeIcons.Mic,
+                    contentDescription = voiceCd,
+                    active = voiceActive,
+                    onClick = {
+                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                        callbacks.onVoiceMicTap()
+                    }
+                )
+            }
 
             Box(
                 modifier = Modifier

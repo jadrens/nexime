@@ -773,7 +773,7 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
     )
     voiceContinuousMode = sp.getBoolean(PREF_VOICE_CONTINUOUS, true)
     recentEmojis = parseRecentEmojis(sp.getString(PREF_RECENT_EMOJIS, null))
-    cloudSuggestionsEnabled = sp.getBoolean(PREF_CLOUD_SUGGESTIONS_ENABLED, true)
+    cloudSuggestionsEnabled = !BuildConfig.OFFLINE && sp.getBoolean(PREF_CLOUD_SUGGESTIONS_ENABLED, true)
     cloudProvider = CloudProvider.fromId(sp.getString(PREF_CLOUD_PROVIDER, CloudProvider.AUTO.id))
     cloudWifiOnly = sp.getBoolean(PREF_CLOUD_WIFI_ONLY, false)
     if (!cloudSuggestionsEnabled) {
@@ -805,7 +805,7 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
     val prevLlmBaseUrl = llmSuggestBaseUrl
     val prevLlmApiKey = llmSuggestApiKey
     val prevLlmModel = llmSuggestModel
-    llmSuggestEnabled = sp.getBoolean(PREF_LLM_SUGGEST_ENABLED, false)
+    llmSuggestEnabled = !BuildConfig.OFFLINE && sp.getBoolean(PREF_LLM_SUGGEST_ENABLED, false)
     llmSuggestBaseUrl = sp.getString(PREF_LLM_SUGGEST_BASE_URL, LlmNextWordEngine.DEFAULT_BASE_URL)
         ?.trim()
         .orEmpty()

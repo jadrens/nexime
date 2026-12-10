@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nexime</string>
+    <string name="app_name_offline">Nexime Offline</string>
+    <string name="offline_network_features_unavailable">This edition does not connect to the internet.</string>
+    <string name="offline_import_model">Download a GGUF file separately, then import it here.</string>
+    <string name="offline_voice_unavailable">Voice input is unavailable in the offline edition.</string>
     <string name="ime_name">Nexime</string>
     <string name="settings_title">Nexime</string>
     <string name="subtype_zh_shuangpin">Chinese</string>

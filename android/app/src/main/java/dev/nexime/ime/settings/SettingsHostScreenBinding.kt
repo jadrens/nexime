@@ -1167,6 +1167,7 @@ private fun SettingsHostState.startGgufDownload(
     labelEn: String,
     labelJa: String
 ) {
+    if (BuildConfig.OFFLINE) return
     val lang = NeximeUiLocale.currentLang(activity)
     isGgufBusy = true
     activeGgufDownloadId = downloadId

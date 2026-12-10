@@ -157,6 +157,7 @@ internal fun resolveToolbarToolVisual(
     toolId: String,
     state: NeximeUiState
 ): ToolbarToolVisual? {
+    if (BuildConfig.OFFLINE && (toolId == "voice" || toolId == "translate")) return null
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val isT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
     return when (toolId) {

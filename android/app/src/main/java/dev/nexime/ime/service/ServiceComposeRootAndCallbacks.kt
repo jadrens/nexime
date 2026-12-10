@@ -929,6 +929,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     }
 
     override fun onSetOverlayPanel(panel: NeximeOverlayPanel) {
+        if (BuildConfig.OFFLINE && panel == NeximeOverlayPanel.VOICE) return
         forgetConfirmWord = null
         if (panel == NeximeOverlayPanel.NONE) {
             if (overlayPanel == NeximeOverlayPanel.LATEX) {

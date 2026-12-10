@@ -157,11 +157,17 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
     ) {
         Gm3SectionCard(title = tr("网络联想词与云输入", "Cloud Suggestions & AI", "クラウド予測とAI"), icon = NeximeIcons.Globe) {
             Gm3SwitchRow(
-                title = "AI 与云拼音独立轨道（双行候选）",
-                subtitle = "默认开启：第一行固定显示本地词库候选，第二行独立异步承载云拼音与 AI 推理结果，彻底防止点击瞬间候选跳变",
+                title = if (BuildConfig.OFFLINE) tr("双行候选", "Two-row candidates", "候補の二段表示") else "AI 与云拼音独立轨道（双行候选）",
+                subtitle = if (BuildConfig.OFFLINE) tr("本地模型的异步候选单独显示", "Show local model suggestions on a separate row", "ローカルモデルの候補を別の段に表示")
+                else "默认开启：第一行固定显示本地词库候选，第二行独立异步承载云拼音与 AI 推理结果，彻底防止点击瞬间候选跳变",
                 checked = twoRowCandidateMode,
                 onCheckedChange = onToggleTwoRowCandidateMode
             )
+
+            if (BuildConfig.OFFLINE) {
+                Text(stringResource(R.string.offline_network_features_unavailable), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                return@Gm3SectionCard
+            }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
@@ -1152,6 +1158,14 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
+            if (BuildConfig.OFFLINE) {
+                Text(stringResource(R.string.offline_import_model), color = cs.onSurfaceVariant, fontSize = 12.sp)
+                if (importStatus.isNotEmpty()) {
+                    Text(importStatus, color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                return@Gm3SectionCard
+            }
 
             // 3. Online CDN weight download presets (https://file.koi.ci/d/cdn/)
             Text(

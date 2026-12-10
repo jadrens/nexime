@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nexime</string>
+    <string name="app_name_offline">千韵离线版</string>
+    <string name="offline_network_features_unavailable">离线版不联网，不提供云端功能。</string>
+    <string name="offline_import_model">请另行下载 GGUF 文件，再从这里导入。</string>
+    <string name="offline_voice_unavailable">离线版不提供语音输入。</string>
     <string name="ime_name">Nexime</string>
     <string name="settings_title">Nexime</string>
     <string name="subtype_zh_shuangpin">中文</string>
