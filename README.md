@@ -35,7 +35,7 @@ systemctl --user enable --now nexime-core.service nexime-overlay.service
 
 软件包不含 GGUF 权重。需要本地 AI 时，安装 `curl` 后运行 `nexime-download-model`（驰笔版可另用 `nexime-download-model chiboard`）。守护进程还需要 `pinyin_lexicon.sqlite` 和 `typo_graph.json`，请将已有文件放到同一数据目录（默认 `~/.local/share/nexime/`），再运行 `systemctl --user enable --now qwen-pinyin-daemon.service`。
 
-基础词库可从 Rime Ice 生成：运行 `bun run /usr/lib/nexime/scripts/build_dicts.ts --rime-dir /path/to/rime-ice`，然后重启 `nexime-core.service`。运行 `nexime-cli settings` 打开设置。
+基础词库可从 Rime Ice 生成：运行 `bun run /usr/lib/nexime/scripts/dicts/build_dicts.ts --rime-dir /path/to/rime-ice`，然后重启 `nexime-core.service`。运行 `nexime-cli settings` 打开设置。
 
 ## 配置
 

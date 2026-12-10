@@ -31,7 +31,7 @@ from pathlib import Path
 
 import wordfreq
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 ANDROID_SQLITE_GZ = ROOT / "android/app/src/main/assets/dict/rime_base_words.sqlite.gz"
 DESKTOP_SQLITE = Path.home() / ".local/share/nexime/rime_base_words.sqlite"
 
