@@ -80,6 +80,8 @@ export class Session implements SessionView {
   cursorInPage = 0;
 
   seq = 0;
+  fcitxResetSeq = -1;
+  fcitxKeySeq = -1;
   composeGen = 0;
   postCommitGen = 0;
   postCommitMode = false;

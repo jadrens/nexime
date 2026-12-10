@@ -284,6 +284,17 @@ test("short bare Shift taps keep the non-Fcitx language toggle", async () => {
   send(pipeline, "Escape");
 });
 
+test("a Fcitx recovery reset fences delayed keys without clearing newer input", () => {
+  const pipeline = new NeximePipeline({ persistConfig: false, defaultSchemaId: "quanpin" });
+  const key = (letter: string, seq: number) => send(pipeline, letter, { source: "fcitx5", seq });
+  expect(key("n", 1).preedit).toBe("n");
+  expect(pipeline.handleReset("editor", "reset", 2).commit).toBe("");
+  expect(key("i", 2).preedit).toBe("");
+  expect(key("h", 3).preedit).toBe("h");
+  expect(pipeline.handleReset("editor", "reset", 2).commit).toBe("");
+  expect(key("a", 4).preedit).toBe("ha");
+});
+
 test("Fcitx Shift passes through and only unmodified Tab toggles the populated async row", async () => {
   const pipeline = pipelineWithCloud(new CloudPinyin(async () =>
     Response.json(["SUCCESS", [["nihao", ["拟蒿"]]]])));
