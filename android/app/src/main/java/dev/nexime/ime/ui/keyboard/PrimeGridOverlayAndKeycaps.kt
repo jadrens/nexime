@@ -376,6 +376,7 @@ internal fun PrimeBottomActionRow(
             inputLanguage = slice.inputLanguage,
             recentInputLanguages = slice.recentInputLanguages,
             hideJapaneseInput = slice.hideJapaneseInput,
+            languageSelectionEnabled = slice.inputMode == NeximeInputMode.NORMAL,
             iconSize = globeIconSize,
             compactPadding = isCompactRow,
             onDownFlushOthers = onFlushPendingLetters,

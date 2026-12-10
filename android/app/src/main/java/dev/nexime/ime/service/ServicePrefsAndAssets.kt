@@ -569,6 +569,7 @@ internal fun NeximeInputMethodService.performServiceOnCreate() {
     val initialSubtype = runCatching {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.currentInputMethodSubtype
     }.getOrNull()
+    lastSystemInputSubtype = initialSubtype
     if (initialSubtype != null) {
         val initEn = isSubtypeEnglish(initialSubtype)
         inputLanguage = if (initEn) NeximeInputLanguage.ENGLISH else NeximeInputLanguage.CHINESE
