@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getNeximeDataDir, getXdgDataHome } from "../packages/core/src/paths";
+import { getNeximeDataDir, getXdgDataHome } from "../../packages/core/src/paths";
 
 interface CliOptions {
   rimeDir: string;
@@ -328,7 +328,7 @@ function printHelp(): void {
   console.log(`Nexime Rime Dictionary Compiler
 
 Usage:
-  bun run scripts/build_dicts.ts [--rime-dir <dir>] [--out-dir <dir>]
+  bun run scripts/dicts/build_dicts.ts [--rime-dir <dir>] [--out-dir <dir>]
 
 Options:
   --rime-dir <dir>   Path to Rime config/dicts directory (default: $XDG_DATA_HOME/fcitx5/rime)

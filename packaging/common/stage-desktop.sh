@@ -18,7 +18,7 @@ install -Dm644 "$root/fcitx5-bridge/data/nexime-im.conf" "$dest/usr/share/fcitx5
 
 install -Dm644 "$root/package.json" "$app/package.json"
 install -Dm644 "$root/scripts/nexime-cli.ts" "$app/scripts/nexime-cli.ts"
-install -Dm644 "$root/scripts/build_dicts.ts" "$app/scripts/build_dicts.ts"
+install -Dm644 "$root/scripts/dicts/build_dicts.ts" "$app/scripts/dicts/build_dicts.ts"
 for workspace in core sdk; do
   install -Dm644 "$root/packages/$workspace/package.json" "$app/packages/$workspace/package.json"
   cp -R "$root/packages/$workspace/src" "$app/packages/$workspace/"

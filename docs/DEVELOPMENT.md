@@ -174,7 +174,7 @@ cmake --build daemon/build -j 12
 在仓库根目录运行以下命令。需要已有的词库 `rime_base_words.sqlite.gz`、Python 3 和网络连接：
 
 ```bash
-python3 scripts/enrich_places_and_hotwords.py \
+python3 scripts/dicts/enrich_places_and_hotwords.py \
   --input android/app/src/main/assets/dict/rime_base_words.sqlite.gz \
   --output android/app/src/main/assets/dict/rime_base_words.enriched.sqlite.gz
 ```

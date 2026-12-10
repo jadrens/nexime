@@ -30,7 +30,7 @@ As your desktop user in the Wayland session (without `sudo`), run `systemctl --u
 
 Model weights are not bundled. For local AI, install `curl` and run `nexime-download-model` (optionally also `nexime-download-model chiboard`). The daemon also needs an existing `pinyin_lexicon.sqlite` and `typo_graph.json` in the same data directory (default `~/.local/share/nexime/`). Then run `systemctl --user enable --now qwen-pinyin-daemon.service`.
 
-To generate the basic dictionary from Rime Ice, run `bun run /usr/lib/nexime/scripts/build_dicts.ts --rime-dir /path/to/rime-ice` and restart `nexime-core.service`. Run `nexime-cli settings` to open settings.
+To generate the basic dictionary from Rime Ice, run `bun run /usr/lib/nexime/scripts/dicts/build_dicts.ts --rime-dir /path/to/rime-ice` and restart `nexime-core.service`. Run `nexime-cli settings` to open settings.
 
 ## Settings
 
