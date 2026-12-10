@@ -1001,12 +1001,6 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 }
             }
         },
-        onSelectSchema = { id ->
-            if (id != selectedSchema) {
-                selectedSchema = id
-                prefs.edit().putString(NeximeInputMethodService.PREF_SCHEMA_ID, id).apply()
-            }
-        },
         onImportExternalDict = {
             if (!isDictBusy) {
                 externalDictPicker.launch(arrayOf("*/*"))

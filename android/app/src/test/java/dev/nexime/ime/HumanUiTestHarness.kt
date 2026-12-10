@@ -162,7 +162,6 @@ abstract class HumanUiTestHarness {
         val handwritingStrokeUpdates = mutableListOf<List<List<HandwritingStrokeRecognizer.InkPoint>>>()
         val strokeKeyTaps = mutableListOf<Char>()
         var floatingToggles = 0
-        var t9LayoutToggles = 0
         var settingsOpens = 0
         var voiceMicTaps = 0
         var hideKeyboardCount = 0
@@ -219,7 +218,6 @@ abstract class HumanUiTestHarness {
             handwritingStrokeUpdates.clear()
             strokeKeyTaps.clear()
             floatingToggles = 0
-            t9LayoutToggles = 0
             settingsOpens = 0
             voiceMicTaps = 0
             hideKeyboardCount = 0
@@ -343,10 +341,6 @@ abstract class HumanUiTestHarness {
         override fun onBatchPinClipboard(pin: Boolean) {}
         override fun onVoiceUndoLastUtterance() {}
         override fun onVoiceToggleContinuous() {}
-        override fun onToggleT9Layout() {
-            t9LayoutToggles++
-            toolTaps.add("t9_toggle")
-        }
         override fun onFloatingBoundsChanged(bounds: AndroidRect?) {}
         override fun onSelectColorPreset(presetId: String) { colorPresetSelections.add(presetId) }
         override fun onToggleShowKeyBorders() {}

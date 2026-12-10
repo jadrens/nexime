@@ -330,7 +330,7 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
             ?.let { it.width > 0f && it.height > 0f } == true
         flowChecks.add("Inline Translate error message renders visibly with positive bounds" to errVisible)
 
-        // 7B. 19-Tool Toolbox (`NeximeOverlayPanel.TOOLBOX`)
+        // 7B. 18-Tool Toolbox (`NeximeOverlayPanel.TOOLBOX`)
         callbacks.reset()
         uiState = uiState.copy(
             inlineTranslateActive = false,
@@ -341,7 +341,7 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
 
         val expectedToolboxLabels = listOf(
             "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
-            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "英文·词汇", "九键", "悬浮", "方案", "单手", "设置"
+            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "简体中文", "悬浮", "语言", "单手", "设置"
         )
         val renderedTileCount = expectedToolboxLabels.count { label ->
             runCatching { composeRule.onAllNodesWithText(label).onFirst().performScrollTo() }
@@ -350,7 +350,7 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
                 node.boundsInRoot.width > 0f && node.boundsInRoot.height > 0f
             }
         }
-        flowChecks.add("All 19 Toolbox tiles render cleanly ($renderedTileCount/19)" to (renderedTileCount == 19))
+        flowChecks.add("All 18 Toolbox tiles render cleanly ($renderedTileCount/18)" to (renderedTileCount == 18))
 
         val toolboxClickableCds = listOf(
             "常用语",
@@ -358,7 +358,6 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
             "快捷翻译",
             "花漾字",
             "快捷换肤",
-            "九键",
             "悬浮",
             "单手"
         )

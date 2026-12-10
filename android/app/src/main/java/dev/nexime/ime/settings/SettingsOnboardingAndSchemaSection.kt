@@ -122,9 +122,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         Gm3SectionCard(title = tr("输入方案", "Input Schema", "入力方式"), icon = NeximeIcons.Globe) {
             Text(
                 text = tr(
-                    "轻点键盘底行的语言键，按最近使用的语言轮换。工具箱「语言与方案」里长按「日」可隐藏日语。",
-                    "Tap the language key to rotate through recently used languages. Long-press 日 in Language & Input to hide Japanese.",
-                    "言語キーで最近使った言語を切り替えます。言語と方式の「日」を長押しすると日本語を隠せます。"
+                    "轻点键盘底行的语言键，按最近使用的语言轮换。工具箱「语言」里长按「日」可隐藏日语。",
+                    "Tap the language key to rotate through recently used languages. Long-press 日 in Languages to hide Japanese.",
+                    "言語キーで最近使った言語を切り替えます。言語の「日」を長押しすると日本語を隠せます。"
                 ),
                 color = cs.onSurfaceVariant,
                 fontSize = 13.sp
@@ -139,68 +139,15 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                 checked = !hideJapaneseInput,
                 onCheckedChange = { shown -> onSetHideJapanese(!shown) }
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                schemaRows.forEach { rowPair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowPair.forEach { schema ->
-                            val active = schema.id == selectedSchema
-                            val typeTag = when (schema.type) {
-                                SchemaType.QUANPIN -> "全拼"
-                                SchemaType.WUBI -> "五笔"
-                                SchemaType.SHUANGPIN -> "双拼"
-                                SchemaType.T9 -> "九宫格"
-                                SchemaType.JAPANESE -> "日本語"
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (active) cs.primaryContainer else cs.surfaceVariant.copy(alpha = 0.65f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (active) cs.primary else Color.Transparent,
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                    .clickable { onSelectSchema(schema.id) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = schema.name,
-                                        color = if (active) cs.onPrimaryContainer else cs.onSurface,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = typeTag,
-                                        color = if (active) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariant,
-                                        fontSize = 11.sp,
-                                        maxLines = 1
-                                    )
-                                }
-                                if (active) {
-                                    Icon(
-                                        imageVector = NeximeIcons.CheckDone,
-                                        contentDescription = selectedCd,
-                                        tint = cs.primary,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (rowPair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
+            Text(
+                text = tr(
+                    "在键盘上方轻点「键盘布局」，即可切换拼音、五笔或九键。",
+                    "Tap Keyboard layout in the keyboard toolbar to switch schemas.",
+                    "キーボードのツールバーから入力方式を切り替えられます。"
+                ),
+                color = cs.onSurfaceVariant,
+                fontSize = 13.sp
+            )
         }
     },
 

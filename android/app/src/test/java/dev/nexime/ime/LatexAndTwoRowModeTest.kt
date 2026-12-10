@@ -169,7 +169,6 @@ class LatexAndTwoRowModeTest {
         override fun onBatchPinClipboard(pin: Boolean) {}
         override fun onVoiceUndoLastUtterance() {}
         override fun onVoiceToggleContinuous() {}
-        override fun onToggleT9Layout() {}
         override fun onFloatingBoundsChanged(bounds: android.graphics.Rect?) {}
         override fun onSelectColorPreset(presetId: String) {}
         override fun onToggleShowKeyBorders() {}
@@ -422,7 +421,7 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun englishWordAndLetterMode_toolbarPillTogglesAndLetterModeDisablesGlide() {
+    fun englishWordAndLetterMode_keyIconTogglesAndLetterModeDisablesGlide() {
         val callbacks = FeatureCallbacks()
         var uiState by mutableStateOf(
             baseState(englishMode = true, englishLetterMode = false)
@@ -438,12 +437,8 @@ class LatexAndTwoRowModeTest {
         }
         composeRule.waitForIdle()
 
-        // 1. Word mode (`englishLetterMode = false`): "词汇" pill visible & tapping fires callback
-        assertTrue(
-            "Expected '词汇' pill visible in English Word Mode",
-            composeRule.onAllNodesWithText("词汇").fetchSemanticsNodes().isNotEmpty()
-        )
-        composeRule.onNodeWithContentDescription("切换英文词汇与字母模式").performClick()
+        composeRule.onNodeWithText("词汇").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("切换英文词汇与字母模式", substring = true).performClick()
         composeRule.waitForIdle()
         assertEquals(1, callbacks.englishModeToggles)
 
@@ -483,15 +478,12 @@ class LatexAndTwoRowModeTest {
             callbacks.glidePaths.isNotEmpty()
         )
 
-        // 2. Letter mode (`englishLetterMode = true`): "字母" pill visible & Glide is completely disabled
         callbacks.reset()
         uiState = uiState.copy(englishLetterMode = true)
         composeRule.waitForIdle()
 
-        assertTrue(
-            "Expected '字母' pill visible in English Letter Mode",
-            composeRule.onAllNodesWithText("字母").fetchSemanticsNodes().isNotEmpty()
-        )
+        composeRule.onNodeWithText("字母").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("切换英文词汇与字母模式", substring = true).assertIsDisplayed()
         swipeAcrossHello()
         assertTrue(
             "Expected Glide typing to be DISABLED in English Letter Mode, got ${callbacks.glidePaths.size} paths",
@@ -693,13 +685,13 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun globeLongPressOpensLanguagesAndSchemes() {
+    fun globeLongPressOpensLanguagesOnly() {
         val callbacks = FeatureCallbacks()
         composeRule.setContent { NeximeGlobeKey(callbacks = callbacks) }
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
-        assertEquals(listOf(NeximeOverlayPanel.QUICK_SCHEMAS), callbacks.overlayChanges)
+        assertEquals(listOf(NeximeOverlayPanel.LANGUAGES), callbacks.overlayChanges)
     }
 
     @Test
@@ -731,7 +723,7 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun quickSchemesDismissAndReselectPreserveInlineShuangpinDraft() {
+    fun keyboardLayoutDismissAndReselectPreserveInlineShuangpinDraft() {
         val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
         val service = controller.get()
         try {
@@ -765,33 +757,34 @@ class LatexAndTwoRowModeTest {
             }
 
             composeRule.setContent {
-                if (service.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS) {
-                    NeximeQuickSchemasPanel(
+                if (service.overlayPanel == NeximeOverlayPanel.KEYBOARD_LAYOUT) {
+                    NeximeKeyboardLayoutPanel(
                         state = baseState().copy(schema = ShuangpinDecoder.getSchema(service.schemaId)),
                         bodyHeight = 230.dp,
                         callbacks = callbacks
                     )
                 } else {
-                    NeximeGlobeKey(callbacks = callbacks)
+                    NeximeKeyboardLayoutButton(baseState(), callbacks)
                 }
             }
-            val globe = service.getString(R.string.cd_key_globe)
-            fun openQuickSchemes() {
-                composeRule.onAllNodesWithContentDescription(globe).onFirst()
-                    .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+            fun openKeyboardLayout() {
+                composeRule.onAllNodesWithContentDescription("键盘布局").onFirst().performClick()
                 composeRule.runOnIdle {
-                    assertEquals(NeximeOverlayPanel.QUICK_SCHEMAS, service.overlayPanel)
+                    assertEquals(NeximeOverlayPanel.KEYBOARD_LAYOUT, service.overlayPanel)
                     assertDraft()
                 }
-                composeRule.onNodeWithText("驰笔实验").assertIsDisplayed()
+                composeRule.onNodeWithText("拼音").assertIsDisplayed()
+                composeRule.onNodeWithText("微软双拼").assertDoesNotExist()
             }
 
             for (dismiss in listOf<() -> Unit>(
                 { composeRule.onNodeWithContentDescription(service.getString(R.string.cd_close)).performClick() },
-                { composeRule.onNodeWithText("微软双拼").performClick() },
-                { composeRule.onNodeWithText("中").performClick() }
+                {
+                    composeRule.onNodeWithText("拼音").performClick()
+                    composeRule.onNodeWithText("微软双拼").performClick()
+                }
             )) {
-                openQuickSchemes()
+                openKeyboardLayout()
                 dismiss()
                 composeRule.runOnIdle {
                     assertEquals(NeximeOverlayPanel.NONE, service.overlayPanel)
@@ -799,13 +792,26 @@ class LatexAndTwoRowModeTest {
                 }
             }
 
-            openQuickSchemes()
+            openKeyboardLayout()
+            composeRule.onNodeWithText("拼音").performClick()
             composeRule.onNodeWithText("小鹤双拼").performClick()
             composeRule.runOnIdle {
                 assertEquals("xiaohe", service.schemaId)
                 assertEquals(NeximeOverlayPanel.NONE, service.overlayPanel)
                 assertEquals("", service.rawInput)
                 assertEquals(draft, editor.text.toString())
+            }
+
+            composeRule.onAllNodesWithContentDescription("键盘布局").onFirst().performClick()
+            composeRule.onNodeWithText("五笔").performClick()
+            composeRule.onNodeWithText(ShuangpinDecoder.getSchema("wubi86").name).performClick()
+            composeRule.runOnIdle { assertEquals("wubi86", service.schemaId) }
+
+            composeRule.onAllNodesWithContentDescription("键盘布局").onFirst().performClick()
+            composeRule.onNodeWithText("九键").performClick()
+            composeRule.runOnIdle {
+                assertEquals("t9", service.schemaId)
+                assertEquals(NeximeLayer.T9, service.currentLayer)
             }
         } finally {
             controller.destroy()
@@ -875,15 +881,15 @@ class LatexAndTwoRowModeTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onAllNodesWithText("语言与方案").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("语言").onFirst().assertIsDisplayed()
         composeRule.onAllNodesWithText("简↔繁").onFirst().assertIsDisplayed()
         composeRule.onAllNodesWithText("简体中文").onFirst().assertIsDisplayed()
 
         val expectedLabels = listOf(
             "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
-            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "简体中文", "英文·词汇", "九键", "悬浮", "语言与方案", "单手", "设置"
+            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "简体中文", "悬浮", "语言", "单手", "设置"
         )
-        assertEquals(20, expectedLabels.size)
+        assertEquals(18, expectedLabels.size)
 
         for (label in expectedLabels) {
             runCatching { composeRule.onAllNodesWithText(label).onFirst().performScrollTo() }
@@ -911,10 +917,5 @@ class LatexAndTwoRowModeTest {
         composeRule.onAllNodesWithContentDescription("简繁切换，当前简体中文").onFirst().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, callbacks.chineseScriptToggles)
-
-        // Trigger English Word/Letter Mode tool
-        composeRule.onAllNodesWithContentDescription("切换英文词汇与字母模式").onFirst().performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals(1, callbacks.englishModeToggles)
     }
 }

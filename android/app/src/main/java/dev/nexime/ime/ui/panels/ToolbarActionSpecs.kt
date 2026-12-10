@@ -95,7 +95,6 @@ enum class NeximeToolbarAction(val id: String) {
     TEXT_EDIT("text_edit"),
     RESIZE("resize"),
     FLOATING("floating"),
-    T9_TOGGLE("t9_toggle"),
     ONE_HANDED("one_handed"),
     THEME("theme"),
     HANDWRITING("handwriting"),
@@ -104,8 +103,6 @@ enum class NeximeToolbarAction(val id: String) {
     FANCY_TEXT("fancy_text"),
     LATEX("latex"),
     TWO_ROW_CANDIDATES("two_row_candidates"),
-    EN_INPUT_MODE("en_input_mode"),
-    QUICK_SCHEMAS("quick_schemas"),
     VOICE("voice"),
     SETTINGS("settings")
 }
@@ -129,13 +126,10 @@ internal val ALL_NEXIME_TOOLBAR_TOOLS: List<String> = listOf(
     NeximeToolbarAction.FANCY_TEXT.id,
     NeximeToolbarAction.LATEX.id,
     NeximeToolbarAction.TWO_ROW_CANDIDATES.id,
-    NeximeToolbarAction.EN_INPUT_MODE.id,
     NeximeToolbarAction.RESIZE.id,
     NeximeToolbarAction.FLOATING.id,
-    NeximeToolbarAction.T9_TOGGLE.id,
     NeximeToolbarAction.ONE_HANDED.id,
     NeximeToolbarAction.THEME.id,
-    NeximeToolbarAction.QUICK_SCHEMAS.id,
     NeximeToolbarAction.VOICE.id,
     NeximeToolbarAction.SETTINGS.id
 )
@@ -203,12 +197,6 @@ internal fun resolveToolbarToolVisual(
             icon = NeximeIcons.FloatingMode,
             isActive = state.floatingMode
         )
-        "t9_toggle" -> ToolbarToolVisual(
-            id = "t9_toggle",
-            title = "九键",
-            icon = NeximeIcons.Grid9,
-            isActive = isT9Active
-        )
         "one_handed" -> ToolbarToolVisual(
             id = "one_handed",
             title = "单手",
@@ -258,23 +246,11 @@ internal fun resolveToolbarToolVisual(
             icon = NeximeIcons.TwoRowSplit,
             isActive = state.twoRowCandidateMode
         )
-        "en_input_mode" -> ToolbarToolVisual(
-            id = "en_input_mode",
-            title = if (state.englishLetterMode) "字母" else "词汇",
-            icon = NeximeIcons.EnglishModeAbc,
-            isActive = state.englishLetterMode
-        )
         "settings" -> ToolbarToolVisual(
             id = "settings",
             title = "设置",
             icon = NeximeIcons.SettingsGear,
             isActive = false
-        )
-        "quick_schemas" -> ToolbarToolVisual(
-            id = "quick_schemas",
-            title = "方案",
-            icon = NeximeIcons.Globe,
-            isActive = state.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS
         )
         "voice" -> ToolbarToolVisual(
             id = "voice",
@@ -330,7 +306,6 @@ internal fun executeToolbarToolClick(
             }
         )
         "floating" -> callbacks.onToggleFloatingMode()
-        "t9_toggle" -> callbacks.onToggleT9Layout()
         "one_handed" -> {
             val nextMode = when (state.oneHandedMode) {
                 "off" -> "right"
@@ -375,7 +350,6 @@ internal fun executeToolbarToolClick(
             }
         )
         "two_row_candidates" -> callbacks.onToggleTwoRowCandidateMode()
-        "en_input_mode" -> callbacks.onToggleEnglishInputMode()
         "translate" -> {
             val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
             if (!isPrivacyBlocked) {
@@ -383,13 +357,6 @@ internal fun executeToolbarToolClick(
             }
         }
         "settings" -> callbacks.onOpenSettings()
-        "quick_schemas" -> callbacks.onSetOverlayPanel(
-            if (state.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS) {
-                NeximeOverlayPanel.NONE
-            } else {
-                NeximeOverlayPanel.QUICK_SCHEMAS
-            }
-        )
         "voice" -> callbacks.onVoiceMicTap()
     }
 }

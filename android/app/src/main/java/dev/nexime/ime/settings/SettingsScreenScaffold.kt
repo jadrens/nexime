@@ -274,7 +274,6 @@ internal class SettingsScreenScope(
     val onSelectVoiceAsrPreset: (String, String, String) -> Unit,
     val onCrossFillVoiceFromLlm: () -> Unit = {},
     val onTestVoiceApiConnection: () -> Unit,
-    val onSelectSchema: (String) -> Unit,
     val onImportExternalDict: () -> Unit,
     val onClearExternalDict: () -> Unit,
     val onClearUserDict: () -> Unit,
@@ -295,7 +294,6 @@ internal class SettingsScreenScope(
     val moveRightCd: String,
     val clearExternalDictCd: String,
     val clearUserDictCd: String,
-    val schemaRows: List<List<SchemaDefinition>>,
     val fuzzyRows: List<List<FuzzyPairChipSpec>>,
     val presetRows: List<List<NeximeColorPreset>>,
     val fancyRows: List<List<FancyTextStyle>>,
@@ -475,7 +473,6 @@ internal fun NeximeSettingsScreen(
     onSelectVoiceAsrPreset: (String, String, String) -> Unit,
     onCrossFillVoiceFromLlm: () -> Unit = {},
     onTestVoiceApiConnection: () -> Unit,
-    onSelectSchema: (String) -> Unit,
     onImportExternalDict: () -> Unit,
     onClearExternalDict: () -> Unit,
     onClearUserDict: () -> Unit,
@@ -500,7 +497,6 @@ internal fun NeximeSettingsScreen(
     val moveRightCd = stringResource(R.string.cd_move_right)
     val clearExternalDictCd = stringResource(R.string.cd_clear_external_dict)
     val clearUserDictCd = stringResource(R.string.cd_clear_user_dict)
-    val schemaRows = remember { ShuangpinDecoder.SCHEMAS.values.toList().chunked(2) }
     val fuzzyRows = remember { FUZZY_PAIR_SPECS.chunked(3) }
     val presetRows = remember { NeximeColorPreset.entries.chunked(2) }
     val fancyRows = remember { FancyTextStyle.entries.chunked(2) }
@@ -775,7 +771,6 @@ internal fun NeximeSettingsScreen(
         onSelectVoiceAsrPreset = onSelectVoiceAsrPreset,
         onCrossFillVoiceFromLlm = onCrossFillVoiceFromLlm,
         onTestVoiceApiConnection = onTestVoiceApiConnection,
-        onSelectSchema = onSelectSchema,
         onImportExternalDict = onImportExternalDict,
         onClearExternalDict = onClearExternalDict,
         onClearUserDict = onClearUserDict,
@@ -796,7 +791,6 @@ internal fun NeximeSettingsScreen(
         moveRightCd = moveRightCd,
         clearExternalDictCd = clearExternalDictCd,
         clearUserDictCd = clearUserDictCd,
-        schemaRows = schemaRows,
         fuzzyRows = fuzzyRows,
         presetRows = presetRows,
         fancyRows = fancyRows,

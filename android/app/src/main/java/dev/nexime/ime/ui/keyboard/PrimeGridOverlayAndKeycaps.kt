@@ -383,6 +383,24 @@ internal fun PrimeBottomActionRow(
             modifier = Modifier.weight(1.0f)
         )
 
+        val showEnglishModeKey = slice.englishMode && slice.inputMode == NeximeInputMode.NORMAL
+        if (showEnglishModeKey) {
+            NeximeIconTapKey(
+                slotId = "prime_en_input_mode",
+                icon = if (slice.englishLetterMode) NeximeIcons.EnglishModeAbc else NeximeIcons.SpellCheck,
+                contentDescription = context.getString(R.string.cd_en_mode_toggle) + " · " + context.getString(
+                    if (slice.englishLetterMode) R.string.kb_tool_en_mode_letter else R.string.kb_tool_en_mode_word
+                ),
+                style = if (slice.englishLetterMode) KeyVisualStyle.MODIFIER_ACTIVE else KeyVisualStyle.MODIFIER,
+                iconSize = modIconSize,
+                compactPadding = isCompactRow,
+                onDownFlushOthers = onFlushPendingLetters,
+                callbacks = callbacks,
+                onTap = { callbacks.onToggleEnglishInputMode() },
+                modifier = Modifier.weight(1.0f)
+            )
+        }
+
         val isEmailOrUri = slice.inputMode == NeximeInputMode.EMAIL || slice.inputMode == NeximeInputMode.URI
         val spaceLabel = when {
             !slice.rawInputEmpty -> ""
@@ -396,7 +414,7 @@ internal fun PrimeBottomActionRow(
             voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
             onDownFlushOthers = onFlushPendingLetters,
             callbacks = callbacks,
-            modifier = Modifier.weight(if (isEmailOrUri) 3.0f else 4.0f)
+            modifier = Modifier.weight(if (isEmailOrUri || showEnglishModeKey) 3.0f else 4.0f)
         )
 
         if (isEmailOrUri) {

@@ -243,7 +243,7 @@ internal fun NeximeT9Layer(
                 }
             }
 
-            // Bottom Row: !?# (Symbol) | 123 (Digit) | 中/En | Spacebar | 26键
+            // Bottom Row: !?# (Symbol) | 123 (Digit) | 中/En | Spacebar
             Row(
                 modifier = Modifier
                     .weight(0.238f)
@@ -286,17 +286,6 @@ internal fun NeximeT9Layer(
                     voiceHoldEnabled = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
                     callbacks = callbacks,
                     modifier = Modifier.weight(1.45f)
-                )
-
-                NeximeActionTextKey(
-                    slotId = "t9_to_qwerty",
-                    label = "26键",
-                    contentDescription = context.getString(R.string.cd_key_letters),
-                    style = KeyVisualStyle.MODIFIER,
-                    fontSizeSp = 12.5f,
-                    callbacks = callbacks,
-                    onTap = { callbacks.onToggleT9Layout() },
-                    modifier = Modifier.weight(0.80f)
                 )
             }
         }

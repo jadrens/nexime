@@ -316,7 +316,7 @@ internal fun NeximeGlobeKey(
     val colors = LocalNeximeColors.current
     val resetEpoch = LocalGestureResetEpoch.current
     val globeCd = stringResource(R.string.cd_key_globe)
-    val languagePickerCd = tr("语言与方案", "Languages and input schemes", "言語と入力方式")
+    val languagePickerCd = tr("语言", "Languages", "言語")
     val currentCallbacks = rememberUpdatedState(callbacks)
     val currentFlush = rememberUpdatedState(onDownFlushOthers)
     var pressed by remember(resetEpoch) { mutableStateOf(false) }
@@ -338,7 +338,7 @@ internal fun NeximeGlobeKey(
                 }
                 onLongClick(label = languagePickerCd) {
                     currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
+                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.LANGUAGES)
                     true
                 }
             }
@@ -361,7 +361,7 @@ internal fun NeximeGlobeKey(
                                 if (isActive && pressed) {
                                     longPressed = true
                                     currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
-                                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.QUICK_SCHEMAS)
+                                    currentCallbacks.value.onSetOverlayPanel(NeximeOverlayPanel.LANGUAGES)
                                 }
                             }
 
