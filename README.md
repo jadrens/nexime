@@ -18,8 +18,8 @@
 | 平台 | 安装与启用 |
 | --- | --- |
 | Android 9+ | 安装 APK，打开千韵，按首页提示启用并选择输入法。没有 APK 时，可[从源码构建](#从源码构建)。 |
-| Linux（Wayland + Fcitx5） | 安装 [Linux 软件包](#linux-软件包)，或[从源码构建](#从源码构建)后运行 `./scripts/install.sh`。 |
-| Windows 10/11（TSF） | 按 [Windows 安装指南](windows/README.md#installation--uninstallation-on-windows-1011)准备安装目录，以管理员身份运行 `install.ps1`，再按 `Win + Space` 切换到千韵。 |
+| Linux（Wayland + Fcitx5） | 安装 [Linux 软件包](#linux-软件包)，或[从源码构建](#从源码构建)后运行 `./desktop/linux/install.sh`。 |
+| Windows 10/11（TSF） | 按 [Windows 安装指南](desktop/windows/README.md#installation--uninstallation-on-windows-1011)准备安装目录，以管理员身份运行 `install.ps1`，再按 `Win + Space` 切换到千韵。 |
 
 ### Linux 软件包
 
@@ -39,7 +39,7 @@ systemctl --user enable --now nexime-core.service nexime-overlay.service
 
 ## 配置
 
-- **方案与简繁**：Android 可以长按键盘底行的语言键切换；Linux 可在 Fcitx5 的 NexIME 设置中调整；Windows 见[配置说明](windows/README.md#data--configuration-paths)。
+- **方案与简繁**：Android 可以长按键盘底行的语言键切换；Linux 可在 Fcitx5 的 NexIME 设置中调整；Windows 见[配置说明](desktop/windows/README.md#data--configuration-paths)。
 - **云拼音与 AI**：Android 在设置中搜索「云拼音」或「双行候选」；Linux 可运行 `bun run cli settings` 打开设置。云拼音和云端 AI 是不同功能；不想联网时，分别检查相应开关。
 - **Android 语音**：打开「设置 → 剪贴板与语音」，在「语音识别引擎」选择「自备服务」并填写凭据。也可以选择「系统语音」。`exapi.jadren.cn` 是测试服务，不保证可用性；自备服务失败时，应用可能回退到测试服务。
 
@@ -72,7 +72,7 @@ systemctl --user enable --now nexime-core.service nexime-overlay.service
 
 - **Android**：在 `android/` 下按[构建说明](docs/DEVELOPMENT.md#43-android-工程编译与测试)运行 Gradle 的 `assembleDebug`，APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。默认构建不内置 GGUF。
 - **Linux**：在仓库根目录运行 `bun install`，构建设置面板（`bun run build:ui`）并准备词库（`bun run build:dicts`）。将 `fcitx5-bridge` 和 `wayland-overlay` 分别构建到各自的 `build/` 目录；需要本地 Qwen 时，另建 [`daemon`](docs/DEVELOPMENT.md#44-c-推理守护进程-daemon)。然后运行安装脚本。
-- **Windows**：在 Linux 上运行 `./windows/scripts/build-windows.sh`，将生成的 `dist/windows/` 复制到 Windows。工具链与词库准备见 [Windows 构建说明](windows/README.md#cross-compilation-on-linux)。
+- **Windows**：在 Linux 上运行 `./desktop/windows/scripts/build-windows.sh`，将生成的 `dist/windows/` 复制到 Windows。工具链与词库准备见 [Windows 构建说明](desktop/windows/README.md#cross-compilation-on-linux)。
 
 开发参考：[Android 架构](docs/ANDROID_ARCHITECTURE.md) · [插件 SDK](docs/PLUGIN_SDK.md) · [通信协议](PROTOCOL.md) · [参与贡献](CONTRIBUTING.md)
 

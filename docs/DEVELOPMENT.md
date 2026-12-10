@@ -108,11 +108,11 @@ bun run doctor
 
 ### 4.2 共用设置中心与面板 UI (`panel-ui`)
 
-修改 `panel-ui/src/` 后，构建单文件 HTML 并同步到 Android `assets`：
+修改 `desktop/panel-ui/src/` 后，构建单文件 HTML 并同步到 Android `assets`：
 
 ```bash
 bun run build:ui
-cp panel-ui/dist/settings.html android/app/src/main/assets/ui/settings.html
+cp desktop/panel-ui/dist/settings.html android/app/src/main/assets/ui/settings.html
 ```
 
 ### 4.3 Android 工程编译与测试
@@ -155,8 +155,8 @@ NEXIME_REPLAY_BASELINE_OUT="$PWD/app/src/test/resources/phase-zero-replay-baseli
 ### 4.4 C++ 推理守护进程 (`daemon`)
 
 ```bash
-cmake -S daemon -B daemon/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build daemon/build -j 12
+cmake -S desktop/linux/daemon/cpp -B desktop/linux/daemon/cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build desktop/linux/daemon/cpp/build -j 12
 ```
 
 ### 4.5 发布 Android 版本（Cutting a release）
@@ -242,7 +242,7 @@ NexIME 界面自动跟随系统/浏览器语言切换，支持 **中文 (`zh*`)*
 | :--- | :--- | :--- |
 | Android XML 资源 | `res/values/strings.xml`（英）<br/>`res/values-zh/strings.xml`（中）<br/>`res/values-ja/strings.xml`（日） | Android 资源系统自动匹配 |
 | Android Compose UI | [NeximeUiLocale.kt](../android/app/src/main/java/dev/nexime/ime/settings/NeximeUiLocale.kt) | 监听 `LocalConfiguration.current`，提供 `currentUiLang()` 与 `tr(zh, en, ja)` |
-| 内嵌 WebView 设置页 | [panel-ui/src/settings_views.ts](../panel-ui/src/settings_views.ts) | 检测 `navigator.language`（`zh*` / `ja*` / `en`） |
+| 内嵌 WebView 设置页 | [desktop/panel-ui/src/settings_views.ts](../desktop/panel-ui/src/settings_views.ts) | 检测 `navigator.language`（`zh*` / `ja*` / `en`） |
 
 **新增 UI 文案规范**：
 - Compose 设置界面中所有用户可见文案统一使用 `tr(zh = "...", en = "...", ja = "...")`。
@@ -273,6 +273,6 @@ NexIME Android 设置界面遵循 `calibox`（`proxy/calibox/mihomo-android`）�
 提交变更前请至少完成以下验证：
 
 1. **Core 单元测试**：`bun test packages/core` 全部通过。
-2. **UI 打包一致性**：若修改了 `panel-ui/`，重新运行 `bun run build:ui` 并将 `panel-ui/dist/settings.html` 同步到 `android/app/src/main/assets/ui/settings.html`。
+2. **UI 打包一致性**：若修改了 `desktop/panel-ui/`，重新运行 `bun run build:ui` 并将 `desktop/panel-ui/dist/settings.html` 同步到 `android/app/src/main/assets/ui/settings.html`。
 3. **Android 编译校验**：`./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --no-daemon --max-workers=12` 零错误。
 4. **代码规范**：保持单文件职责聚焦；避免把大体积模型文件（`*.gguf`）或构建产物提交至 Git。

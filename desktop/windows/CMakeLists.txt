@@ -37,7 +37,7 @@ option(NEXIME_BUILD_TSF    "Build NeximeTSF.dll / NeximeTSF32.dll (Windows TSF C
 option(NEXIME_WITH_LLAMA   "Build embedded Qwen3-0.6B neural refinement via llama.cpp" ${NEXIME_DEFAULT_LLAMA})
 option(NEXIME_BUILD_TESTS  "Build unit test executables" ${NEXIME_DEFAULT_TESTS})
 
-get_filename_component(NEXIME_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+get_filename_component(NEXIME_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(NEXIME_DAEMON_SRC_DIR "${NEXIME_REPO_ROOT}/core/native")
 set(NEXIME_SQLITE3_DIR    "${NEXIME_REPO_ROOT}/third_party/sqlite3")
 set(NEXIME_JSON_INC_DIR   "${NEXIME_REPO_ROOT}/third_party/nlohmann_json/include")

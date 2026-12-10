@@ -3,7 +3,7 @@
 > [!NOTE]
 > **Work in Progress (开发中)**: NexIME (`千韵`) is in active early development. `@nexime/sdk` interfaces, declarative `PluginSettingField` schemas, and the portable `.nexplugin.js` bundle format are actively evolving alongside the Linux, Windows, and Android hosts.
 
-NexIME (`千韵`) features a write-once, hot-reloading TypeScript Plugin SDK (`@nexime/sdk`) inspired by Rime's classic **Processor → Segmentor → Translator → Filter** architecture—reimagined for sub-millisecond synchronous composition, non-blocking `AbortSignal`-aware async streaming, declarative cross-platform plugin settings (`panel-ui/dist/settings.html`), and portable `.nexplugin.js` execution across Linux (Bun), Windows (`NeximeEngine`), and Android (QuickJS / WebView).
+NexIME (`千韵`) features a write-once, hot-reloading TypeScript Plugin SDK (`@nexime/sdk`) inspired by Rime's classic **Processor → Segmentor → Translator → Filter** architecture—reimagined for sub-millisecond synchronous composition, non-blocking `AbortSignal`-aware async streaming, declarative cross-platform plugin settings (`desktop/panel-ui/dist/settings.html`), and portable `.nexplugin.js` execution across Linux (Bun), Windows (`NeximeEngine`), and Android (QuickJS / WebView).
 
 ---
 

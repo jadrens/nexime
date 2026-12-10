@@ -109,11 +109,11 @@ jobs:
 
       - name: Build & Test Daemon Core (qwen_pinyin_core + unit tests)
         run: |
-          cmake -S daemon -B daemon/build -GNinja -DNEXIME_DAEMON_BUILD_ENGINE=OFF
-          cmake --build daemon/build
-          ctest --test-dir daemon/build --output-on-failure
+          cmake -S desktop/linux/daemon/cpp -B desktop/linux/daemon/cpp/build -GNinja -DNEXIME_DAEMON_BUILD_ENGINE=OFF
+          cmake --build desktop/linux/daemon/cpp/build
+          ctest --test-dir desktop/linux/daemon/cpp/build --output-on-failure
 
       - name: Build fcitx5 Thin Bridge Addon
         run: |
-          cmake -S fcitx5-bridge -B fcitx5-bridge/build -GNinja
-          cmake --build fcitx5-bridge/build
+          cmake -S desktop/linux/fcitx5-bridge -B desktop/linux/fcitx5-bridge/build -GNinja
+          cmake --build desktop/linux/fcitx5-bridge/build

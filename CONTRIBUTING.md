@@ -55,8 +55,8 @@ To prevent parallel C++/Rust/Gradle/NDK builds from starving desktop compositors
 systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% bun run build:ui
 
 # Desktop C++ Components
-cmake -B daemon/build -S daemon -DCMAKE_BUILD_TYPE=Release
-systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build daemon/build -j 12
+cmake -B desktop/linux/daemon/cpp/build -S desktop/linux/daemon/cpp -DCMAKE_BUILD_TYPE=Release
+systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build desktop/linux/daemon/cpp/build -j 12
 
 # Android Gradle + NDK (always pass --no-daemon --max-workers=12 so worker JVMs release RAM immediately)
 cd android && systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% \
@@ -94,7 +94,7 @@ You do **not** need to overwrite `/usr/lib/fcitx5/libnexime.so` or restart Fcitx
 
 Before opening a pull request, run the verification suites for all layers you touched:
 
-### TypeScript Core, SDK & CLI (`packages/core`, `packages/sdk`, `scripts/nexime-cli.ts`)
+### TypeScript Core, SDK & CLI (`packages/core`, `packages/sdk`, `desktop/linux/nexime-cli.ts`)
 ```bash
 bun run typecheck
 bun test packages/core
@@ -102,22 +102,22 @@ bun test packages/core
 
 ### Linux Native C++ (`daemon`, `fcitx5-bridge`, `wayland-overlay`)
 ```bash
-cmake -B daemon/build -S daemon -DCMAKE_BUILD_TYPE=Release
-systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build daemon/build -j 12
-ctest --test-dir daemon/build --output-on-failure
+cmake -B desktop/linux/daemon/cpp/build -S desktop/linux/daemon/cpp -DCMAKE_BUILD_TYPE=Release
+systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build desktop/linux/daemon/cpp/build -j 12
+ctest --test-dir desktop/linux/daemon/cpp/build --output-on-failure
 
-cmake -B fcitx5-bridge/build -S fcitx5-bridge -DCMAKE_BUILD_TYPE=Release
-systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build fcitx5-bridge/build -j 12
-python3 fcitx5-bridge/test_mock_bridge.py
+cmake -B desktop/linux/fcitx5-bridge/build -S fcitx5-bridge -DCMAKE_BUILD_TYPE=Release
+systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build desktop/linux/fcitx5-bridge/build -j 12
+python3 desktop/linux/fcitx5-bridge/test_mock_bridge.py
 ```
 
 ### Windows Portable Engine Unit Tests (Runs Natively on Linux)
 ```bash
-cmake -S windows -B windows/build-linux -G Ninja \
+cmake -S desktop/windows -B desktop/windows/build-linux -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DNEXIME_BUILD_SERVER=OFF -DNEXIME_BUILD_TSF=OFF \
   -DNEXIME_WITH_LLAMA=OFF -DNEXIME_BUILD_TESTS=ON
-systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build windows/build-linux -j 12
-ctest --test-dir windows/build-linux --output-on-failure
+systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% cmake --build desktop/windows/build-linux -j 12
+ctest --test-dir desktop/windows/build-linux --output-on-failure
 ```
 
 ### Android JVM Unit & Golden Parity Tests (`android/`)
@@ -135,7 +135,7 @@ Please preserve these invariants across all contributions:
 
 1. **Modular File-Size Discipline (`<= 1,200` Lines per File)**:
    - Keep individual source files (`*.ts`, `*.cpp`, `*.hpp`, `*.kt`, `*.py`) **at or below `1,200` lines**.
-   - Prefer focused, cohesive modules (such as `packages/core/src/pipeline/*`, `windows/engine/*`, and `android/.../{service,settings,ui,engine,data,voice,plugin}/`) rather than monolithic god-files.
+   - Prefer focused, cohesive modules (such as `packages/core/src/pipeline/*`, `desktop/windows/engine/*`, and `android/.../{service,settings,ui,engine,data,voice,plugin}/`) rather than monolithic god-files.
 2. **Strict `< 2 ms` Phase 0 Budget**:
    `handleKeyEvent` on `nexime.sock` / Named Pipe / Android UI thread MUST return synchronously in `< 2 ms` (`< 1 ms` typical). Never perform network I/O, unindexed SQLite scans, subprocess spawns, or LLM queries in Phase 0.
 3. **Cancellation & `composeGen` Discipline**:
@@ -157,4 +157,4 @@ Please preserve these invariants across all contributions:
 
 - Use **Conventional Commits** (`feat(core): ...`, `fix(android): ...`, `feat(windows): ...`, `perf(daemon): ...`, `docs: ...`).
 - Keep TypeScript `strict: true` clean—avoid `any`; prefer explicit types from `@nexime/sdk`.
-- Include unit or headless simulation tests (`packages/core/test/`, `windows/tests/`, `core/native/test_units.cpp`, or `android/app/src/test/`) for bug fixes, Shuangpin table changes, or protocol updates.
+- Include unit or headless simulation tests (`packages/core/test/`, `desktop/windows/tests/`, `core/native/test_units.cpp`, or `android/app/src/test/`) for bug fixes, Shuangpin table changes, or protocol updates.

@@ -2,7 +2,7 @@
 """
 Generate compact, 100% OpenCC-equivalent Traditional <-> Simplified (`t2s` & `s2t`)
 conversion tables for Android (`assets/dict/opencc_compact.tsv.gz`), Linux (`packages/core/src/chinese_script_data.json`),
-and Windows C++ (`windows/engine/chinese_script_data.inc`).
+and Windows C++ (`desktop/windows/engine/chinese_script_data.inc`).
 
 Source data: BYVoid/OpenCC (Apache License 2.0).
 Algorithm: Forward Maximum Matching (FMM) over minimal lossless phrase dictionary + 1-to-1 codepoint map.
@@ -20,7 +20,7 @@ import opencc
 ROOT = Path(__file__).resolve().parents[2]
 ANDROID_OPENCC_GZ = ROOT / "android/app/src/main/assets/dict/opencc_compact.tsv.gz"
 CORE_JSON_PATH = ROOT / "packages/core/src/chinese_script_data.json"
-WIN_INC_PATH = ROOT / "windows/engine/chinese_script_data.inc"
+WIN_INC_PATH = ROOT / "desktop/windows/engine/chinese_script_data.inc"
 
 OPENCC_BASE = "https://raw.githubusercontent.com/BYVoid/OpenCC/master/data/dictionary"
 

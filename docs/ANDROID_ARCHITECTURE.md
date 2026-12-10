@@ -5,7 +5,7 @@
 
 This document specifies the architecture, modular package structure, code-sharing matrix, native JNI lifecycle, and mobile power/thermal budget for the **NexIME Android IME (`dev.nexime.ime`)**.
 
-NexIME is engineered so Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `qwen-pinyin-daemon` + `nexime-overlay`), Windows 10/11 (`windows/`), and Android (`NeximeInputMethodService` + Jetpack Compose + NDK `libnexime_jni.so` + QuickJS/WebView) share the **same C++20 inference & SQLite lexicon core, Shuangpin spelling algebra, shared `settings.html` UI, and `@nexime/sdk` `.nexplugin.js` plugin contract**.
+NexIME is engineered so Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `qwen-pinyin-daemon` + `nexime-overlay`), Windows 10/11 (`desktop/windows/`), and Android (`NeximeInputMethodService` + Jetpack Compose + NDK `libnexime_jni.so` + QuickJS/WebView) share the **same C++20 inference & SQLite lexicon core, Shuangpin spelling algebra, shared `settings.html` UI, and `@nexime/sdk` `.nexplugin.js` plugin contract**.
 
 ### Modular Kotlin Package Layout (`dev.nexime.ime`)
 To maintain strict file-size modularity (`<= 1,200` lines per file), the Android Kotlin layer is organized into focused subpackages:

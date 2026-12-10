@@ -78,7 +78,7 @@ fn tables() -> &'static [ScriptMap; 2] {
     static TABLES: OnceLock<[ScriptMap; 2]> = OnceLock::new();
     TABLES.get_or_init(|| {
         let mut maps = [ScriptMap::new(), ScriptMap::new()];
-        for chunk in include_str!("../../../windows/engine/chinese_script_data.inc")
+        for chunk in include_str!("../../engine/chinese_script_data.inc")
             .split("R\"NEXCC(")
             .skip(1)
         {

@@ -115,12 +115,12 @@ NeximeServer.exe --simulate "=2^10+sqrt(144){enter}" --local
 Run the helper script from the repository root:
 
 ```bash
-./windows/scripts/build-windows.sh
+./desktop/windows/scripts/build-windows.sh
 ```
 
 `build-windows.sh` automatically:
 1. Enforces **cgroup v2** resource limits via `systemd-run --user --scope` (`CPUQuota = nproc × 80%`, `-j floor(nproc × 0.8)`, `MemoryHigh=75%`, `MemoryMax=80%`).
-2. Cross-compiles `NeximeServer.exe` (x64, with embedded `llama.cpp` AVX2) and `NeximeTSF.dll` (x64) in `windows/build-win64`, plus `NeximeTSF32.dll` (x86 WOW64) in `windows/build-win32`.
+2. Cross-compiles `NeximeServer.exe` (x64, with embedded `llama.cpp` AVX2) and `NeximeTSF.dll` (x64) in `desktop/windows/build-win64`, plus `NeximeTSF32.dll` (x86 WOW64) in `desktop/windows/build-win32`.
 3. Inspects every PE binary with `objdump -p` to guarantee zero forbidden runtime DLLs (`libstdc++`, `libgcc`, `libwinpthread`, `vcruntime`, `msvcp`) and exact COM exports (`DllCanUnloadNow`, `DllGetClassObject`, `DllRegisterServer`, `DllUnregisterServer`).
 4. Stages all binaries and PowerShell scripts into `dist/windows/`.
 
@@ -137,15 +137,15 @@ Run the helper script from the repository root:
 The platform-independent engine (`schemas`, `user_dict`, `config`, `lexicon_phase0`, `pipeline`) can be verified natively on Linux:
 
 ```bash
-cmake -S windows -B windows/build-linux -G Ninja \
+cmake -S desktop/windows -B desktop/windows/build-linux -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DNEXIME_BUILD_SERVER=OFF -DNEXIME_BUILD_TSF=OFF \
   -DNEXIME_WITH_LLAMA=OFF -DNEXIME_BUILD_TESTS=ON
 
 systemd-run --user --scope -p CPUQuota=1280% -p MemoryHigh=75% -p MemoryMax=80% \
-  cmake --build windows/build-linux -j 12
+  cmake --build desktop/windows/build-linux -j 12
 
-ctest --test-dir windows/build-linux --output-on-failure
+ctest --test-dir desktop/windows/build-linux --output-on-failure
 ```
 
 *(Adjust `CPUQuota` to `$(nproc) * 80%` and `-j` to `floor($(nproc) * 0.8)` on hosts with a different thread count.)*

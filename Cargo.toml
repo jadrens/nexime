@@ -1,0 +1,3 @@
+[workspace]
+members = ["desktop/linux/daemon/rust", "desktop/windows/engine-rust"]
+resolver = "2"

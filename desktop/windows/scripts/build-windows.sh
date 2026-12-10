@@ -3,7 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WIN_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
-REPO_ROOT="$(cd "${WIN_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${WIN_DIR}/../.." && pwd)"
 
 WITH_LLAMA="ON"
 TSF_ONLY="OFF"

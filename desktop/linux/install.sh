@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE="$(cd "$(dirname "$0")/.." && pwd)"
+BASE="$(cd "$(dirname "$0")/../.." && pwd)"
 BUN_BIN="$(command -v bun || echo /usr/bin/bun)"
 
-BRIDGE_SO="${BASE}/fcitx5-bridge/build/libnexime.so"
-ADDON_CONF="${BASE}/fcitx5-bridge/data/nexime-addon.conf"
-IM_CONF="${BASE}/fcitx5-bridge/data/nexime-im.conf"
-OVERLAY_BIN="${BASE}/wayland-overlay/build/nexime-overlay"
-DAEMON_BIN="${BASE}/daemon/build/qwen-pinyin-daemon"
+BRIDGE_SO="${BASE}/desktop/linux/fcitx5-bridge/build/libnexime.so"
+ADDON_CONF="${BASE}/desktop/linux/fcitx5-bridge/data/nexime-addon.conf"
+IM_CONF="${BASE}/desktop/linux/fcitx5-bridge/data/nexime-im.conf"
+OVERLAY_BIN="${BASE}/desktop/linux/wayland-overlay/build/nexime-overlay"
+DAEMON_BIN="${BASE}/desktop/linux/daemon/cpp/build/qwen-pinyin-daemon"
 CORE_ENTRY="${BASE}/packages/core/src/main.ts"
 
 for f in "$BRIDGE_SO" "$ADDON_CONF" "$IM_CONF" "$OVERLAY_BIN" "$CORE_ENTRY"; do
