@@ -4,7 +4,7 @@ set -euo pipefail
 . /etc/os-release
 if [[ ${VERSION_CODENAME:-} == noble ]]; then
   layer_deps=(extra-cmake-modules libxkbcommon-dev patchelf qt6-base-private-dev
-              qt6-declarative-dev qt6-wayland-dev qt6-wayland-dev-tools qt6-wayland-private-dev)
+              qt6-declarative-dev qt6-wayland qt6-wayland-dev qt6-wayland-dev-tools qt6-wayland-private-dev)
 else
   layer_deps=(liblayershellqtinterface-dev)
 fi
