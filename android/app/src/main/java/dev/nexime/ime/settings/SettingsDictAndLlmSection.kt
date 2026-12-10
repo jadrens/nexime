@@ -589,7 +589,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "dict_manage",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
         title = "词库管理",
-        keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 dictionary blocked"
+        keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 迁移 备份 dictionary blocked backup migration gboard"
     ) {
         Gm3SectionCard(title = tr("词库管理", "Dictionary Management", "辞書管理"), icon = NeximeIcons.DictBook) {
             if (!sqlitePresent) {
@@ -680,6 +680,10 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
+            personalDictionaryMigration()
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
             // User learned words row
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -701,6 +705,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                 }
                 FilledTonalButton(
                     onClick = { showClearUserDictConfirm = true },
+                    enabled = !isDictBusy,
                     shape = RoundedCornerShape(20.dp)
                 ) {
                     Icon(
