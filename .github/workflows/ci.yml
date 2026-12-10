@@ -28,7 +28,7 @@ jobs:
         run: bun run build:ui
 
       - name: Run Core Tests
-        run: bun test packages/core
+        run: bun test core/runtime
 
   android-replay:
     name: Android Keystroke Replay

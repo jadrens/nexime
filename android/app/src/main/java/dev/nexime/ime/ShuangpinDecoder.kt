@@ -52,7 +52,7 @@ data class ExpandedInput(
  * Zero-dependency Mandarin Shuangpin & Quanpin spelling algebra for Android.
  *
  * Maintains 100% mathematical parity with Desktop `@nexime/core` (`schemas.ts`)
- * and `packages/sdk/test-vectors/shuangpin_vectors.json`.
+ * and `package/sdk/test-vectors/shuangpin_vectors.json`.
  */
 object ShuangpinDecoder {
 

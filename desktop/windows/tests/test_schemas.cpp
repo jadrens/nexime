@@ -48,10 +48,10 @@ std::filesystem::path locate_vectors_file(int argc, char **argv) {
         return nexime::util::path_from_utf8(argv[1]);
     }
     const std::vector<std::filesystem::path> candidates = {
-        "packages/sdk/test-vectors/shuangpin_vectors.json",
-        "../packages/sdk/test-vectors/shuangpin_vectors.json",
-        "../../packages/sdk/test-vectors/shuangpin_vectors.json",
-        "../../../packages/sdk/test-vectors/shuangpin_vectors.json",
+        "package/sdk/test-vectors/shuangpin_vectors.json",
+        "../package/sdk/test-vectors/shuangpin_vectors.json",
+        "../../package/sdk/test-vectors/shuangpin_vectors.json",
+        "../../../package/sdk/test-vectors/shuangpin_vectors.json",
     };
     for (const auto &p : candidates) {
         std::error_code ec;

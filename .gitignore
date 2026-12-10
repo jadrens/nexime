@@ -22,7 +22,9 @@ desktop/panel-ui/dist/
 compile_commands.json
 
 # Model Weights, Quantization & Databases
-models/
+/models/*
+!/models/training/
+!/models/docs/
 *.gguf
 *.safetensors
 *.pt
@@ -43,9 +45,9 @@ models/
 !/android/app/src/main/assets/dict/opencc_compact.tsv.gz
 /corpus/
 *.parquet
-scripts/**/tg_corpus*
-scripts/**/calib_*.txt
-scripts/training/train_v2/open_dicts_cache/
+models/training/**/tg_corpus*
+models/training/**/calib_*.txt
+models/training/train_v2/open_dicts_cache/
 
 # Android / Gradle
 .gradle/

@@ -5,21 +5,21 @@
     "": {
       "name": "nexime-monorepo",
     },
-    "packages/core": {
+    "core/runtime": {
       "name": "@nexime/core",
       "version": "0.1.0",
       "dependencies": {
         "@nexime/sdk": "workspace:*",
       },
     },
-    "packages/sdk": {
+    "package/sdk": {
       "name": "@nexime/sdk",
       "version": "0.1.0",
     },
   },
   "packages": {
-    "@nexime/core": ["@nexime/core@workspace:packages/core"],
+    "@nexime/core": ["@nexime/core@workspace:core/runtime"],
 
-    "@nexime/sdk": ["@nexime/sdk@workspace:packages/sdk"],
+    "@nexime/sdk": ["@nexime/sdk@workspace:package/sdk"],
   }
 }

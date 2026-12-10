@@ -8,7 +8,7 @@
     "noEmit": true,
     "skipLibCheck": true,
     "paths": {
-      "@nexime/sdk": ["../../packages/sdk/src/index.ts"]
+      "@nexime/sdk": ["../../package/sdk/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "build.ts"]

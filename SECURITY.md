@@ -38,7 +38,7 @@ Please **do not** open a public GitHub issue for exploitable security vulnerabil
 Instead, please report security issues privately via **GitHub Private Vulnerability Reporting** (`Security` tab → **Report a vulnerability** on the repository).
 
 When reporting, please include:
-- Affected component (`fcitx5-bridge`, `packages/core`, `daemon`, `wayland-overlay`, `desktop/windows/tsf`, `desktop/windows/server`, `android/`, or `panel-ui`)
+- Affected component (`fcitx5-bridge`, `core/runtime`, `daemon`, `wayland-overlay`, `desktop/windows/tsf`, `desktop/windows/server`, `android/`, or `panel-ui`)
 - Operating system and version
 - Minimal reproduction steps or proof-of-concept
 - Potential impact assessment

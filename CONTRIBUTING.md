@@ -94,10 +94,10 @@ You do **not** need to overwrite `/usr/lib/fcitx5/libnexime.so` or restart Fcitx
 
 Before opening a pull request, run the verification suites for all layers you touched:
 
-### TypeScript Core, SDK & CLI (`packages/core`, `packages/sdk`, `desktop/linux/nexime-cli.ts`)
+### TypeScript Core, SDK & CLI (`core/runtime`, `package/sdk`, `desktop/linux/nexime-cli.ts`)
 ```bash
 bun run typecheck
-bun test packages/core
+bun test core/runtime
 ```
 
 ### Linux Native C++ (`daemon`, `fcitx5-bridge`, `wayland-overlay`)
@@ -135,7 +135,7 @@ Please preserve these invariants across all contributions:
 
 1. **Modular File-Size Discipline (`<= 1,200` Lines per File)**:
    - Keep individual source files (`*.ts`, `*.cpp`, `*.hpp`, `*.kt`, `*.py`) **at or below `1,200` lines**.
-   - Prefer focused, cohesive modules (such as `packages/core/src/pipeline/*`, `desktop/windows/engine/*`, and `android/.../{service,settings,ui,engine,data,voice,plugin}/`) rather than monolithic god-files.
+   - Prefer focused, cohesive modules (such as `core/runtime/src/pipeline/*`, `desktop/windows/engine/*`, and `android/.../{service,settings,ui,engine,data,voice,plugin}/`) rather than monolithic god-files.
 2. **Strict `< 2 ms` Phase 0 Budget**:
    `handleKeyEvent` on `nexime.sock` / Named Pipe / Android UI thread MUST return synchronously in `< 2 ms` (`< 1 ms` typical). Never perform network I/O, unindexed SQLite scans, subprocess spawns, or LLM queries in Phase 0.
 3. **Cancellation & `composeGen` Discipline**:
@@ -157,4 +157,4 @@ Please preserve these invariants across all contributions:
 
 - Use **Conventional Commits** (`feat(core): ...`, `fix(android): ...`, `feat(windows): ...`, `perf(daemon): ...`, `docs: ...`).
 - Keep TypeScript `strict: true` clean—avoid `any`; prefer explicit types from `@nexime/sdk`.
-- Include unit or headless simulation tests (`packages/core/test/`, `desktop/windows/tests/`, `core/native/test_units.cpp`, or `android/app/src/test/`) for bug fixes, Shuangpin table changes, or protocol updates.
+- Include unit or headless simulation tests (`core/runtime/test/`, `desktop/windows/tests/`, `core/native/test_units.cpp`, or `android/app/src/test/`) for bug fixes, Shuangpin table changes, or protocol updates.

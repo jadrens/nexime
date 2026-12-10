@@ -73,7 +73,7 @@ sequenceDiagram
 
 ## 3. Complete TypeScript API Reference
 
-All types below are exported directly from `@nexime/sdk` ([packages/sdk/src/types.ts](../packages/sdk/src/types.ts)).
+All types below are exported directly from `@nexime/sdk` ([package/sdk/src/types.ts](../package/sdk/src/types.ts)).
 
 ### 3.1 `NeximePlugin` & `definePlugin`
 

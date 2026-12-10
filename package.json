@@ -5,15 +5,16 @@
   "description": "Nexime — Extensible Async Rime-like Input Engine, Rich Wayland Overlay & Local Qwen3 Pinyin Monorepo",
   "license": "GPL-3.0-or-later",
   "workspaces": [
-    "packages/*"
+    "core/runtime",
+    "package/sdk"
   ],
   "scripts": {
-    "dev": "bun run packages/core/src/main.ts",
-    "start": "bun run packages/core/src/main.ts",
+    "dev": "bun run core/runtime/src/main.ts",
+    "start": "bun run core/runtime/src/main.ts",
     "build:ui": "bun run --cwd desktop/panel-ui build",
-    "build:dicts": "bun run scripts/dicts/build_dicts.ts",
-    "typecheck": "bun build --target=bun --no-bundle packages/sdk/src/index.ts >/dev/null && bun build --target=bun --no-bundle packages/core/src/main.ts >/dev/null && bun build --target=bun --no-bundle scripts/dicts/build_dicts.ts >/dev/null && bun build --target=bun --no-bundle desktop/linux/nexime-cli.ts >/dev/null",
-    "test": "bun test packages/core",
+    "build:dicts": "bun run package/dicts/build_dicts.ts",
+    "typecheck": "bun build --target=bun --no-bundle package/sdk/src/index.ts >/dev/null && bun build --target=bun --no-bundle core/runtime/src/main.ts >/dev/null && bun build --target=bun --no-bundle package/dicts/build_dicts.ts >/dev/null && bun build --target=bun --no-bundle desktop/linux/nexime-cli.ts >/dev/null",
+    "test": "bun test core/runtime",
     "cli": "bun run desktop/linux/nexime-cli.ts",
     "doctor": "bun run desktop/linux/nexime-cli.ts doctor"
   }
