@@ -127,6 +127,17 @@ internal fun NeximeInputMethodService.applyFocusedSyllableOrdering(
     spans: List<SyllableSpan>,
     focusedRawEnd: Int = focusedSyllableRawEnd
 ): List<RichCandidate> {
+    if (isT9Active) {
+        return rankT9Suggestions(cands) { typed -> orderFocusedTypedCandidates(typed, spans, focusedRawEnd) }
+    }
+    return orderFocusedTypedCandidates(cands, spans, focusedRawEnd)
+}
+
+private fun orderFocusedTypedCandidates(
+    cands: List<RichCandidate>,
+    spans: List<SyllableSpan>,
+    focusedRawEnd: Int
+): List<RichCandidate> {
     val focusedOrder = if (focusedRawEnd > 0 && spans.size > 1) {
         val targetSpanCount = spans.count { it.rawEnd <= focusedRawEnd }.coerceAtLeast(1)
         val (focused, rest) = cands.partition { it.prefixSyllableCount(spans.size) == targetSpanCount }
