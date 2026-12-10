@@ -1,5 +1,8 @@
 package dev.nexime.ime
 
+import android.inputmethodservice.InputMethodService
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -30,6 +33,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,6 +41,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.math.abs
@@ -694,6 +699,87 @@ class LatexAndTwoRowModeTest {
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
         assertEquals(listOf(NeximeOverlayPanel.QUICK_SCHEMAS), callbacks.overlayChanges)
+    }
+
+    @Test
+    fun quickSchemesDismissAndReselectPreserveInlineShuangpinDraft() {
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        try {
+            service.assetInitJob?.cancel()
+            val editor = EditText(ApplicationProvider.getApplicationContext())
+            val connection = checkNotNull(editor.onCreateInputConnection(EditorInfo()))
+            InputMethodService::class.java.getDeclaredField("mStartedInputConnection").apply {
+                isAccessible = true
+                set(service, connection)
+            }
+            val draft = "nihk"
+            val expanded = ShuangpinDecoder.expandInputBySchema(draft, "microsoft")
+            val preedit = expanded.inlinePreedit
+            val candidates = listOf(RichCandidate(id = "nihao", text = "你好"))
+            service.schemaId = "microsoft"
+            service.inputLanguage = NeximeInputLanguage.CHINESE
+            service.rawInput = draft
+            service.currentExpanded = expanded
+            service.candidates = candidates
+            connection.setComposingText(preedit, 1)
+            service.hadInlineComposingInEditor = true
+            service.editorComposingSpanActive = true
+            val callbacks = service.keyboardCallbacks
+
+            fun assertDraft() {
+                assertEquals("ni hk", preedit)
+                assertEquals(preedit, editor.text.toString())
+                assertEquals(draft, service.rawInput)
+                assertEquals(expanded, service.currentExpanded)
+                assertEquals(candidates, service.candidates)
+            }
+
+            composeRule.setContent {
+                if (service.overlayPanel == NeximeOverlayPanel.QUICK_SCHEMAS) {
+                    NeximeQuickSchemasPanel(
+                        state = baseState().copy(schema = ShuangpinDecoder.getSchema(service.schemaId)),
+                        bodyHeight = 230.dp,
+                        callbacks = callbacks
+                    )
+                } else {
+                    NeximeGlobeKey(callbacks = callbacks)
+                }
+            }
+            val globe = service.getString(R.string.cd_key_globe)
+            fun openQuickSchemes() {
+                composeRule.onAllNodesWithContentDescription(globe).onFirst()
+                    .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+                composeRule.runOnIdle {
+                    assertEquals(NeximeOverlayPanel.QUICK_SCHEMAS, service.overlayPanel)
+                    assertDraft()
+                }
+            }
+
+            for (dismiss in listOf<() -> Unit>(
+                { composeRule.onNodeWithContentDescription(service.getString(R.string.cd_close)).performClick() },
+                { composeRule.onNodeWithText("微软双拼").performClick() },
+                { composeRule.onNodeWithText("中").performClick() }
+            )) {
+                openQuickSchemes()
+                dismiss()
+                composeRule.runOnIdle {
+                    assertEquals(NeximeOverlayPanel.NONE, service.overlayPanel)
+                    assertDraft()
+                }
+            }
+
+            openQuickSchemes()
+            composeRule.onNodeWithText("小鹤双拼").performClick()
+            composeRule.runOnIdle {
+                assertEquals("xiaohe", service.schemaId)
+                assertEquals(NeximeOverlayPanel.NONE, service.overlayPanel)
+                assertEquals("", service.rawInput)
+                assertEquals(draft, editor.text.toString())
+            }
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test
