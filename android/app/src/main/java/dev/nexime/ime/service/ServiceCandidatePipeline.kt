@@ -242,7 +242,12 @@ internal fun NeximeInputMethodService.runT9TranslationPipeline() {
             }
             withContext(Dispatchers.Main.immediate) {
                 if (composeGenCounter.get() != gen) return@withContext
-                candidates = applyFocusedSyllableOrdering(finalCands, t9Expanded.spans).take(maxT9Results)
+                candidates = prefixCandidateRanking.rank(
+                    applyFocusedSyllableOrdering(finalCands, t9Expanded.spans),
+                    rawSnapshot, "t9", gen,
+                    enabled = lockedOptsSnapshot.isEmpty() && lockedSylsSnapshot.isEmpty() &&
+                        !expandAllFirstSylChars && candidateLengthFilter == 0 && focusedSyllableRawEnd == 0
+                ).take(maxT9Results)
                 highlightedIndex = 0
                 publishedComposeGen = gen
                 publishedExpanded = t9Expanded
@@ -1161,7 +1166,12 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                     publishedCands
                 }
                 if (composeGenCounter.get() != gen) return@withContext
-                candidates = applyFocusedSyllableOrdering(readyCandidates, expanded.spans)
+                candidates = prefixCandidateRanking.rank(
+                    applyFocusedSyllableOrdering(readyCandidates, expanded.spans),
+                    rawSnapshot, effectiveSchemaId, gen,
+                    enabled = expanded.auxFilter == null && !singleCharSnapshot &&
+                        candidateLengthFilter == 0 && focusedSyllableRawEnd == 0
+                )
                 highlightedIndex = 0
                 publishedComposeGen = gen
                 publishedExpanded = expanded

@@ -9,6 +9,14 @@ import org.junit.Test
 import java.io.File
 
 class ShuangpinDecoderTest {
+    @Test
+    fun quanpinKeepsAnUnfinishedSyllableTogetherAtTheEndOfComposition() {
+        val expanded = ShuangpinDecoder.expandInputBySchema("jintia", "quanpin")
+        assertEquals(listOf(SyllableSpan("jin", 0, 3), SyllableSpan("tia", 3, 6)), expanded.spans)
+        assertEquals(listOf("jin", "tian"), ShuangpinDecoder.expandInputBySchema("jintian", "quanpin").syllables)
+        assertEquals(listOf("b", "e"), ShuangpinDecoder.expandInputBySchema("b'e", "quanpin").syllables)
+        assertNull(ShuangpinDecoder.fullySegmentedQuanpin("be"))
+    }
 
     private fun locateGoldenVectorsFile(): File {
         val candidates = listOf(

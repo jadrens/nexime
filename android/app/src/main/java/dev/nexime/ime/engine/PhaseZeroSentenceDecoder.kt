@@ -68,15 +68,19 @@ fun AndroidPhaseZeroLexicon.querySync(
     userSpanLookup: ((String, Int) -> List<Pair<String, Long>>)? = null,
     singleCharPriority: Boolean = false,
     fuzzyConfig: FuzzyPinyinConfig = FuzzyPinyinConfig.DEFAULT,
-    focusedPrefixSpan: Int = 0
+    focusedPrefixSpan: Int = 0,
+    quanpinCompletion: Boolean = true
 ): List<RichCandidate> {
     queryRimeToolsOrNull(rawInput)?.let { return it }
     if (expanded.syllables.isEmpty() || limit <= 0) return emptyList()
 
-    val isShuangpin = ShuangpinDecoder.getSchema(schemaId).type == SchemaType.SHUANGPIN
+    val schemaType = ShuangpinDecoder.getSchema(schemaId).type
+    val isShuangpin = schemaType == SchemaType.SHUANGPIN
     val totalSyls = expanded.syllables.size
     val lastSyl = expanded.syllables.last()
     val hasTrailingInitial = totalSyls >= 2 && lastSyl in AndroidPhaseZeroLexicon.INCOMPLETE_INITIALS
+    val hasQuanpinCompletion = quanpinCompletion && schemaType == SchemaType.QUANPIN && !rawInput.endsWith('\'') &&
+        ShuangpinDecoder.syllableCompletions(lastSyl).isNotEmpty()
     val fullKey = expanded.cleanPinyin
     val expectedFullSylStr = expanded.syllables.joinToString(" ")
     val aux = expanded.auxFilter?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -111,7 +115,8 @@ fun AndroidPhaseZeroLexicon.querySync(
             aux = aux,
             topK = if (totalSyls > 14) 1 else if (aux.isNotEmpty()) 12 else 6,
             userSpanLookup = userSpanLookup,
-            fuzzyConfig = if (sqlite != null && fuzzyActive) fuzzyConfig else FuzzyPinyinConfig.DISABLED
+            fuzzyConfig = if (sqlite != null && fuzzyActive) fuzzyConfig else FuzzyPinyinConfig.DISABLED,
+            hasIncompleteQuanpinTail = hasQuanpinCompletion && lastSyl !in ShuangpinDecoder.validSyllables
         )
         var dagEmitted = 0
         for (path in composed) {
@@ -285,15 +290,16 @@ fun AndroidPhaseZeroLexicon.querySync(
                 if (emittedExactRank >= exactEmitCap) break
             }
 
-            // 2b. Odd-keystroke trailing consonant initial expansion (`bzj -> 北京`, `yiz -> 一组/椅子`)
-            if (hasTrailingInitial && !isAllInitialsJianpin) {
+            // 2b. Complete a trailing initial or Quanpin syllable prefix (`bzj`, `beiji` -> 北京)
+            if (totalSyls >= 2 && (hasTrailingInitial || hasQuanpinCompletion) && !isAllInitialsJianpin) {
                 val trailLimit = min(limit, 32)
-                val trailRows = queryBaseWordsTrailingInitial(
+                val trailRows = queryBaseWordsWithTrailingPrefix(
                     sqlite = sqlite,
                     prefixSyllables = expanded.syllables.dropLast(1),
                     lastSyl = lastSyl,
                     schemaId = schemaId,
-                    limit = trailLimit
+                    limit = trailLimit,
+                    requireLongerTail = !hasTrailingInitial
                 )
                 var trailRank = 0
                 for ((word, weight, _) in trailRows) {
@@ -308,8 +314,9 @@ fun AndroidPhaseZeroLexicon.querySync(
                         RichCandidate(
                             id = "bw_trail_${trailRank}_$word",
                             text = word,
-                            score = (if (aux.isNotEmpty()) 232.0 else 185.0) + wBonus - trailDecay,
-                            source = "lexicon_exact",
+                            score = (if (aux.isNotEmpty()) 232.0 else if (hasTrailingInitial) 185.0 else 182.0) +
+                                wBonus - trailDecay,
+                            source = if (hasTrailingInitial) "lexicon_exact" else "lexicon_completion",
                             consumedSyllables = totalSyls
                         )
                     )
@@ -433,7 +440,13 @@ fun AndroidPhaseZeroLexicon.querySync(
 
     // 5. Single-character dictionary (`single_chars.json` + SQLite `char_pinyin`) + `[` / `` ` `` aux filtering
     val firstSyl = expanded.syllables.first()
-    val charPool = lookupSingleCharPool(firstSyl)
+    val charPool = if (totalSyls == 1 && hasQuanpinCompletion &&
+        firstSyl !in ShuangpinDecoder.validSyllables && firstSyl !in AndroidPhaseZeroLexicon.INCOMPLETE_INITIALS
+    ) {
+        lookupCompletionChars(firstSyl)
+    } else {
+        lookupSingleCharPool(firstSyl)
+    }
     if (charPool.isNotEmpty()) {
         var charCount = 0
         val maxChars = when {
@@ -822,12 +835,19 @@ private fun AndroidPhaseZeroLexicon.queryBaseWordsRaw(sqlite: SQLiteDatabase, py
     return rows
 }
 
-private fun AndroidPhaseZeroLexicon.queryBaseWordsTrailingInitial(
+private fun AndroidPhaseZeroLexicon.lookupCompletionChars(prefix: String): List<SingleCharEntry> =
+    ShuangpinDecoder.syllableCompletions(prefix)
+        .flatMap { lookupSingleCharPool(it).take(32) }
+        .sortedByDescending { it.weight }
+        .distinctBy { it.ch }
+
+private fun AndroidPhaseZeroLexicon.queryBaseWordsWithTrailingPrefix(
     sqlite: SQLiteDatabase,
     prefixSyllables: List<String>,
     lastSyl: String,
     schemaId: String,
-    limit: Int = 12
+    limit: Int,
+    requireLongerTail: Boolean = false
 ): List<AndroidPhaseZeroLexicon.WordRow> {
     if (prefixSyllables.isEmpty() || lastSyl.isEmpty() || limit <= 0) return emptyList()
     val isShuangpin = ShuangpinDecoder.getSchema(schemaId).type == SchemaType.SHUANGPIN
@@ -893,6 +913,7 @@ private fun AndroidPhaseZeroLexicon.queryBaseWordsTrailingInitial(
                     if (!prefixOk) continue
                     val tailSyl = parts.last()
                     if (!tailSyl.startsWith(lastSyl)) continue
+                    if (requireLongerTail && tailSyl == lastSyl) continue
                     if (skipRetroflexRange && tailSyl.startsWith("${lastSyl}h")) {
                         continue
                     }
@@ -1040,7 +1061,8 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
     aux: String = "",
     topK: Int = 4,
     userSpanLookup: ((String, Int) -> List<Pair<String, Long>>)? = null,
-    fuzzyConfig: FuzzyPinyinConfig = FuzzyPinyinConfig.DEFAULT
+    fuzzyConfig: FuzzyPinyinConfig = FuzzyPinyinConfig.DEFAULT,
+    hasIncompleteQuanpinTail: Boolean
 ): List<DagPath> {
     val syllables = expanded.syllables
     val spans = expanded.spans
@@ -1083,15 +1105,19 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
 
             if (span == 1) {
                 val syl = syllables[i]
-                val rawPool = lookupSingleCharPool(syl).ifEmpty { bootstrapDagCharacters[syl].orEmpty() }
-                if (rawPool.isEmpty()) continue
+                val completeTailChar = j == n && (hasIncompleteQuanpinTail ||
+                    (isShuangpin && tailIncomplete && syl in ShuangpinDecoder.validSyllables))
+                val rawPool = if (completeTailChar) lookupCompletionChars(syl).ifEmpty { lookupSingleCharPool(syl) }
+                    else lookupSingleCharPool(syl)
+                val pool = rawPool.ifEmpty { bootstrapDagCharacters[syl].orEmpty() }
+                if (pool.isEmpty()) continue
 
                 val selectedChars = if (aux.isEmpty()) {
-                    rawPool.take(if (i == 0) topK else 2)
+                    pool.take(if (i == 0) topK else 2)
                 } else {
                     val matched = ArrayList<SingleCharEntry>(topK)
                     val fallback = ArrayList<SingleCharEntry>(2)
-                    for (entry in rawPool) {
+                    for (entry in pool) {
                         val codes = entry.codesForSchema(schemaId)
                         val ok = codes.any { it.startsWith(aux) } ||
                             (aux.length >= 2 && codes.any { it.startsWith(aux.substring(0, 1)) })
@@ -1144,8 +1170,10 @@ private fun AndroidPhaseZeroLexicon.composeSentencesDag(
                 }
 
                 // Odd-initial trailing lookahead on the final span (`viyuruh -> 至于如何`), capped to span 2..3
-                if (sqlite != null && spanHits.isEmpty() && userHits.isEmpty() && j == n && tailIncomplete && span in 2..3) {
-                    spanHits = queryBaseWordsTrailingInitial(
+                if (sqlite != null && spanHits.isEmpty() && userHits.isEmpty() && j == n &&
+                    (tailIncomplete || hasIncompleteQuanpinTail) && span in 2..3
+                ) {
+                    spanHits = queryBaseWordsWithTrailingPrefix(
                         sqlite = sqlite,
                         prefixSyllables = subSyls.dropLast(1),
                         lastSyl = subSyls.last(),

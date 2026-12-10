@@ -1,42 +1,42 @@
 {
   "quanpin": {
     "keys": 74,
-    "top1Hits": 24,
-    "top5Hits": 36,
+    "top1Hits": 33,
+    "top5Hits": 51,
     "transitions": 66,
-    "changes": 62,
-    "p95Ms": 4.908928
+    "changes": 43,
+    "p95Ms": 2.486496
   },
   "shuangpin": {
     "keys": 456,
-    "top1Hits": 288,
-    "top5Hits": 359,
+    "top1Hits": 289,
+    "top5Hits": 361,
     "transitions": 420,
-    "changes": 301,
-    "p95Ms": 2.701427
+    "changes": 300,
+    "p95Ms": 2.226205
   },
   "t9": {
     "keys": 74,
     "top1Hits": 16,
-    "top5Hits": 22,
+    "top5Hits": 24,
     "transitions": 66,
-    "changes": 61,
-    "p95Ms": 2.555158
+    "changes": 60,
+    "p95Ms": 3.016849
   },
   "typos": {
     "keys": 40,
-    "top1Hits": 14,
-    "top5Hits": 17,
+    "top1Hits": 16,
+    "top5Hits": 20,
     "transitions": 34,
-    "changes": 32,
-    "p95Ms": 0.932086
+    "changes": 28,
+    "p95Ms": 0.711749
   },
   "incomplete": {
     "keys": 30,
-    "top1Hits": 10,
-    "top5Hits": 16,
+    "top1Hits": 13,
+    "top5Hits": 18,
     "transitions": 22,
-    "changes": 20,
-    "p95Ms": 1.151881
+    "changes": 15,
+    "p95Ms": 0.786553
   }
 }
