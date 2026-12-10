@@ -9,22 +9,22 @@ option(NEXIME_ENABLE_KLEIDIAI "Enable ARM64 KleidiAI Q4_K_M / IQ4_XS microkernel
 option(NEXIME_ENABLE_VULKAN "Enable Vulkan mobile GPU backend (Adreno / Mali / Xclipse)" OFF)
 
 # -----------------------------------------------------------------------------
-# 1. Locate shared Desktop C++ engine sources (`nexime/daemon/src/`)
+# 1. Locate shared Desktop C++ engine sources (`nexime/core/native/`)
 #    From `android/app/src/main/cpp`, repo root is `../../../../..`
 #    (also checks `../../../..` if invoked from an alternate layout).
 # -----------------------------------------------------------------------------
 get_filename_component(NEXIME_CANDIDATE_5 "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
 get_filename_component(NEXIME_CANDIDATE_4 "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
 
-if(EXISTS "${NEXIME_CANDIDATE_5}/daemon/src/llama_engine.hpp")
+if(EXISTS "${NEXIME_CANDIDATE_5}/core/native/llama_engine.hpp")
     set(NEXIME_REPO_ROOT "${NEXIME_CANDIDATE_5}")
-elseif(EXISTS "${NEXIME_CANDIDATE_4}/daemon/src/llama_engine.hpp")
+elseif(EXISTS "${NEXIME_CANDIDATE_4}/core/native/llama_engine.hpp")
     set(NEXIME_REPO_ROOT "${NEXIME_CANDIDATE_4}")
 else()
-    message(FATAL_ERROR "Cannot locate shared daemon/src/llama_engine.hpp from ${CMAKE_CURRENT_SOURCE_DIR}")
+    message(FATAL_ERROR "Cannot locate shared core/native/llama_engine.hpp from ${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
-set(NEXIME_DAEMON_SRC_DIR "${NEXIME_REPO_ROOT}/daemon/src")
+set(NEXIME_DAEMON_SRC_DIR "${NEXIME_REPO_ROOT}/core/native")
 message(STATUS "[nexime_jni] Shared daemon C++ sources: ${NEXIME_DAEMON_SRC_DIR}")
 
 # -----------------------------------------------------------------------------

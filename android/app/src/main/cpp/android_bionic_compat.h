@@ -1,7 +1,7 @@
 #pragma once
 
 // Zero-intrusion compatibility header pre-included when compiling shared
-// Desktop Linux `daemon/src/*.cpp` under Android NDK Bionic libc.
+// Desktop Linux `core/native/*.cpp` under Android NDK Bionic libc.
 #if defined(__ANDROID__)
 #include <stddef.h>
 #include <malloc.h>

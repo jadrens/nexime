@@ -23,7 +23,7 @@ download_source() {
 
 mkdir -p "$work/source"
 tar -C "$root" --exclude=node_modules --exclude=panel-ui/dist --exclude=build \
-  -cf - package.json bun.lock LICENSE packages panel-ui fcitx5-bridge wayland-overlay daemon scripts packaging/common |
+  -cf - package.json bun.lock LICENSE packages panel-ui fcitx5-bridge wayland-overlay daemon core/native scripts packaging/common |
   tar -C "$work/source" -xf -
 
 layer_dep=layer-shell-qt

@@ -47,7 +47,7 @@ SPECIAL_TOKENS: list[str] = [
     SCHEME_TOKENS["chiboard"],
 ]
 
-# Canonical Mandarin syllables aligned 100% with packages/core/src/schemas.ts & daemon/src/pinyin_segment.cpp
+# Canonical Mandarin syllables aligned 100% with packages/core/src/schemas.ts & core/native/pinyin_segment.cpp
 BASE_SYLLABLES: tuple[str, ...] = (
     "a", "ai", "an", "ang", "ao",
     "ba", "bai", "ban", "bang", "bao", "bei", "ben", "beng", "bi", "bian", "biao", "bie", "bin", "bing", "bo", "bu",
@@ -473,7 +473,7 @@ def get_pinyin_vocab() -> tuple[set[str], list[str], list[str]]:
 
 
 def segment_pinyin(raw_str: str, syllable_set: set[str] | None = None) -> list[str]:
-    """Exact Python mirror of `segment_pinyin` in daemon/src/pinyin_segment.cpp."""
+    """Exact Python mirror of `segment_pinyin` in core/native/pinyin_segment.cpp."""
     if syllable_set is None:
         syllable_set, _, _ = get_pinyin_vocab()
 

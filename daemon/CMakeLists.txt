@@ -20,13 +20,15 @@ find_package(Threads REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(nlohmann_json REQUIRED)
 
+set(NEXIME_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../core/native")
+
 add_library(qwen_pinyin_core STATIC
-    src/pinyin_segment.cpp
-    src/lexicon_db.cpp
-    src/lexicon_db_fuzzy.cpp
+    "${NEXIME_NATIVE_DIR}/pinyin_segment.cpp"
+    "${NEXIME_NATIVE_DIR}/lexicon_db.cpp"
+    "${NEXIME_NATIVE_DIR}/lexicon_db_fuzzy.cpp"
 )
 target_include_directories(qwen_pinyin_core PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    "${NEXIME_NATIVE_DIR}"
 )
 if(TARGET SQLite3::SQLite3)
     set(NEXIME_SQLITE_TARGET SQLite3::SQLite3)
@@ -41,8 +43,8 @@ target_link_libraries(qwen_pinyin_core PUBLIC
 
 if(NEXIME_DAEMON_BUILD_ENGINE)
     add_executable(qwen-pinyin-daemon
-        src/llama_engine.cpp
-        src/llama_engine_decode.cpp
+        "${NEXIME_NATIVE_DIR}/llama_engine.cpp"
+        "${NEXIME_NATIVE_DIR}/llama_engine_decode.cpp"
         src/main.cpp
     )
     target_include_directories(qwen-pinyin-daemon PRIVATE
@@ -91,7 +93,7 @@ endif()
 
 enable_testing()
 add_executable(test_daemon_units
-    src/test_units.cpp
+    "${NEXIME_NATIVE_DIR}/test_units.cpp"
 )
 target_link_libraries(test_daemon_units PRIVATE
     qwen_pinyin_core
