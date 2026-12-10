@@ -252,8 +252,18 @@ export class NeximePipeline {
     return rs;
   }
 
-  handleReset(ic: string, reason?: string): { type: "ack"; commit: string } {
+  handleReset(ic: string, reason?: string, fcitxSeq?: number): { type: "ack"; commit: string } {
+    const existing = this.sessions.peek(ic);
+    if (typeof fcitxSeq === "number" && Number.isSafeInteger(fcitxSeq) && fcitxSeq >= 0) {
+      if (existing && (fcitxSeq <= existing.fcitxResetSeq || fcitxSeq < existing.fcitxKeySeq)) {
+        return { type: "ack", commit: "" };
+      }
+    }
     const session = this.sessions.getOrCreate(ic);
+    if (typeof fcitxSeq === "number" && Number.isSafeInteger(fcitxSeq) && fcitxSeq >= 0) {
+      session.fcitxResetSeq = fcitxSeq;
+      session.seq = Math.max(session.seq, fcitxSeq);
+    }
     session.pendingShiftSym = 0;
     session.shiftPressAt = 0;
     let commit = "";
@@ -296,6 +306,11 @@ export class NeximePipeline {
     event: KeyInputEvent & { forceClassicUI?: boolean; source?: string }
   ): KeyReplyPayload {
     const ic = typeof event.ic === "string" && event.ic ? event.ic : "default";
+    const existing = this.sessions.peek(ic);
+    if (event.source === "fcitx5" && existing &&
+        typeof event.seq === "number" && event.seq <= existing.fcitxResetSeq) {
+      return this.buildKeyReply(existing, true);
+    }
     const prevActiveIc = this.sessions.activeIc;
     if (prevActiveIc && prevActiveIc !== ic) {
       const prevSession = this.sessions.peek(prevActiveIc);
@@ -316,6 +331,9 @@ export class NeximePipeline {
     }
     if (typeof event.seq === "number" && Number.isFinite(event.seq) && event.seq >= 0) {
       session.seq = Math.max(session.seq, Math.trunc(event.seq));
+      if (event.source === "fcitx5") {
+        session.fcitxKeySeq = Math.max(session.fcitxKeySeq, Math.trunc(event.seq));
+      }
     }
     if (typeof event.forceClassicUI === "boolean") {
       session.forceClassicUI = event.forceClassicUI;

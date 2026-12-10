@@ -104,6 +104,7 @@ public:
     std::string sub_mode_ = "中";
     bool active_ = false;
     bool composing_ = false;
+    bool key_reply_lost_ = false;
     uint64_t last_seq_ = 0;
     uint64_t req_seq_ = 0;
 
@@ -179,8 +180,10 @@ private:
     void applyKeyReply(InputContext *ic, NeximeState *state,
                        const nlohmann::json &reply);
 
-    std::optional<nlohmann::json> sendCommand(const nlohmann::json &req);
-    std::optional<nlohmann::json> exchangeCommand(const nlohmann::json &req);
+    std::optional<nlohmann::json> sendCommand(const nlohmann::json &req,
+                                             bool *sent = nullptr);
+    std::optional<nlohmann::json> exchangeCommand(const nlohmann::json &req,
+                                                 bool *sent = nullptr);
     bool seedConfigFromCore();
     nlohmann::json coreSettings() const;
     void eventStreamLoop();

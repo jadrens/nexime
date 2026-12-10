@@ -65,6 +65,7 @@ class MockNeximeDaemon:
         self.event_clients: list[socket.socket] = []
         self.subscribed_event = threading.Event()
         self.next_reply_override: dict | None = None
+        self.next_key_delay = 0.0
 
     def start(self) -> None:
         if self.sock_path.exists():
@@ -172,6 +173,11 @@ class MockNeximeDaemon:
                         self.cmd_requests.append(msg)
                         override = self.next_reply_override
                         self.next_reply_override = None
+                        delay = self.next_key_delay if mtype == "key_event" else 0
+                        if mtype == "key_event":
+                            self.next_key_delay = 0
+                    if delay:
+                        time.sleep(delay)
                     reply = override if override is not None else self._default_reply(msg)
                     conn.sendall((json.dumps(reply, ensure_ascii=False) + "\n").encode("utf-8"))
                 if is_event_sub:
@@ -342,8 +348,9 @@ def verify_headless_e2e() -> None:
         print("  [config] Migrated legacy-only config before startup sync; status toggle persisted")
 
         # 1. Keystroke 'x' with useOverlay=True -> Overlay suppression check
+        daemon.next_key_delay = 0.12
         st1 = send_op({"op": "key", "key": "x"})
-        assert st1["filtered"] is True
+        assert st1["filtered"] is True, "Delayed first pinyin key leaked to the application"
         assert st1["clientPreedit"] == "x"
         if st1["hasCustomCallback"] is not None:
             assert st1["hasCustomCallback"] is True, "CustomInputPanelCallback must be set when useOverlay=True"
@@ -491,6 +498,7 @@ def verify_headless_e2e() -> None:
             "type": "reset",
             "ic": ic_uuid,
             "reason": "focus_out",
+            "seq": daemon.cmd_requests[-1]["seq"],
         }
         assert st6["commits"] == ["香风智乃", "保登心爱", "残余编码"]
         st6_sw = send_op({"op": "deactivate", "event": "switch_im"})
@@ -498,11 +506,40 @@ def verify_headless_e2e() -> None:
             "type": "reset",
             "ic": ic_uuid,
             "reason": "switch_im",
+            "seq": daemon.cmd_requests[-1]["seq"],
         }
         assert st6_sw["commits"] == ["香风智乃", "保登心爱", "残余编码", "残余编码"]
         print("  [Lifecycle] deactivate -> reset(reason=focus_out & switch_im) + commit OK")
 
-        # 7. Daemon restart auto-reconnect + offline clean fallback
+        # 7. Ordered typing and recovery across the reply deadline.
+        start = len(daemon.cmd_requests)
+        for letter, delay in (("n", 0.09), ("i", 0.16), ("h", 0.075)):
+            daemon.next_key_delay = delay
+            reply = send_op({"op": "key", "key": letter})
+            assert reply["filtered"] and reply["clientPreedit"] == letter
+        ordered = daemon.cmd_requests[start:]
+        assert [r["key"] for r in ordered] == ["n", "i", "h"]
+        assert [r["seq"] for r in ordered] == list(range(ordered[0]["seq"], ordered[0]["seq"] + 3))
+        daemon.next_key_delay = 0.45
+        delayed = send_op({"op": "key", "key": "semicolon"})
+        assert delayed["filtered"] and delayed["clientPreedit"] == "h"
+        failed_req = daemon.cmd_requests[-1]
+        assert failed_req["key"] == "semicolon"
+        stale = {"type": "state_update", "ic": ic_uuid, "seq": failed_req["seq"], "preedit": "STALE"}
+        daemon.push_event(stale)
+        assert send_op({"op": "pump", "ms": 170})["clientPreedit"] == "h"
+        recovered = send_op({"op": "key", "key": "k"})
+        assert recovered["filtered"] and recovered["clientPreedit"] == "k"
+        reset_req, next_req = daemon.cmd_requests[-2:]
+        assert (reset_req["type"], reset_req["reason"], reset_req["seq"]) == ("reset", "reset", failed_req["seq"])
+        assert next_req["seq"] == failed_req["seq"] + 1
+        assert sum(r.get("key") == "semicolon" for r in daemon.cmd_requests[start:]) == 1
+        daemon.push_event(stale)
+        assert send_op({"op": "pump", "ms": 80})["clientPreedit"] == "k"
+        print("  [Latency] 75–160 ms keys stayed ordered; expired key stayed filtered and stale preedit was rejected")
+        _ = send_op({"op": "reset"})
+
+        # 8. Daemon restart auto-reconnect + offline clean fallback
         daemon.stop()
         t0 = time.monotonic()
         st_off = send_op({"op": "key", "key": "a"})

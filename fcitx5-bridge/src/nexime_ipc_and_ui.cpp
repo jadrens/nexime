@@ -29,6 +29,7 @@ namespace {
 
 constexpr size_t kMaxFrameBytes = 1u << 20;
 constexpr int kCmdTotalTimeoutMs = 60;
+constexpr int kKeyReplyTimeoutMs = 300;
 
 int hexVal(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -442,16 +443,18 @@ void NeximeEngine::applyKeyReply(InputContext *ic, NeximeState *state,
 }
 
 std::optional<nlohmann::json>
-NeximeEngine::sendCommand(const nlohmann::json &req) {
+NeximeEngine::sendCommand(const nlohmann::json &req, bool *sent) {
     if (!seedConfigFromCore() && req.value("type", "") == "fcitx_settings") {
         return std::nullopt;
     }
-    return exchangeCommand(req);
+    return exchangeCommand(req, sent);
 }
 
 std::optional<nlohmann::json>
-NeximeEngine::exchangeCommand(const nlohmann::json &req) {
+NeximeEngine::exchangeCommand(const nlohmann::json &req, bool *sent) {
     std::lock_guard<std::mutex> lk(cmd_mu_);
+    const int replyTimeout = req.value("type", "") == "key_event"
+                                 ? kKeyReplyTimeoutMs : kCmdTotalTimeoutMs;
     const std::string sockPath = cmd_target_sock_path_;
     if (sockPath.empty()) {
         return std::nullopt;
@@ -465,7 +468,7 @@ NeximeEngine::exchangeCommand(const nlohmann::json &req) {
 
     for (int attempt = 0; attempt < 2; ++attempt) {
         if (cmd_fd_ < 0) {
-            cmd_fd_ = connectUnixSocket(sockPath, 30, kCmdTotalTimeoutMs);
+            cmd_fd_ = connectUnixSocket(sockPath, 30, replyTimeout);
             if (cmd_fd_ < 0) {
                 return std::nullopt;
             }
@@ -491,10 +494,11 @@ NeximeEngine::exchangeCommand(const nlohmann::json &req) {
             }
             continue;
         }
+        if (sent) *sent = true;
 
         const auto deadline =
             std::chrono::steady_clock::now() +
-            std::chrono::milliseconds(kCmdTotalTimeoutMs);
+            std::chrono::milliseconds(replyTimeout);
         char buf[4096];
         bool readOk = true;
         std::string line;
@@ -509,13 +513,11 @@ NeximeEngine::exchangeCommand(const nlohmann::json &req) {
                 break;
             }
             if (cmd_rx_buf_.size() > kMaxFrameBytes) {
-                timedOut = true;
                 readOk = false;
                 break;
             }
             const auto nowTp = std::chrono::steady_clock::now();
             if (nowTp >= deadline) {
-                timedOut = true;
                 readOk = false;
                 break;
             }
@@ -531,7 +533,6 @@ NeximeEngine::exchangeCommand(const nlohmann::json &req) {
             pfd.events = POLLIN;
             int prc = poll(&pfd, 1, remMs);
             if (prc == 0) {
-                timedOut = true;
                 readOk = false;
                 break;
             }
@@ -558,7 +559,6 @@ NeximeEngine::exchangeCommand(const nlohmann::json &req) {
             }
             cmd_rx_buf_.append(buf, static_cast<size_t>(n));
             if (cmd_rx_buf_.size() > kMaxFrameBytes) {
-                timedOut = true;
                 readOk = false;
                 break;
             }
@@ -568,10 +568,8 @@ NeximeEngine::exchangeCommand(const nlohmann::json &req) {
             close(cmd_fd_);
             cmd_fd_ = -1;
             cmd_rx_buf_.clear();
-            if (timedOut) {
-                return std::nullopt;
-            }
-            continue;
+            // The core may already have applied the command. Never replay it.
+            return std::nullopt;
         }
 
         auto parsed = nlohmann::json::parse(line, nullptr, false);
@@ -623,19 +621,23 @@ void NeximeEngine::deactivate(const InputMethodEntry &,
     }
 
     const char *reason =
+        (state && state->key_reply_lost_) ? "reset" :
         (event.type() == EventType::InputContextSwitchInputMethod)
             ? "switch_im"
             : "focus_out";
 
-    auto replyOpt = sendCommand(nlohmann::json{
+    nlohmann::json req{
         {"type", "reset"},
         {"ic", uuidHex},
         {"reason", reason},
-    });
+    };
+    if (state) req["seq"] = state->req_seq_;
+    auto replyOpt = sendCommand(req);
 
     clearPanelUI(ic);
 
-    if (replyOpt.has_value()) {
+    if (replyOpt && jsonStringOr(*replyOpt, "type") == "ack") {
+        if (state) state->key_reply_lost_ = false;
         const std::string commit = jsonStringOr(*replyOpt, "commit");
         if (!commit.empty()) {
             ic->commitString(commit);
@@ -660,11 +662,16 @@ void NeximeEngine::reset(const InputMethodEntry &, InputContextEvent &event) {
         state->req_seq_ = state->last_seq_;
     }
 
-    (void)sendCommand(nlohmann::json{
+    nlohmann::json req{
         {"type", "reset"},
         {"ic", uuidHex},
         {"reason", "reset"},
-    });
+    };
+    if (state) req["seq"] = state->req_seq_;
+    auto reply = sendCommand(req);
+    if (state && reply && jsonStringOr(*reply, "type") == "ack") {
+        state->key_reply_lost_ = false;
+    }
 
     clearPanelUI(ic);
 }
@@ -674,7 +681,7 @@ void NeximeEngine::selectCandidate(InputContext *ic, int globalIdx, const std::s
         return;
     }
     auto *state = ic->propertyFor(&factory_);
-    if (!state) {
+    if (!state || state->key_reply_lost_) {
         return;
     }
     state->active_ = true;
@@ -703,6 +710,22 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
     }
     state->active_ = true;
     trackIC(ic, state);
+
+    if (state->key_reply_lost_) {
+        // An unacknowledged key may have changed the core's composition.
+        // Fence it before sending another key, without committing raw input.
+        auto resetReply = sendCommand({
+            {"type", "reset"}, {"ic", state->uuid_hex_},
+            {"reason", "reset"}, {"seq", state->req_seq_},
+        });
+        if (!resetReply || jsonStringOr(*resetReply, "type") != "ack") {
+            event.filterAndAccept();
+            return;
+        }
+        state->key_reply_lost_ = false;
+        state->composing_ = false;
+        clearPanelUI(ic);
+    }
 
     const std::string frontend(ic->frontend());
     const bool relativeRect =
@@ -762,14 +785,18 @@ void NeximeEngine::keyEvent(const InputMethodEntry &, KeyEvent &event) {
         {"cursor", std::move(cursorJson)},
     };
 
-    auto replyOpt = sendCommand(req);
-    if (!replyOpt.has_value()) {
-        if (state->composing_) {
-            state->composing_ = false;
-            clearPanelUI(ic);
+    bool sent = false;
+    auto replyOpt = sendCommand(req, &sent);
+    if (!replyOpt || jsonStringOr(*replyOpt, "type") != "key_reply" ||
+        extractSeq(*replyOpt).value_or(0) < seq) {
+        if (sent || state->composing_) {
+            state->key_reply_lost_ = true;
+            state->last_seq_ = seq;
+            event.filterAndAccept();
+        } else {
+            trackPassthroughKey(state, event);
         }
         state->has_cached_bottom_y_ = false;
-        trackPassthroughKey(state, event);
         return;
     }
 
@@ -946,7 +973,7 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
                     return;
                 }
                 auto *state = ic->propertyFor(&factory_);
-                if (!isIcActiveForNexime(ic, state)) {
+                if (!isIcActiveForNexime(ic, state) || state->key_reply_lost_) {
                     return;
                 }
                 if (auto seq = extractSeq(msg)) {
@@ -973,7 +1000,7 @@ void NeximeEngine::handleAsyncEventLine(const std::string &line) {
                     return;
                 }
                 auto *state = ic->propertyFor(&factory_);
-                if (!isIcActiveForNexime(ic, state)) {
+                if (!isIcActiveForNexime(ic, state) || state->key_reply_lost_) {
                     return;
                 }
                 const std::string text = jsonStringOr(msg, "text");

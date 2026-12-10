@@ -325,7 +325,8 @@ export class NeximeServer {
       if (type === "reset") {
         const ack = this.pipeline.handleReset(
           String(msg.ic || "default"),
-          msg.reason ? String(msg.reason) : undefined
+          msg.reason ? String(msg.reason) : undefined,
+          typeof msg.seq === "number" ? msg.seq : undefined
         );
         this.safeWriteUnix(sock, ack);
         return;
