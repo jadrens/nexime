@@ -39,11 +39,11 @@ render_unit() {
 SYSTEMD_USER_DIR="${CONFIG_HOME}/systemd/user"
 mkdir -p "$SYSTEMD_USER_DIR"
 
-render_unit "${BASE}/scripts/nexime-core.service.in" "${SYSTEMD_USER_DIR}/nexime-core.service"
-render_unit "${BASE}/scripts/nexime-overlay.service.in" "${SYSTEMD_USER_DIR}/nexime-overlay.service"
+render_unit "${BASE}/desktop/linux/systemd/nexime-core.service.in" "${SYSTEMD_USER_DIR}/nexime-core.service"
+render_unit "${BASE}/desktop/linux/systemd/nexime-overlay.service.in" "${SYSTEMD_USER_DIR}/nexime-overlay.service"
 
 if [ -x "$DAEMON_BIN" ]; then
-  render_unit "${BASE}/scripts/qwen-pinyin-daemon.service.in" "${SYSTEMD_USER_DIR}/qwen-pinyin-daemon.service"
+  render_unit "${BASE}/desktop/linux/systemd/qwen-pinyin-daemon.service.in" "${SYSTEMD_USER_DIR}/qwen-pinyin-daemon.service"
 fi
 
 systemctl --user daemon-reload
