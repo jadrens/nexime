@@ -1,5 +1,5 @@
 <div align="center">
-  <!-- Logo placeholder: <img src="assets/logo.svg" alt="NexIME (千韵) Logo" width="108" height="108" /> -->
+  <img src="docs/assets/nexime-icon.svg" alt="千韵折行鹤图标" width="108" height="108" />
 
   <h1>NexIME（<code>千韵</code>）</h1>
 
