@@ -30,6 +30,60 @@ jobs:
       - name: Run Core Tests
         run: bun test packages/core
 
+  android-replay:
+    name: Android Keystroke Replay
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platforms;android-37.0 build-tools;36.0.0 ndk;29.0.14206865
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test Android keystroke regression
+        working-directory: android
+        run: |
+          sudo loginctl enable-linger "$USER"
+          uid=$(id -u)
+          sudo systemctl start "user@$uid.service"
+          export XDG_RUNTIME_DIR="/run/user/$uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          cpus=$(nproc)
+          systemd-run --user --scope -p "CPUQuota=$((cpus * 80))%" -p MemoryHigh=75% -p MemoryMax=80% \
+            ./gradlew --no-daemon --max-workers="$((cpus * 8 / 10))" \
+            testDebugUnitTest --tests dev.nexime.ime.PhaseZeroSentenceReplayTest
+
+      - name: Show replay metrics
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          report = pathlib.Path("android/app/build/test-results/testDebugUnitTest/TEST-dev.nexime.ime.PhaseZeroSentenceReplayTest.xml")
+          if report.is_file():
+              suite = ET.parse(report).getroot()
+              for line in (suite.findtext("system-out") or "").splitlines():
+                  if line.startswith("PHASE0 "):
+                      print(line)
+              for failure in suite.findall(".//failure"):
+                  print(failure.get("message"))
+          PY
+
+      - name: Upload replay test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-keystroke-replay
+          path: android/app/build/test-results/testDebugUnitTest/TEST-dev.nexime.ime.PhaseZeroSentenceReplayTest.xml
+
   cmake-native:
     name: Native C++ CMake Build & Unit Tests
     runs-on: ubuntu-24.04
