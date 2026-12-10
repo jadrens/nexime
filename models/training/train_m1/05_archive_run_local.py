@@ -105,10 +105,10 @@ def main() -> None:
             shutil.copy2(item, dst_l)
 
     # Snapshot training scripts
-    scripts_src = repo_root / "scripts" / "training" / "train_m1"
+    scripts_src = repo_root / "models" / "training" / "train_m1"
     if scripts_src.is_dir():
         shutil.copytree(scripts_src, archive_dir / "scripts_snapshot", dirs_exist_ok=True)
-    v3_utils = repo_root / "scripts" / "training" / "train_v3" / "pinyin_v3_utils.py"
+    v3_utils = repo_root / "models" / "training" / "train_v3" / "pinyin_v3_utils.py"
     if v3_utils.is_file():
         shutil.copy2(v3_utils, archive_dir / "scripts_snapshot" / "pinyin_v3_utils.py")
 
