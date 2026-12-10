@@ -313,7 +313,7 @@ def _resolve_lexicon_path(cli_path: str | None) -> str:
             return p
     raise FileNotFoundError(
         f"domain_lexicon_v4.tsv.gz not found. Checked: {candidates}. "
-        "Run `python3 scripts/train_v2/build_domain_lexicon_v4.py` first."
+        "Run `python3 scripts/training/train_v2/build_domain_lexicon_v4.py` first."
     )
 
 

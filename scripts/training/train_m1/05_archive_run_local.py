@@ -69,7 +69,7 @@ def main() -> None:
     ap.add_argument("--variant_id", required=True)
     ap.add_argument("--series", default="M1", help="Model series subdir under models/ (default: M1)")
     ap.add_argument("--staging_dir", required=True, help="Directory holding downloaded GGUFs, logs, manifests, eval_report")
-    ap.add_argument("--repo_root", default=str(Path(__file__).resolve().parents[2]))
+    ap.add_argument("--repo_root", default=str(Path(__file__).resolve().parents[3]))
     ap.add_argument("--corpora_dir", default="")
     ap.add_argument("--eval_dir", default="")
     ap.add_argument("--gpu_name", default="unknown")
@@ -105,10 +105,10 @@ def main() -> None:
             shutil.copy2(item, dst_l)
 
     # Snapshot training scripts
-    scripts_src = repo_root / "scripts" / "train_m1"
+    scripts_src = repo_root / "scripts" / "training" / "train_m1"
     if scripts_src.is_dir():
         shutil.copytree(scripts_src, archive_dir / "scripts_snapshot", dirs_exist_ok=True)
-    v3_utils = repo_root / "scripts" / "train_v3" / "pinyin_v3_utils.py"
+    v3_utils = repo_root / "scripts" / "training" / "train_v3" / "pinyin_v3_utils.py"
     if v3_utils.is_file():
         shutil.copy2(v3_utils, archive_dir / "scripts_snapshot" / "pinyin_v3_utils.py")
 

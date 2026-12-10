@@ -18,7 +18,7 @@ Strict Privacy & Quality Rules:
    - Both whole-sentence utterances (for Chiboard whole-sentence mode) and natural clause pairs (for 4-scheme & Chiboard).
 
 Example Usage:
-  python3 scripts/train_v3/00_extract_tg_corpus.py \\
+  python3 scripts/training/train_v3/00_extract_tg_corpus.py \\
     --db-path ./public_archive.sqlite3 \\
     --allowlist-file ./allowed_public_chats.txt \\
     --denylist-file ./excluded_chats.txt \\

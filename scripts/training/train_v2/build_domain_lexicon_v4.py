@@ -7,7 +7,7 @@ Harvests, validates, and deduplicates `(word, pinyin, domain, priority)` entries
      - Composite compounds (`composite.dict.yaml`, weight>=3, 3-10 chars, top 250k)
      - Culinary (`food.dict.yaml`, top 50k), Gaming (`game.dict.yaml`, top 60k), Luna (`luna.dict.yaml`)
      - Supplemental `luna_pinyin.*.dict.yaml` & `tencent_core.dict.yaml` (29.6k Tencent modern words)
-  2. Open-source community dictionaries cached in `scripts/train_v2/open_dicts_cache/`:
+  2. Open-source community dictionaries cached in `scripts/training/train_v2/open_dicts_cache/`:
      - `felixonmars/fcitx5-pinyin-zhwiki` (`zhwiki-*.dict.yaml`, `zhwiktionary-*.dict.yaml`, `web-slang-*.dict.yaml`)
      - `outloudvi/mw2fcitx` (`moegirl.dict.yaml`)
      - `thunlp/THUOCL` (all 11 domain lexicons: medical, IT, caijing, law, chengyu, diming, lishimingren, animal, food, car, poem)
@@ -27,11 +27,11 @@ pinyin using:
     5) Fallback to `rime_base_words.sqlite` `char_pinyin` table if `pypinyin` is absent
 
 Usage:
-    uv run --with pypinyin --with pypinyin-dict python3 scripts/train_v2/build_domain_lexicon_v4.py
-    python3 scripts/train_v2/build_domain_lexicon_v4.py \
+    uv run --with pypinyin --with pypinyin-dict python3 scripts/training/train_v2/build_domain_lexicon_v4.py
+    python3 scripts/training/train_v2/build_domain_lexicon_v4.py \
         --rime_dir ~/.local/share/fcitx5/rime \
-        --open_cache_dir scripts/train_v2/open_dicts_cache \
-        --out scripts/train_v2/domain_lexicon_v4.tsv.gz
+        --open_cache_dir scripts/training/train_v2/open_dicts_cache \
+        --out scripts/training/train_v2/domain_lexicon_v4.tsv.gz
 """
 
 from __future__ import annotations
