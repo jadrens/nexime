@@ -140,16 +140,8 @@ internal fun NeximeInputMethodService.drainPendingInputQueue(completedGen: Long)
             val ev = pendingInputQueue.removeFirst()
             when (ev) {
                 PendingInputEvent.CommitSpace -> handleSpaceKey()
-                is PendingInputEvent.SelectCandidate -> selectCandidateAt(ev.index, ev.expectedText)
-                is PendingInputEvent.SelectAsyncCandidate -> {
-                    val match = asyncCandidates.getOrNull(ev.index)
-                        ?.takeIf { ev.expectedText == null || it.text == ev.expectedText }
-                        ?: ev.expectedText?.let { exp -> asyncCandidates.firstOrNull { it.text == exp } }
-                        ?: ev.candidateSnapshot
-                    if (match != null) {
-                        commitCandidate(match)
-                    }
-                }
+                is PendingInputEvent.SelectCandidate -> selectCandidateAt(ev.index)
+                is PendingInputEvent.TapCandidate -> commitTappedCandidate(ev)
                 is PendingInputEvent.FlushPunctuation -> flushComposeAndCommitPunctuation(ev.punct)
                 is PendingInputEvent.WubiPushCommitAndAppend -> executeWubiPushCommitAndAppend(ev.nextChar)
                 is PendingInputEvent.GlideFlushAndDecode -> handleGlideFinished(ev.points)

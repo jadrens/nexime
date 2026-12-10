@@ -477,7 +477,7 @@ interface NeximeKeyboardCallbacks {
     fun onToggleEnglishInputMode() {}
     fun onToggleTwoRowCandidateMode() {}
     fun onToggleChineseScript() {}
-    fun onAsyncCandidateClick(index: Int) {}
+    fun onAsyncCandidateClick(index: Int, candidate: RichCandidate) {}
     fun onCommitLatexSnippet(beforeCursor: String, afterCursor: String, snippetId: String = "") {}
     fun onCommitLatexLiteral(text: String) {
         onCommitSymbolText(text)

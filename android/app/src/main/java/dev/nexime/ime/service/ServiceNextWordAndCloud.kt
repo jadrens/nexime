@@ -122,6 +122,22 @@ internal fun NeximeInputMethodService.updateAsyncCandidatesForSource(
     )
 }
 
+internal fun NeximeInputMethodService.publishComposingAsyncCandidates(
+    gen: Long,
+    rawSnapshot: String,
+    incoming: List<RichCandidate>,
+    isLlm: Boolean
+) {
+    val publish: (List<RichCandidate>?, Int?) -> Unit = { result, _ ->
+        if (composeGenCounter.get() == gen && twoRowCandidateMode) {
+            updateAsyncCandidatesForSource(result ?: incoming, isLlm)
+        }
+    }
+    if (!interceptCandidateResultForTest(CandidateStage.ASYNC_ROW, rawSnapshot, publish)) {
+        publish(null, null)
+    }
+}
+
 internal fun NeximeInputMethodService.applyFocusedSyllableOrdering(
     cands: List<RichCandidate>,
     spans: List<SyllableSpan>,
@@ -609,6 +625,60 @@ internal fun NeximeInputMethodService.scheduleCloudPinyinIfEligible(
             ShuangpinDecoder.getSchema(schemaId).type == SchemaType.SHUANGPIN
     ) ?: return
     if (!canUseCloudSuggestions()) return
+    val publishCloud: (List<RichCandidate>) -> Unit = publish@{ filtered ->
+        if (filtered.isEmpty()) return@publish
+        if (composeGenCounter.get() != gen ||
+            publishedComposeGen != gen ||
+            awaitingCommitGen != 0L ||
+            rawInput.isEmpty() ||
+            !canUseCloudSuggestions()
+        ) {
+            return@publish
+        }
+        if (twoRowCandidateMode) {
+            if (highlightedIndex == 0) {
+                candidates = preemptHotwordOnPrimary(candidates, filtered)
+            }
+            publishComposingAsyncCandidates(gen, rawSnapshot, filtered, isLlm = false)
+            return@publish
+        }
+        val current = preemptHotwordOnPrimary(candidates, filtered)
+        val existingTexts = HashSet<String>(current.size + filtered.size)
+        current.forEach { existingTexts.add(it.text) }
+        val uniqueCloud = filtered.filter { existingTexts.add(it.text) }
+        if (uniqueCloud.isEmpty() && current === candidates) return@publish
+
+        val oldTop = candidates.firstOrNull()
+        val promoted = current.firstOrNull()?.text != oldTop?.text
+        val insertIdx = when {
+            !promoted && (oldTop == null || oldTop.source == "raw_fallback") -> 0
+            promoted && (oldTop == null || oldTop.source == "raw_fallback") ->
+                1.coerceAtMost(current.size)
+            else -> current.size.coerceAtMost(3)
+        }
+
+        val prevHighlightedText = current.getOrNull(highlightedIndex)?.text
+        val merged = ArrayList<RichCandidate>(current.size + uniqueCloud.size)
+        merged.addAll(current.subList(0, insertIdx))
+        merged.addAll(uniqueCloud)
+        merged.addAll(current.subList(insertIdx, current.size))
+
+        val orderedMerged = applyFocusedSyllableOrdering(merged, expanded.spans)
+        val nextHighlight = if (highlightedIndex == 0) {
+            0
+        } else if (prevHighlightedText != null) {
+            orderedMerged.indexOfFirst { it.text == prevHighlightedText }.takeIf { it >= 0 }
+                ?: highlightedIndex.coerceIn(0, orderedMerged.lastIndex)
+        } else {
+            highlightedIndex.coerceIn(0, orderedMerged.lastIndex)
+        }
+        candidates = orderedMerged
+        highlightedIndex = nextHighlight
+    }
+    if (interceptCandidateResultForTest(CandidateStage.CLOUD_PINYIN, rawSnapshot) { result, _ ->
+            publishCloud(result.orEmpty())
+        }
+    ) return
     cloudSuggestionEngine.prefetchHotBoards(mainScope, applicationContext, cloudWifiOnly)
     val cleanPinyin = plan.cleanPinyin
     val expectedSyllables = plan.syllables
@@ -667,53 +737,7 @@ internal fun NeximeInputMethodService.scheduleCloudPinyinIfEligible(
             }
             if (filtered.isEmpty()) return@launch
             withContext(Dispatchers.Main.immediate) {
-                if (composeGenCounter.get() != gen ||
-                    publishedComposeGen != gen ||
-                    awaitingCommitGen != 0L ||
-                    rawInput.isEmpty() ||
-                    !canUseCloudSuggestions()
-                ) {
-                    return@withContext
-                }
-                if (twoRowCandidateMode) {
-                    if (highlightedIndex == 0) {
-                        candidates = preemptHotwordOnPrimary(candidates, filtered)
-                    }
-                    updateAsyncCandidatesForSource(filtered, isLlm = false)
-                    return@withContext
-                }
-                val current = preemptHotwordOnPrimary(candidates, filtered)
-                val existingTexts = HashSet<String>(current.size + filtered.size)
-                current.forEach { existingTexts.add(it.text) }
-                val uniqueCloud = filtered.filter { existingTexts.add(it.text) }
-                if (uniqueCloud.isEmpty() && current === candidates) return@withContext
-
-                val oldTop = candidates.firstOrNull()
-                val promoted = current.firstOrNull()?.text != oldTop?.text
-                val insertIdx = when {
-                    !promoted && (oldTop == null || oldTop.source == "raw_fallback") -> 0
-                    promoted && (oldTop == null || oldTop.source == "raw_fallback") ->
-                        1.coerceAtMost(current.size)
-                    else -> current.size.coerceAtMost(3)
-                }
-
-                val prevHighlightedText = current.getOrNull(highlightedIndex)?.text
-                val merged = ArrayList<RichCandidate>(current.size + uniqueCloud.size)
-                merged.addAll(current.subList(0, insertIdx))
-                merged.addAll(uniqueCloud)
-                merged.addAll(current.subList(insertIdx, current.size))
-
-                val orderedMerged = applyFocusedSyllableOrdering(merged, expanded.spans)
-                val nextHighlight = if (highlightedIndex == 0) {
-                    0
-                } else if (prevHighlightedText != null) {
-                    orderedMerged.indexOfFirst { it.text == prevHighlightedText }.takeIf { it >= 0 }
-                        ?: highlightedIndex.coerceIn(0, orderedMerged.lastIndex)
-                } else {
-                    highlightedIndex.coerceIn(0, orderedMerged.lastIndex)
-                }
-                candidates = orderedMerged
-                highlightedIndex = nextHighlight
+                publishCloud(filtered)
             }
         } finally {
             if (twoRowSnapshot && composeGenCounter.get() == gen) {

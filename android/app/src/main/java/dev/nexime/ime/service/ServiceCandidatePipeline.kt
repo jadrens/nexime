@@ -83,6 +83,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -1143,8 +1145,20 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
             }
 
             withContext(Dispatchers.Main.immediate) {
+                val readyCandidates = if (BuildConfig.DEBUG && candidateRaceHook != null) {
+                    suspendCoroutine { continuation ->
+                        if (!interceptCandidateResultForTest(CandidateStage.LOCAL, rawSnapshot) { result, _ ->
+                                continuation.resume(result ?: publishedCands)
+                            }
+                        ) {
+                            continuation.resume(publishedCands)
+                        }
+                    }
+                } else {
+                    publishedCands
+                }
                 if (composeGenCounter.get() != gen) return@withContext
-                candidates = applyFocusedSyllableOrdering(publishedCands, expanded.spans)
+                candidates = applyFocusedSyllableOrdering(readyCandidates, expanded.spans)
                 highlightedIndex = 0
                 publishedComposeGen = gen
                 publishedExpanded = expanded
@@ -1169,15 +1183,9 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                     expanded.auxFilter == null &&
                     expanded.syllables.isNotEmpty() &&
                     schema.type != SchemaType.WUBI
-                val scheduledNeural = if (llmEligible) {
-                    bridgeRef?.schedulePrediction(
-                        composeGeneration = gen,
-                        surroundingCtx = ctxSnapshot,
-                        expanded = expanded,
-                        schema = schema,
-                        typoTolerant = typoTolSnapshot
-                    ) { resultGen, neuralCandidates, latencyMs ->
-                        if (composeGenCounter.get() != resultGen) return@schedulePrediction
+                val publishNeural: (Long, List<RichCandidate>, Int?) -> Unit =
+                    publish@{ resultGen, neuralCandidates, latencyMs ->
+                        if (composeGenCounter.get() != resultGen) return@publish
                         lastNeuralLatencyMs = latencyMs
                         if (twoRowCandidateMode) {
                             llmLoadingTimeoutJob?.cancel()
@@ -1187,10 +1195,10 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                                 applyContextualBoosts(neuralCandidates, ctxBoosts),
                                 userDictRef
                             )
-                            updateAsyncCandidatesForSource(filteredNeural, isLlm = true)
+                            publishComposingAsyncCandidates(resultGen, rawSnapshot, filteredNeural, isLlm = true)
                             publishedComposeGen = resultGen
                             publishedExpanded = expanded
-                            return@schedulePrediction
+                            return@publish
                         }
                         val boostedNeural = applyContextualBoosts(neuralCandidates, ctxBoosts)
                         val mergedNeural = filterBlockedCandidates(
@@ -1226,10 +1234,17 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                         candidates = applyFocusedSyllableOrdering(rawMergedNeural, expanded.spans)
                         publishedComposeGen = resultGen
                         publishedExpanded = expanded
-                    } == true
-                } else {
-                    false
-                }
+                    }
+                val scheduledNeural = interceptCandidateResultForTest(CandidateStage.QWEN, rawSnapshot) { result, latency ->
+                    publishNeural(gen, result.orEmpty(), latency)
+                } || (llmEligible && bridgeRef?.schedulePrediction(
+                    composeGeneration = gen,
+                    surroundingCtx = ctxSnapshot,
+                    expanded = expanded,
+                    schema = schema,
+                    typoTolerant = typoTolSnapshot,
+                    onResult = publishNeural
+                ) == true)
                 if (scheduledNeural && twoRowCandidateMode) {
                     asyncLlmLoading = true
                     llmLoadingTimeoutJob?.cancel()

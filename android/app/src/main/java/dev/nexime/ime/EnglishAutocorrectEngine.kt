@@ -749,6 +749,7 @@ class EnglishAutocorrectIndex private constructor(
                     weight = e.value.second
                 )
             }
+            bestByLower.clear()
 
             val exactRankByLower = HashMap<String, Int>(entries.size * 4 / 3 + 16)
             val highFreqPrefixes = HashSet<String>(min(entries.size, HIGH_FREQ_PREFIX_RANK_LIMIT) * 4)
@@ -825,12 +826,18 @@ class EnglishAutocorrectIndex private constructor(
             }
 
             val deletes1 = HashMap<String, IntArray>(deleteLists.size * 4 / 3 + 16)
-            for ((k, list) in deleteLists) {
+            val deleteIterator = deleteLists.entries.iterator()
+            while (deleteIterator.hasNext()) {
+                val (k, list) = deleteIterator.next()
+                deleteIterator.remove()
                 deletes1[k] = IntArray(list.size) { i -> list[i] }
             }
 
             val skeletonBuckets = HashMap<String, IntArray>(skelLists.size * 4 / 3 + 16)
-            for ((k, list) in skelLists) {
+            val skeletonIterator = skelLists.entries.iterator()
+            while (skeletonIterator.hasNext()) {
+                val (k, list) = skeletonIterator.next()
+                skeletonIterator.remove()
                 skeletonBuckets[k] = IntArray(list.size) { i -> list[i] }
             }
 

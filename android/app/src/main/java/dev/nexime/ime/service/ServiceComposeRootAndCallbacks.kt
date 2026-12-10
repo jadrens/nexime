@@ -705,28 +705,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onCandidateTap(index: Int, candidate: RichCandidate) {
         forgetConfirmWord = null
         forgetConfirmCandidate = null
-        if (rawInput.isNotEmpty()) {
-            if (armCommitBarrierAndEnqueue(PendingInputEvent.SelectCandidate(index, candidate.text))) {
-                return
-            }
-            if (publishedComposeGen != composeGenCounter.get()) {
-                return
-            }
-            val currentMatch = candidates.getOrNull(index)
-                ?.takeIf { it.text == candidate.text && it.source == candidate.source }
-                ?: candidates.firstOrNull { it.text == candidate.text && it.source == candidate.source }
-                ?: candidates.firstOrNull { it.text == candidate.text }
-                ?: asyncCandidates.firstOrNull { it.text == candidate.text && it.source == candidate.source }
-            if (currentMatch == null) {
-                return
-            }
-            commitCandidate(currentMatch)
-            return
-        }
-        if (enqueueBehindCommitBarrier(PendingInputEvent.SelectCandidate(index, candidate.text))) {
-            return
-        }
-        commitCandidate(candidate)
+        handleCandidateTap(candidate, isAsync = false)
     }
 
     override fun onCandidateLongPress(index: Int, candidate: RichCandidate) {
@@ -1117,7 +1096,8 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     }
 
     override fun onToggleTwoRowCandidateMode() = handleCallbackOnToggleTwoRowCandidateMode()
-    override fun onAsyncCandidateClick(index: Int) = handleCallbackOnAsyncCandidateClick(index)
+    override fun onAsyncCandidateClick(index: Int, candidate: RichCandidate) =
+        handleCallbackOnAsyncCandidateClick(candidate)
     override fun onDismissLatexReturnChip() = handleCallbackOnDismissLatexReturnChip()
     override fun onLatexCategoryChanged(category: LatexCategory) = handleCallbackOnLatexCategoryChanged(category)
     override fun onLatexMathQwertyChanged(showQwerty: Boolean) = handleCallbackOnLatexMathQwertyChanged(showQwerty)

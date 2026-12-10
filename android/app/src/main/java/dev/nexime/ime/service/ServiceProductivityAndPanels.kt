@@ -690,24 +690,11 @@ internal fun NeximeInputMethodService.handleCallbackOnToggleTwoRowCandidateMode(
     }
 }
 
-internal fun NeximeInputMethodService.handleCallbackOnAsyncCandidateClick(index: Int) {
-    val cand = asyncCandidates.getOrNull(index) ?: return
+internal fun NeximeInputMethodService.handleCallbackOnAsyncCandidateClick(candidate: RichCandidate) {
     forgetConfirmWord = null
     forgetConfirmCandidate = null
     clearUndoChip()
-    if (
-        rawInput.isNotEmpty() &&
-        armCommitBarrierAndEnqueue(PendingInputEvent.SelectAsyncCandidate(index, cand.text, cand))
-    ) {
-        return
-    }
-    if (
-        rawInput.isEmpty() &&
-        enqueueBehindCommitBarrier(PendingInputEvent.SelectAsyncCandidate(index, cand.text, cand))
-    ) {
-        return
-    }
-    commitCandidate(cand)
+    handleCandidateTap(candidate, isAsync = true)
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnDismissLatexReturnChip() {

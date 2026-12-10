@@ -597,7 +597,7 @@ private fun NeximeCandidatePrimaryRow(
                                 .combinedClickable(
                                     onClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                                        callbacks.onAsyncCandidateClick(idx)
+                                        callbacks.onAsyncCandidateClick(idx, cand)
                                     },
                                     onLongClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.LONG_PRESS)
@@ -944,7 +944,7 @@ private fun NeximeAsyncCandidateRow(
                             .combinedClickable(
                                 onClick = {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                                    callbacks.onAsyncCandidateClick(idx)
+                                    callbacks.onAsyncCandidateClick(idx, cand)
                                 },
                                 onLongClick = {
                                     callbacks.onKeyHaptic(KeyHapticKind.LONG_PRESS)

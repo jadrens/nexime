@@ -124,6 +124,7 @@ class NeximeInputMethodService :
     SavedStateRegistryOwner {
 
     companion object {
+        internal var activeInstanceForTest: NeximeInputMethodService? = null
         const val PREFS_NAME = "nexime_ime_prefs"
         internal const val DEFAULT_INLINE_COMPOSING = true
         internal const val DEFAULT_BOTTOM_PADDING_DP = 28
@@ -304,11 +305,11 @@ class NeximeInputMethodService :
 
     internal sealed interface PendingInputEvent {
         data object CommitSpace : PendingInputEvent
-        data class SelectCandidate(val index: Int, val expectedText: String? = null) : PendingInputEvent
-        data class SelectAsyncCandidate(
-            val index: Int,
-            val expectedText: String? = null,
-            val candidateSnapshot: RichCandidate? = null
+        data class SelectCandidate(val index: Int) : PendingInputEvent
+        data class TapCandidate(
+            val candidate: RichCandidate,
+            val generation: Long,
+            val isAsync: Boolean
         ) : PendingInputEvent
         data class FlushPunctuation(val punct: String) : PendingInputEvent
         data class WubiPushCommitAndAppend(val nextChar: Char) : PendingInputEvent
@@ -672,9 +673,24 @@ class NeximeInputMethodService :
 
     internal val keyboardCallbacks: NeximeKeyboardCallbacks = createKeyboardCallbacks()
 
+    internal enum class CandidateStage { LOCAL, CLOUD_PINYIN, QWEN, ASYNC_ROW }
+
+    internal fun interface CandidateRaceHook {
+        fun intercept(stage: CandidateStage, rawInput: String, deliver: (List<RichCandidate>?, Int?) -> Unit): Boolean
+    }
+
+    internal var candidateRaceHook: CandidateRaceHook? = null
+
+    internal fun interceptCandidateResultForTest(
+        stage: CandidateStage,
+        rawInput: String,
+        deliver: (List<RichCandidate>?, Int?) -> Unit
+    ): Boolean = BuildConfig.DEBUG && candidateRaceHook?.intercept(stage, rawInput, deliver) == true
+
     override fun onCreate() {
         super.onCreate()
         performServiceOnCreate()
+        if (BuildConfig.DEBUG) activeInstanceForTest = this
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -1054,6 +1070,7 @@ class NeximeInputMethodService :
     }
 
     override fun onDestroy() {
+        if (BuildConfig.DEBUG && activeInstanceForTest === this) activeInstanceForTest = null
         unregisterUserUnlockedReceiver()
         MediaPermissionActivity.clearPendingCallback()
         if (::prefs.isInitialized) {
