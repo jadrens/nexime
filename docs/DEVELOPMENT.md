@@ -130,6 +130,28 @@ ANDROID_HOME="$HOME/Android/Sdk" ./gradlew :app:assembleDebug --no-daemon --max-
 ANDROID_HOME="$HOME/Android/Sdk" ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=12
 ```
 
+#### Android Phase 0 逐键回放
+
+CI 的 **Android Keystroke Replay** 使用 Robolectric、随 APK 提交的 SQLite / 单字 / 自定义短语词库和少量手写样例，覆盖全拼、微软双拼、九键、全拼错键和不完整拼音（含简拼）。只测本地同步词库、纠错和候选排序，不加载个人词库或模型，也不发起云端请求。
+
+- **逐键 Top-1 / Top-5**：每次击键后，比较候选与该键组对应的目标汉字前缀；例如 `ni hao → 你好` 中，`n`、`ni` 对应「你」，`nih` 起对应「你好」。键组间的空格是标注，不作为击键。
+- **首候选跳变率**：每条样例内相邻两键首候选文本不同（含有候选与无候选切换）的比例，不跨样例统计。
+- **p95 延迟**：预热后同步解码、查词和排序的逐键耗时，取 nearest-rank 第 95 百分位；不含词库加载、日志或 UI。
+
+每组 Top-1 / Top-5 下降或跳变率上升超过 **5 个百分点**均失败；p95 超过 **基线的 3 倍与基线 + 50 ms 两者中的较大值**也失败，以容纳 CI 主机波动。CI 输出汇总并上传含逐键结果的测试报告。
+
+修改样例或确认引擎变化后，可在 `android/` 重新生成基线，审核 JSON 差异，再不带该环境变量运行测试：
+
+```bash
+cpus=$(nproc)
+NEXIME_REPLAY_BASELINE_OUT="$PWD/app/src/test/resources/phase-zero-replay-baseline.json" \
+  systemd-run --user --scope -p "CPUQuota=$((cpus * 80))%" -p MemoryHigh=75% -p MemoryMax=80% \
+  ./gradlew --no-daemon --max-workers="$((cpus * 8 / 10))" --rerun-tasks \
+  testDebugUnitTest --tests dev.nexime.ime.PhaseZeroSentenceReplayTest
+```
+
+参考 [CyIME 的逐键计时回放](https://github.com/Cyletix/CyIME/blob/608b73fd/tools/ime_lab/t9_replay.py)，本测试独立实现。
+
 ### 4.4 C++ 推理守护进程 (`daemon`)
 
 ```bash

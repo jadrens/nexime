@@ -1,0 +1,42 @@
+{
+  "quanpin": {
+    "keys": 74,
+    "top1Hits": 24,
+    "top5Hits": 36,
+    "transitions": 66,
+    "changes": 62,
+    "p95Ms": 4.908928
+  },
+  "shuangpin": {
+    "keys": 456,
+    "top1Hits": 288,
+    "top5Hits": 359,
+    "transitions": 420,
+    "changes": 301,
+    "p95Ms": 2.701427
+  },
+  "t9": {
+    "keys": 74,
+    "top1Hits": 16,
+    "top5Hits": 22,
+    "transitions": 66,
+    "changes": 61,
+    "p95Ms": 2.555158
+  },
+  "typos": {
+    "keys": 40,
+    "top1Hits": 14,
+    "top5Hits": 17,
+    "transitions": 34,
+    "changes": 32,
+    "p95Ms": 0.932086
+  },
+  "incomplete": {
+    "keys": 30,
+    "top1Hits": 10,
+    "top5Hits": 16,
+    "transitions": 22,
+    "changes": 20,
+    "p95Ms": 1.151881
+  }
+}
