@@ -24,7 +24,7 @@ from common_clean import CJK_RE, SECRET_OR_PII_RE, SPAM_PHRASE_RE, sha256_file
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--corpus_dir", default=str(Path(__file__).resolve().parents[2] / "corpus"))
+    ap.add_argument("--corpus_dir", default=str(Path(__file__).resolve().parents[3] / "corpus"))
     ap.add_argument("--rclone_root", default="")
     ap.add_argument("--audit_samples", type=int, default=500)
     ap.add_argument("--seed", type=int, default=20261209)

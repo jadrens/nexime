@@ -180,7 +180,7 @@ def ingest_lccc_woz(raw_dir: Path, out_path: Path, rclone_dst: str) -> dict[str,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Ingest `corpus/hf_raw/` datasets into v4/M1 corpus packs.")
-    ap.add_argument("--corpus_dir", default=str(Path(__file__).resolve().parents[2] / "corpus"))
+    ap.add_argument("--corpus_dir", default=str(Path(__file__).resolve().parents[3] / "corpus"))
     ap.add_argument("--rclone_dst", default="")
     args = ap.parse_args()
 

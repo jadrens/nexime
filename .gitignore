@@ -44,7 +44,7 @@ models/
 *.parquet
 scripts/**/tg_corpus*
 scripts/**/calib_*.txt
-scripts/train_v2/open_dicts_cache/
+scripts/training/train_v2/open_dicts_cache/
 
 # Android / Gradle
 .gradle/
