@@ -118,8 +118,8 @@
 
     <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
     <string name="kb_tool_latex">LaTeX公式</string>
-    <string name="kb_tool_en_mode_word">英文·词汇</string>
-    <string name="kb_tool_en_mode_letter">英文·字母</string>
+    <string name="service_english_word_mode">英文词汇模式</string>
+    <string name="service_english_letter_mode">英文字母模式</string>
     <string name="cd_latex_close">返回键盘</string>
     <string name="cd_en_mode_toggle">切换英文词汇与字母模式</string>
     <string name="cd_two_row_toggle">切换双行异步候选模式</string>

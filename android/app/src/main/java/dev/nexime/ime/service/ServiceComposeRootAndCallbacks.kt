@@ -212,6 +212,7 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 state = uiState,
                 callbacks = keyboardCallbacks,
                 inlineAutofillViews = inlineAutofillViews,
+                englishModeFeedback = englishModeFeedback,
                 rmsLevelProvider = {
                     if (isVoiceControllerInitialized) voiceController.liveRmsState.floatValue else 0f
                 }

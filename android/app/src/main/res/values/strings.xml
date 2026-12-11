@@ -118,8 +118,8 @@
 
     <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
     <string name="kb_tool_latex">LaTeX</string>
-    <string name="kb_tool_en_mode_word">EN·Word</string>
-    <string name="kb_tool_en_mode_letter">EN·Raw</string>
+    <string name="service_english_word_mode">English word mode</string>
+    <string name="service_english_letter_mode">English letter mode</string>
     <string name="cd_latex_close">Back to keyboard</string>
     <string name="cd_en_mode_toggle">Toggle English word/letter mode</string>
     <string name="cd_two_row_toggle">Toggle two-row async candidates</string>

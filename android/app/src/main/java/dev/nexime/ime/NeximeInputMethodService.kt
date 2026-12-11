@@ -509,6 +509,8 @@ class NeximeInputMethodService :
     internal var highlightedIndex by mutableIntStateOf(0)
     internal var lastNeuralLatencyMs by mutableStateOf<Int?>(null)
     internal var englishLetterMode by mutableStateOf(false)
+    internal var englishModeFeedback by mutableStateOf<String?>(null)
+    internal var englishModeFeedbackJob: Job? = null
     internal var twoRowCandidateMode by mutableStateOf(true)
     internal var asyncCandidates by mutableStateOf<List<RichCandidate>>(emptyList())
     internal var latestAsyncCloudCandidates: List<RichCandidate> = emptyList()
