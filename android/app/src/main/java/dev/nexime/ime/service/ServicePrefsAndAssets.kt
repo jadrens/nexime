@@ -487,7 +487,7 @@ internal fun NeximeInputMethodService.initializeStorageBackedComponents(storageC
     userDict = AndroidUserDict(userDictFile)
     wubiAndEnglish = WubiAndEnglishEngine(sqliteFile, userDictFile)
     autocorrectAndNextWord = PhoneticAutocorrectAndNextWordEngine(sqliteFile, userDictFile)
-    quickPhraseStore = QuickPhraseStore(File(modelsDir, "quick_phrases.json")) {
+    quickPhraseStore = QuickPhraseStore(File(modelsDir, "quick_phrases.json"), { getString(it) }) {
         mainScope.launch {
             if (isQuickPhraseStoreInitialized) {
                 quickPhrases = quickPhraseStore.getAll()

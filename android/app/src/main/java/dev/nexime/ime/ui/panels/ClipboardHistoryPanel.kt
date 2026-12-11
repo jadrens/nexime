@@ -87,12 +87,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalResources
 
-private enum class ClipboardCategoryFilter(val label: String) {
-    ALL("全部"),
-    PINNED("置顶"),
-    IMAGES("图片"),
-    SMART("链接·验证码")
+private enum class ClipboardCategoryFilter(@StringRes val labelRes: Int) {
+    ALL(R.string.keyboard_all),
+    PINNED(R.string.keyboard_pinned),
+    IMAGES(R.string.keyboard_image),
+    SMART(R.string.keyboard_links_and_codes)
 }
 
 
@@ -115,6 +117,7 @@ fun NeximeClipboardPanel(
     modifier: Modifier = Modifier,
     onOpenClipboardSettings: () -> Unit = NoOpPanelSettingsCallback
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val context = LocalContext.current
     val isCompact = bodyHeight < 176.dp
@@ -210,7 +213,7 @@ fun NeximeClipboardPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "${state.clipboardItems.size}",
+                        text = state.clipboardItems.size.toString(),
                         color = colors.keyLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -219,7 +222,7 @@ fun NeximeClipboardPanel(
                 }
             } else {
                 Text(
-                    text = "隐私保护中",
+                    text = stringResource(R.string.keyboard_privacy_protection_on),
                     color = colors.keyLabel,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -297,7 +300,7 @@ fun NeximeClipboardPanel(
                             .background(colors.actionKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "粘贴"
+                                contentDescription = uiResources.getString(R.string.keyboard_paste)
                             }
                             .clickable {
                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -399,14 +402,14 @@ fun NeximeClipboardPanel(
                         )
                     }
                     Text(
-                        text = "隐私/密码模式下已暂停剪贴板历史",
+                        text = stringResource(R.string.keyboard_clipboard_history_is_paused_in_private_mode_or_password_fields),
                         color = colors.keyLabel,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "敏感场景不读取系统剪贴板，也不记录输入内容",
+                        text = stringResource(R.string.keyboard_the_clipboard_is_not_read_and_typing_is_not_recorded_in_these_contexts),
                         color = colors.keyHintLabel,
                         fontSize = 11.5.sp,
                         textAlign = TextAlign.Center
@@ -464,7 +467,8 @@ fun NeximeClipboardPanel(
             )
             tabCounts.forEach { (tab, count) ->
                 val active = selectedFilter == tab
-                val label = if (count > 0) "${tab.label} $count" else tab.label
+                val tabLabel = stringResource(tab.labelRes)
+                val label = if (count > 0) "$tabLabel $count" else tabLabel
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -515,7 +519,7 @@ fun NeximeClipboardPanel(
                     modifier = Modifier.size(12.5.dp)
                 )
                 Text(
-                    text = "收藏",
+                    text = stringResource(R.string.keyboard_favorites),
                     color = colors.keyLabel,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -545,7 +549,7 @@ fun NeximeClipboardPanel(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = if (state.hasPartialMediaPermissionOnly) "截屏·需全部允许" else "截屏",
+                        text = if (state.hasPartialMediaPermissionOnly) stringResource(R.string.keyboard_screenshots_full_access_required) else stringResource(R.string.keyboard_screenshot),
                         color = colors.candidateHighlightText,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -629,7 +633,7 @@ fun NeximeClipboardPanel(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "已选 $selectedCount 项",
+                    text = stringResource(R.string.keyboard_1_d_selected, selectedCount),
                     color = colors.keyHintLabel,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -646,7 +650,7 @@ fun NeximeClipboardPanel(
                         )
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "批量置顶"
+                            contentDescription = uiResources.getString(R.string.keyboard_pin_selected)
                         }
                         .clickable(enabled = hasSelection) {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -663,7 +667,7 @@ fun NeximeClipboardPanel(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "批量置顶",
+                        text = stringResource(R.string.keyboard_pin_selected),
                         color = if (hasSelection) colors.pillKeyContent else colors.keyHintLabel.copy(alpha = 0.5f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -680,7 +684,7 @@ fun NeximeClipboardPanel(
                         )
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "删除所选($selectedCount)"
+                            contentDescription = uiResources.getString(R.string.keyboard_delete_selected_1_d, selectedCount)
                         }
                         .clickable(enabled = hasSelection) {
                             callbacks.onKeyHaptic(KeyHapticKind.DELETE)
@@ -697,7 +701,7 @@ fun NeximeClipboardPanel(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "删除所选($selectedCount)",
+                        text = stringResource(R.string.keyboard_delete_selected_1_d, selectedCount),
                         color = if (hasSelection) colors.actionKeyContent else colors.keyHintLabel.copy(alpha = 0.5f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -741,7 +745,7 @@ fun NeximeClipboardPanel(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = if (state.clipboardItems.isEmpty()) "暂无剪贴" else "该分类暂无条目",
+                        text = if (state.clipboardItems.isEmpty()) stringResource(R.string.keyboard_clipboard_is_empty) else stringResource(R.string.keyboard_no_items_in_this_category),
                         color = colors.keyHintLabel.copy(alpha = 0.75f),
                         fontSize = 11.5.sp,
                         maxLines = 1
@@ -759,7 +763,7 @@ fun NeximeClipboardPanel(
                                     .background(colors.pillKeyBg)
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "添加固定剪贴"
+                                        contentDescription = uiResources.getString(R.string.keyboard_add_pinned_clip)
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -769,7 +773,7 @@ fun NeximeClipboardPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "+ 添加固定剪贴",
+                                    text = stringResource(R.string.keyboard_add_pinned_clip_2),
                                     color = colors.pillKeyContent,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -784,7 +788,7 @@ fun NeximeClipboardPanel(
                                     .background(colors.modifierKeyBg)
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "去设置打字新建"
+                                        contentDescription = uiResources.getString(R.string.keyboard_create_in_settings)
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -799,7 +803,7 @@ fun NeximeClipboardPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "去设置打字新建",
+                                    text = stringResource(R.string.keyboard_create_in_settings),
                                     color = colors.keyLabel,
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -932,15 +936,15 @@ private fun ClipboardGridCard(
                 } else {
                     Icon(
                         imageVector = NeximeIcons.ImagePhoto,
-                        contentDescription = clip.text.ifEmpty { "图片" },
+                        contentDescription = clip.text.ifEmpty { stringResource(R.string.keyboard_image) },
                         tint = colors.keyHintLabel,
                         modifier = Modifier.size(22.dp)
                     )
                 }
                 val badgeText = when {
-                    clip.mimeType == "image/gif" -> "GIF"
-                    clip.text.contains("截图") || clip.text.contains("截屏") -> "截图"
-                    else -> "IMG"
+                    clip.mimeType == "image/gif" -> stringResource(R.string.keyboard_gif_badge)
+                    clip.text.contains("截图") || clip.text.contains("截屏") -> stringResource(R.string.keyboard_screenshot)
+                    else -> stringResource(R.string.keyboard_image_badge)
                 }
                 Box(
                     modifier = Modifier
@@ -1001,7 +1005,7 @@ private fun ClipboardGridCard(
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = "分词",
+                                text = stringResource(R.string.keyboard_split_text),
                                 color = colors.keyHintLabel,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1034,7 +1038,7 @@ private fun ClipboardGridCard(
                                     modifier = Modifier.size(10.5.dp)
                                 )
                                 Text(
-                                    text = "展开",
+                                    text = stringResource(R.string.keyboard_expand),
                                     color = colors.keyHintLabel,
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Medium,
@@ -1125,4 +1129,3 @@ private fun ClipboardGridCard(
         }
     }
 }
-

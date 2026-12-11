@@ -14,23 +14,23 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
 
-internal enum class SpeechField(val label: String, val secret: Boolean = false, val required: Boolean = true) {
-    API_KEY("API Key / Token", true), API_SECRET("API Secret", true),
-    APP_ID("App ID"), SECRET_ID("Secret ID"), SECRET_KEY("Secret Key", true),
-    ACCOUNT_ID("Account ID"), GATEWAY("AI Gateway"), REGION("区域"),
-    MODEL("模型（可选）", required = false), LANGUAGE("语种代码（可选）", required = false)
+internal enum class SpeechField(val secret: Boolean = false, val required: Boolean = true) {
+    API_KEY(true), API_SECRET(true),
+    APP_ID, SECRET_ID, SECRET_KEY(true),
+    ACCOUNT_ID, GATEWAY, REGION,
+    MODEL(required = false), LANGUAGE(required = false)
 }
 
-internal enum class SpeechProvider(val label: String, val host: String, vararg val fields: SpeechField) {
-    IFLYTEK("科大讯飞", "iat-api.xfyun.cn", SpeechField.APP_ID, SpeechField.API_KEY, SpeechField.API_SECRET, SpeechField.LANGUAGE),
-    CLOUDFLARE("Cloudflare Workers AI", "gateway.ai.cloudflare.com", SpeechField.ACCOUNT_ID, SpeechField.GATEWAY, SpeechField.API_KEY, SpeechField.LANGUAGE),
-    TENCENT("腾讯云 ASR", "asr.cloud.tencent.com", SpeechField.APP_ID, SpeechField.SECRET_ID, SpeechField.SECRET_KEY, SpeechField.MODEL),
-    AZURE("Azure Speech", "Azure Speech", SpeechField.REGION, SpeechField.API_KEY, SpeechField.LANGUAGE),
-    CARTESIA("Cartesia", "api.cartesia.ai", SpeechField.API_KEY, SpeechField.MODEL, SpeechField.LANGUAGE),
-    GOOGLE("Google Cloud STT (V1)", "speech.googleapis.com", SpeechField.API_KEY, SpeechField.LANGUAGE),
-    DEEPGRAM("Deepgram", "api.deepgram.com", SpeechField.API_KEY, SpeechField.MODEL, SpeechField.LANGUAGE),
-    ASSEMBLY("AssemblyAI", "streaming.assemblyai.com", SpeechField.API_KEY, SpeechField.MODEL, SpeechField.LANGUAGE),
-    SPEECHMATICS("Speechmatics", "global.rt.speechmatics.com", SpeechField.API_KEY, SpeechField.LANGUAGE)
+internal enum class SpeechProvider(val host: String, vararg val fields: SpeechField) {
+    IFLYTEK("iat-api.xfyun.cn", SpeechField.APP_ID, SpeechField.API_KEY, SpeechField.API_SECRET, SpeechField.LANGUAGE),
+    CLOUDFLARE("gateway.ai.cloudflare.com", SpeechField.ACCOUNT_ID, SpeechField.GATEWAY, SpeechField.API_KEY, SpeechField.LANGUAGE),
+    TENCENT("asr.cloud.tencent.com", SpeechField.APP_ID, SpeechField.SECRET_ID, SpeechField.SECRET_KEY, SpeechField.MODEL),
+    AZURE("Azure Speech", SpeechField.REGION, SpeechField.API_KEY, SpeechField.LANGUAGE),
+    CARTESIA("api.cartesia.ai", SpeechField.API_KEY, SpeechField.MODEL, SpeechField.LANGUAGE),
+    GOOGLE("speech.googleapis.com", SpeechField.API_KEY, SpeechField.LANGUAGE),
+    DEEPGRAM("api.deepgram.com", SpeechField.API_KEY, SpeechField.MODEL, SpeechField.LANGUAGE),
+    ASSEMBLY("streaming.assemblyai.com", SpeechField.API_KEY, SpeechField.MODEL, SpeechField.LANGUAGE),
+    SPEECHMATICS("global.rt.speechmatics.com", SpeechField.API_KEY, SpeechField.LANGUAGE)
 }
 
 internal class SpeechProviderConfig(val provider: SpeechProvider, private val values: Map<SpeechField, String>) {

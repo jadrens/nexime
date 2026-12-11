@@ -1,5 +1,6 @@
 package dev.nexime.ime
 
+import androidx.annotation.StringRes
 import java.util.Locale
 
 enum class SchemaType {
@@ -16,7 +17,9 @@ data class SchemaDefinition(
     val shortName: String,
     val type: SchemaType,
     val usesSemicolon: Boolean,
-    val description: String
+    @StringRes val nameRes: Int,
+    @StringRes val shortNameRes: Int,
+    @StringRes val descriptionRes: Int
 ) {
     val shortLabel: String get() = shortName
 }
@@ -63,7 +66,9 @@ object ShuangpinDecoder {
             shortName = "微拼",
             type = SchemaType.SHUANGPIN,
             usesSemicolon = true,
-            description = "微软双拼方案（; 键为 ing，y=ü/uai，o 引导零声母，支持 [ / ` 五笔辅助码）"
+            nameRes = R.string.service_schema_microsoft_name,
+            shortNameRes = R.string.service_schema_microsoft_short,
+            descriptionRes = R.string.service_schema_microsoft_description
         ),
         "xiaohe" to SchemaDefinition(
             id = "xiaohe",
@@ -71,7 +76,9 @@ object ShuangpinDecoder {
             shortName = "小鹤",
             type = SchemaType.SHUANGPIN,
             usesSemicolon = false,
-            description = "小鹤双拼方案（双字母零声母 aa/ah/ai/an/ao/ee/ei/en/er/oo/ou）"
+            nameRes = R.string.service_schema_xiaohe_name,
+            shortNameRes = R.string.service_schema_xiaohe_short,
+            descriptionRes = R.string.service_schema_xiaohe_description
         ),
         "moqi" to SchemaDefinition(
             id = "moqi",
@@ -79,7 +86,9 @@ object ShuangpinDecoder {
             shortName = "墨奇",
             type = SchemaType.SHUANGPIN,
             usesSemicolon = false,
-            description = "墨奇音形双拼（鹤形声韵布局 + [ / ` 辅助码筛选）"
+            nameRes = R.string.service_schema_moqi_name,
+            shortNameRes = R.string.service_schema_moqi_short,
+            descriptionRes = R.string.service_schema_moqi_description
         ),
         "ziranma" to SchemaDefinition(
             id = "ziranma",
@@ -87,7 +96,9 @@ object ShuangpinDecoder {
             shortName = "自然",
             type = SchemaType.SHUANGPIN,
             usesSemicolon = false,
-            description = "经典自然码双拼方案（兼容双写与 o 引导零声母）"
+            nameRes = R.string.service_schema_ziranma_name,
+            shortNameRes = R.string.service_schema_ziranma_short,
+            descriptionRes = R.string.service_schema_ziranma_description
         ),
         "sogou" to SchemaDefinition(
             id = "sogou",
@@ -95,7 +106,9 @@ object ShuangpinDecoder {
             shortName = "搜狗",
             type = SchemaType.SHUANGPIN,
             usesSemicolon = true,
-            description = "搜狗双拼方案（; 键为 ing，y=ü/uai，o 引导零声母）"
+            nameRes = R.string.service_schema_sogou_name,
+            shortNameRes = R.string.service_schema_sogou_short,
+            descriptionRes = R.string.service_schema_sogou_description
         ),
         "quanpin" to SchemaDefinition(
             id = "quanpin",
@@ -103,7 +116,9 @@ object ShuangpinDecoder {
             shortName = "全拼",
             type = SchemaType.QUANPIN,
             usesSemicolon = false,
-            description = "标准汉语拼音输入方案（支持简拼、模糊音与邻键纠错）"
+            nameRes = R.string.service_schema_quanpin_name,
+            shortNameRes = R.string.service_schema_quanpin_short,
+            descriptionRes = R.string.service_schema_quanpin_description
         ),
         "chiboard" to SchemaDefinition(
             id = "chiboard",
@@ -111,7 +126,9 @@ object ShuangpinDecoder {
             shortName = "整句",
             type = SchemaType.QUANPIN,
             usesSemicolon = false,
-            description = "实验性全拼音2汉字整句连续流式模式（支持中英数标点混输与20%触屏错拼纠错）"
+            nameRes = R.string.service_schema_chiboard_name,
+            shortNameRes = R.string.service_schema_chiboard_short,
+            descriptionRes = R.string.service_schema_chiboard_description
         ),
         "t9" to SchemaDefinition(
             id = "t9",
@@ -119,7 +136,9 @@ object ShuangpinDecoder {
             shortName = "九",
             type = SchemaType.T9,
             usesSemicolon = false,
-            description = "九宫格 T9 拼音输入方案（左侧音节候选栏 + Viterbi 智能分词 + 词库直查）"
+            nameRes = R.string.service_schema_t9_name,
+            shortNameRes = R.string.service_schema_t9_short,
+            descriptionRes = R.string.service_schema_t9_description
         ),
         "wubi86" to SchemaDefinition(
             id = "wubi86",
@@ -127,7 +146,9 @@ object ShuangpinDecoder {
             shortName = "五笔",
             type = SchemaType.WUBI,
             usesSemicolon = false,
-            description = "王码/极点五笔86字词方案（纯本地高速查表，不唤醒大模型，支持 z 键拼音反查）"
+            nameRes = R.string.service_schema_wubi86_name,
+            shortNameRes = R.string.service_schema_wubi86_short,
+            descriptionRes = R.string.service_schema_wubi86_description
         ),
         "wubi_pinyin" to SchemaDefinition(
             id = "wubi_pinyin",
@@ -135,7 +156,9 @@ object ShuangpinDecoder {
             shortName = "五拼",
             type = SchemaType.WUBI,
             usesSemicolon = false,
-            description = "极点五笔86优先 + 全拼自动混输候选（默认不唤醒大模型）"
+            nameRes = R.string.service_schema_wubi_pinyin_name,
+            shortNameRes = R.string.service_schema_wubi_pinyin_short,
+            descriptionRes = R.string.service_schema_wubi_pinyin_description
         )
     )
 

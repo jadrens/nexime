@@ -1,5 +1,7 @@
 package dev.nexime.ime
 
+import androidx.annotation.StringRes
+
 import kotlin.math.min
 
 enum class CandidateActionType {
@@ -32,6 +34,8 @@ data class RichAttachment(
     val colorHex: String? = null
 )
 
+data class CandidateCaption(@StringRes val resourceId: Int, val args: List<Any> = emptyList())
+
 data class RichCandidate(
     val id: String,
     val text: String,
@@ -48,8 +52,18 @@ data class RichCandidate(
     val strokeCount: Int = 0,
     val searchAttested: Boolean = false,
     val boardExact: Boolean = false,
-    val acceptedMemory: Boolean = false
+    val acceptedMemory: Boolean = false,
+    val caption: CandidateCaption? = null,
+    val displayCaption: CandidateCaption? = null
 )
+
+internal fun RichCandidate.resolveComment(resolve: (Int, Array<Any>) -> String): String =
+    caption?.let { resolve(it.resourceId, it.args.toTypedArray()) } ?: comment
+
+internal fun RichCandidate.hasComment(): Boolean = caption != null || comment.isNotEmpty()
+
+internal fun RichCandidate.withFallbackComment(fallback: RichCandidate): RichCandidate =
+    if (hasComment()) this else copy(comment = fallback.comment, caption = fallback.caption)
 
 internal fun RichCandidate.prefixSyllableCount(totalSpans: Int): Int? =
     (matchedSyllables?.size ?: consumedSyllables)?.takeIf { !isT9Supplement() && it in 1 until totalSpans }

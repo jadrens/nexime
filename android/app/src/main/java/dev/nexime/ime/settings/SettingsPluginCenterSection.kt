@@ -79,6 +79,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
 
 internal const val PREF_SHARED_PAGE_SIZE = "shared_panel_page_size"
 internal const val PREF_SHARED_PANEL_LAYOUT = "shared_panel_layout"
@@ -137,10 +138,10 @@ class NeximeAndroidSettingsJsBridge(
                 }
                 put(JSONObject().apply {
                     put("id", s.id)
-                    put("name", s.name)
-                    put("shortName", s.shortName)
+                    put("name", context?.getString(s.nameRes) ?: s.name)
+                    put("shortName", context?.getString(s.shortNameRes) ?: s.shortName)
                     put("type", mappedType)
-                    put("description", s.description)
+                    put("description", context?.getString(s.descriptionRes).orEmpty())
                 })
             }
         }
@@ -156,7 +157,7 @@ class NeximeAndroidSettingsJsBridge(
             put("uiScale", (heightPct / 100.0).coerceIn(0.75, 1.5))
         }.toString()
     }.getOrElse { err ->
-        JSONObject().put("ok", false).put("error", err.message ?: "读取设置失败").toString()
+        JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_read_settings).orEmpty()).toString()
     }
 
     @Keep
@@ -202,7 +203,7 @@ class NeximeAndroidSettingsJsBridge(
         notifyCoreMutated()
         getCoreSettingsJson()
     }.getOrElse { err ->
-        JSONObject().put("ok", false).put("error", err.message ?: "保存设置失败").toString()
+        JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_save_settings).orEmpty()).toString()
     }
 
     @Keep
@@ -225,7 +226,7 @@ class NeximeAndroidSettingsJsBridge(
             put("plugins", arr)
         }.toString()
     }.getOrElse { err ->
-        JSONObject().put("ok", false).put("error", err.message ?: "获取插件列表失败").toString()
+        JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_load_the_plugin_list).orEmpty()).toString()
     }
 
     @Keep
@@ -235,7 +236,7 @@ class NeximeAndroidSettingsJsBridge(
         notifyMutated()
         JSONObject().put("ok", true).put("enabled", enabled).toString()
     }.getOrElse { err ->
-        JSONObject().put("ok", false).put("error", err.message ?: "更新插件状态失败").toString()
+        JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_update_the_plugin).orEmpty()).toString()
     }
 
     @Keep
@@ -249,7 +250,7 @@ class NeximeAndroidSettingsJsBridge(
             put("values", JSONObject().apply { saved.values.forEach { (k, v) -> put(k, v) } })
         }.toString()
     }.getOrElse { err ->
-        JSONObject().put("ok", false).put("error", err.message ?: "保存插件配置失败").toString()
+        JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_save_plugin_settings).orEmpty()).toString()
     }
 
     @Keep
@@ -262,7 +263,7 @@ class NeximeAndroidSettingsJsBridge(
                 JSONObject().put("ok", true).put("plugin", desc.toJson()).toString()
             },
             onFailure = { err ->
-                JSONObject().put("ok", false).put("error", err.message ?: "安装插件失败").toString()
+                JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_install_the_plugin).orEmpty()).toString()
             }
         )
     }
@@ -274,7 +275,7 @@ class NeximeAndroidSettingsJsBridge(
         if (removed) notifyMutated()
         JSONObject().put("ok", true).put("removed", removed).toString()
     }.getOrElse { err ->
-        JSONObject().put("ok", false).put("error", err.message ?: "卸载插件失败").toString()
+        JSONObject().put("ok", false).put("error", err.message ?: context?.getString(R.string.settings_couldn_t_remove_the_plugin).orEmpty()).toString()
     }
 }
 
@@ -310,9 +311,9 @@ internal fun CrossPlatformPluginCenterCard() {
                     val fileName = resolvePickedJsName(context, uri)
                     val code = context.contentResolver.openInputStream(uri)?.use { stream ->
                         val bytes = stream.readBytes()
-                        require(bytes.size <= PortablePluginStore.MAX_PLUGIN_BYTES) { "插件脚本超过 2 MB 限制" }
+                        require(bytes.size <= PortablePluginStore.MAX_PLUGIN_BYTES) { context.getString(R.string.settings_plugin_script_exceeds_the_2_mb) }
                         bytes.toString(Charsets.UTF_8)
-                    } ?: error("无法读取所选插件文件")
+                    } ?: error(context.getString(R.string.settings_couldn_t_read_the_selected_plugin))
                     pluginStore.installPluginJs(fileName, code).getOrThrow()
                 }
             }
@@ -320,13 +321,13 @@ internal fun CrossPlatformPluginCenterCard() {
             outcome.fold(
                 onSuccess = { desc ->
                     bumpPluginEpochInPrefs(prefs)
-                    statusMessage = "已导入跨端插件：${desc.name} (${desc.id})"
+                    statusMessage = context.getString(R.string.settings_imported_plugin_1_s_2_s, desc.name, desc.id)
                     expandedPluginId = desc.id
                     refreshTick++
                     Toast.makeText(context, statusMessage, Toast.LENGTH_SHORT).show()
                 },
                 onFailure = { err ->
-                    statusMessage = "导入失败：${err.message ?: "无效脚本"}"
+                    statusMessage = context.getString(R.string.settings_couldn_t_import_1_s, err.message ?: context.getString(R.string.settings_invalid_script))
                 }
             )
         }
@@ -345,12 +346,12 @@ internal fun CrossPlatformPluginCenterCard() {
     }
 
     Gm3SectionCard(
-        title = tr("跨端插件与共用设置窗口", "Cross-Platform Plugins & Shared Settings", "クロスプラットフォーム拡張と共通設定"),
+        title = stringResource(R.string.settings_cross_platform_plugins_shared_settings),
         icon = NeximeIcons.AppsGrid,
         defaultExpanded = false
     ) {
         Text(
-            text = "基于 @nexime/sdk 编写的便携 .js / .nexplugin.js 插件无需修改即可在 Linux、Windows 与 Android 同步运行，并支持统一跨端设置窗口。",
+            text = stringResource(R.string.settings_portable_js_and_nexplugin_js_plugins),
             color = cs.onSurfaceVariant,
             fontSize = 12.sp,
             lineHeight = 17.sp
@@ -367,7 +368,7 @@ internal fun CrossPlatformPluginCenterCard() {
             ) {
                 Icon(imageVector = NeximeIcons.Globe, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(5.dp))
-                Text("打开跨端共用设置窗口", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(stringResource(R.string.settings_open_shared_settings), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
             FilledTonalButton(
                 onClick = {
@@ -381,14 +382,14 @@ internal fun CrossPlatformPluginCenterCard() {
             ) {
                 Icon(imageVector = NeximeIcons.UploadImport, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(5.dp))
-                Text(if (isImportingJs) "导入中..." else "导入 .js 跨端插件", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(if (isImportingJs) stringResource(R.string.settings_importing_2) else stringResource(R.string.settings_import_a_js_plugin), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
 
         if (statusMessage.isNotEmpty()) {
             Text(
                 text = statusMessage,
-                color = if (statusMessage.startsWith("导入失败")) cs.error else cs.primary,
+                color = if (statusMessage.startsWith(stringResource(R.string.settings_import_failed))) cs.error else cs.primary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -402,13 +403,13 @@ internal fun CrossPlatformPluginCenterCard() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "已安装跨端插件 (${plugins.count { it.enabled }}/${plugins.size} 启用)",
+                text = stringResource(R.string.settings_installed_plugins_1_d_2_d, plugins.count { it.enabled }, plugins.size),
                 color = cs.onSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "支持 /plugins 快捷指令",
+                text = stringResource(R.string.settings_manage_with_the_plugins_command),
                 color = cs.onSurfaceVariant,
                 fontSize = 11.sp
             )
@@ -416,7 +417,7 @@ internal fun CrossPlatformPluginCenterCard() {
 
         if (plugins.isEmpty()) {
             Text(
-                text = "暂无已加载的跨端插件，可点击上方按钮导入 .nexplugin.js 插件包。",
+                text = stringResource(R.string.settings_no_plugins_loaded_use_the_button),
                 color = cs.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -442,7 +443,7 @@ internal fun CrossPlatformPluginCenterCard() {
                                     pluginStore.savePluginSettings(plugin.id, updatedMap, plugin.settingsSchema)
                                 }
                                 bumpPluginEpochInPrefs(prefs)
-                                statusMessage = "已保存「${plugin.name}」配置并实时同步至键盘"
+                                statusMessage = context.getString(R.string.settings_saved_and_applied_settings_for_1, plugin.name)
                                 refreshTick++
                             }
                         },
@@ -451,7 +452,7 @@ internal fun CrossPlatformPluginCenterCard() {
                                 val ok = withContext(Dispatchers.IO) { pluginStore.removeUserPlugin(plugin.id) }
                                 if (ok) {
                                     bumpPluginEpochInPrefs(prefs)
-                                    statusMessage = "已移除插件：${plugin.name}"
+                                    statusMessage = context.getString(R.string.settings_removed_plugin_1_s, plugin.name)
                                     if (expandedPluginId == plugin.id) expandedPluginId = null
                                     refreshTick++
                                 }
@@ -514,7 +515,7 @@ private fun NativePortablePluginItem(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (plugin.origin == "user") "外部 v${plugin.version}" else "内置 v${plugin.version}",
+                            text = if (plugin.origin == "user") stringResource(R.string.settings_external_v1_s, plugin.version) else stringResource(R.string.settings_built_in_v1_s, plugin.version),
                             color = if (plugin.origin == "user") cs.onPrimaryContainer else cs.onSecondaryContainer,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold
@@ -571,7 +572,7 @@ private fun NativePortablePluginItem(
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = if (expanded) "收起配置项" else "配置参数 (${plugin.settingsSchema.size})",
+                            text = if (expanded) stringResource(R.string.settings_hide_plugin_settings) else stringResource(R.string.settings_settings_1_d, plugin.settingsSchema.size),
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -583,12 +584,12 @@ private fun NativePortablePluginItem(
                     OutlinedButton(onClick = onRemoveUserPlugin, shape = RoundedCornerShape(16.dp)) {
                         Icon(
                             imageVector = NeximeIcons.DeleteTrash,
-                            contentDescription = "卸载插件 ${plugin.name}",
+                            contentDescription = stringResource(R.string.settings_remove_plugin_1_s, plugin.name),
                             tint = cs.error,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("移除", color = cs.error, fontSize = 11.5.sp)
+                        Text(stringResource(R.string.settings_remove), color = cs.error, fontSize = 11.5.sp)
                     }
                 }
             }
@@ -688,7 +689,7 @@ private fun NativePortablePluginItem(
                                     onValueChange = { drafts[field.key] = it },
                                     label = { Text(field.label, fontSize = 11.5.sp) },
                                     leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
-                                    placeholder = { Text("#2f65f5", fontSize = 12.sp) },
+                                    placeholder = { Text(stringResource(R.string.settings_2f65f5), fontSize = 12.sp) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f)
@@ -712,7 +713,7 @@ private fun NativePortablePluginItem(
                                 visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = if (isSecret) ({
                                     Text(
-                                        text = if (visible) "隐藏" else "显示",
+                                        text = if (visible) stringResource(R.string.settings_hide) else stringResource(R.string.settings_show),
                                         color = cs.primary,
                                         fontSize = 11.5.sp,
                                         modifier = Modifier.clickable {
@@ -744,7 +745,7 @@ private fun NativePortablePluginItem(
                 ) {
                     Icon(imageVector = NeximeIcons.CheckDone, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(5.dp))
-                    Text("保存插件配置", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_save_plugin_settings), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -803,13 +804,13 @@ fun NeximeSharedSettingsDialog(
                 ) {
                     Icon(imageVector = NeximeIcons.Globe, contentDescription = null, tint = cs.primary, modifier = Modifier.size(20.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Nexime 跨端共用设置中心", color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("Linux · Windows · Android 统一设置与插件协议", color = cs.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                        Text(stringResource(R.string.settings_nexime_shared_settings), color = cs.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(stringResource(R.string.settings_shared_settings_and_plugins_for_linux), color = cs.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
                     }
                     FilledTonalButton(onClick = onDismiss, shape = RoundedCornerShape(18.dp)) {
-                        Icon(imageVector = NeximeIcons.CloseX, contentDescription = "关闭", modifier = Modifier.size(15.dp))
+                        Icon(imageVector = NeximeIcons.CloseX, contentDescription = stringResource(R.string.settings_close), modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("返回原生设置", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_back_to_app_settings), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
@@ -840,7 +841,7 @@ fun NeximeSharedSettingsDialog(
                             if (hasBundledSharedSettingsHtml(ctx)) {
                                 loadUrl("file:///android_asset/ui/settings.html")
                             } else {
-                                loadDataWithBaseURL("https://settings.nexime.local/", SHARED_SETTINGS_FALLBACK_HTML, "text/html", "UTF-8", null)
+                                loadDataWithBaseURL("https://settings.nexime.local/", sharedSettingsFallbackHtml(context), "text/html", "UTF-8", null)
                             }
                             webViewRef = this
                         }
@@ -869,9 +870,12 @@ private fun parseColorHexSafe(hex: String, fallback: Color): Color {
     return if (rgb != null) Color(0xFF000000L or rgb) else fallback
 }
 
-internal val SHARED_SETTINGS_FALLBACK_HTML = """
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Nexime 跨端设置与插件中心</title>
+private fun sharedSettingsFallbackHtml(context: Context): String {
+    fun html(@androidx.annotation.StringRes res: Int) = android.text.TextUtils.htmlEncode(context.getString(res))
+    fun js(@androidx.annotation.StringRes res: Int) = JSONObject.quote(context.getString(res)).replace("<", "\\u003c")
+    return """
+<!doctype html><html lang="${androidx.core.os.ConfigurationCompat.getLocales(context.resources.configuration)[0]?.toLanguageTag().orEmpty()}"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${html(R.string.settings_nexime_shared_settings_and_plugins)}</title>
 <style>
   body { margin:0; padding:16px; background:#0f141c; color:#e5eaf3; font-family:system-ui,sans-serif; }
   .card { background:#18202c; border:1px solid #2b3648; border-radius:14px; padding:14px; margin-bottom:14px; }
@@ -882,15 +886,15 @@ internal val SHARED_SETTINGS_FALLBACK_HTML = """
   button.danger { background:#b91c1c; }
   .muted { color:#94a3b8; font-size:12px; }
 </style></head><body>
-  <div class="card"><h3>核心输入方案 (Android Bridge)</h3>
-    <div class="row"><span>当前双拼/全拼方案</span><select id="schemaSel"></select></div>
-    <div class="row"><span>智能邻键纠错</span><input type="checkbox" id="typoChk"/></div>
-    <button id="saveCoreBtn">保存核心配置</button></div>
-  <div class="card"><h3>跨端便携插件中心 (.nexplugin.js)</h3><div id="pluginList" class="muted">正在加载插件...</div></div>
-  <div class="card"><h3>粘贴安装便携 .js 插件</h3>
-    <input type="text" id="jsName" value="custom.nexplugin.js" placeholder="文件名 (.nexplugin.js)"/>
-    <textarea id="jsCode" rows="5" style="margin-top:8px" placeholder="粘贴 definePlugin({ id: ... }) 脚本"></textarea>
-    <div style="margin-top:8px"><button id="installBtn">安装并热重载</button></div>
+  <div class="card"><h3>${html(R.string.settings_input_settings_android)}</h3>
+    <div class="row"><span>${html(R.string.settings_shuangpin_full_pinyin_layout)}</span><select id="schemaSel"></select></div>
+    <div class="row"><span>${html(R.string.settings_nearby_key_correction_2)}</span><input type="checkbox" id="typoChk"/></div>
+    <button id="saveCoreBtn">${html(R.string.settings_save_input_settings)}</button></div>
+  <div class="card"><h3>${html(R.string.settings_portable_plugins_nexplugin_js)}</h3><div id="pluginList" class="muted">${html(R.string.settings_loading_plugins)}</div></div>
+  <div class="card"><h3>${html(R.string.settings_install_a_js_plugin_from_code)}</h3>
+    <input type="text" id="jsName" value="custom.nexplugin.js" placeholder="${html(R.string.settings_filename_nexplugin_js)}"/>
+    <textarea id="jsCode" rows="5" style="margin-top:8px" placeholder="${html(R.string.settings_paste_a_defineplugin_id_script)}"></textarea>
+    <div style="margin-top:8px"><button id="installBtn">${html(R.string.settings_install_and_reload)}</button></div>
     <div id="msg" class="muted" style="margin-top:6px"></div></div>
 <script>
   const B = window.NeximeNativeSettingsBridge;
@@ -906,21 +910,22 @@ internal val SHARED_SETTINGS_FALLBACK_HTML = """
       '<div class="row"><strong>' + esc(p.name) + ' <span class="muted">v' + esc(p.version) + ' (' + esc(p.origin) + ')</span></strong>' +
       '<input type="checkbox" ' + (p.enabled ? 'checked' : '') + ' onchange="window.toggleP(\'' + esc(p.id) + '\',this.checked)"/></div>' +
       '<div class="muted">' + esc(p.description) + ' ' + esc((p.triggers||[]).join(" ")) + '</div>' +
-      (p.origin === "user" ? '<button class="danger" style="margin-top:6px" onclick="window.rmP(\'' + esc(p.id) + '\')">移除</button>' : '') +
+      (p.origin === "user" ? '<button class="danger" style="margin-top:6px" onclick="window.rmP(\'' + esc(p.id) + '\')">${html(R.string.settings_remove)}</button>' : '') +
       '</div>'
-    ).join("") || "暂无插件";
+    ).join("") || ${js(R.string.settings_no_plugins)};
   }
   window.toggleP = (id, en) => { B.setPluginEnabled(id, en); render(); };
   window.rmP = (id) => { B.removePlugin(id); render(); };
   document.getElementById("saveCoreBtn").onclick = () => {
     B.saveCoreSettingsJson(JSON.stringify({ schemaId: document.getElementById("schemaSel").value, typoTolerant: document.getElementById("typoChk").checked }));
-    document.getElementById("msg").textContent = "已保存核心配置";
+    document.getElementById("msg").textContent = ${js(R.string.settings_input_settings_saved)};
   };
   document.getElementById("installBtn").onclick = () => {
     const r = JSON.parse(B.installPluginJs(document.getElementById("jsName").value, document.getElementById("jsCode").value));
-    document.getElementById("msg").textContent = r.ok ? "安装成功" : ("错误: " + r.error);
+    document.getElementById("msg").textContent = r.ok ? ${js(R.string.settings_plugin_installed)} : ${js(R.string.settings_error_1_s)}.replace("%1${'$'}s", () => r.error);
     render();
   };
   render();
 </script></body></html>
 """.trimIndent()
+}

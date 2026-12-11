@@ -75,6 +75,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.annotation.StringRes
 
 @Composable
 internal fun NeximeActionTextKey(
@@ -317,7 +318,7 @@ internal fun NeximeGlobeKey(
     val colors = LocalNeximeColors.current
     val resetEpoch = LocalGestureResetEpoch.current
     val globeCd = stringResource(R.string.cd_key_globe)
-    val languagePickerCd = tr("语言", "Languages", "言語")
+    val languagePickerCd = stringResource(R.string.keyboard_languages)
     val currentCallbacks = rememberUpdatedState(callbacks)
     val currentFlush = rememberUpdatedState(onDownFlushOthers)
     var pressed by remember(resetEpoch) { mutableStateOf(false) }
@@ -979,13 +980,13 @@ internal fun spaceVoicePopupLiftPx(
     return desired.coerceAtMost(maxLift)
 }
 
-internal fun spaceVoiceHoldPopupCopy(status: VoiceStatus, cancelArmed: Boolean): Pair<String, String> = when {
-    cancelArmed -> "松开取消" to "下滑继续录音"
-    status == VoiceStatus.PROCESSING -> "正在识别" to "请稍候，识别完成后写入文字"
-    status == VoiceStatus.REQUESTING_PERMISSION -> "需要麦克风权限" to "松开后去授权"
-    status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE -> "语音不可用" to "松开后查看原因"
-    status == VoiceStatus.LISTENING -> "正在录音" to "松开发送  ·  上滑取消"
-    else -> "准备录音" to "松开发送  ·  上滑取消"
+internal fun spaceVoiceHoldPopupCopyRes(status: VoiceStatus, cancelArmed: Boolean): Pair<Int, Int> = when {
+    cancelArmed -> R.string.keyboard_release_to_cancel to R.string.keyboard_swipe_down_to_keep_recording
+    status == VoiceStatus.PROCESSING -> R.string.keyboard_recognizing to R.string.keyboard_text_will_appear_when_recognition_finishes
+    status == VoiceStatus.REQUESTING_PERMISSION -> R.string.keyboard_microphone_permission_required to R.string.keyboard_release_to_grant_access
+    status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE -> R.string.keyboard_voice_input_unavailable to R.string.keyboard_release_for_details
+    status == VoiceStatus.LISTENING -> R.string.keyboard_recording to R.string.keyboard_release_to_send_swipe_up_to_cancel
+    else -> R.string.keyboard_getting_ready_to_record to R.string.keyboard_release_to_send_swipe_up_to_cancel
 }
 
 /** Exponential smoothing for the hold-to-talk meter: quick attack, slower release. */
@@ -995,15 +996,16 @@ internal fun smoothVoiceLevel(previous: Float, target: Float): Float {
     return previous + (clamped - previous) * factor
 }
 
-internal fun spaceVoiceHoldLabel(status: VoiceStatus, cancelArmed: Boolean, compact: Boolean = false): String = when {
-    cancelArmed -> "松开取消"
-    compact && status == VoiceStatus.LISTENING -> "录音中"
-    compact && (status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE) -> "语音失败"
-    compact && status != VoiceStatus.PROCESSING -> "准备中"
-    status == VoiceStatus.LISTENING -> "正在聆听 · 上滑取消"
-    status == VoiceStatus.PROCESSING -> "正在识别…"
-    status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE -> "语音不可用 · 松开查看"
-    else -> "准备中 · 上滑取消"
+@StringRes
+internal fun spaceVoiceHoldLabelRes(status: VoiceStatus, cancelArmed: Boolean, compact: Boolean = false): Int = when {
+    cancelArmed -> R.string.keyboard_release_to_cancel
+    compact && status == VoiceStatus.LISTENING -> R.string.keyboard_recording_2
+    compact && (status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE) -> R.string.keyboard_voice_input_failed
+    compact && status != VoiceStatus.PROCESSING -> R.string.keyboard_getting_ready
+    status == VoiceStatus.LISTENING -> R.string.keyboard_listening_swipe_up_to_cancel
+    status == VoiceStatus.PROCESSING -> R.string.keyboard_recognizing_2
+    status == VoiceStatus.ERROR || status == VoiceStatus.UNAVAILABLE -> R.string.keyboard_voice_input_unavailable_release_for_details
+    else -> R.string.keyboard_getting_ready_swipe_up_to_cancel
 }
 
 /**
@@ -1083,7 +1085,7 @@ private fun SpaceVoiceHoldIndicator(status: VoiceStatus, cancelArmed: Boolean) {
                     modifier = Modifier.size(if (compact) 11.dp else 14.dp)
                 )
                 Text(
-                    text = spaceVoiceHoldLabel(status, cancelArmed, compact),
+                    text = stringResource(spaceVoiceHoldLabelRes(status, cancelArmed, compact)),
                     color = content,
                     fontSize = if (compact) 10.sp else 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1104,7 +1106,9 @@ private fun SpaceVoiceHoldPopup(status: VoiceStatus, cancelArmed: Boolean) {
     val history = remember { FloatArray(SPACE_VOICE_HISTORY_SIZE) }
     var phase by remember { mutableFloatStateOf(0f) }
     var pulse by remember { mutableFloatStateOf(0f) }
-    val (title, hint) = spaceVoiceHoldPopupCopy(status, cancelArmed)
+    val (titleRes, hintRes) = spaceVoiceHoldPopupCopyRes(status, cancelArmed)
+    val title = stringResource(titleRes)
+    val hint = stringResource(hintRes)
     val cardBg = if (cancelArmed) {
         if (colors.isDark) Color(0xFF8C1D18) else Color(0xFFFFDAD6)
     } else {

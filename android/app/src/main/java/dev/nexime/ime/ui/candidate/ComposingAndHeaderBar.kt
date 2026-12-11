@@ -65,18 +65,18 @@ internal fun renderEmojiCompatText(emoji: String): String = emoji
 internal val BOTTOM_SPACING_PRESETS = listOf(0, 16, 32, 48)
 
 internal val MORE_PANEL_TONE_FILTERS = listOf(
-    0 to "全部",
-    1 to "ˉ 一声",
-    2 to "ˊ 二声",
-    3 to "ˇ 三声",
-    4 to "ˋ 四声"
+    0 to R.string.keyboard_all,
+    1 to R.string.keyboard_first_tone,
+    2 to R.string.keyboard_second_tone,
+    3 to R.string.keyboard_third_tone,
+    4 to R.string.keyboard_fourth_tone
 )
 
 internal val MORE_PANEL_LENGTH_FILTERS = listOf(
-    0 to "全部",
-    1 to "单字",
-    2 to "2字",
-    3 to "3字+"
+    0 to R.string.keyboard_all,
+    1 to R.string.keyboard_one_character,
+    2 to R.string.keyboard_two_characters,
+    3 to R.string.keyboard_3_characters
 )
 
 internal data class IndexedGridCandidate(
@@ -148,11 +148,22 @@ internal data class PackedCandidateGrid(
     val filteredCount: Int
 )
 
+@Composable
 internal fun candidateCompositionHint(candidate: RichCandidate, spans: List<SyllableSpan>): String? {
-    if (candidate.source == "sentence_segmented") return "含原码"
+    if (candidate.source == "sentence_segmented") return stringResource(R.string.keyboard_includes_original_input)
     val consumed = candidate.prefixSyllableCount(spans.size) ?: return null
-    return spans.drop(consumed).joinToString(" ", prefix = "分段 · ") { it.syllable }
+    val remaining = spans.drop(consumed).joinToString(" ") { it.syllable }
+    return stringResource(R.string.keyboard_segmented_1_s, remaining)
 }
+
+@Composable
+internal fun candidateComment(candidate: RichCandidate): String =
+    candidate.caption?.let { stringResource(it.resourceId, *it.args.toTypedArray()) } ?: candidate.comment
+
+@Composable
+internal fun candidateDisplayLabel(candidate: RichCandidate): String =
+    candidate.displayCaption?.let { stringResource(it.resourceId, *it.args.toTypedArray()) }
+        ?: candidate.displayText ?: candidate.text
 
 internal fun packCandidateRows(
     candidates: List<RichCandidate>,
@@ -162,7 +173,8 @@ internal fun packCandidateRows(
     useToneFilter: Boolean = singleCharOnly,
     colsPerRow: Int = 5,
     origins: List<CandidateWithOrigin>? = null,
-    composingSpans: List<SyllableSpan> = emptyList()
+    composingSpans: List<SyllableSpan> = emptyList(),
+    commentFor: (RichCandidate) -> String = RichCandidate::comment
 ): PackedCandidateGrid {
     val safeCols = colsPerRow.coerceAtLeast(1)
     val count = origins?.size ?: candidates.size
@@ -187,7 +199,8 @@ internal fun packCandidateRows(
                 3 -> if (cpCount < 3) continue
             }
         }
-        val commentLen = cand.comment.codePointCount(0, cand.comment.length)
+        val comment = commentFor(cand)
+        val commentLen = comment.codePointCount(0, comment.length)
         val hasSwatch = !cand.rich?.colorHex.isNullOrBlank()
         val extraSpan = when {
             !isAsync && (cand.source == "sentence_segmented" || cand.prefixSyllableCount(composingSpans.size) != null) -> 1
@@ -560,8 +573,8 @@ fun NeximeHeaderBar(
                 val failed = state.voiceState.status == VoiceStatus.ERROR
                 Text(
                     text = if (failed) {
-                        if (state.voiceState.errorHint?.contains("过于频繁") == true) "语音请求过于频繁，点此重试"
-                        else "${state.voiceState.errorHint ?: "识别失败"}，点此重试"
+                        if (state.voiceState.rateLimited) stringResource(R.string.keyboard_too_many_voice_requests_tap_to_retry)
+                        else stringResource(R.string.keyboard_1_s_tap_to_retry, state.voiceState.errorHint ?: stringResource(R.string.keyboard_recognition_failed))
                     } else state.voiceState.statusDetail,
                     color = colors.keyHintLabel,
                     fontSize = 12.sp,

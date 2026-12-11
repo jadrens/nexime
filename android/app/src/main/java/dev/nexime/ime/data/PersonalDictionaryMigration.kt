@@ -12,7 +12,6 @@ internal object PersonalDictionaryMigration {
     const val BACKUP_FILE_NAME = "nexime-personal-dictionary.nexime-dict"
     private const val MAGIC = "NexIME Personal Dictionary Backup\t"
     private const val HEADER = "${MAGIC}1"
-    private const val BACKUP_FORMAT = "NexIME Backup v1"
     private const val MAX_BYTES = 64 * 1024 * 1024
 
     data class Result(
@@ -46,23 +45,24 @@ internal object PersonalDictionaryMigration {
         val keys = fields.take(keyCount).joinToString()
     }
 
-    fun import(input: InputStream, fileName: String, baseFile: File, userFile: File): Result {
+    fun import(input: InputStream, fileName: String, baseFile: File, userFile: File, context: android.content.Context): Result {
         val read = input.use { ExternalDictImporter.readStreamWithCap(it, MAX_BYTES) }
-        if (read.exceededLimit) return Result("—", error = "文件超过 64 MB / File exceeds 64 MB")
-        if (read.bytes.isEmpty()) return Result("—", error = "文件为空 / File is empty")
+        if (read.exceededLimit) return Result("—", error = context.getString(R.string.service_backup_file_too_large))
+        if (read.bytes.isEmpty()) return Result("—", error = context.getString(R.string.service_file_empty))
         val bytes = read.bytes
         if (bytes.size >= MAGIC.length && String(bytes, 0, MAGIC.length, Charsets.US_ASCII) == MAGIC) {
+            val format = context.getString(R.string.service_dict_backup_format)
             return try {
-                Result(BACKUP_FORMAT, imported = restoreBackup(bytes, userFile))
+                Result(format, imported = restoreBackup(bytes, userFile, context))
             } catch (e: Exception) {
-                Result(BACKUP_FORMAT, error = e.localizedMessage ?: e.javaClass.simpleName)
+                Result(format, error = e.localizedMessage ?: e.javaClass.simpleName)
             }
         }
 
         val romanizer = ExternalDictImporter.CharPinyinRomanizer(baseFile, completeOnly = true)
         var records = 0
         var imported = 0
-        val summary = ExternalDictImporter.dispatchDictionary(bytes, fileName, romanizer, { records++ }) { entries, format, source ->
+        val summary = ExternalDictImporter.dispatchDictionary(context, bytes, fileName, romanizer, { records++ }) { entries, format, source ->
             var error: String? = null
             try {
                 if (entries.isNotEmpty()) {
@@ -78,13 +78,13 @@ internal object PersonalDictionaryMigration {
         return Result(summary.formatName, imported, records - imported, summary.message.takeUnless { summary.ok })
     }
 
-    fun export(userFile: File, output: OutputStream): Int = writeDatabase(userFile) { db ->
+    fun export(userFile: File, output: OutputStream, context: android.content.Context): Int = writeDatabase(userFile) { db ->
         output.buffered().use { stream ->
             var written = 0L
             fun writeLine(line: String) {
                 val bytes = line.toByteArray(Charsets.UTF_8)
                 written += bytes.size + 1
-                require(written <= MAX_BYTES) { "备份超过 64 MB / Backup exceeds 64 MB" }
+                require(written <= MAX_BYTES) { context.getString(R.string.service_backup_too_large) }
                 stream.write(bytes)
                 stream.write('\n'.code)
             }
@@ -109,26 +109,26 @@ internal object PersonalDictionaryMigration {
         }
     }
 
-    private fun restoreBackup(bytes: ByteArray, userFile: File): Int =
+    private fun restoreBackup(bytes: ByteArray, userFile: File, context: android.content.Context): Int =
         bytes.inputStream().bufferedReader(Charsets.UTF_8).use { reader ->
-            require(reader.readLine() == HEADER) { "不支持的备份版本 / Unsupported backup version" }
+            require(reader.readLine() == HEADER) { context.getString(R.string.service_backup_version_unsupported) }
             writeDatabase(userFile) { db ->
                 ensureChineseUserBigramSchema(db)
                 RowMerger(db).use { merge ->
                     var count = 0
                     while (true) {
                         val line = reader.readLine()
-                        require(line != null && line.length <= 32_768) { "备份不完整或包含无效记录 / Incomplete or invalid backup" }
+                        require(line != null && line.length <= 32_768) { context.getString(R.string.service_backup_invalid) }
                         val row = JSONArray(line)
                         val type = row.getString(0)
                         if (type == "end") {
                             require(row.length() == 2 && row.get(1).toString() == count.toString() && reader.readLine() == null) {
-                                "备份记录数不符 / Backup record count mismatch"
+                                context.getString(R.string.service_backup_count_mismatch)
                             }
                             break
                         }
                         val table = Table.valueOf(type)
-                        require(row.length() == table.fields.size + 1) { "Invalid backup record: $type" }
+                        require(row.length() == table.fields.size + 1) { context.getString(R.string.service_dict_invalid_record, type) }
                         val values = table.fields.indices.map { index ->
                             val value = row.get(index + 1)
                             if (index < table.textCount) {

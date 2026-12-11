@@ -145,6 +145,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.nexime.ime.SettingsActivity.*
 import kotlinx.coroutines.CoroutineScope
+import androidx.annotation.StringRes
 
 // Shared Wave 1B preference keys consumed by both SettingsActivity and NeximeInputMethodService.
 internal const val PREF_COLOR_PRESET = "color_preset"
@@ -199,12 +200,12 @@ internal val T9_COMMON_PUNCT_POOL: List<String> = listOf(
     "，", "。", "？", "！", "、", "：", "…", "～", "（", "“", "《", "》", "@", "."
 )
 
-internal val TRANSLATE_DIRECTION_OPTIONS: List<Pair<String, String>> = listOf(
-    TranslateDirection.AUTO_ZH_EN.id to "中⇄英 自动",
-    TranslateDirection.ZH_TO_EN.id to "中→英",
-    TranslateDirection.EN_TO_ZH.id to "英→中",
-    TranslateDirection.ZH_TO_JA.id to "中→日",
-    TranslateDirection.ZH_TO_KO.id to "中→韩"
+internal val TRANSLATE_DIRECTION_OPTIONS: List<Pair<String, Int>> = listOf(
+    TranslateDirection.AUTO_ZH_EN.id to R.string.settings_chinese_english_auto,
+    TranslateDirection.ZH_TO_EN.id to R.string.settings_chinese_english,
+    TranslateDirection.EN_TO_ZH.id to R.string.settings_english_chinese,
+    TranslateDirection.ZH_TO_JA.id to R.string.settings_chinese_japanese,
+    TranslateDirection.ZH_TO_KO.id to R.string.settings_chinese_korean
 )
 
 internal fun normalizeTranslateDirectionPref(raw: String?): String {
@@ -213,50 +214,50 @@ internal fun normalizeTranslateDirectionPref(raw: String?): String {
 }
 
 internal data class LlmApiPreset(
-    val label: String,
+    @StringRes val labelRes: Int,
     val baseUrl: String,
     val model: String
 )
 
 internal val LLM_API_PRESETS: List<LlmApiPreset> = listOf(
-    LlmApiPreset("硅基流动", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct"),
-    LlmApiPreset("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat"),
-    LlmApiPreset("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini"),
-    LlmApiPreset("Qwen", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-turbo"),
-    LlmApiPreset("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash-lite"),
-    LlmApiPreset("Ollama", "http://127.0.0.1:11434/v1", "qwen2.5:1.5b"),
-    LlmApiPreset("自定义", "", "")
+    LlmApiPreset(R.string.settings_siliconflow, "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct"),
+    LlmApiPreset(R.string.settings_deepseek, "https://api.deepseek.com/v1", "deepseek-chat"),
+    LlmApiPreset(R.string.settings_openai, "https://api.openai.com/v1", "gpt-4o-mini"),
+    LlmApiPreset(R.string.settings_qwen, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-turbo"),
+    LlmApiPreset(R.string.settings_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash-lite"),
+    LlmApiPreset(R.string.settings_ollama, "http://127.0.0.1:11434/v1", "qwen2.5:1.5b"),
+    LlmApiPreset(R.string.settings_custom, "", "")
 )
 
 internal data class VoiceAsrPreset(
-    val label: String,
+    @StringRes val labelRes: Int,
     val format: String,
     val baseUrl: String,
     val model: String
 )
 
 internal val VOICE_ASR_PRESETS: List<VoiceAsrPreset> = listOf(
-    VoiceAsrPreset("免费免Key(SenseVoice)", VoiceAsrConfig.FORMAT_GRADIO_SENSEVOICE, VoiceAsrConfig.FREE_SENSEVOICE_BASE_URL, VoiceAsrConfig.FREE_SENSEVOICE_MODEL),
-    VoiceAsrPreset("硅基流动(免费)", VoiceAsrConfig.FORMAT_WHISPER, "https://api.siliconflow.cn/v1", "FunAudioLLM/SenseVoiceSmall"),
-    VoiceAsrPreset("Groq Whisper", VoiceAsrConfig.FORMAT_WHISPER, "https://api.groq.com/openai/v1", "whisper-large-v3-turbo"),
-    VoiceAsrPreset("OpenAI Whisper", VoiceAsrConfig.FORMAT_WHISPER, "https://api.openai.com/v1", "whisper-1"),
-    VoiceAsrPreset("本地 Whisper", VoiceAsrConfig.FORMAT_WHISPER, "http://127.0.0.1:8000/v1", "whisper-1"),
-    VoiceAsrPreset("Gemini 音频", VoiceAsrConfig.FORMAT_CHAT_AUDIO, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
-    VoiceAsrPreset("自定义接口", VoiceAsrConfig.FORMAT_WHISPER, "", "")
+    VoiceAsrPreset(R.string.settings_sensevoice_free_no_key, VoiceAsrConfig.FORMAT_GRADIO_SENSEVOICE, VoiceAsrConfig.FREE_SENSEVOICE_BASE_URL, VoiceAsrConfig.FREE_SENSEVOICE_MODEL),
+    VoiceAsrPreset(R.string.settings_siliconflow_free, VoiceAsrConfig.FORMAT_WHISPER, "https://api.siliconflow.cn/v1", "FunAudioLLM/SenseVoiceSmall"),
+    VoiceAsrPreset(R.string.settings_groq_whisper, VoiceAsrConfig.FORMAT_WHISPER, "https://api.groq.com/openai/v1", "whisper-large-v3-turbo"),
+    VoiceAsrPreset(R.string.settings_openai_whisper, VoiceAsrConfig.FORMAT_WHISPER, "https://api.openai.com/v1", "whisper-1"),
+    VoiceAsrPreset(R.string.settings_local_whisper, VoiceAsrConfig.FORMAT_WHISPER, "http://127.0.0.1:8000/v1", "whisper-1"),
+    VoiceAsrPreset(R.string.settings_gemini_audio, VoiceAsrConfig.FORMAT_CHAT_AUDIO, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
+    VoiceAsrPreset(R.string.settings_custom_endpoint, VoiceAsrConfig.FORMAT_WHISPER, "", "")
 )
 
-internal val VOICE_BACKEND_OPTIONS: List<Pair<String, String>> = listOf(
-    VoiceAsrConfig.BACKEND_EXAPI to "NexIME 测试",
-    VoiceAsrConfig.BACKEND_PROVIDER to "自备服务",
-    VoiceAsrConfig.BACKEND_API to "自定义 API",
-    VoiceAsrConfig.BACKEND_AUTO to "自动备用",
-    VoiceAsrConfig.BACKEND_SYSTEM to "系统语音"
+internal val VOICE_BACKEND_OPTIONS: List<Pair<String, Int>> = listOf(
+    VoiceAsrConfig.BACKEND_EXAPI to R.string.settings_nexime_test_service,
+    VoiceAsrConfig.BACKEND_PROVIDER to R.string.settings_own_service,
+    VoiceAsrConfig.BACKEND_API to R.string.settings_custom_api,
+    VoiceAsrConfig.BACKEND_AUTO to R.string.settings_auto_fallback,
+    VoiceAsrConfig.BACKEND_SYSTEM to R.string.settings_system_recognition
 )
 
-internal val VOICE_API_FORMAT_OPTIONS: List<Pair<String, String>> = listOf(
-    VoiceAsrConfig.FORMAT_WHISPER to "Whisper 兼容",
-    VoiceAsrConfig.FORMAT_CHAT_AUDIO to "多模态对话",
-    VoiceAsrConfig.FORMAT_GRADIO_SENSEVOICE to "免费 SenseVoice"
+internal val VOICE_API_FORMAT_OPTIONS: List<Pair<String, Int>> = listOf(
+    VoiceAsrConfig.FORMAT_WHISPER to R.string.settings_whisper_compatible,
+    VoiceAsrConfig.FORMAT_CHAT_AUDIO to R.string.settings_multimodal_chat,
+    VoiceAsrConfig.FORMAT_GRADIO_SENSEVOICE to R.string.settings_free_sensevoice
 )
 
 internal val KNOWN_TEXT_ONLY_LLM_HOSTS: List<String> = listOf(
@@ -292,13 +293,13 @@ internal fun parseT9PunctOrderPref(raw: String?): List<String> {
     return if (parsed.isNotEmpty()) parsed else DEFAULT_T9_IDLE_PUNCTUATIONS
 }
 
-internal enum class SettingsCategoryTab(val labelZh: String, val labelEn: String, val labelJa: String) {
-    ALL("设置", "Settings", "設定"),
-    SCHEMA_LAYOUT("语言与输入", "Language & Input", "言語と入力"),
-    APPEARANCE_FEEL("外观与主题", "Appearance & Themes", "外観とテーマ"),
-    SIZE_LAYOUT("键盘布局", "Keyboard Layout", "キーボード配列"),
-    CORRECTION_DICT("词库与 AI", "Dictionaries & AI", "辞書と AI"),
-    CLIPBOARD_VOICE("语音与剪贴板", "Voice & Clipboard", "音声とクリップボード");
+internal enum class SettingsCategoryTab(@StringRes val labelRes: Int) {
+    ALL(R.string.settings_settings),
+    SCHEMA_LAYOUT(R.string.settings_language_input),
+    APPEARANCE_FEEL(R.string.settings_appearance_themes),
+    SIZE_LAYOUT(R.string.settings_keyboard_layout),
+    CORRECTION_DICT(R.string.settings_dictionaries_ai),
+    CLIPBOARD_VOICE(R.string.settings_voice_clipboard);
 
     val navigationIcon: ImageVector
         get() = when (this) {
@@ -313,54 +314,37 @@ internal enum class SettingsCategoryTab(val labelZh: String, val labelEn: String
     val hasKeyboardPreview: Boolean
         get() = this == APPEARANCE_FEEL || this == SIZE_LAYOUT
 
-    val label: String get() = labelZh
-    fun localizedLabel(lang: NeximeUiLang): String = when (lang) {
-        NeximeUiLang.ZH -> labelZh
-        NeximeUiLang.JA -> labelJa
-        NeximeUiLang.EN -> labelEn
-    }
-    fun localizedLabel(isEn: Boolean): String = if (isEn) labelEn else labelZh
 }
 
 
 internal data class ThemeOption(
     val id: String,
-    val titleZh: String,
-    val titleEn: String,
-    val titleJa: String,
+    @StringRes val titleRes: Int,
     val icon: ImageVector
-) {
-    val title: String get() = titleZh
-    fun localizedTitle(lang: NeximeUiLang): String = when (lang) {
-        NeximeUiLang.ZH -> titleZh
-        NeximeUiLang.JA -> titleJa
-        NeximeUiLang.EN -> titleEn
-    }
-    fun localizedTitle(isEn: Boolean): String = if (isEn) titleEn else titleZh
-}
+)
 
 internal val THEME_OPTIONS = listOf(
-    ThemeOption("system", "跟随系统", "System", "システム", NeximeIcons.AutoTheme),
-    ThemeOption("dark", "深色", "Dark", "ダーク", NeximeIcons.MoonDark),
-    ThemeOption("light", "浅色", "Light", "ライト", NeximeIcons.SunLight)
+    ThemeOption("system", R.string.settings_system, NeximeIcons.AutoTheme),
+    ThemeOption("dark", R.string.settings_dark, NeximeIcons.MoonDark),
+    ThemeOption("light", R.string.settings_light, NeximeIcons.SunLight)
 )
 
 internal data class OneHandedOption(
     val id: String,
-    val title: String,
+    @StringRes val titleRes: Int,
     val icon: ImageVector
 )
 
 internal val ONE_HANDED_OPTIONS = listOf(
-    OneHandedOption("off", "关", NeximeIcons.ExpandFull),
-    OneHandedOption("left", "左", NeximeIcons.ChevronLeft),
-    OneHandedOption("right", "右", NeximeIcons.ChevronRight)
+    OneHandedOption("off", R.string.settings_off, NeximeIcons.ExpandFull),
+    OneHandedOption("left", R.string.settings_left, NeximeIcons.ChevronLeft),
+    OneHandedOption("right", R.string.settings_right, NeximeIcons.ChevronRight)
 )
 
 internal val VOICE_LANGUAGE_OPTIONS = listOf(
-    VoiceInputLogic.VOICE_LANG_MODE_AUTO to "自动",
-    VoiceInputLogic.VOICE_LANG_MODE_ZH to "中文",
-    VoiceInputLogic.VOICE_LANG_MODE_EN to "English"
+    VoiceInputLogic.VOICE_LANG_MODE_AUTO to R.string.settings_auto,
+    VoiceInputLogic.VOICE_LANG_MODE_ZH to R.string.settings_chinese,
+    VoiceInputLogic.VOICE_LANG_MODE_EN to R.string.settings_english
 )
 
 internal val BOTTOM_PADDING_PRESETS = listOf(
@@ -424,15 +408,11 @@ internal fun presetSwatchColor(preset: NeximeColorPreset, isDark: Boolean): Colo
 internal data class SettingsSectionEntry(
     val id: String,
     val categories: Set<SettingsCategoryTab>,
-    val title: String,
-    private val titleEn: String,
-    private val titleJa: String,
+    @StringRes val titleRes: Int,
     val icon: ImageVector,
     val keywords: String,
     val content: @Composable () -> Unit
-) {
-    fun localizedTitle(lang: NeximeUiLang): String = NeximeUiLocale.tr(lang, title, titleEn, titleJa)
-}
+)
 
 internal fun settingsSectionForPage(
     sections: List<SettingsSectionEntry>,
@@ -487,9 +467,9 @@ internal fun resolveDeepLinkTarget(
     return secTab to canonicalId
 }
 
-internal fun matchesSettingsSearch(queryTokens: List<String>, entry: SettingsSectionEntry): Boolean {
+internal fun matchesSettingsSearch(queryTokens: List<String>, entry: SettingsSectionEntry, localizedTitle: String): Boolean {
     if (queryTokens.isEmpty()) return true
-    val haystack = "${entry.title} ${entry.keywords}".lowercase(Locale.ROOT)
+    val haystack = "$localizedTitle ${entry.keywords}".lowercase(Locale.ROOT)
     return queryTokens.all { token -> haystack.contains(token) }
 }
 
@@ -1240,3 +1220,77 @@ internal class SettingsHostState(
         }
     }
 }
+
+@get:StringRes
+internal val NeximeColorPreset.settingsLabelRes: Int
+    get() = when (this) {
+        NeximeColorPreset.DYNAMIC -> R.string.settings_dynamic_color
+        NeximeColorPreset.DEFAULT_BLUE -> R.string.settings_default_blue
+        NeximeColorPreset.AMOLED_BLACK -> R.string.settings_amoled_black
+        NeximeColorPreset.SAGE -> R.string.settings_sage_green
+        NeximeColorPreset.ROSE -> R.string.settings_twilight_rose
+        NeximeColorPreset.SAND -> R.string.settings_warm_sand
+        NeximeColorPreset.SLATE -> R.string.settings_slate_gray
+    }
+
+@get:StringRes
+internal val QuickPhraseCategory.settingsLabelRes: Int
+    get() = when (this) {
+        QuickPhraseCategory.REPLY -> R.string.settings_replies
+        QuickPhraseCategory.CONTACT -> R.string.settings_addresses_and_contacts
+        QuickPhraseCategory.WORK -> R.string.settings_work
+        QuickPhraseCategory.CUSTOM -> R.string.settings_custom
+    }
+
+@get:StringRes
+internal val FancyTextStyle.settingsLabelRes: Int
+    get() = when (this) {
+        FancyTextStyle.OFF -> R.string.settings_off_2
+        FancyTextStyle.BUBBLE -> R.string.settings_circled
+        FancyTextStyle.BOLD_SERIF -> R.string.settings_bold
+        FancyTextStyle.SCRIPT -> R.string.settings_script
+        FancyTextStyle.MONO -> R.string.settings_monospace
+        FancyTextStyle.STRIKETHROUGH -> R.string.settings_strikethrough
+        FancyTextStyle.BRACKETS -> R.string.settings_brackets
+        FancyTextStyle.SPARKLE -> R.string.settings_stars
+        FancyTextStyle.FLORAL -> R.string.settings_flowers
+        FancyTextStyle.KAOMOJI_TAIL -> R.string.settings_kaomoji_suffix
+    }
+
+@get:StringRes
+internal val CloudProvider.settingsLabelRes: Int
+    get() = when (this) {
+        CloudProvider.AUTO -> R.string.settings_auto
+        CloudProvider.BAIDU -> R.string.settings_baidu_direct
+        CloudProvider.GOOGLE -> R.string.settings_google
+        CloudProvider.BING -> R.string.settings_bing
+    }
+
+@get:StringRes
+internal val SpeechField.settingsLabelRes: Int
+    get() = when (this) {
+        SpeechField.API_KEY -> R.string.settings_api_key_token
+        SpeechField.API_SECRET -> R.string.settings_api_secret
+        SpeechField.APP_ID -> R.string.settings_app_id
+        SpeechField.SECRET_ID -> R.string.settings_secret_id
+        SpeechField.SECRET_KEY -> R.string.settings_secret_key
+        SpeechField.ACCOUNT_ID -> R.string.settings_account_id
+        SpeechField.GATEWAY -> R.string.settings_ai_gateway
+        SpeechField.REGION -> R.string.settings_region
+        SpeechField.MODEL -> R.string.settings_model_optional
+        SpeechField.LANGUAGE -> R.string.settings_language_code_optional
+    }
+
+@get:StringRes
+internal val SpeechProvider.settingsLabelRes: Int
+    get() = when (this) {
+        SpeechProvider.IFLYTEK -> R.string.settings_iflytek
+        SpeechProvider.CLOUDFLARE -> R.string.settings_cloudflare_workers_ai
+        SpeechProvider.TENCENT -> R.string.settings_tencent_cloud_asr
+        SpeechProvider.AZURE -> R.string.settings_azure_speech
+        SpeechProvider.CARTESIA -> R.string.settings_cartesia
+        SpeechProvider.GOOGLE -> R.string.settings_google_cloud_stt_v1
+        SpeechProvider.DEEPGRAM -> R.string.settings_deepgram
+        SpeechProvider.ASSEMBLY -> R.string.settings_assemblyai
+        SpeechProvider.SPEECHMATICS -> R.string.settings_speechmatics
+    }

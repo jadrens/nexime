@@ -53,13 +53,14 @@ data class VoiceUiState(
     val statusDetail: String = "",
     val canRetryUpload: Boolean = false,
     val hasActivityRecognizerFallback: Boolean = false,
-    val bufferedVoiceRetry: Boolean = false
+    val bufferedVoiceRetry: Boolean = false,
+    val rateLimited: Boolean = false
 )
 
 typealias VoiceInputUiState = VoiceUiState
 
 data class VoiceErrorMapping(
-    val hint: String,
+    @androidx.annotation.StringRes val hintRes: Int,
     val recoverable: Boolean = true,
     val unavailable: Boolean = false,
     val shouldFallbackFromOnDevice: Boolean = false
@@ -169,55 +170,55 @@ object VoiceInputLogic {
     fun mapErrorCodeToHint(errorCode: Int): VoiceErrorMapping {
         return when (errorCode) {
             ERR_NETWORK_TIMEOUT, ERR_NETWORK -> VoiceErrorMapping(
-                hint = "网络异常",
+                hintRes = R.string.service_voice_network_error,
                 recoverable = true
             )
             ERR_AUDIO -> VoiceErrorMapping(
-                hint = "麦克风异常",
+                hintRes = R.string.service_voice_mic_error,
                 recoverable = true
             )
             ERR_SERVER, ERR_SERVER_DISCONNECTED -> VoiceErrorMapping(
-                hint = "语音服务异常",
+                hintRes = R.string.service_voice_service_error,
                 recoverable = true,
                 shouldFallbackFromOnDevice = true
             )
             ERR_CLIENT -> VoiceErrorMapping(
-                hint = "语音服务不可用",
+                hintRes = R.string.service_voice_service_unavailable,
                 recoverable = true,
                 shouldFallbackFromOnDevice = true
             )
             ERR_SPEECH_TIMEOUT -> VoiceErrorMapping(
-                hint = "未检测到语音",
+                hintRes = R.string.service_no_speech,
                 recoverable = true
             )
             ERR_NO_MATCH -> VoiceErrorMapping(
-                hint = "未听清，点击重试",
+                hintRes = R.string.service_voice_no_match,
                 recoverable = true
             )
             ERR_RECOGNIZER_BUSY -> VoiceErrorMapping(
-                hint = "识别繁忙，请重试",
+                hintRes = R.string.service_voice_busy,
                 recoverable = true
             )
             ERR_INSUFFICIENT_PERMISSIONS -> VoiceErrorMapping(
-                hint = "需要麦克风权限",
+                hintRes = R.string.keyboard_microphone_permission_required,
                 recoverable = true
             )
             ERR_TOO_MANY_REQUESTS -> VoiceErrorMapping(
-                hint = "请求频繁，请稍后",
+                hintRes = R.string.service_voice_rate_limited,
                 recoverable = true
             )
             ERR_LANGUAGE_NOT_SUPPORTED, ERR_LANGUAGE_UNAVAILABLE -> VoiceErrorMapping(
-                hint = "当前语言暂不支持",
+                hintRes = R.string.service_voice_language_unsupported,
                 recoverable = true,
                 shouldFallbackFromOnDevice = true
             )
             ERR_CANNOT_CHECK_SUPPORT, ERR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS -> VoiceErrorMapping(
-                hint = "离线语音暂不可用",
+                hintRes = R.string.service_voice_service_unavailable,
                 recoverable = true,
                 shouldFallbackFromOnDevice = true
             )
             else -> VoiceErrorMapping(
-                hint = "识别失败，请重试",
+                hintRes = R.string.service_voice_generic_failed,
                 recoverable = true
             )
         }
@@ -729,11 +730,7 @@ internal fun AndroidVoiceInputController.launchSystemActivityRecognizer(
             hasVoiceImeFallback = hasFallback,
             hasActivityRecognizerFallback = true,
             continuousMode = continuousMode,
-            statusDetail = if (resolvedLang.startsWith("en", ignoreCase = true)) {
-                "System voice prompt…"
-            } else {
-                "正在调用系统语音…"
-            }
+            statusDetail = context.getString(R.string.service_system_voice_prompt)
         )
     )
 
@@ -778,7 +775,7 @@ internal fun AndroidVoiceInputController.launchSystemActivityRecognizer(
                         status = VoiceStatus.ERROR,
                         rmsLevel = 0f,
                         partialText = "",
-                        errorHint = "系统语音未返回内容，建议配置语音 API",
+                        errorHint = context.getString(R.string.service_system_voice_no_result),
                         statusDetail = ""
                     )
                 )
@@ -831,7 +828,6 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
 
     val configSnapshot = overrideConfig ?: asrConfig
     val ctxHint = runCatching { contextHintProvider() }.getOrDefault("")
-    val isEnUi = resolvedLang.startsWith("en", ignoreCase = true)
     val apiLanguage = if (
         manualLanguageOverride == null &&
         voiceLangMode == VoiceInputLogic.VOICE_LANG_MODE_AUTO
@@ -854,7 +850,7 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
             permissionPermanentlyDenied = false,
             hasVoiceImeFallback = hasFallback,
             continuousMode = continuousMode,
-            statusDetail = if (isEnUi) "Preparing mic…" else "准备麦克风…",
+            statusDetail = context.getString(R.string.service_preparing_mic),
             canRetryUpload = false
         )
     )
@@ -880,11 +876,7 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
                         rmsLevel = 0.1f,
                         errorHint = null,
                         isCustomApi = true,
-                        statusDetail = if (isEnUi) {
-                            "Listening · auto-transcribes on pause"
-                        } else {
-                            "正在聆听 · 停顿自动转写"
-                        },
+                        statusDetail = context.getString(R.string.service_listening_auto_transcribe),
                         canRetryUpload = false
                     )
                 )
@@ -899,7 +891,7 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
                         rmsLevel = 0f,
                         errorHint = null,
                         isCustomApi = true,
-                        statusDetail = "API 识别中 · 点击取消",
+                        statusDetail = context.getString(R.string.service_api_recognizing_cancel),
                         canRetryUpload = false
                     )
                 )
@@ -937,7 +929,7 @@ internal fun AndroidVoiceInputController.startCustomApiListening(
                             status = VoiceStatus.ERROR,
                             rmsLevel = 0f,
                             partialText = "",
-                            errorHint = result.errorHint ?: "未听清，点击重试",
+                            errorHint = result.localizedError(context) ?: context.getString(R.string.service_voice_no_match),
                             isOnDevice = false,
                             isCustomApi = true,
                             statusDetail = "",
@@ -1033,7 +1025,7 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
                 if (
                     tryCascadeAfterPreSpeechFailure(
                         resolvedLang = languageTag,
-                        lastErrorHint = mapped.hint,
+                        lastErrorHint = context.getString(mapped.hintRes),
                         isImeVisible = isImeVisible
                     )
                 ) {
@@ -1073,12 +1065,12 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
             val missingMicPerm = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && !actuallyHasRecordAudio
             val refinedHint = when {
                 error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS && actuallyHasRecordAudio ->
-                    "系统语音受限，请配置语音 API"
+                    context.getString(R.string.service_system_voice_restricted)
                 error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                    "系统语音联网失败，建议配置语音 API"
+                    context.getString(R.string.service_system_voice_network)
                 error == SpeechRecognizer.ERROR_CLIENT ->
-                    "系统语音服务不可用，建议配置语音 API"
-                else -> mapped.hint
+                    context.getString(R.string.service_system_voice_unavailable_config)
+                else -> context.getString(mapped.hintRes)
             }
             emitState(
                 currentState.copy(
@@ -1132,7 +1124,7 @@ internal fun AndroidVoiceInputController.createRecognitionListener(
                         status = VoiceStatus.ERROR,
                         rmsLevel = 0f,
                         partialText = "",
-                        errorHint = "未听清，点击重试",
+                        errorHint = context.getString(R.string.service_voice_no_match),
                         statusDetail = ""
                     )
                 )

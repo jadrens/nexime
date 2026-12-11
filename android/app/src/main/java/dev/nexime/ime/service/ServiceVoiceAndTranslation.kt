@@ -189,7 +189,7 @@ internal fun NeximeInputMethodService.scheduleInlineTranslation(overrideText: St
         } else {
             inlineTranslateResultText = ""
             inlineTranslateOfflineFallback = false
-            inlineTranslateErrorMessage = result?.errorMessage?.takeIf { it.isNotBlank() } ?: "翻译失败，请检查网络"
+            inlineTranslateErrorMessage = getString(result?.errorRes ?: R.string.service_translation_network)
         }
     }
 }
@@ -325,7 +325,7 @@ internal fun NeximeInputMethodService.commitVoiceTranscript(transcript: String, 
                     partialText = toCommit,
                     lastCommittedText = lastVoiceCommittedExact,
                     lastCommittedUtterance = lastVoiceCommittedExact,
-                    errorHint = "输入框未接收语音结果"
+                    errorHint = getString(R.string.service_voice_editor_rejected)
                 ))
             }
             return
@@ -536,7 +536,7 @@ internal fun NeximeInputMethodService.handleCallbackOnSpaceVoiceHoldStart(): Boo
     if (isPrivacyHardened) {
         Toast.makeText(
             selfService,
-            "密码或无痕模式下已禁用语音输入",
+            getString(R.string.service_private_voice_disabled),
             Toast.LENGTH_SHORT
         ).show()
         return false
@@ -601,7 +601,7 @@ internal fun NeximeInputMethodService.handleCallbackOnVoiceMicTap() {
     if (isPrivacyHardened) {
         Toast.makeText(
             selfService,
-            "密码或无痕模式下已禁用语音输入",
+            getString(R.string.service_private_voice_disabled),
             Toast.LENGTH_SHORT
         ).show()
         return

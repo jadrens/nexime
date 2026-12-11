@@ -158,7 +158,7 @@ fun NeximeResizeOverlayPanel(
         val actionRowHeight = if (isCompactLandscape) 24.dp else 27.dp
         val rowSpacing = if (isCompactLandscape) 2.5.dp else 3.5.dp
         val telemetryText = if (isFloating) {
-            "悬浮窗模式下拖动底部把手移动位置"
+            stringResource(R.string.keyboard_drag_the_bottom_handle_to_move_the_floating_keyboard)
         } else {
             "$signedOffsetLabel · ${state.bottomPaddingDp}dp · ${effectiveWidthPct}% × ${state.keyboardHeightPercent}%"
         }
@@ -467,7 +467,7 @@ fun NeximeResizeOverlayPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "$presetDp",
+                            text = presetDp.toString(),
                             color = if (selected) colors.modifierActiveContent else colors.keyLabel,
                             fontSize = 10.5.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -673,7 +673,7 @@ internal fun NeximeLanguagesPanel(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                text = tr("语言", "Languages", "言語"),
+                text = stringResource(R.string.keyboard_languages),
                 color = colors.keyLabel,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -703,7 +703,7 @@ internal fun NeximeLanguagesPanel(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    text = "切换输入法",
+                    text = stringResource(R.string.keyboard_switch_input_method),
                     color = colors.pillKeyContent,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -739,7 +739,7 @@ internal fun NeximeLanguagesPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             LanguageToggleChip(
-                label = "中",
+                label = stringResource(R.string.keyboard_chinese),
                 active = state.inputLanguage == NeximeInputLanguage.CHINESE,
                 modifier = Modifier.weight(0.75f),
                 onClick = {
@@ -748,7 +748,7 @@ internal fun NeximeLanguagesPanel(
                 }
             )
             LanguageToggleChip(
-                label = "En",
+                label = stringResource(R.string.keyboard_english),
                 active = state.inputLanguage == NeximeInputLanguage.ENGLISH,
                 modifier = Modifier.weight(0.75f),
                 onClick = {
@@ -758,7 +758,7 @@ internal fun NeximeLanguagesPanel(
             )
             if (state.hideJapaneseInput) {
                 LanguageToggleChip(
-                    label = "显示日语",
+                    label = stringResource(R.string.keyboard_show_japanese),
                     active = false,
                     modifier = Modifier.weight(0.95f),
                     onClick = {
@@ -768,7 +768,7 @@ internal fun NeximeLanguagesPanel(
                 )
             } else {
                 LanguageToggleChip(
-                    label = "日",
+                    label = stringResource(R.string.keyboard_japanese),
                     active = state.inputLanguage == NeximeInputLanguage.JAPANESE,
                     modifier = Modifier.weight(0.75f),
                     onClick = {
@@ -791,7 +791,7 @@ internal fun NeximeLanguagesPanel(
                 }
             )
             LanguageToggleChip(
-                label = if (state.traditionalChinese) "繁體" else "简体",
+                label = if (state.traditionalChinese) stringResource(R.string.keyboard_traditional) else stringResource(R.string.keyboard_simplified),
                 active = state.traditionalChinese,
                 modifier = Modifier.weight(1.15f),
                 onClick = {
@@ -800,7 +800,7 @@ internal fun NeximeLanguagesPanel(
                 }
             )
             LanguageToggleChip(
-                label = "提示",
+                label = stringResource(R.string.keyboard_hints),
                 active = state.showShuangpinHints,
                 modifier = Modifier.weight(0.95f),
                 onClick = {
@@ -815,7 +815,7 @@ internal fun NeximeLanguagesPanel(
         ) {
             for (language in handwritingInputLanguages(state.hideJapaneseInput)) {
                 LanguageToggleChip(
-                    label = language.menuLabel,
+                    label = stringResource(language.menuLabelRes),
                     active = state.inputLanguage == language,
                     modifier = Modifier.weight(1f),
                     onClick = {

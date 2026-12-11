@@ -259,7 +259,7 @@ class AndroidVoiceInputController(
             }
             exapiEngine?.let { engine ->
                 if (currentState.status == VoiceStatus.LISTENING) {
-                    emitState(currentState.copy(status = VoiceStatus.PROCESSING, statusDetail = "识别中 · 点击取消"))
+                    emitState(currentState.copy(status = VoiceStatus.PROCESSING, statusDetail = context.getString(R.string.service_recognizing_cancel)))
                     scheduleProcessingWatchdog()
                     engine.stop()
                 }
@@ -271,7 +271,7 @@ class AndroidVoiceInputController(
                     currentState.copy(
                         status = VoiceStatus.PROCESSING,
                         rmsLevel = 0f,
-                        statusDetail = "API 识别中 · 点击取消"
+                        statusDetail = context.getString(R.string.service_api_recognizing_cancel)
                     )
                 )
                 scheduleProcessingWatchdog()
@@ -285,7 +285,7 @@ class AndroidVoiceInputController(
                     currentState.copy(
                         status = VoiceStatus.PROCESSING,
                         rmsLevel = 0f,
-                        statusDetail = "识别中 · 点击取消"
+                        statusDetail = context.getString(R.string.service_recognizing_cancel)
                     )
                 )
                 scheduleProcessingWatchdog()
@@ -321,7 +321,7 @@ class AndroidVoiceInputController(
                     rmsLevel = 0f,
                     partialText = "",
                     languageTag = resolvedLang,
-                    errorHint = "上次录音待重传，可直接重传或重新说话",
+                    errorHint = context.getString(R.string.service_recording_pending),
                     isOnDevice = false,
                     isCustomApi = true,
                     hasPermission = VoicePermissionActivity.hasAudioPermission(context),
@@ -372,7 +372,7 @@ class AndroidVoiceInputController(
                     errorHint = null,
                     isOnDevice = false,
                     isCustomApi = true,
-                    statusDetail = "API 识别中 · 点击取消",
+                    statusDetail = context.getString(R.string.service_api_recognizing_cancel),
                     canRetryUpload = false
                 )
             )
@@ -412,7 +412,7 @@ class AndroidVoiceInputController(
                                     status = VoiceStatus.ERROR,
                                     rmsLevel = 0f,
                                     partialText = "",
-                                    errorHint = result.errorHint ?: "重传失败，请检查配置或网络",
+                                    errorHint = result.localizedError(context) ?: context.getString(R.string.service_retry_voice_failed),
                                     isOnDevice = false,
                                     isCustomApi = true,
                                     statusDetail = "",
@@ -664,7 +664,7 @@ class AndroidVoiceInputController(
             if (
                 tryCascadeAfterPreSpeechFailure(
                     resolvedLang = languageTag,
-                    lastErrorHint = "系统语音连接超时，请配置语音 API",
+                    lastErrorHint = context.getString(R.string.service_system_voice_timeout),
                     isImeVisible = isImeVisible
                 )
             ) {
@@ -675,7 +675,7 @@ class AndroidVoiceInputController(
                     status = VoiceStatus.ERROR,
                     rmsLevel = 0f,
                     partialText = "",
-                    errorHint = "系统语音无响应，建议配置语音 API",
+                    errorHint = context.getString(R.string.service_system_voice_no_response),
                     hasActivityRecognizerFallback = VoiceSystemRecognizerActivity.isActivityRecognizerAvailable(context)
                 )
             )
@@ -823,7 +823,7 @@ class AndroidVoiceInputController(
                     rmsLevel = 0f,
                     partialText = "",
                     languageTag = resolvedLang,
-                    errorHint = "请先配置语音 API 地址、模型和密钥",
+                    errorHint = context.getString(R.string.service_voice_config_required),
                     isOnDevice = false,
                     isCustomApi = false,
                     hasPermission = VoicePermissionActivity.hasAudioPermission(context),
@@ -845,7 +845,7 @@ class AndroidVoiceInputController(
                     rmsLevel = 0f,
                     partialText = "",
                     languageTag = resolvedLang,
-                    errorHint = "系统无语音服务，可配置自定义语音 API",
+                    errorHint = context.getString(R.string.service_system_voice_unavailable_config),
                     isOnDevice = false,
                     isCustomApi = false,
                     hasPermission = VoicePermissionActivity.hasAudioPermission(context),
@@ -882,7 +882,7 @@ class AndroidVoiceInputController(
                     rmsLevel = 0f,
                     partialText = "",
                     languageTag = resolvedLang,
-                    errorHint = "请授予麦克风权限",
+                    errorHint = context.getString(R.string.service_grant_mic),
                     isOnDevice = false,
                     isCustomApi = false,
                     hasPermission = false,
@@ -919,7 +919,7 @@ class AndroidVoiceInputController(
                             partialText = "",
                             hasPermission = false,
                             permissionPermanentlyDenied = permanentlyDenied,
-                            errorHint = if (permanentlyDenied) "请在系统设置开启麦克风" else "需要麦克风权限"
+                            errorHint = if (permanentlyDenied) context.getString(R.string.service_grant_mic_settings) else context.getString(R.string.keyboard_microphone_permission_required)
                         )
                     )
                 }
@@ -968,7 +968,7 @@ class AndroidVoiceInputController(
             if (
                 tryCascadeAfterPreSpeechFailure(
                     resolvedLang = resolvedLang,
-                    lastErrorHint = "语音识别初始化失败，可配置语音 API",
+                    lastErrorHint = context.getString(R.string.service_system_voice_init_failed),
                     isImeVisible = isImeVisible
                 )
             ) {
@@ -980,7 +980,7 @@ class AndroidVoiceInputController(
                     rmsLevel = 0f,
                     partialText = "",
                     languageTag = resolvedLang,
-                    errorHint = "语音识别初始化失败，可配置语音 API",
+                    errorHint = context.getString(R.string.service_system_voice_init_failed),
                     isOnDevice = false,
                     isCustomApi = false,
                     hasPermission = true,
@@ -1032,7 +1032,7 @@ class AndroidVoiceInputController(
             if (
                 tryCascadeAfterPreSpeechFailure(
                     resolvedLang = resolvedLang,
-                    lastErrorHint = "无法启动系统语音识别",
+                    lastErrorHint = context.getString(R.string.service_system_voice_start_failed),
                     isImeVisible = isImeVisible
                 )
             ) {
@@ -1045,7 +1045,7 @@ class AndroidVoiceInputController(
                     partialText = "",
                     isOnDevice = false,
                     isCustomApi = false,
-                    errorHint = "无法启动系统语音识别，建议配置语音 API",
+                    errorHint = context.getString(R.string.service_system_voice_start_failed_config),
                     hasActivityRecognizerFallback = hasActivityRecognizer
                 )
             )
@@ -1073,13 +1073,13 @@ class AndroidVoiceInputController(
 
     internal fun emitState(next: VoiceUiState) {
         val prevStatus = currentState.status
-        currentState = next
+        currentState = if (next.status == VoiceStatus.ERROR) next else next.copy(rateLimited = false)
         if (next.status != VoiceStatus.LISTENING) {
             updateLiveRms(0f)
         } else if (prevStatus != VoiceStatus.LISTENING) {
             updateLiveRms(next.rmsLevel)
         }
-        onStateChanged(next)
+        onStateChanged(currentState)
     }
 
     private fun cancelExapi() {
@@ -1116,7 +1116,7 @@ class AndroidVoiceInputController(
         val channel = context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
             .getString(ExapiVoiceSettings.CHANNEL, "").orEmpty()
         val actualChannel = AtomicReference(channel)
-        val label = provider?.label ?: "NexIME"
+        val label = provider?.let { context.getString(it.settingsLabelRes) } ?: context.getString(R.string.app_name)
         val engine = PcmVoiceCapture(
             openStream = { partial, complete ->
                 if (providerSelected) {
@@ -1145,7 +1145,7 @@ class AndroidVoiceInputController(
                     onRetry = { runOnMain {
                         if (activeSessionId == id && exapiEngine != null && isImeVisible()) {
                             emitState(currentState.copy(status = VoiceStatus.PROCESSING,
-                                statusDetail = "重试中…", bufferedVoiceRetry = true))
+                                statusDetail = context.getString(R.string.service_retrying), bufferedVoiceRetry = true))
                         }
                     } },
                     same = { if (providerSelected) retryProvider() else retryExapi(actualChannel.get()) },
@@ -1181,7 +1181,7 @@ class AndroidVoiceInputController(
                     result.ok && VoiceInputLogic.prepareCommitText(it, "", resolvedLang).isNotEmpty()
                 }
                 val preview = VoiceInputLogic.prepareCommitText(finalText.orEmpty(), "", resolvedLang)
-                val hint = if (result.httpCode == 429) "$label 语音请求过于频繁" else "$label 语音识别失败"
+                val hint = if (result.httpCode == 429) context.getString(R.string.service_provider_voice_rate_limited, label) else context.getString(R.string.service_provider_voice_failed, label)
                 if (result.httpCode == 429) Toast.makeText(context, hint, Toast.LENGTH_SHORT).show()
                 if (result.ok && preview.isNotBlank()) {
                     emitState(currentState.copy(status = VoiceStatus.IDLE, partialText = "", statusDetail = "",
@@ -1196,7 +1196,8 @@ class AndroidVoiceInputController(
                         partialText = "",
                         statusDetail = "",
                         bufferedVoiceRetry = true,
-                        errorHint = result.errorHint ?: if (result.ok) "未检测到语音" else hint
+                        rateLimited = result.httpCode == 429,
+                        errorHint = result.localizedError(context) ?: if (result.ok) context.getString(R.string.service_no_speech) else hint
                     ))
                 }
             } }
@@ -1214,7 +1215,7 @@ class AndroidVoiceInputController(
             hasActivityRecognizerFallback = hasActivityRecognizer,
             canRetryUpload = false,
             bufferedVoiceRetry = false,
-            statusDetail = "$label 语音识别"
+            statusDetail = context.getString(R.string.service_provider_recognizing, label)
         ))
         engine.start()
     }

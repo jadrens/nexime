@@ -110,15 +110,14 @@ class VoiceInputControllerTest {
 
         for (code in codes) {
             val mapped = VoiceInputLogic.mapErrorCodeToHint(code)
-            assertTrue("Hint for code $code should be non-empty", mapped.hint.isNotBlank())
-            assertTrue("Hint for code $code should stay compact (<= 14 chars)", mapped.hint.length <= 14)
+            assertTrue("Hint for code $code should have a resource", mapped.hintRes != 0)
             assertTrue("Hint for code $code should be recoverable", mapped.recoverable)
         }
 
-        assertEquals("网络异常", VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_NETWORK).hint)
-        assertEquals("需要麦克风权限", VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_INSUFFICIENT_PERMISSIONS).hint)
-        assertEquals("未检测到语音", VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_SPEECH_TIMEOUT).hint)
-        assertEquals("未听清，点击重试", VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_NO_MATCH).hint)
+        assertEquals(R.string.service_voice_network_error, VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_NETWORK).hintRes)
+        assertEquals(R.string.keyboard_microphone_permission_required, VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_INSUFFICIENT_PERMISSIONS).hintRes)
+        assertEquals(R.string.service_no_speech, VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_SPEECH_TIMEOUT).hintRes)
+        assertEquals(R.string.service_voice_no_match, VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_NO_MATCH).hintRes)
 
         // On-device fallback should trigger on language/server/support failures, not on no-match/audio
         assertTrue(VoiceInputLogic.mapErrorCodeToHint(VoiceInputLogic.ERR_LANGUAGE_UNAVAILABLE).shouldFallbackFromOnDevice)

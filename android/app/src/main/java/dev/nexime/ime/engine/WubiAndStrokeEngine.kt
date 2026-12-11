@@ -683,7 +683,7 @@ class WubiAndEnglishEngine(
                 RichCandidate(
                     id = "wb_z_sym_$idx",
                     text = sym,
-                    comment = "z+拼音反查五笔",
+                    caption = CandidateCaption(R.string.service_reverse_wubi),
                     score = 245.0 - idx * 2.0,
                     source = "wubi_reverse",
                     consumedSyllables = 1

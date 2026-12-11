@@ -19,11 +19,11 @@ import kotlin.math.max
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class QuickPhraseCategory(val id: String, val label: String) {
-    REPLY("reply", "常用回复"),
-    CONTACT("contact", "地址联络"),
-    WORK("work", "工作沟通"),
-    CUSTOM("custom", "自定义");
+enum class QuickPhraseCategory(val id: String) {
+    REPLY("reply"),
+    CONTACT("contact"),
+    WORK("work"),
+    CUSTOM("custom");
 
     companion object {
         fun fromId(raw: String?): QuickPhraseCategory =
@@ -87,6 +87,7 @@ object QuickPhraseTemplateExpander {
  */
 class QuickPhraseStore(
     private val storageFile: File,
+    private val resolveSeedTitle: ((Int) -> String)? = null,
     private val onChanged: (() -> Unit)? = null
 ) : Closeable {
 
@@ -95,6 +96,7 @@ class QuickPhraseStore(
         onChanged: (() -> Unit)? = null
     ) : this(
         storageFile = File(File(context.filesDir, "models"), "quick_phrases.json"),
+        resolveSeedTitle = { context.getString(it) },
         onChanged = onChanged
     )
 
@@ -118,7 +120,7 @@ class QuickPhraseStore(
     }
 
     init {
-        phrases.addAll(defaultSeedPhrases())
+        phrases.addAll(defaultSeedPhrases(resolveSeedTitle))
         ensureLoadedAsync()
     }
 
@@ -443,7 +445,7 @@ class QuickPhraseStore(
     }
 
     fun resetToDefaults(onPersisted: (() -> Unit)? = null): List<QuickPhraseItem> {
-        val defaults = defaultSeedPhrases()
+        val defaults = defaultSeedPhrases(resolveSeedTitle)
         val snapshot: List<QuickPhraseItem> = synchronized(lock) {
             if (closed) return emptyList()
             if (!diskLoaded) mutatedBeforeDiskLoad = true
@@ -514,13 +516,13 @@ class QuickPhraseStore(
         private const val MAX_TITLE_LEN = 32
         private const val MAX_CONTENT_LEN = 1000
 
-        private fun defaultSeedPhrases(): List<QuickPhraseItem> {
+        private fun defaultSeedPhrases(resolveTitle: ((Int) -> String)?): List<QuickPhraseItem> {
             val baseTs = 1_700_000_000_000L
             return listOf(
                 QuickPhraseItem(
                     id = "seed_reply_1",
                     category = QuickPhraseCategory.REPLY,
-                    title = "收到感谢",
+                    title = resolveTitle?.invoke(R.string.service_seed_reply_1) ?: "收到感谢",
                     content = "收到，谢谢！",
                     pinned = true,
                     updatedAtMs = baseTs + 120L
@@ -528,7 +530,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_reply_2",
                     category = QuickPhraseCategory.REPLY,
-                    title = "马上处理",
+                    title = resolveTitle?.invoke(R.string.service_seed_reply_2) ?: "马上处理",
                     content = "好的，马上处理",
                     pinned = false,
                     updatedAtMs = baseTs + 110L
@@ -536,7 +538,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_reply_3",
                     category = QuickPhraseCategory.REPLY,
-                    title = "开会稍后",
+                    title = resolveTitle?.invoke(R.string.service_seed_reply_3) ?: "开会稍后",
                     content = "正在开会，稍后联系您",
                     pinned = false,
                     updatedAtMs = baseTs + 100L
@@ -544,7 +546,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_reply_4",
                     category = QuickPhraseCategory.REPLY,
-                    title = "稍等回复",
+                    title = resolveTitle?.invoke(R.string.service_seed_reply_4) ?: "稍等回复",
                     content = "稍等一下，马上回复您",
                     pinned = false,
                     updatedAtMs = baseTs + 90L
@@ -552,7 +554,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_contact_1",
                     category = QuickPhraseCategory.CONTACT,
-                    title = "快递放门口",
+                    title = resolveTitle?.invoke(R.string.service_seed_contact_1) ?: "快递放门口",
                     content = "麻烦放门口/快递柜，谢谢！",
                     pinned = false,
                     updatedAtMs = baseTs + 80L
@@ -560,7 +562,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_contact_2",
                     category = QuickPhraseCategory.CONTACT,
-                    title = "到了联系我",
+                    title = resolveTitle?.invoke(R.string.service_seed_contact_2) ?: "到了联系我",
                     content = "到了请联系我，谢谢！",
                     pinned = false,
                     updatedAtMs = baseTs + 70L
@@ -568,7 +570,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_work_1",
                     category = QuickPhraseCategory.WORK,
-                    title = "今日日报",
+                    title = resolveTitle?.invoke(R.string.service_seed_work_1) ?: "今日日报",
                     content = "今日日报 {date}：",
                     pinned = false,
                     updatedAtMs = baseTs + 60L
@@ -576,7 +578,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_work_2",
                     category = QuickPhraseCategory.WORK,
-                    title = "会议纪要",
+                    title = resolveTitle?.invoke(R.string.service_seed_work_2) ?: "会议纪要",
                     content = "会议纪要 {cn_date} {weekday}：",
                     pinned = false,
                     updatedAtMs = baseTs + 50L
@@ -584,7 +586,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_work_3",
                     category = QuickPhraseCategory.WORK,
-                    title = "请查收确认",
+                    title = resolveTitle?.invoke(R.string.service_seed_work_3) ?: "请查收确认",
                     content = "已发送，请查收确认，有问题随时沟通。",
                     pinned = false,
                     updatedAtMs = baseTs + 40L
@@ -592,7 +594,7 @@ class QuickPhraseStore(
                 QuickPhraseItem(
                     id = "seed_custom_1",
                     category = QuickPhraseCategory.CUSTOM,
-                    title = "时间+剪贴板",
+                    title = resolveTitle?.invoke(R.string.service_seed_custom_1) ?: "时间+剪贴板",
                     content = "当前时间 {time}，剪贴板：{clipboard}",
                     pinned = false,
                     updatedAtMs = baseTs + 30L

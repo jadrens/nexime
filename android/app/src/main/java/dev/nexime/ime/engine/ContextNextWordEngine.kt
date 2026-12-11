@@ -573,7 +573,7 @@ fun PhoneticAutocorrectAndNextWordEngine.predictNextWords(
                                 RichCandidate(
                                     id = "nw_poem_${len}_${hit.rank}_${hit.word}",
                                     text = hit.word,
-                                    comment = "诗句",
+                                    caption = CandidateCaption(R.string.service_poetry),
                                     score = 245.0 - hit.rank * 2.0,
                                     source = "lexicon_exact"
                                 )
@@ -585,7 +585,7 @@ fun PhoneticAutocorrectAndNextWordEngine.predictNextWords(
                             RichCandidate(
                                 id = "fb_poem_${len}_${idx}_$clause",
                                 text = clause,
-                                comment = "诗句",
+                                caption = CandidateCaption(R.string.service_poetry),
                                 score = 245.0 - idx * 2.0,
                                 source = "lexicon_exact"
                             )
@@ -596,7 +596,7 @@ fun PhoneticAutocorrectAndNextWordEngine.predictNextWords(
                             RichCandidate(
                                 id = "fb_proverb_${len}_${idx}_$clause",
                                 text = clause,
-                                comment = "俗语",
+                                caption = CandidateCaption(R.string.service_proverb),
                                 score = 243.0 - idx * 2.0,
                                 source = "lexicon_exact"
                             )
@@ -609,7 +609,7 @@ fun PhoneticAutocorrectAndNextWordEngine.predictNextWords(
                             RichCandidate(
                                 id = "fb_idiom_${len}_${idx}_$clause",
                                 text = clause,
-                                comment = if (isProverb) "俗语" else "成语",
+                                caption = CandidateCaption(if (isProverb) R.string.service_proverb else R.string.service_idiom),
                                 score = (if (isProverb) 241.0 else 218.0) - idx * 2.0,
                                 source = "lexicon_exact"
                             )
@@ -622,7 +622,7 @@ fun PhoneticAutocorrectAndNextWordEngine.predictNextWords(
                                     RichCandidate(
                                         id = "fb_poem4_${idx}_$clause",
                                         text = clause,
-                                        comment = "诗句",
+                                        caption = CandidateCaption(R.string.service_poetry),
                                         score = 242.0 - idx * 2.0,
                                         source = "lexicon_exact"
                                     )
@@ -672,7 +672,10 @@ fun PhoneticAutocorrectAndNextWordEngine.predictNextWords(
 
     // 4. Instant 0ms Contextual Punctuation & Symbol Suggestions (`？`, `！`, `，`, `。`, `～`, `……`, `：`)
     val hasCoupletOrIdiomLead = out.values.any {
-        it.comment == "诗句" || it.comment == "俗语" || it.comment == "成语"
+        when (it.caption?.resourceId) {
+            R.string.service_poetry, R.string.service_proverb, R.string.service_idiom -> true
+            else -> false
+        }
     }
     injectContextualChinesePunctuation(
         rawContext = recentContext.ifBlank { lastCommittedWord },

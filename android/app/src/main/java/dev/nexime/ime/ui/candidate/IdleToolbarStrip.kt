@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.isActive
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -62,6 +63,7 @@ internal fun NeximeIdleToolbar(
     omitStatusChipsMovedToTopRow: Boolean = false,
     isCompactSubRow: Boolean = false
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val isToolboxOpen = state.overlayPanel == NeximeOverlayPanel.TOOLBOX
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
@@ -82,6 +84,7 @@ internal fun NeximeIdleToolbar(
     val dismissSmartChipsCd = stringResource(R.string.cd_dismiss_smart_chips)
     val clipCd = stringResource(R.string.cd_toolbar_clipboard)
     val appsCd = stringResource(R.string.cd_toolbar_apps)
+    val fancyLabel = stringResource(state.fancyTextStyle.labelRes)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
     val isFancyActive = state.fancyTextStyle != FancyTextStyle.OFF
     val showLatexReturnChip = state.latexReturnChipVisible && state.overlayPanel != NeximeOverlayPanel.LATEX
@@ -171,7 +174,7 @@ internal fun NeximeIdleToolbar(
                             .border(0.75.dp, colors.candidateHighlightText.copy(alpha = 0.65f), RoundedCornerShape(50))
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "$fancyClearCd ${state.fancyTextStyle.label}"
+                                contentDescription = "$fancyClearCd $fancyLabel"
                             }
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -196,7 +199,7 @@ internal fun NeximeIdleToolbar(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = state.fancyTextStyle.label,
+                            text = fancyLabel,
                             color = colors.candidateHighlightText,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -221,7 +224,7 @@ internal fun NeximeIdleToolbar(
                                 .fillMaxHeight()
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "返回 LaTeX 公式键盘"
+                                    contentDescription = uiResources.getString(R.string.keyboard_return_to_latex_keyboard)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -231,7 +234,7 @@ internal fun NeximeIdleToolbar(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "∑公式",
+                                text = stringResource(R.string.keyboard_math),
                                 color = colors.candidateHighlightText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -244,7 +247,7 @@ internal fun NeximeIdleToolbar(
                                 .clip(CircleShape)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "关闭 LaTeX 快捷返回"
+                                    contentDescription = uiResources.getString(R.string.keyboard_dismiss_latex_shortcut)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -359,7 +362,7 @@ internal fun NeximeIdleToolbar(
                                     )
                                     if (previewText.isNotEmpty()) {
                                         Text(
-                                            text = "「$previewText」",
+                                            text = stringResource(R.string.keyboard_undo_preview_quote, previewText),
                                             color = colors.keyHintLabel,
                                             fontSize = 11.sp,
                                             maxLines = 1,
@@ -409,6 +412,7 @@ internal fun NeximeIdleToolbar(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     smartEntities.forEach { entity ->
+                                        val label = stringResource(entity.label.resourceId, *entity.label.args.toTypedArray())
                                         val isOtp = entity.kind == SmartClipEntityKind.OTP
                                         Row(
                                             modifier = Modifier
@@ -422,7 +426,7 @@ internal fun NeximeIdleToolbar(
                                                 )
                                                 .semantics(mergeDescendants = true) {
                                                     role = Role.Button
-                                                    contentDescription = entity.label
+                                                    contentDescription = label
                                                 }
                                                 .clickable {
                                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -439,7 +443,7 @@ internal fun NeximeIdleToolbar(
                                                 modifier = Modifier.size(13.5.dp)
                                             )
                                             Text(
-                                                text = entity.label,
+                                                text = label,
                                                 color = colors.pillKeyContent,
                                                 fontSize = 11.5.sp,
                                                 fontWeight = if (isOtp) FontWeight.SemiBold else FontWeight.Medium,
@@ -465,7 +469,7 @@ internal fun NeximeIdleToolbar(
                                                 )
                                                 .semantics(mergeDescendants = true) {
                                                     role = Role.Button
-                                                    contentDescription = "粘贴全文"
+                                                    contentDescription = uiResources.getString(R.string.keyboard_paste_full_text)
                                                 }
                                                 .clickable {
                                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -482,7 +486,7 @@ internal fun NeximeIdleToolbar(
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
-                                                text = "粘贴全文",
+                                                text = stringResource(R.string.keyboard_paste_full_text),
                                                 color = colors.pillKeyContent,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Medium,
@@ -522,9 +526,10 @@ internal fun NeximeIdleToolbar(
                             } else {
                                 null
                             }
-                            val normalized = remember(suggestion.id, suggestion.text, suggestion.isImage) {
+                            val imageLabel = stringResource(R.string.keyboard_image)
+                            val normalized = remember(suggestion.id, suggestion.text, suggestion.isImage, imageLabel) {
                                 if (suggestion.isImage) {
-                                    suggestion.text.ifEmpty { "图片" }
+                                    suggestion.text.ifEmpty { imageLabel }
                                 } else {
                                     val singleLine = suggestion.text.replace(Regex("\\s+"), " ").trim()
                                     val cpCount = singleLine.codePointCount(0, singleLine.length)
@@ -675,7 +680,7 @@ internal fun NeximeIdleToolbar(
                 Box {
                     HeaderAccessPointIconButton(
                         icon = NeximeIcons.ChevronDown,
-                        contentDescription = tr("更多", "More", "その他"),
+                        contentDescription = stringResource(R.string.keyboard_more),
                         active = expanded,
                         onClick = {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)

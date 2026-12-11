@@ -122,13 +122,25 @@ data class VoiceAsrConfig(
 
 typealias CustomAsrConfig = VoiceAsrConfig
 
+data class VoiceAsrError(@androidx.annotation.StringRes val resourceId: Int, val args: List<Any> = emptyList())
+
 data class VoiceAsrResult(
     val ok: Boolean,
     val text: String = "",
     val errorHint: String? = null,
     val latencyMs: Long = 0L,
-    val httpCode: Int = 0
-)
+    val httpCode: Int = 0,
+    val error: VoiceAsrError? = null
+) {
+    internal fun localizedError(context: Context): String? =
+        localizedError { id, args -> context.getString(id, *args) }
+
+    internal fun localizedError(resolve: (Int, Array<Any>) -> String): String? =
+        error?.let {
+            val message = resolve(it.resourceId, it.args.toTypedArray())
+            errorHint?.let { detail -> resolve(R.string.service_error_with_detail, arrayOf(message, detail)) } ?: message
+        } ?: errorHint
+}
 
 typealias AsrResult = VoiceAsrResult
 
@@ -371,7 +383,7 @@ class CustomAsrVoiceEngine(
                     runCatching { audioRecord?.release() }
                     recordingActive.set(false)
                     if (!cancelRequested.get()) {
-                        onComplete(VoiceAsrResult(ok = false, errorHint = "麦克风初始化失败"))
+                        onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_mic_init_failed)))
                     }
                     return@Thread
                 }
@@ -400,7 +412,7 @@ class CustomAsrVoiceEngine(
                     if (audioRecord == null) {
                         recordingActive.set(false)
                         if (!cancelRequested.get()) {
-                            onComplete(VoiceAsrResult(ok = false, errorHint = "无法占用麦克风，可能被其他应用占用"))
+                            onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_mic_in_use)))
                         }
                         return@Thread
                     }
@@ -424,7 +436,7 @@ class CustomAsrVoiceEngine(
                     val readShorts = currentRec.read(shortBuf, 0, shortBuf.size)
                     if (readShorts < 0) {
                         if (!cancelRequested.get()) {
-                            onComplete(VoiceAsrResult(ok = false, errorHint = "麦克风读取异常"))
+                            onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_mic_read_failed)))
                         }
                         return@Thread
                     }
@@ -473,7 +485,7 @@ class CustomAsrVoiceEngine(
                             onComplete(
                                 VoiceAsrResult(
                                     ok = false,
-                                    errorHint = "麦克风无声音输入，请检查系统麦克风隐私开关"
+                                    error = VoiceAsrError(R.string.service_mic_silent)
                                 )
                             )
                         }
@@ -507,20 +519,20 @@ class CustomAsrVoiceEngine(
                 val pcmBytes = pcmOut.toByteArray()
                 val durationMs = (pcmBytes.size * 1000L) / (sampleRate * 2L)
                 if (durationMs < MIN_AUDIO_DURATION_MS) {
-                    onComplete(VoiceAsrResult(ok = false, errorHint = "说话时间太短，请重试"))
+                    onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_speech_too_short)))
                     return@Thread
                 }
                 if (maxAbsSample <= 1) {
                     onComplete(
                         VoiceAsrResult(
                             ok = false,
-                            errorHint = "麦克风无声音输入，请检查系统麦克风隐私开关"
+                            error = VoiceAsrError(R.string.service_mic_silent)
                         )
                     )
                     return@Thread
                 }
                 if (!vad.speechDetected && durationMs >= INITIAL_SILENCE_TIMEOUT_MS - 300L) {
-                    onComplete(VoiceAsrResult(ok = false, errorHint = "未检测到语音"))
+                    onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_no_speech)))
                     return@Thread
                 }
 
@@ -544,7 +556,7 @@ class CustomAsrVoiceEngine(
                     onComplete(
                         VoiceAsrResult(
                             ok = false,
-                            errorHint = "语音识别异常: ${e.message?.take(36) ?: e.javaClass.simpleName}"
+                            error = VoiceAsrError(R.string.service_voice_recognition_detail, listOf(e.message?.take(36) ?: e.javaClass.simpleName))
                         )
                     )
                 }
@@ -570,10 +582,10 @@ class CustomAsrVoiceEngine(
         contextHint: String = ""
     ): AsrResult = withContext(Dispatchers.IO) {
         if (!hasRetryableAudio()) {
-            return@withContext VoiceAsrResult(ok = false, errorHint = "没有可重传的录音")
+            return@withContext VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_no_recording_to_retry))
         }
         val wav = lastFailedWavBytes
-            ?: return@withContext VoiceAsrResult(ok = false, errorHint = "没有可重传的录音")
+            ?: return@withContext VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_no_recording_to_retry))
         val mergedPrompt = buildEffectivePrompt(config.prompt, contextHint)
         transcribeWavBlocking(
             config = config,
@@ -594,12 +606,12 @@ class CustomAsrVoiceEngine(
         onComplete: (VoiceAsrResult) -> Unit
     ) {
         if (!hasRetryableAudio()) {
-            onComplete(VoiceAsrResult(ok = false, errorHint = "没有可重传的录音"))
+            onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_no_recording_to_retry)))
             return
         }
         val wav = lastFailedWavBytes
         if (wav == null || wav.size <= MIN_RETRYABLE_WAV_BYTES) {
-            onComplete(VoiceAsrResult(ok = false, errorHint = "没有可重传的录音"))
+            onComplete(VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_no_recording_to_retry)))
             return
         }
         cancel()
@@ -625,7 +637,7 @@ class CustomAsrVoiceEngine(
                     onComplete(
                         VoiceAsrResult(
                             ok = false,
-                            errorHint = "语音重传异常: ${e.message?.take(36) ?: e.javaClass.simpleName}"
+                            error = VoiceAsrError(R.string.service_voice_retry_detail, listOf(e.message?.take(36) ?: e.javaClass.simpleName))
                         )
                     )
                 }

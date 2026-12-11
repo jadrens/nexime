@@ -21,11 +21,11 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 
-enum class CloudProvider(val id: String, val label: String) {
-    AUTO("auto", "自动"),
-    BAIDU("baidu", "百度直连"),
-    GOOGLE("google", "Google"),
-    BING("bing", "必应");
+enum class CloudProvider(val id: String) {
+    AUTO("auto"),
+    BAIDU("baidu"),
+    GOOGLE("google"),
+    BING("bing");
 
     companion object {
         fun fromId(raw: String?): CloudProvider =
@@ -868,7 +868,7 @@ class CloudSuggestionEngine(
                         text = title,
                         score = 200.0 - idx,
                         source = "cloud_pinyin",
-                        comment = "云",
+                        caption = CandidateCaption(R.string.service_cloud),
                         consumedSyllables = consumed
                     )
                 }
@@ -1060,7 +1060,7 @@ class CloudSuggestionEngine(
                                     text = completedWord,
                                     score = 155.0 - idx * 3.0,
                                     source = "cloud_assoc",
-                                    comment = "云",
+                                    caption = CandidateCaption(R.string.service_cloud),
                                     consumedSyllables = 0
                                 )
                             )
@@ -1118,7 +1118,7 @@ class CloudSuggestionEngine(
                         text = text,
                         score = 155.0 - idx * 3.0,
                         source = "cloud_assoc",
-                        comment = "云",
+                        caption = CandidateCaption(R.string.service_cloud),
                         consumedSyllables = 0,
                         searchAttested = exampleTail != null
                     )
@@ -1365,7 +1365,7 @@ class CloudSuggestionEngine(
                             text = word,
                             score = 205.0 - idx * 3.5,
                             source = "cloud_pinyin",
-                            comment = "云",
+                            caption = CandidateCaption(R.string.service_cloud),
                             consumedSyllables = consumed,
                             matchedSyllables = syllables.ifEmpty { null }
                         )
@@ -1594,7 +1594,7 @@ class CloudSuggestionEngine(
                         text = phrase,
                         score = 200.0 - idx * 3.5,
                         source = "cloud_pinyin",
-                        comment = "云",
+                        caption = CandidateCaption(R.string.service_cloud),
                         consumedSyllables = syllableCount
                     )
                 )
@@ -1668,7 +1668,7 @@ class CloudSuggestionEngine(
                 text = surface,
                 score = 210.0,
                 source = "cloud_pinyin",
-                comment = "云",
+                caption = CandidateCaption(R.string.service_cloud),
                 consumedSyllables = syllableCount
             )).copy(searchAttested = crossSource))
             for (cand in built) {
@@ -1711,7 +1711,7 @@ class CloudSuggestionEngine(
                         text = text,
                         score = 210.0 - idx * 4.0,
                         source = "cloud_ja",
-                        comment = "云漢字",
+                        caption = CandidateCaption(R.string.service_cloud_kanji),
                         consumedSyllables = 1
                     )
                 )

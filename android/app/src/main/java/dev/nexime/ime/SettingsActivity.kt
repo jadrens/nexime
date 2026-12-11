@@ -218,7 +218,7 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    internal class DictStreamTooLargeException(message: String) : IOException(message)
+    internal class DictStreamTooLargeException(val maxBytes: Long) : IOException()
 
     internal class BoundedInputStream(
         delegate: InputStream,
@@ -231,7 +231,7 @@ class SettingsActivity : ComponentActivity() {
             if (b >= 0) {
                 totalRead++
                 if (totalRead > maxBytes) {
-                    throw DictStreamTooLargeException("词库文件大小超出限制 (最大 ${maxBytes / (1024 * 1024)} MB)")
+                    throw DictStreamTooLargeException(maxBytes)
                 }
             }
             return b
@@ -242,7 +242,7 @@ class SettingsActivity : ComponentActivity() {
             if (n > 0) {
                 totalRead += n
                 if (totalRead > maxBytes) {
-                    throw DictStreamTooLargeException("词库文件大小超出限制 (最大 ${maxBytes / (1024 * 1024)} MB)")
+                    throw DictStreamTooLargeException(maxBytes)
                 }
             }
             return n
@@ -383,7 +383,7 @@ class SettingsActivity : ComponentActivity() {
 
                     if ((!ggufPresent || !ggufCurrent) && hasBundledGguf && !isGgufBusy) {
                         isGgufBusy = true
-                        importStatus = "正在解压内置 Qwen3-0.6B 模型..."
+                        importStatus = selfActivity.getString(R.string.settings_extracting_the_bundled_qwen3_0_6b)
                         val progressActive = AtomicBoolean(true)
                         try {
                             val (extracted, sqOkAfter, invAfter) = withContext(Dispatchers.IO) {
@@ -392,7 +392,7 @@ class SettingsActivity : ComponentActivity() {
                                         if (progressActive.get()) {
                                             mainHandler.post {
                                                 if (progressActive.get()) {
-                                                    importStatus = "正在解压内置 Qwen3-0.6B 模型 (${mb} MB)..."
+                                                    importStatus = selfActivity.getString(R.string.settings_extracting_the_bundled_qwen3_0_6b_2, mb)
                                                 }
                                             }
                                         }
@@ -411,7 +411,7 @@ class SettingsActivity : ComponentActivity() {
                             if (extracted && ggufPresent) {
                                 val nextEpoch = prefs.getLongCompat(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
                                 prefs.edit().putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
-                                importStatus = "内置 Qwen3-0.6B 模型已就绪（${ggufSizeMb} MB）"
+                                importStatus = selfActivity.getString(R.string.settings_bundled_qwen3_0_6b_model_is, ggufSizeMb)
                             }
                         } finally {
                             progressActive.set(false)
@@ -425,7 +425,7 @@ class SettingsActivity : ComponentActivity() {
                 ) { uri: Uri? ->
                     if (uri == null || isDictBusy) return@rememberLauncherForActivityResult
                     isDictBusy = true
-                    dictImportStatus = "正在解析所选词库文件..."
+                    dictImportStatus = selfActivity.getString(R.string.settings_reading_the_selected_dictionary)
                     val progressActive = AtomicBoolean(true)
                     scope.launch {
                         try {
@@ -434,7 +434,7 @@ class SettingsActivity : ComponentActivity() {
                                 if (progressActive.get()) {
                                     mainHandler.post {
                                         if (progressActive.get()) {
-                                            dictImportStatus = "正在解析词库 $displayName..."
+                                            dictImportStatus = selfActivity.getString(R.string.settings_reading_dictionary_1_s, displayName)
                                         }
                                     }
                                 }
@@ -446,13 +446,14 @@ class SettingsActivity : ComponentActivity() {
                                             importedCount = 0,
                                             formatName = "Oversized",
                                             sourceName = displayName,
-                                            message = "所选文件过大（超过 ${MAX_EXTERNAL_DICT_BYTES / (1024 * 1024)} MB），请选择词库文件而非模型文件"
+                                            message = selfActivity.getString(R.string.settings_dictionary_file_exceeds_limit, MAX_EXTERNAL_DICT_BYTES / (1024 * 1024))
                                         )
                                     }
                                     NeximeAssetInstaller.ensureBundledAssetsExtracted(selfActivity)
                                     contentResolver.openInputStream(uri)?.use { rawStream ->
                                         BoundedInputStream(rawStream, MAX_EXTERNAL_DICT_BYTES).use { stream ->
                                             ExternalDictImporter.importDictionaryStream(
+                                                context = selfActivity,
                                                 inputStream = stream,
                                                 fileName = displayName,
                                                 baseSqliteFile = sqliteTarget,
@@ -461,7 +462,7 @@ class SettingsActivity : ComponentActivity() {
                                                     if (progressActive.get()) {
                                                         mainHandler.post {
                                                             if (progressActive.get()) {
-                                                                dictImportStatus = "正在导入 $displayName（已解析 $count 条）..."
+                                                                dictImportStatus = selfActivity.resources.getQuantityString(R.plurals.settings_dictionary_import_progress, count, displayName, count)
                                                             }
                                                         }
                                                     }
@@ -473,13 +474,13 @@ class SettingsActivity : ComponentActivity() {
                                         importedCount = 0,
                                         formatName = "unknown",
                                         sourceName = displayName,
-                                        message = "无法读取所选词库文件"
+                                        message = selfActivity.getString(R.string.settings_couldn_t_read_the_selected_dictionary)
                                     )
                                 }.getOrElse { err ->
                                     val reason = when (err) {
-                                        is DictStreamTooLargeException -> err.message ?: "词库文件过大"
-                                        is SecurityException -> "无权读取所选文件，请重新授权选择"
-                                        else -> "读取词库失败: ${err.message ?: err.javaClass.simpleName}"
+                                        is DictStreamTooLargeException -> selfActivity.getString(R.string.settings_dictionary_file_exceeds_the_1_d, err.maxBytes / (1024 * 1024))
+                                        is SecurityException -> selfActivity.getString(R.string.settings_select_the_file_again_to_grant)
+                                        else -> selfActivity.getString(R.string.settings_couldn_t_read_the_dictionary_1, err.message ?: err.javaClass.simpleName)
                                     }
                                     DictImportSummary(
                                         ok = false,
@@ -509,7 +510,7 @@ class SettingsActivity : ComponentActivity() {
                 ) { uri: Uri? ->
                     if (uri == null || isGgufBusy) return@rememberLauncherForActivityResult
                     isGgufBusy = true
-                    importStatus = "正在导入 GGUF 模型..."
+                    importStatus = selfActivity.getString(R.string.settings_importing_gguf_model)
                     val progressActive = AtomicBoolean(true)
                     scope.launch {
                         try {
@@ -524,18 +525,13 @@ class SettingsActivity : ComponentActivity() {
                                         if (progressActive.get()) {
                                             mainHandler.post {
                                                 if (progressActive.get()) {
-                                                    val lang = NeximeUiLocale.currentLang(selfActivity)
+
                                                     val label = if (isChiboardGguf) {
-                                                        NeximeUiLocale.tr(lang, "驰笔整句 GGUF", "Chiboard GGUF", "Chiboard GGUF")
+                                                        selfActivity.getString(R.string.settings_chiboard_gguf)
                                                     } else {
-                                                        NeximeUiLocale.tr(lang, "GGUF 模型", "GGUF model", "GGUF モデル")
+                                                        selfActivity.getString(R.string.settings_gguf_model)
                                                     }
-                                                    importStatus = NeximeUiLocale.tr(
-                                                        lang,
-                                                        "正在导入 $label (${copiedMb} MB)...",
-                                                        "Importing $label (${copiedMb} MB)...",
-                                                        "$label をインポート中 (${copiedMb} MB)..."
-                                                    )
+                                                    importStatus = selfActivity.getString(R.string.settings_importing_1_s_2_d_mb, label, copiedMb)
                                                 }
                                             }
                                         }
@@ -562,7 +558,7 @@ class SettingsActivity : ComponentActivity() {
                                 )
                             }
                             progressActive.set(false)
-                            val lang = NeximeUiLocale.currentLang(selfActivity)
+
                             if (ok) {
                                 val nextEpoch = prefs.getLongCompat(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
                                 prefs.edit()
@@ -577,20 +573,10 @@ class SettingsActivity : ComponentActivity() {
                                     .putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch)
                                     .apply()
                                 applyGgufInventory(sqliteOkAfter, inventoryAfter)
-                                importStatus = NeximeUiLocale.tr(
-                                    lang,
-                                    "已导入并启用 $targetFileName（${destMb} MB）",
-                                    "Imported & selected $targetFileName (${destMb} MB)",
-                                    "$targetFileName をインポートして有効化しました（${destMb} MB）"
-                                )
+                                importStatus = selfActivity.getString(R.string.settings_imported_selected_1_s_2_d, targetFileName, destMb)
                             } else {
                                 applyGgufInventory(sqliteOkAfter, inventoryAfter)
-                                importStatus = NeximeUiLocale.tr(
-                                    lang,
-                                    "导入失败，请选择有效的 .gguf 模型文件（需包含 GGUF 文件头且 >= 10 MB）",
-                                    "Import failed: please select a valid .gguf file (valid GGUF header and >= 10 MB)",
-                                    "インポート失敗：有効な .gguf ファイルを選択してください（GGUF ヘッダー必須・10 MB 以上）"
-                                )
+                                importStatus = selfActivity.getString(R.string.settings_import_failed_please_select_a_valid)
                             }
                         } finally {
                             progressActive.set(false)
@@ -605,7 +591,7 @@ class SettingsActivity : ComponentActivity() {
                     hasMicPermission = granted || VoicePermissionActivity.hasAudioPermission(context)
                     Toast.makeText(
                         selfActivity,
-                        if (hasMicPermission) "麦克风权限已授权，可直接使用语音输入" else "未授予麦克风权限",
+                        if (hasMicPermission) selfActivity.getString(R.string.settings_microphone_access_granted_voice_input_is) else selfActivity.getString(R.string.settings_microphone_access_not_granted),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -619,7 +605,7 @@ class SettingsActivity : ComponentActivity() {
                     if (fullNow) {
                         Toast.makeText(
                             selfActivity,
-                            "已开启截屏自动感知（截屏后打开键盘即可直接粘贴）",
+                            selfActivity.getString(R.string.settings_screenshot_detection_is_on_open_the),
                             Toast.LENGTH_SHORT
                         ).show()
                         if (intent?.getBooleanExtra("request_screenshot_permission", false) == true) {
@@ -628,13 +614,13 @@ class SettingsActivity : ComponentActivity() {
                     } else if (hasPartialMediaPerm) {
                         Toast.makeText(
                             selfActivity,
-                            "当前仅允许访问所选照片；自动感知新截屏需授予「全部允许」权限",
+                            selfActivity.getString(R.string.settings_only_selected_photos_are_accessible_allow),
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
                         Toast.makeText(
                             selfActivity,
-                            "未授予相册权限（复制图片到系统剪贴板仍可免权限直接粘贴）",
+                            selfActivity.getString(R.string.settings_photo_access_not_granted_you_can),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -653,7 +639,7 @@ class SettingsActivity : ComponentActivity() {
                         } else {
                             Toast.makeText(
                                 selfActivity,
-                                "截屏自动感知已处于开启状态",
+                                selfActivity.getString(R.string.settings_screenshot_detection_is_already_on),
                                 Toast.LENGTH_SHORT
                             ).show()
                             finish()

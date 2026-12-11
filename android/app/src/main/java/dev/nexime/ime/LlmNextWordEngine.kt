@@ -413,19 +413,20 @@ class LlmNextWordEngine(
 
     suspend fun testConnection(
         context: Context,
-        config: LlmSuggestConfig
+        config: LlmSuggestConfig,
+        resolve: (Int, Array<Any>) -> String = { id, args -> context.getString(id, *args) }
     ): Pair<Boolean, String> {
         val endpointUrl = resolveChatCompletionsUrl(config.baseUrl)
-            ?: return false to "无效的 API 地址（公网仅允许 https://，本机/局域网/Tailscale 允许 http://）"
+            ?: return false to resolve(R.string.service_llm_invalid_url, emptyArray())
         val cleanModel = config.model.trim()
         if (cleanModel.isEmpty()) {
-            return false to "请先填写模型名称"
+            return false to resolve(R.string.service_model_required, emptyArray())
         }
 
         return withContext(Dispatchers.IO) {
             currentCoroutineContext().ensureActive()
             if (httpPostOverride == null && !isNetworkEligible(context, wifiOnly = false, targetUrl = endpointUrl)) {
-                return@withContext false to "当前网络不可用，请检查网络连接"
+                return@withContext false to resolve(R.string.service_voice_network_error, emptyArray())
             }
 
             val sampleContext = "今天天气真"
@@ -465,21 +466,22 @@ class LlmNextWordEngine(
                         limit = 5
                     )
                     if (suggestions.isNotEmpty()) {
-                        true to "连接成功 (${latencyMs}ms)：${suggestions.take(4).joinToString("、")}"
+                        true to resolve(R.string.service_llm_test_success, arrayOf(latencyMs, suggestions.take(4).joinToString()))
                     } else {
-                        false to "接口已响应 (${latencyMs}ms)，但未解析到有效续写词"
+                        false to resolve(R.string.service_llm_test_no_suggestions, arrayOf(latencyMs))
                     }
                 }
                 is HttpPostOutcome.Failure -> {
-                    val detail = when (finalOutcome.statusCode) {
-                        401 -> "HTTP 401：API Key 无效或未授权"
-                        403 -> "HTTP 403：无权访问该模型或接口"
-                        404 -> "HTTP 404：接口路径或模型不存在"
-                        429 -> "HTTP 429：请求频率受限或额度不足"
-                        in 500..599 -> "HTTP ${finalOutcome.statusCode}：服务端异常"
-                        else -> finalOutcome.errorMessage.ifBlank { "请求超时或无法连接" }
+                    val statusCode = finalOutcome.statusCode
+                    val detail = when (statusCode) {
+                        401 -> resolve(R.string.service_http_invalid_key, arrayOf(statusCode))
+                        403 -> resolve(R.string.service_http_forbidden, arrayOf(statusCode))
+                        404 -> resolve(R.string.service_http_not_found, arrayOf(statusCode))
+                        429 -> resolve(R.string.service_http_rate_limited, arrayOf(statusCode))
+                        in 500..599 -> resolve(R.string.service_http_server_error, arrayOf(statusCode))
+                        else -> finalOutcome.errorMessage.ifBlank { resolve(R.string.service_request_timeout, emptyArray()) }
                     }
-                    false to "连接失败：$detail"
+                    false to resolve(R.string.service_llm_connection_failed, arrayOf(detail))
                 }
             }
         }
@@ -747,7 +749,7 @@ class LlmNextWordEngine(
                     text = text,
                     score = 160.0 - idx * 3.0,
                     source = "llm_next",
-                    comment = "AI",
+                    caption = CandidateCaption(R.string.keyboard_ai_badge),
                     consumedSyllables = 0
                 )
             }

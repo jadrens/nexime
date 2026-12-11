@@ -408,9 +408,7 @@ class ServiceLogicAndUiParityTest {
         val entry = SettingsSectionEntry(
             id = "plugins_center",
             categories = setOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.SCHEMA_LAYOUT),
-            title = "插件",
-            titleEn = "Plugins",
-            titleJa = "拡張",
+            titleRes = R.string.settings_cross_platform_plugins_shared_settings,
             icon = NeximeIcons.AppsGrid,
             keywords = "shared settings"
         ) {}
@@ -420,8 +418,8 @@ class ServiceLogicAndUiParityTest {
         assertEquals(entry, settingsSectionForPage(sections, SettingsCategoryTab.SCHEMA_LAYOUT, sectionId))
         assertNull(settingsSectionForPage(sections, SettingsCategoryTab.SIZE_LAYOUT, sectionId))
         assertNull(settingsSectionForPage(sections, category, "removed_entry"))
-        assertEquals("Plugins", entry.localizedTitle(NeximeUiLang.EN))
-        assertTrue(matchesSettingsSearch(listOf("shared"), entry))
+        assertEquals(R.string.settings_cross_platform_plugins_shared_settings, entry.titleRes)
+        assertTrue(matchesSettingsSearch(listOf("shared"), entry, "Plugins"))
     }
 
     @Test

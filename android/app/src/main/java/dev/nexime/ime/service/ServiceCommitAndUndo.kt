@@ -566,7 +566,7 @@ internal fun NeximeInputMethodService.commitCandidate(cand: RichCandidate) {
                         committedRichImage = commitImageFileToEditor(
                             rawFile = prepared.first,
                             rawMime = prepared.second,
-                            label = cand.text.ifEmpty { "表情贴图" }
+                            label = cand.text.ifEmpty { getString(R.string.service_emoji_sticker) }
                         )
                     } else {
                         pluginBridge.copyImageToAndroidClipboard(imgPayload)

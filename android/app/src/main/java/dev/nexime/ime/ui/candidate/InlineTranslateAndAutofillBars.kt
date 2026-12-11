@@ -55,14 +55,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalResources
 
 @Composable
 internal fun NeximeInlineTranslateBar(
     state: NeximeUiState,
     callbacks: NeximeKeyboardCallbacks
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val swapCd = stringResource(R.string.cd_translate_swap)
+    val directionLabel = stringResource(state.inlineTranslateDirection.labelRes)
     val commitCd = stringResource(R.string.cd_translate_commit)
     val clearCd = stringResource(R.string.cd_translate_clear)
     val closeCd = stringResource(R.string.cd_translate_close)
@@ -94,7 +97,7 @@ internal fun NeximeInlineTranslateBar(
                 .border(0.7.dp, colors.candidateHighlightText.copy(alpha = 0.5f), RoundedCornerShape(50))
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
-                    contentDescription = "$swapCd ${state.inlineTranslateDirection.label}"
+                    contentDescription = "$swapCd $directionLabel"
                 }
                 .clickable {
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -111,7 +114,7 @@ internal fun NeximeInlineTranslateBar(
                 modifier = Modifier.size(14.dp)
             )
             Text(
-                text = state.inlineTranslateDirection.label,
+                text = directionLabel,
                 color = colors.pillKeyContent,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -143,7 +146,7 @@ internal fun NeximeInlineTranslateBar(
                             Modifier
                                 .semantics {
                                     role = Role.Button
-                                    contentDescription = "重试翻译"
+                                    contentDescription = uiResources.getString(R.string.keyboard_retry_translation)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -180,7 +183,7 @@ internal fun NeximeInlineTranslateBar(
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Text(
-                                    text = " · 点击重试",
+                                    text = stringResource(R.string.keyboard_tap_to_retry),
                                     color = colors.candidateHighlightText,
                                     fontSize = 10.5.sp,
                                     lineHeight = 13.sp,
@@ -276,7 +279,7 @@ internal fun NeximeInlineTranslateBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "离线",
+                        text = stringResource(R.string.keyboard_offline),
                         color = colors.keyHintLabel,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -329,7 +332,7 @@ internal fun NeximeInlineTranslateBar(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "上屏",
+                    text = stringResource(R.string.keyboard_insert),
                     color = colors.actionKeyContent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -390,14 +393,16 @@ internal fun NeximeForgetConfirmBar(
             (cp in 0x4E00..0x9FFF) || (cp in 0x3400..0x4DBF) || (cp in 0x20000..0x2EBEF)
         }
     }
-    val subCharPills = remember(wordChars, hasCjkMultiChar) {
+    val firstLabel = stringResource(R.string.keyboard_first)
+    val lastLabel = stringResource(R.string.keyboard_last)
+    val subCharPills = remember(wordChars, hasCjkMultiChar, firstLabel, lastLabel) {
         if (!hasCjkMultiChar) {
             emptyList()
         } else {
             wordChars.mapIndexed { idx, ch ->
                 val tag = when (idx) {
-                    0 -> "首:"
-                    wordChars.lastIndex -> "尾:"
+                    0 -> firstLabel
+                    wordChars.lastIndex -> lastLabel
                     else -> ""
                 }
                 Pair("$tag$ch", ch)
@@ -476,7 +481,7 @@ internal fun NeximeForgetConfirmBar(
             }
 
             Text(
-                text = "不再提示「$word」?",
+                text = stringResource(R.string.keyboard_stop_suggesting_1_s, word),
                 color = colors.candidateText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -503,7 +508,7 @@ internal fun NeximeForgetConfirmBar(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "屏蔽「$shortWord」",
+                text = stringResource(R.string.keyboard_block_1_s, shortWord),
                 color = colors.actionKeyContent,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -528,7 +533,7 @@ internal fun NeximeForgetConfirmBar(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "取消",
+                text = stringResource(R.string.keyboard_cancel),
                 color = colors.pillKeyContent,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -805,6 +810,7 @@ internal fun NeximeSymbolHeaderCategoryBar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 NEXIME_SYMBOL_CATEGORIES.forEachIndexed { idx, cat ->
+                    val categoryTitle = stringResource(cat.titleRes)
                     val isSelected = inFullSymbols && idx == selectedCategory
                     val tabTint = if (isSelected) colors.modifierActiveContent else colors.keyLabel
                     Box(
@@ -822,7 +828,7 @@ internal fun NeximeSymbolHeaderCategoryBar(
                             )
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab
-                                contentDescription = cat.title
+                                contentDescription = categoryTitle
                                 selected = isSelected
                             }
                             .clickable {
@@ -881,7 +887,7 @@ internal fun NeximeSymbolHeaderCategoryBar(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "LaTeX",
+                text = stringResource(R.string.kb_tool_latex),
                 color = colors.candidateHighlightText,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,

@@ -21,15 +21,15 @@ import java.util.Locale
 
 enum class TranslateDirection(
     val id: String,
-    val label: String,
+    @androidx.annotation.StringRes val labelRes: Int,
     val srcLang: String,
     val dstLang: String
 ) {
-    ZH_TO_EN("zh_en", "中 → 英", "zh-CN", "en"),
-    EN_TO_ZH("en_zh", "英 → 中", "en", "zh-CN"),
-    ZH_TO_JA("zh_ja", "中 → 日", "zh-CN", "ja"),
-    ZH_TO_KO("zh_ko", "中 → 韩", "zh-CN", "ko"),
-    AUTO_ZH_EN("auto", "中 ⇄ 英", "auto", "auto");
+    ZH_TO_EN("zh_en", R.string.settings_chinese_english, "zh-CN", "en"),
+    EN_TO_ZH("en_zh", R.string.settings_english_chinese, "en", "zh-CN"),
+    ZH_TO_JA("zh_ja", R.string.settings_chinese_japanese, "zh-CN", "ja"),
+    ZH_TO_KO("zh_ko", R.string.settings_chinese_korean, "zh-CN", "ko"),
+    AUTO_ZH_EN("auto", R.string.settings_chinese_english_auto, "auto", "auto");
 
     companion object {
         fun fromId(raw: String?): TranslateDirection =
@@ -40,7 +40,7 @@ enum class TranslateDirection(
 data class TranslateResult(
     val translated: String,
     val fromOfflineFallback: Boolean,
-    val errorMessage: String? = null,
+    @androidx.annotation.StringRes val errorRes: Int? = null,
     val provider: String = ""
 )
 
@@ -522,7 +522,7 @@ class InlineTranslationEngine(
             return TranslateResult(
                 translated = "",
                 fromOfflineFallback = false,
-                errorMessage = "请输入要翻译的内容"
+                errorRes = R.string.service_translation_input_required
             )
         }
         val cappedText = if (trimmed.length > MAX_INPUT_CHARS) trimmed.take(MAX_INPUT_CHARS) else trimmed
@@ -613,10 +613,10 @@ class InlineTranslationEngine(
             TranslateResult(
                 translated = "",
                 fromOfflineFallback = false,
-                errorMessage = if (!networkReady) {
-                    "网络不可用，且未命中离线短语"
+                errorRes = if (!networkReady) {
+                    R.string.service_translation_offline_no_match
                 } else {
-                    "翻译服务暂时不可用"
+                    R.string.service_translation_unavailable
                 }
             )
         }

@@ -200,7 +200,7 @@ class LlmNextWordEngineTest {
 
         assertEquals(1, httpCalls.get())
         assertEquals(listOf("不错", "很好", "真舒服"), first.map { it.text })
-        assertTrue(first.all { it.source == "llm_next" && it.comment == "AI" && it.consumedSyllables == 0 })
+        assertTrue(first.all { it.source == "llm_next" && it.caption?.resourceId == R.string.keyboard_ai_badge && it.consumedSyllables == 0 })
 
         // Verify HTTP request URL, Authorization header, and JSON payload fields
         val req = capturedRequest
@@ -335,6 +335,7 @@ class LlmNextWordEngineTest {
 
     @Test
     fun `testConnection returns latency and sample suggestions on success and friendly errors on failure`() = runBlocking {
+        val resolve = { id: Int, args: Array<Any> -> "$id: ${args.joinToString()}" }
         var fakeNow = 5_000L
         val okEngine = LlmNextWordEngine(
             nowMs = {
@@ -352,6 +353,7 @@ class LlmNextWordEngineTest {
 
         val (ok, okMsg) = okEngine.testConnection(
             context = dummyContext,
+            resolve = resolve,
             config = LlmSuggestConfig(
                 enabled = true,
                 baseUrl = "https://api.openai.com/v1",
@@ -360,7 +362,7 @@ class LlmNextWordEngineTest {
             )
         )
         assertTrue(ok)
-        assertTrue(okMsg.contains("135ms"))
+        assertTrue(okMsg.startsWith("${R.string.service_llm_test_success}: 135, "))
         assertTrue(okMsg.contains("好"))
 
         val authFailEngine = LlmNextWordEngine(
@@ -370,6 +372,7 @@ class LlmNextWordEngineTest {
         )
         val (fail401, msg401) = authFailEngine.testConnection(
             context = dummyContext,
+            resolve = resolve,
             config = LlmSuggestConfig(
                 enabled = true,
                 baseUrl = "https://api.openai.com/v1",
@@ -382,6 +385,7 @@ class LlmNextWordEngineTest {
 
         val (badUrlOk, _) = okEngine.testConnection(
             context = dummyContext,
+            resolve = resolve,
             config = LlmSuggestConfig(
                 enabled = true,
                 baseUrl = "http://public-insecure.example.com/v1",

@@ -49,7 +49,7 @@ class CloudSuggestionAndPlaceNamesTest {
         assertEquals(listOf("悟空", "钟馗", "攻略"), cands.map { it.text })
         val first = cands.first()
         assertEquals("cloud_assoc", first.source)
-        assertEquals("云", first.comment)
+        assertEquals(R.string.service_cloud, first.caption?.resourceId)
         assertEquals(0, first.consumedSyllables)
         assertEquals(155.0, first.score, 0.01)
         assertEquals(152.0, cands[1].score, 0.01)
@@ -78,7 +78,7 @@ class CloudSuggestionAndPlaceNamesTest {
         )
 
         assertEquals(listOf("地铁时间表", "线", "值机时间"), cands.map { it.text })
-        assertTrue(cands.all { it.source == "cloud_assoc" && it.comment == "云" })
+        assertTrue(cands.all { it.source == "cloud_assoc" && it.caption?.resourceId == R.string.service_cloud })
     }
 
     @Test
@@ -124,7 +124,7 @@ class CloudSuggestionAndPlaceNamesTest {
             limit = 6
         )
         assertEquals(listOf("交通中心", "停车场", "地铁"), zhCands.map { it.text })
-        assertTrue(zhCands.all { it.source == "cloud_assoc" && it.comment == "云" && it.consumedSyllables == 0 })
+        assertTrue(zhCands.all { it.source == "cloud_assoc" && it.caption?.resourceId == R.string.service_cloud && it.consumedSyllables == 0 })
 
         val enJson = """
             ["artificial", ["artificial intelligence", "artificial neural network tutorial guide", "artificial wiki", "artificial flowers"]]
@@ -209,7 +209,7 @@ class CloudSuggestionAndPlaceNamesTest {
         assertEquals(listOf("黑神话悟空", "黑神话悟空的", "黑神话"), cands.map { it.text })
         assertEquals(5, cands[0].consumedSyllables)
         assertEquals("cloud_pinyin", cands[0].source)
-        assertEquals("云", cands[0].comment)
+        assertEquals(R.string.service_cloud, cands[0].caption?.resourceId)
         assertEquals(205.0, cands[0].score, 0.01)
         assertEquals(3, cands[2].consumedSyllables)
     }
@@ -236,7 +236,7 @@ class CloudSuggestionAndPlaceNamesTest {
         )
 
         assertEquals(listOf("黑神话悟空", "黑神话钟馗"), cands.map { it.text })
-        assertTrue(cands.all { it.source == "cloud_pinyin" && it.comment == "云" && it.consumedSyllables == 5 })
+        assertTrue(cands.all { it.source == "cloud_pinyin" && it.caption?.resourceId == R.string.service_cloud && it.consumedSyllables == 5 })
     }
 
     // ==================== 4. LRU Cache & TTL Expiry ====================

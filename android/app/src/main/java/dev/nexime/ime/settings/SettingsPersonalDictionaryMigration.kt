@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: SettingsHostState): @Composable () -> Unit {
@@ -55,8 +57,8 @@ internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: Settings
         if (uri != null) runMigration {
             importResult = withContext(Dispatchers.IO) {
                 NeximeAssetInstaller.ensureBundledAssetsExtracted(applicationContext)
-                val input = checkNotNull(resolver.openInputStream(uri)) { "Unable to read the selected file" }
-                val result = PersonalDictionaryMigration.import(input, resolveDisplayFileName(uri), host.sqliteTarget, host.userDictTarget)
+                val input = checkNotNull(resolver.openInputStream(uri)) { host.activity.getString(R.string.settings_couldn_t_read_the_selected_file) }
+                val result = PersonalDictionaryMigration.import(input, resolveDisplayFileName(uri), host.sqliteTarget, host.userDictTarget, host.activity)
                 if (result.imported > 0 && result.error == null) {
                     val epoch = PREF_SHORTCUTS_EPOCH
                     host.prefs.edit().putLong(epoch, host.prefs.getLongCompat(epoch, 0L) + 1L).apply()
@@ -71,8 +73,8 @@ internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: Settings
             exportCount = withContext(Dispatchers.IO) {
                 val snapshot = File.createTempFile("personal-dict-", ".backup", cacheDir)
                 try {
-                    val count = snapshot.outputStream().use { PersonalDictionaryMigration.export(host.userDictTarget, it) }
-                    val output = checkNotNull(resolver.openOutputStream(uri, "wt")) { "Unable to write the selected file" }
+                    val count = snapshot.outputStream().use { PersonalDictionaryMigration.export(host.userDictTarget, it, host.activity) }
+                    val output = checkNotNull(resolver.openOutputStream(uri, "wt")) { host.activity.getString(R.string.settings_couldn_t_write_to_the_selected) }
                     output.use { target -> snapshot.inputStream().use { it.copyTo(target) } }
                     count
                 } finally {
@@ -87,34 +89,26 @@ internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: Settings
         val count = exportCount
         val error = failure ?: result?.error
         val colors = MaterialTheme.colorScheme
-        Text(tr("个人词库迁移", "Personal dictionary migration", "個人辞書の移行"),
+        Text(stringResource(R.string.settings_personal_dictionary_migration),
             fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Text(
-            tr(
-                "导入其他输入法的个人词条（TXT、Rime、SCEL、Gboard），或恢复 NexIME 备份。备份含学习词频、词语联想、快捷短语和屏蔽词，请妥善保管。",
-                "Import personal words (TXT, Rime, SCEL, Gboard) or restore a NexIME backup. Backups contain learned words and predictions, shortcuts, and blocked words. Keep them private.",
-                "個人辞書（TXT、Rime、SCEL、Gboard）の読み込みや NexIME バックアップの復元ができます。バックアップには学習データ、ショートカット、非表示の単語が含まれます。"
-            ),
+            stringResource(R.string.settings_import_personal_words_txt_rime_scel),
             color = colors.onSurfaceVariant,
             fontSize = 12.sp
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !host.isDictBusy) {
-                Text(tr("导入个人词库", "Import words", "読み込む"))
+                Text(stringResource(R.string.settings_import_words))
             }
             OutlinedButton(onClick = { exporter.launch(PersonalDictionaryMigration.BACKUP_FILE_NAME) }, enabled = !host.isDictBusy) {
-                Text(tr("导出备份", "Export backup", "書き出す"))
+                Text(stringResource(R.string.settings_export_backup))
             }
         }
         val status = when {
-            pending -> tr("处理中…", "Working…", "処理中…")
-            error != null -> tr("操作失败：$error", "Could not complete the operation: $error", "処理に失敗しました：$error")
-            result != null -> tr(
-                "${result.format}：已导入 ${result.imported} 条，跳过 ${result.skipped} 条。",
-                "${result.format}: ${result.imported} imported, ${result.skipped} skipped.",
-                "${result.format}：${result.imported} 件読み込み、${result.skipped} 件スキップ。"
-            )
-            count != null -> tr("已导出备份：$count 条记录。", "Backup exported: $count records.", "バックアップを書き出しました：$count 件。")
+            pending -> stringResource(R.string.settings_working_2)
+            error != null -> stringResource(R.string.settings_could_not_complete_the_operation_1, error)
+            result != null -> stringResource(R.string.settings_personal_dictionary_import_result, result.format, result.imported, result.skipped)
+            count != null -> pluralStringResource(R.plurals.settings_personal_dictionary_backup_exported, count, count)
             else -> ""
         }
         if (status.isNotEmpty()) Text(status, color = if (error != null) colors.error else colors.primary, fontSize = 12.sp)

@@ -2,18 +2,19 @@ package dev.nexime.ime
 
 import java.text.BreakIterator
 import java.util.Locale
+import androidx.annotation.StringRes
 
-enum class KaomojiCategory(val id: String, val label: String) {
-    RECENT("recent", "常用"),
-    HAPPY("happy", "开心"),
-    CUTE("cute", "卖萌"),
-    HELPLESS("helpless", "无奈"),
-    ANGRY("angry", "生气"),
-    CRY("cry", "哭泣"),
-    LOVE("love", "爱慕"),
-    SHOCK("shock", "震惊"),
-    COOL("cool", "装酷"),
-    ANIMAL("animal", "动物");
+enum class KaomojiCategory(val id: String, @StringRes val labelRes: Int) {
+    RECENT("recent", R.string.keyboard_recent),
+    HAPPY("happy", R.string.keyboard_happy),
+    CUTE("cute", R.string.keyboard_cute),
+    HELPLESS("helpless", R.string.keyboard_helpless),
+    ANGRY("angry", R.string.keyboard_angry),
+    CRY("cry", R.string.keyboard_crying),
+    LOVE("love", R.string.keyboard_love),
+    SHOCK("shock", R.string.keyboard_surprised),
+    COOL("cool", R.string.keyboard_cool),
+    ANIMAL("animal", R.string.keyboard_animals);
 
     companion object {
         fun fromId(raw: String?): KaomojiCategory =
@@ -135,17 +136,17 @@ object KaomojiCatalog {
     fun all(): List<String> = ALL_UNIQUE
 }
 
-enum class FancyTextStyle(val id: String, val label: String, val preview: String) {
-    OFF("off", "关闭", "正常"),
-    BUBBLE("bubble", "气泡", "ⓐⓑⓒ"),
-    BOLD_SERIF("bold_serif", "粗体", "𝐀𝐁𝐂"),
-    SCRIPT("script", "手写", "𝒜ℬ𝒞"),
-    MONO("mono", "等宽", "𝙰𝙱𝙲"),
-    STRIKETHROUGH("strikethrough", "删除线", "删\u0336除\u0336线\u0336"),
-    BRACKETS("brackets", "方括", "【文】"),
-    SPARKLE("sparkle", "星光", "✦文✦"),
-    FLORAL("floral", "花语", "✿文✿"),
-    KAOMOJI_TAIL("kaomoji_tail", "颜尾", "文 (≧▽≦)");
+enum class FancyTextStyle(val id: String, @StringRes val labelRes: Int, val preview: String) {
+    OFF("off", R.string.settings_off_2, "正常"),
+    BUBBLE("bubble", R.string.settings_circled, "ⓐⓑⓒ"),
+    BOLD_SERIF("bold_serif", R.string.settings_bold, "𝐀𝐁𝐂"),
+    SCRIPT("script", R.string.settings_script, "𝒜ℬ𝒞"),
+    MONO("mono", R.string.settings_monospace, "𝙰𝙱𝙲"),
+    STRIKETHROUGH("strikethrough", R.string.settings_strikethrough, "删\u0336除\u0336线\u0336"),
+    BRACKETS("brackets", R.string.settings_brackets, "【文】"),
+    SPARKLE("sparkle", R.string.settings_stars, "✦文✦"),
+    FLORAL("floral", R.string.settings_flowers, "✿文✿"),
+    KAOMOJI_TAIL("kaomoji_tail", R.string.settings_kaomoji_suffix, "文 (≧▽≦)");
 
     companion object {
         fun fromId(raw: String?): FancyTextStyle =

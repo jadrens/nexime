@@ -433,7 +433,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
             for (c in mixedCands + userMixedCands) {
                 val prev = deduped[c.text]
                 if (prev == null || c.score > prev.score) {
-                    deduped[c.text] = if (prev != null && c.comment.isEmpty()) c.copy(comment = prev.comment) else c
+                    deduped[c.text] = if (prev != null) c.withFallbackComment(prev) else c
                 }
             }
             val mergedMixed = deduped.values.sortedByDescending { it.score }
@@ -450,7 +450,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                     RichCandidate(
                         id = "v_mode_raw_$rawSnapshot",
                         text = rawSnapshot,
-                        comment = "v+算式/数字/日期",
+                        comment = getString(R.string.service_v_mode_help),
                         score = 200.0,
                         source = "raw_fallback",
                         consumedSyllables = 1
@@ -537,8 +537,8 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                 for (cand in uCands + mixedCands + userMixedCands) {
                     val prev = mergedMap[cand.text]
                     if (prev == null || cand.score > prev.score) {
-                        mergedMap[cand.text] = if (prev != null && cand.comment.isEmpty()) {
-                            cand.copy(comment = prev.comment)
+                        mergedMap[cand.text] = if (prev != null) {
+                            cand.withFallbackComment(prev)
                         } else {
                             cand
                         }
@@ -562,7 +562,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                         RichCandidate(
                             id = "u_mode_raw_$rawSnapshot",
                             text = rawSnapshot,
-                            comment = "u+拆字",
+                            comment = getString(R.string.service_u_mode_help),
                             score = 200.0,
                             source = "raw_fallback",
                             consumedSyllables = 1
@@ -625,7 +625,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
         } else {
             emptyList()
         }
-        val hint = if (rawInput == "R") "R+数字 金额大写" else if (rawInput == "U") "U+十六进制 Unicode" else ""
+        val hint = if (rawInput == "R") getString(R.string.service_r_mode_help) else if (rawInput == "U") getString(R.string.service_unicode_mode_help) else ""
         val fallback = RichCandidate(
             id = "rime_tool_raw_$rawInput",
             text = rawInput,
@@ -1351,10 +1351,9 @@ internal fun NeximeInputMethodService.mergeAndRankCandidates(
                 else -> winner.source
             }
             val synergyBonus = if (hasUserAndQwen) 8.0 else 0.0
-            byKey[key] = winner.copy(
+            byKey[key] = winner.withFallbackComment(runnerUp).copy(
                 score = maxOf(cand.score, prev.score) + synergyBonus,
                 source = mergedSource,
-                comment = winner.comment.ifEmpty { runnerUp.comment },
                 consumedSyllables = if (isPartial) {
                     winner.consumedSyllables ?: runnerUp.consumedSyllables
                 } else {

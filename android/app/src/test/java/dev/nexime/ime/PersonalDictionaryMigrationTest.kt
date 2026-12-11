@@ -41,7 +41,7 @@ class PersonalDictionaryMigrationTest {
             1	2	3
         """.trimIndent()
         val summary = import(text.toByteArray(charset("GB18030")), "dictionary.txt")
-        assertEquals("TXT Word List (GB18030)", summary.format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_txt_word_list, "GB18030"), summary.format)
         assertEquals(5, summary.imported)
         assertEquals(2, summary.skipped)
         assertEquals(
@@ -53,12 +53,12 @@ class PersonalDictionaryMigrationTest {
     @Test
     fun rimeYamlAndUserDb() = runBlocking(Dispatchers.IO) {
         val yaml = "---\nname: personal_pinyin\ncolumns: [code, text, weight]\n...\nni hao\t你好\t45\n"
-        assertEquals("Rime Dict YAML", import(yaml.toByteArray(), "personal.dict.yaml").format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_rime_yaml), import(yaml.toByteArray(), "personal.dict.yaml").format)
         val noCode = "---\nname: subset\ncolumns: [text, weight]\n...\n你\t72\n"
         assertEquals(1, import(noCode.toByteArray(), "subset.dict.yaml").imported)
         val db = "# Rime user dictionary\nwo men\t我们\tc=12 d=0.5 t=3\nni hao\t你好\tc=-1 d=0 t=0\n"
         val summary = import(db.toByteArray(), "user.txt")
-        assertEquals("Rime User DB TXT", summary.format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_rime_user_db), summary.format)
         assertEquals(1, summary.imported)
         assertEquals(1, summary.skipped)
         assertEquals(listOf("ni:你:72", "nihao:你好:45", "women:我们:12"), words())
@@ -75,7 +75,7 @@ class PersonalDictionaryMigrationTest {
         data.putShort(1).putShort(4).putShort(0).putShort(1)
         data.putShort(4).put("你好".toByteArray(Charsets.UTF_16LE)).putShort(0)
         val summary = import(data.array(), "unknown.bin")
-        assertEquals("SCEL 细胞词库", summary.format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_scel_dictionary), summary.format)
         assertEquals(1, summary.imported)
         assertEquals(listOf("nihao:你好:100"), words())
     }
@@ -91,9 +91,9 @@ class PersonalDictionaryMigrationTest {
             }
         }.toByteArray()
         val summary = import(zipped, "dictionary.zip")
-        assertEquals("Gboard Dictionary ZIP", summary.format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_gboard_zip), summary.format)
         assertEquals(3, summary.imported)
-        assertEquals("Gboard Dictionary TSV", import(text.toByteArray(), "list.tsv").format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_gboard_tsv), import(text.toByteArray(), "list.tsv").format)
         assertEquals(listOf("nihao:你好:500", "women:我们:500"), words())
         assertEquals(
             listOf("hw:Hello world", "zz:我们"),
@@ -106,7 +106,7 @@ class PersonalDictionaryMigrationTest {
     fun aospExportRetainsFrequencyAndShortcut() = runBlocking(Dispatchers.IO) {
         val text = "dictionary=main:en\n word=你好;frequency=61;locale=zh_CN;shortcut=a\n word=Nexime,f=42\n"
         val summary = import(text.toByteArray(), "words.txt")
-        assertEquals("AOSP User Dictionary", summary.format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_aosp), summary.format)
         assertEquals(2, summary.imported)
         assertEquals(listOf("nihao:你好:61"), words())
         assertEquals(listOf("a"), rows(userFile, "SELECT shortcut FROM user_shortcuts"))
@@ -132,7 +132,7 @@ class PersonalDictionaryMigrationTest {
         val original = backup(userFile)
         val restoredFile = File(folder.root, "restored.sqlite")
         val summary = import(original, "renamed.txt", restoredFile)
-        assertEquals("NexIME Backup v1", summary.format)
+        assertEquals(org.robolectric.RuntimeEnvironment.getApplication().getString(R.string.service_dict_backup_format), summary.format)
         assertEquals(6, summary.imported)
         assertNull(summary.error)
         assertArrayEquals(original, backup(restoredFile))
@@ -155,10 +155,10 @@ class PersonalDictionaryMigrationTest {
     }
 
     private fun import(bytes: ByteArray, fileName: String, target: File = userFile) =
-        PersonalDictionaryMigration.import(bytes.inputStream(), fileName, baseFile, target)
+        PersonalDictionaryMigration.import(bytes.inputStream(), fileName, baseFile, target, org.robolectric.RuntimeEnvironment.getApplication())
 
     private fun backup(file: File): ByteArray =
-        ByteArrayOutputStream().also { PersonalDictionaryMigration.export(file, it) }.toByteArray()
+        ByteArrayOutputStream().also { PersonalDictionaryMigration.export(file, it, org.robolectric.RuntimeEnvironment.getApplication()) }.toByteArray()
 
     private fun words() =
         rows(userFile, "SELECT py || ':' || word || ':' || hits FROM user_words ORDER BY py, word")

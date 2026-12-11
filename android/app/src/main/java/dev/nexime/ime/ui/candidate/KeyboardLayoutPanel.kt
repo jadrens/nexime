@@ -64,7 +64,7 @@ internal fun NeximeKeyboardLayoutPanel(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = tr("键盘布局", "Keyboard layout", "キーボード配列"),
+                text = stringResource(R.string.keyboard_keyboard_layout),
                 color = colors.keyLabel,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -88,8 +88,8 @@ internal fun NeximeKeyboardLayoutPanel(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((group, label, options) in listOf(
-                    Triple(LayoutGroup.PINYIN, "拼音", pinyin),
-                    Triple(LayoutGroup.WUBI, "五笔", wubi)
+                    Triple(LayoutGroup.PINYIN, stringResource(R.string.keyboard_pinyin), pinyin),
+                    Triple(LayoutGroup.WUBI, stringResource(R.string.keyboard_wubi), wubi)
                 )) {
                     val expanded = expandedGroup == group
                     LayoutChoice(
@@ -102,10 +102,10 @@ internal fun NeximeKeyboardLayoutPanel(
                         expandedGroup = if (expanded) null else group
                     }
                 }
-                LayoutChoice("九键", activeSchema?.type == SchemaType.T9, Modifier.weight(1f)) { select("t9") }
+                LayoutChoice(stringResource(R.string.keyboard_9_key), activeSchema?.type == SchemaType.T9, Modifier.weight(1f)) { select("t9") }
                 val handwritingExpanded = expandedGroup == LayoutGroup.HANDWRITING
                 LayoutChoice(
-                    label = "手写",
+                    label = stringResource(R.string.keyboard_handwriting),
                     active = state.inputLanguage.isHandwriting,
                     modifier = Modifier.weight(1f),
                     icon = if (handwritingExpanded) NeximeIcons.ChevronUp else NeximeIcons.ChevronDown
@@ -117,7 +117,7 @@ internal fun NeximeKeyboardLayoutPanel(
             if (expandedGroup == LayoutGroup.HANDWRITING) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (language in handwritingInputLanguages(state.hideJapaneseInput)) {
-                        LayoutChoice(language.menuLabel, state.inputLanguage == language, Modifier.weight(1f)) {
+                        LayoutChoice(stringResource(language.menuLabelRes), state.inputLanguage == language, Modifier.weight(1f)) {
                             callbacks.onKeyPressHaptic()
                             callbacks.onSelectInputLanguage(language)
                             callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
@@ -135,7 +135,7 @@ internal fun NeximeKeyboardLayoutPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { schema ->
                         LayoutChoice(
-                            label = if (schema.id == "chiboard") schema.shortName else schema.name,
+                            label = stringResource(if (schema.id == "chiboard") schema.shortNameRes else schema.nameRes),
                             active = activeSchema?.id == schema.id,
                             modifier = Modifier.weight(1f)
                         ) { select(schema.id) }

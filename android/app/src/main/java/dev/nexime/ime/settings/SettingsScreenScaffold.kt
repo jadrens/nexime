@@ -117,6 +117,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.nexime.ime.SettingsActivity.*
 import dev.nexime.ime.SettingsActivity.Companion.EXTRA_TARGET_CATEGORY
 import dev.nexime.ime.SettingsActivity.Companion.EXTRA_TARGET_SECTION
+import androidx.compose.ui.res.pluralStringResource
 
 internal class SettingsScreenScope(
     val useDarkTheme: Boolean,
@@ -553,9 +554,9 @@ internal fun NeximeSettingsScreen(
     if (showClearExternalDictConfirm) {
         AlertDialog(
             onDismissRequest = { showClearExternalDictConfirm = false },
-            title = { Text("确认清空外挂词库？", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_clear_the_imported_dictionary), fontWeight = FontWeight.SemiBold) },
             text = {
-                Text("将清空全部已导入的外部词库词条（当前共 $externalDictCount 条），内置基础词库与个人自学习词频不受影响。")
+                Text(pluralStringResource(R.plurals.settings_clear_imported_entries_confirmation, externalDictCount, externalDictCount))
             },
             confirmButton = {
                 TextButton(
@@ -564,12 +565,12 @@ internal fun NeximeSettingsScreen(
                         onClearExternalDict()
                     }
                 ) {
-                    Text("确认清空", color = cs.error, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_confirm_clear), color = cs.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearExternalDictConfirm = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.settings_cancel))
                 }
             }
         )
@@ -578,9 +579,9 @@ internal fun NeximeSettingsScreen(
     if (showClearUserDictConfirm) {
         AlertDialog(
             onDismissRequest = { showClearUserDictConfirm = false },
-            title = { Text("确认清空个人学习词频？", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_clear_learned_word_frequencies), fontWeight = FontWeight.SemiBold) },
             text = {
-                Text("将清空全部自学习词频与上下文二元记忆（当前共 $userDictCount 条），已添加的自定义快捷短语与常用语将保留。")
+                Text(pluralStringResource(R.plurals.settings_clear_learned_entries_confirmation, userDictCount, userDictCount))
             },
             confirmButton = {
                 TextButton(
@@ -589,12 +590,12 @@ internal fun NeximeSettingsScreen(
                         onClearUserDict()
                     }
                 ) {
-                    Text("确认清空", color = cs.error, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_confirm_clear), color = cs.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearUserDictConfirm = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.settings_cancel))
                 }
             }
         )
@@ -603,9 +604,9 @@ internal fun NeximeSettingsScreen(
     if (showResetQuickPhrasesConfirm) {
         AlertDialog(
             onDismissRequest = { showResetQuickPhrasesConfirm = false },
-            title = { Text("恢复默认常用语？", fontWeight = FontWeight.SemiBold) },
+            title = { Text(stringResource(R.string.settings_restore_default_quick_phrases), fontWeight = FontWeight.SemiBold) },
             text = {
-                Text("将重置为内置预设常用语列表，自定义新增或修改的常用语将被替换。")
+                Text(stringResource(R.string.settings_the_built_in_quick_phrases_will))
             },
             confirmButton = {
                 TextButton(
@@ -614,12 +615,12 @@ internal fun NeximeSettingsScreen(
                         onResetQuickPhrases()
                     }
                 ) {
-                    Text("确认恢复", color = cs.error, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_restore), color = cs.error, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetQuickPhrasesConfirm = false }) {
-                    Text("取消")
+                    Text(stringResource(R.string.settings_cancel))
                 }
             }
         )
@@ -856,7 +857,7 @@ internal fun NeximeSettingsScreen(
     }
     val isSearching = searchTokens.isNotEmpty()
 
-    val language = currentUiLang()
+    val resources = LocalContext.current.resources
     val activeSection = settingsSectionForPage(allSections, activeCategory, activeSectionId)
     val page = SettingsPage(activeCategory, activeSection?.id)
 
@@ -934,7 +935,7 @@ internal fun NeximeSettingsScreen(
         val section = settingsSectionForPage(allSections, category, destination.sectionId)
         val categorySections = allSections.filter { category in it.categories }
         val visibleSections = when {
-            isSearching -> allSections.filter { matchesSettingsSearch(searchTokens, it) }
+            isSearching -> allSections.filter { matchesSettingsSearch(searchTokens, it, resources.getString(it.titleRes)) }
             section != null -> listOf(section)
             category == SettingsCategoryTab.ALL -> categorySections
             else -> emptyList()
@@ -948,20 +949,20 @@ internal fun NeximeSettingsScreen(
             if (!isSearching && section == null) {
                 if (category == SettingsCategoryTab.ALL) {
                     item(key = "keyboard_navigation") {
-                        SettingsNavigationGroup(tr("键盘", "Keyboard", "キーボード")) {
+                        SettingsNavigationGroup(stringResource(R.string.settings_keyboard)) {
                             listOf(
                                 SettingsCategoryTab.SCHEMA_LAYOUT,
                                 SettingsCategoryTab.APPEARANCE_FEEL,
                                 SettingsCategoryTab.SIZE_LAYOUT
                             ).forEach { page ->
-                                SettingsNavigationRow(page.navigationIcon, page.localizedLabel(language)) { openPage(page) }
+                                SettingsNavigationRow(page.navigationIcon, stringResource(page.labelRes)) { openPage(page) }
                             }
                         }
                     }
                     item(key = "tools_navigation") {
-                        SettingsNavigationGroup(tr("智能与工具", "Intelligence & Tools", "スマート機能とツール")) {
+                        SettingsNavigationGroup(stringResource(R.string.settings_intelligence_tools)) {
                             listOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.CLIPBOARD_VOICE).forEach { page ->
-                                SettingsNavigationRow(page.navigationIcon, page.localizedLabel(language)) { openPage(page) }
+                                SettingsNavigationRow(page.navigationIcon, stringResource(page.labelRes)) { openPage(page) }
                             }
                         }
                     }
@@ -989,7 +990,7 @@ internal fun NeximeSettingsScreen(
                     item(key = "section_navigation") {
                         SettingsNavigationGroup {
                             categorySections.forEach { entry ->
-                                SettingsNavigationRow(entry.icon, entry.localizedTitle(language)) {
+                                SettingsNavigationRow(entry.icon, stringResource(entry.titleRes)) {
                                     openPage(category, entry.id)
                                 }
                             }
@@ -1014,11 +1015,7 @@ internal fun NeximeSettingsScreen(
                                 modifier = Modifier.size(28.dp)
                             )
                             Text(
-                                text = tr(
-                                    "未找到与「${searchQuery.trim()}」相关的设置",
-                                    "No settings matching \"${searchQuery.trim()}\"",
-                                    "「${searchQuery.trim()}」に一致する設定がありません"
-                                ),
+                                text = stringResource(R.string.settings_no_settings_matching_1_s, searchQuery.trim()),
                                 color = cs.onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1034,7 +1031,7 @@ internal fun NeximeSettingsScreen(
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text(tr("清空搜索", "Clear Search", "検索をクリア"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.settings_clear_search), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1105,12 +1102,12 @@ internal fun NeximeSettingsScreen(
                             searchExpanded = false
                             goBack()
                         }) {
-                            Icon(NeximeIcons.ArrowBack, contentDescription = tr("返回", "Back", "戻る"))
+                            Icon(NeximeIcons.ArrowBack, contentDescription = stringResource(R.string.settings_back))
                         }
                     }
                     Text(
-                        text = if (activeCategory == SettingsCategoryTab.ALL) "NexIME"
-                        else activeCategory.localizedLabel(language),
+                        text = if (activeCategory == SettingsCategoryTab.ALL) stringResource(R.string.settings_brand)
+                        else stringResource(activeCategory.labelRes),
                         color = cs.onBackground,
                         fontSize = if (isCompactLandscape || activeCategory != SettingsCategoryTab.ALL) 18.sp else 22.sp,
                         fontWeight = FontWeight.Bold,
@@ -1147,7 +1144,7 @@ internal fun NeximeSettingsScreen(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = tr("真键盘预览中", "Live IME", "IMEプレビュー中"),
+                            text = stringResource(R.string.settings_live_ime),
                             color = cs.onSecondaryContainer,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1178,7 +1175,7 @@ internal fun NeximeSettingsScreen(
                     ) {
                         Icon(
                             imageVector = if (searchExpanded) NeximeIcons.CloseX else NeximeIcons.Search,
-                            contentDescription = tr("搜索设置", "Search settings", "設定を検索"),
+                            contentDescription = stringResource(R.string.settings_search_settings),
                             tint = if (searchExpanded || searchQuery.isNotEmpty()) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -1310,11 +1307,7 @@ internal fun CompactSettingsSearchBar(
         shape = RoundedCornerShape(8.dp),
         placeholder = {
             Text(
-                text = tr(
-                    "搜索设置",
-                    "Search settings",
-                    "設定を検索"
-                ),
+                text = stringResource(R.string.settings_search_settings),
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1323,7 +1316,7 @@ internal fun CompactSettingsSearchBar(
         leadingIcon = {
             Icon(
                 imageVector = NeximeIcons.Search,
-                contentDescription = tr("搜索设置", "Search settings", "設定を検索"),
+                contentDescription = stringResource(R.string.settings_search_settings),
                 tint = cs.onSurfaceVariant,
                 modifier = Modifier.size(17.dp)
             )
@@ -1339,7 +1332,7 @@ internal fun CompactSettingsSearchBar(
                 ) {
                     Icon(
                         imageVector = NeximeIcons.CloseX,
-                        contentDescription = "清空搜索",
+                        contentDescription = stringResource(R.string.settings_clear_search_2),
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier.size(15.dp)
                     )

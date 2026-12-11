@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -50,6 +51,7 @@ internal fun NeximeTwoRowIdleHeader(
     hasHiddenAutofill: Boolean = false,
     onRestoreAutofill: (() -> Unit)? = null
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val topRowHeight = if (isCompact) 23.dp else 27.dp
     val bottomRowHeight = if (isCompact) 37.dp else 44.dp
@@ -67,6 +69,7 @@ internal fun NeximeTwoRowIdleHeader(
     val closeCd = stringResource(R.string.cd_panel_close)
     val dismissSmartChipsCd = stringResource(R.string.cd_dismiss_smart_chips)
     val clipCd = stringResource(R.string.cd_toolbar_clipboard)
+    val fancyLabel = stringResource(state.fancyTextStyle.labelRes)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
 
     if (!state.isIncognito && !isFancyActive && !showLatexReturnChip &&
@@ -119,7 +122,7 @@ internal fun NeximeTwoRowIdleHeader(
                                 .fillMaxHeight()
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "返回 LaTeX 公式键盘"
+                                    contentDescription = uiResources.getString(R.string.keyboard_return_to_latex_keyboard)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -129,7 +132,7 @@ internal fun NeximeTwoRowIdleHeader(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "∑公式",
+                                text = stringResource(R.string.keyboard_math),
                                 color = colors.candidateHighlightText,
                                 fontSize = chipFontSp,
                                 fontWeight = FontWeight.SemiBold,
@@ -142,7 +145,7 @@ internal fun NeximeTwoRowIdleHeader(
                                 .clip(CircleShape)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "关闭 LaTeX 快捷返回"
+                                    contentDescription = uiResources.getString(R.string.keyboard_dismiss_latex_shortcut)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -170,7 +173,7 @@ internal fun NeximeTwoRowIdleHeader(
                             .border(0.75.dp, colors.candidateHighlightText.copy(alpha = 0.65f), RoundedCornerShape(50))
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "$fancyClearCd ${state.fancyTextStyle.label}"
+                                contentDescription = "$fancyClearCd $fancyLabel"
                             }
                             .combinedClickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -195,7 +198,7 @@ internal fun NeximeTwoRowIdleHeader(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = state.fancyTextStyle.label,
+                            text = fancyLabel,
                             color = colors.candidateHighlightText,
                             fontSize = chipFontSp,
                             fontWeight = FontWeight.SemiBold,
@@ -269,6 +272,7 @@ internal fun NeximeTwoRowIdleHeader(
                     }
                     smartEntities.isNotEmpty() -> {
                         smartEntities.forEach { entity ->
+                            val label = stringResource(entity.label.resourceId, *entity.label.args.toTypedArray())
                             val isOtp = entity.kind == SmartClipEntityKind.OTP
                             Row(
                                 modifier = Modifier
@@ -282,7 +286,7 @@ internal fun NeximeTwoRowIdleHeader(
                                     )
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = entity.label
+                                        contentDescription = label
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -299,7 +303,7 @@ internal fun NeximeTwoRowIdleHeader(
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
-                                    text = entity.label,
+                                    text = label,
                                     color = colors.pillKeyContent,
                                     fontSize = chipFontSp,
                                     fontWeight = if (isOtp) FontWeight.SemiBold else FontWeight.Medium,
@@ -321,7 +325,7 @@ internal fun NeximeTwoRowIdleHeader(
                                     .border(0.65.dp, colors.divider.copy(alpha = 0.65f), RoundedCornerShape(50))
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "粘贴全文"
+                                        contentDescription = uiResources.getString(R.string.keyboard_paste_full_text)
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -338,7 +342,7 @@ internal fun NeximeTwoRowIdleHeader(
                                     modifier = Modifier.size(11.5.dp)
                                 )
                                 Text(
-                                    text = "粘贴全文",
+                                    text = stringResource(R.string.keyboard_paste_full_text),
                                     color = colors.pillKeyContent,
                                     fontSize = chipFontSp,
                                     fontWeight = FontWeight.Medium,
@@ -370,9 +374,10 @@ internal fun NeximeTwoRowIdleHeader(
                         }
                     }
                     suggestion != null -> {
-                        val normalized = remember(suggestion.id, suggestion.text, suggestion.isImage) {
+                        val imageLabel = stringResource(R.string.keyboard_image)
+                        val normalized = remember(suggestion.id, suggestion.text, suggestion.isImage, imageLabel) {
                             if (suggestion.isImage) {
-                                suggestion.text.ifEmpty { "图片" }
+                                suggestion.text.ifEmpty { imageLabel }
                             } else {
                                 val singleLine = suggestion.text.replace(Regex("\\s+"), " ").trim()
                                 val cpCount = singleLine.codePointCount(0, singleLine.length)

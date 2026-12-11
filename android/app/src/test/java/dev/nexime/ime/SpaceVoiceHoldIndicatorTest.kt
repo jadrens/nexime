@@ -16,22 +16,22 @@ class SpaceVoiceHoldIndicatorTest {
 
     @Test
     fun labelReflectsListeningAndCancelState() {
-        assertEquals("准备中 · 上滑取消", spaceVoiceHoldLabel(VoiceStatus.IDLE, cancelArmed = false))
-        assertEquals("正在聆听 · 上滑取消", spaceVoiceHoldLabel(VoiceStatus.LISTENING, cancelArmed = false))
-        assertEquals("录音中", spaceVoiceHoldLabel(VoiceStatus.LISTENING, cancelArmed = false, compact = true))
-        assertEquals("正在识别…", spaceVoiceHoldLabel(VoiceStatus.PROCESSING, cancelArmed = false))
-        assertEquals("语音不可用 · 松开查看", spaceVoiceHoldLabel(VoiceStatus.ERROR, cancelArmed = false))
-        assertEquals("松开取消", spaceVoiceHoldLabel(VoiceStatus.LISTENING, cancelArmed = true))
+        assertEquals(R.string.keyboard_getting_ready_swipe_up_to_cancel, spaceVoiceHoldLabelRes(VoiceStatus.IDLE, cancelArmed = false))
+        assertEquals(R.string.keyboard_listening_swipe_up_to_cancel, spaceVoiceHoldLabelRes(VoiceStatus.LISTENING, cancelArmed = false))
+        assertEquals(R.string.keyboard_recording_2, spaceVoiceHoldLabelRes(VoiceStatus.LISTENING, cancelArmed = false, compact = true))
+        assertEquals(R.string.keyboard_recognizing_2, spaceVoiceHoldLabelRes(VoiceStatus.PROCESSING, cancelArmed = false))
+        assertEquals(R.string.keyboard_voice_input_unavailable_release_for_details, spaceVoiceHoldLabelRes(VoiceStatus.ERROR, cancelArmed = false))
+        assertEquals(R.string.keyboard_release_to_cancel, spaceVoiceHoldLabelRes(VoiceStatus.LISTENING, cancelArmed = true))
     }
 
     @Test
     fun popupCopyStatesTheReleaseAndSlideActions() {
-        assertEquals("正在录音" to "松开发送  ·  上滑取消", spaceVoiceHoldPopupCopy(VoiceStatus.LISTENING, cancelArmed = false))
-        assertEquals("准备录音" to "松开发送  ·  上滑取消", spaceVoiceHoldPopupCopy(VoiceStatus.IDLE, cancelArmed = false))
-        assertEquals("松开取消" to "下滑继续录音", spaceVoiceHoldPopupCopy(VoiceStatus.LISTENING, cancelArmed = true))
-        assertEquals("正在识别" to "请稍候，识别完成后写入文字", spaceVoiceHoldPopupCopy(VoiceStatus.PROCESSING, cancelArmed = false))
-        assertEquals("语音不可用" to "松开后查看原因", spaceVoiceHoldPopupCopy(VoiceStatus.ERROR, cancelArmed = false))
-        assertEquals("需要麦克风权限" to "松开后去授权", spaceVoiceHoldPopupCopy(VoiceStatus.REQUESTING_PERMISSION, cancelArmed = false))
+        assertEquals(R.string.keyboard_recording to R.string.keyboard_release_to_send_swipe_up_to_cancel, spaceVoiceHoldPopupCopyRes(VoiceStatus.LISTENING, cancelArmed = false))
+        assertEquals(R.string.keyboard_getting_ready_to_record to R.string.keyboard_release_to_send_swipe_up_to_cancel, spaceVoiceHoldPopupCopyRes(VoiceStatus.IDLE, cancelArmed = false))
+        assertEquals(R.string.keyboard_release_to_cancel to R.string.keyboard_swipe_down_to_keep_recording, spaceVoiceHoldPopupCopyRes(VoiceStatus.LISTENING, cancelArmed = true))
+        assertEquals(R.string.keyboard_recognizing to R.string.keyboard_text_will_appear_when_recognition_finishes, spaceVoiceHoldPopupCopyRes(VoiceStatus.PROCESSING, cancelArmed = false))
+        assertEquals(R.string.keyboard_voice_input_unavailable to R.string.keyboard_release_for_details, spaceVoiceHoldPopupCopyRes(VoiceStatus.ERROR, cancelArmed = false))
+        assertEquals(R.string.keyboard_microphone_permission_required to R.string.keyboard_release_to_grant_access, spaceVoiceHoldPopupCopyRes(VoiceStatus.REQUESTING_PERMISSION, cancelArmed = false))
     }
 
     @Test

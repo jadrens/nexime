@@ -588,7 +588,7 @@ internal fun NeximeInputMethodService.handleGlideFinished(points: List<GlideTypi
 
         lastGlideCommittedText = outText
         undoChipMode = UndoChipMode.GLIDE_UNDO
-        undoChipLabel = "撤销滑行"
+        undoChipLabel = getString(R.string.service_undo_glide)
         undoChipPreview = casedTop.take(12)
 
         val altCands = filtered.drop(1).mapIndexed { idx, gc ->
