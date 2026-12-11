@@ -493,6 +493,7 @@ private fun NativePortablePluginItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            SettingsLeadingIcon(NeximeIcons.AppsGrid)
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -602,6 +603,7 @@ private fun NativePortablePluginItem(
                         "boolean" -> {
                             Gm3SwitchRow(
                                 title = field.label,
+                                icon = NeximeIcons.TuneSliders,
                                 subtitle = field.description.ifEmpty { null },
                                 checked = currentVal as? Boolean ?: false,
                                 onCheckedChange = { next ->
@@ -612,7 +614,7 @@ private fun NativePortablePluginItem(
                         }
                         "select" -> {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(text = field.label, color = cs.onSurface, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                SettingsEntryLabel(NeximeIcons.SelectMultiple, field.label)
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -641,7 +643,7 @@ private fun NativePortablePluginItem(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(field.label, color = cs.onSurface, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                                        SettingsEntryLabel(NeximeIcons.TuneSliders, field.label)
                                         Text(currentVal.toString(), color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                     Slider(
@@ -659,6 +661,7 @@ private fun NativePortablePluginItem(
                                     value = currentVal.toString(),
                                     onValueChange = { txt -> drafts[field.key] = txt.toDoubleOrNull() ?: 0.0 },
                                     label = { Text(field.label, fontSize = 11.5.sp) },
+                                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
@@ -684,6 +687,7 @@ private fun NativePortablePluginItem(
                                     value = hexStr,
                                     onValueChange = { drafts[field.key] = it },
                                     label = { Text(field.label, fontSize = 11.5.sp) },
+                                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
                                     placeholder = { Text("#2f65f5", fontSize = 12.sp) },
                                     singleLine = true,
                                     shape = RoundedCornerShape(12.dp),
@@ -699,6 +703,7 @@ private fun NativePortablePluginItem(
                                 value = currentVal.toString(),
                                 onValueChange = { drafts[field.key] = it },
                                 label = { Text(field.label, fontSize = 11.5.sp) },
+                                leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
                                 placeholder = if (field.placeholder.isNotEmpty()) ({ Text(field.placeholder, fontSize = 12.sp) }) else null,
                                 supportingText = if (!isArea && field.description.isNotEmpty()) ({ Text(field.description, fontSize = 10.5.sp) }) else null,
                                 singleLine = !isArea,
@@ -724,6 +729,7 @@ private fun NativePortablePluginItem(
                                 value = currentVal.toString(),
                                 onValueChange = { drafts[field.key] = it },
                                 label = { Text(field.label, fontSize = 11.5.sp) },
+                                leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()

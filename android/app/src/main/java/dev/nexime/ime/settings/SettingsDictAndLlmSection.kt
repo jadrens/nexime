@@ -153,11 +153,15 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "llm_suggest",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
         title = "网络联想词与云输入",
+        titleEn = "Cloud Suggestions & AI",
+        titleJa = "クラウド予測とAI",
+        icon = NeximeIcons.Globe,
         keywords = "双行 异步 云拼音 ai two row 网络联想词 热词 百度 谷歌 wifi llm 续写 大模型 deepseek qwen 通义 ollama siliconflow 硅基流动 openai gemini api key url"
     ) {
         Gm3SectionCard(title = tr("网络联想词与云输入", "Cloud Suggestions & AI", "クラウド予測とAI"), icon = NeximeIcons.Globe) {
             Gm3SwitchRow(
                 title = if (BuildConfig.OFFLINE) tr("双行候选", "Two-row candidates", "候補の二段表示") else "AI 与云拼音独立轨道（双行候选）",
+                icon = NeximeIcons.TwoRowSplit,
                 subtitle = if (BuildConfig.OFFLINE) tr("本地模型的异步候选单独显示", "Show local model suggestions on a separate row", "ローカルモデルの候補を別の段に表示")
                 else "默认开启：第一行固定显示本地词库候选，第二行独立异步承载云拼音与 AI 推理结果，彻底防止点击瞬间候选跳变",
                 checked = twoRowCandidateMode,
@@ -173,6 +177,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "网络联想词与云拼音",
+                icon = NeximeIcons.Globe,
                 subtitle = "联网获取实时热词、新地名与网络联想词；隐身与密码模式自动关闭，不上传上下文",
                 checked = cloudSuggestionsEnabled,
                 onCheckedChange = onToggleCloudSuggestions
@@ -206,6 +211,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
                 Gm3SwitchRow(
                     title = "仅在 Wi-Fi 下联网",
+                    icon = NeximeIcons.Globe,
                     subtitle = "关闭移动数据下的云端请求以节省流量",
                     checked = cloudWifiOnly,
                     onCheckedChange = onToggleCloudWifiOnly
@@ -216,6 +222,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "通用 LLM 句后智能续写 (API)",
+                icon = SettingsIcons.Sparkle,
                 subtitle = "输入上屏后，调用 OpenAI 兼容通用大模型 API，结合上下文智能预测下一词/短语；严格遵守无痕与密码模式保护",
                 checked = llmSuggestEnabled,
                 onCheckedChange = onToggleLlmSuggestEnabled
@@ -284,6 +291,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("API Base URL 或完整接口地址", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.Globe) },
                     placeholder = { Text(LlmNextWordEngine.DEFAULT_BASE_URL, fontSize = 12.sp) },
                     isError = isUrlInvalid,
                     supportingText = {
@@ -308,6 +316,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("Model", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(SettingsIcons.Sparkle) },
                     placeholder = { Text(LlmNextWordEngine.DEFAULT_MODEL, fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Ascii,
@@ -323,6 +332,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("API Key（本地 Ollama 可留空）", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.LockClosed) },
                     placeholder = { Text("sk-...", fontSize = 12.sp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -375,7 +385,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     shape = RoundedCornerShape(22.dp)
                 ) {
                     Icon(
-                        imageVector = NeximeIcons.SparkleAi,
+                        imageVector = SettingsIcons.Sparkle,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -403,11 +413,15 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "typo_fuzzy",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
         title = "纠错与模糊音",
+        titleEn = "Correction & Fuzzy Pinyin",
+        titleJa = "補正・あいまい音",
+        icon = NeximeIcons.SpellCheck,
         keywords = "纠错 邻键 容错 模糊音 fuzzy 前后鼻音 平翘舌 z zh c ch s sh l n f h r l an ang en eng in ing ian iang uan uang"
     ) {
         Gm3SectionCard(title = tr("纠错与模糊音", "Correction & Fuzzy Pinyin", "補正・あいまい音"), icon = NeximeIcons.SpellCheck) {
             Gm3SwitchRow(
                 title = "邻键容错",
+                icon = NeximeIcons.SpellCheck,
                 subtitle = "中英文自动纠错与邻键容错",
                 checked = typoTolerant,
                 onCheckedChange = onToggleTypo
@@ -417,6 +431,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "模糊音",
+                icon = NeximeIcons.Translate,
                 subtitle = "按需启用声母与前后鼻音模糊匹配",
                 checked = fuzzyConfig.enabled,
                 onCheckedChange = { enabled ->
@@ -454,6 +469,9 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "shortcuts",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
         title = "自定义快捷短语",
+        titleEn = "Text Shortcuts",
+        titleJa = "テキストショートカット",
+        icon = NeximeIcons.InlineText,
         keywords = "快捷短语 快捷码 编码展开 个人词典 缩写 yx shortcut"
     ) {
         Gm3SectionCard(
@@ -477,6 +495,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     modifier = Modifier.weight(0.36f),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("快捷码", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.EnglishModeAbc) },
                     placeholder = { Text("yx", fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Ascii,
@@ -491,6 +510,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                     modifier = Modifier.weight(0.64f),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("展开短语", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.QuickPhrases) },
                     placeholder = { Text("me@example.com", fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
@@ -595,6 +615,9 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "dict_manage",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
         title = "词库管理",
+        titleEn = "Dictionary Management",
+        titleJa = "辞書管理",
+        icon = NeximeIcons.DictBook,
         keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 迁移 备份 dictionary blocked backup migration gboard"
     ) {
         Gm3SectionCard(title = tr("词库管理", "Dictionary Management", "辞書管理"), icon = NeximeIcons.DictBook) {
@@ -789,6 +812,9 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "neural_engine",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
         title = "神经引擎与模型权重",
+        titleEn = "Neural Engine & Model Weights",
+        titleJa = "ニューラルエンジンとモデル重み",
+        icon = SettingsIcons.Sparkle,
         keywords = "神经引擎 模型 权重 下载 导入 gguf qwen3 jni 本地模型 离线大模型 neural weights download import cdn chiboard"
     ) {
         val uiLang = currentUiLang()
@@ -840,7 +866,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
         Gm3SectionCard(
             title = tr("神经引擎与模型权重", "Neural Engine & Model Weights", "ニューラルエンジンとモデル重み"),
-            icon = NeximeIcons.SparkleAi
+            icon = SettingsIcons.Sparkle
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -903,7 +929,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
                         imageVector = if (activeMainModel != null || activeChiboardModel != null) {
                             NeximeIcons.CheckCircle
                         } else {
-                            NeximeIcons.SparkleAi
+                            SettingsIcons.Sparkle
                         },
                         contentDescription = null,
                         tint = if (activeMainModel != null || activeChiboardModel != null) cs.primary else cs.onSurfaceVariant,
@@ -1347,6 +1373,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
             if (customUrlExpanded) {
                 OutlinedTextField(
                     value = customModelUrl,
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.Globe) },
                     onValueChange = { customModelUrl = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -1422,6 +1449,9 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         id = "plugins_center",
         categories = setOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "跨端插件与共用设置窗口",
+        titleEn = "Cross-Platform Plugins & Shared Settings",
+        titleJa = "クロスプラットフォーム拡張と共通設定",
+        icon = NeximeIcons.AppsGrid,
         keywords = "插件 plugin 跨端 js nexplugin quickjs webview sdk 扩展 脚本 共用设置 桌面 windows linux settings 签名"
     ) {
         CrossPlatformPluginCenterCard()

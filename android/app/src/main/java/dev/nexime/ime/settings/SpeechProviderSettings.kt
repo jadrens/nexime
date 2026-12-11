@@ -75,6 +75,7 @@ internal fun SpeechProviderSettings() {
             value = values[field].orEmpty(),
             onValueChange = { values = values + (field to it) },
             label = { Text(field.label) },
+            leadingIcon = { SettingsLeadingIcon(if (field.secret) NeximeIcons.LockClosed else NeximeIcons.InlineText) },
             modifier = Modifier.fillMaxWidth(),
             enabled = loaded && !busy,
             singleLine = true,

@@ -158,9 +158,13 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         id = "appearance_theme",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
         title = "外观与主题",
+        titleEn = "Appearance & Theme",
+        titleJa = "外観とテーマ",
+        icon = SettingsIcons.Palette,
         keywords = "外观 主题 配色 动态取色 默认蓝 纯黑 amoled 护眼 青黛绿 暮光粉 暖沙金 深色 浅色 边框 气泡 数字行 双拼韵母 五笔字根 提示 theme border wubi shuangpin"
     ) {
-        Gm3SectionCard(title = tr("外观与主题", "Appearance & Theme", "外観とテーマ"), icon = NeximeIcons.ThemePalette) {
+        Gm3SectionCard(title = tr("外观与主题", "Appearance & Theme", "外観とテーマ"), icon = SettingsIcons.Palette) {
+            SettingsEntryLabel(SettingsIcons.Palette, tr("配色", "Colors", "配色"))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val isDarkPreview = when (themeMode) {
                     "dark" -> true
@@ -220,6 +224,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             }
 
             // Theme mode 3-segment selector
+            SettingsEntryLabel(NeximeIcons.AutoTheme, tr("主题模式", "Theme mode", "テーマモード"))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -249,7 +254,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                     ) {
                         Icon(
                             imageVector = opt.icon,
-                            contentDescription = optTitle,
+                            contentDescription = null,
                             tint = tint,
                             modifier = Modifier.size(16.dp)
                         )
@@ -269,6 +274,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "按键边框",
+                icon = NeximeIcons.AppsGrid,
                 subtitle = "关闭可启用无边框 Material You 键帽",
                 checked = showKeyBorders,
                 onCheckedChange = onToggleShowKeyBorders
@@ -276,6 +282,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "按键气泡预览",
+                icon = NeximeIcons.ExpandOpen,
                 subtitle = "按下字母键时显示放大确认气泡",
                 checked = keyPreviewPopup,
                 onCheckedChange = onToggleKeyPreviewPopup
@@ -283,12 +290,14 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "独立数字行",
+                icon = NeximeIcons.NumberRowIcon,
                 checked = showNumberRow,
                 onCheckedChange = onToggleNumberRow
             )
 
             Gm3SwitchRow(
                 title = "双拼韵母 / 五笔字根提示",
+                icon = NeximeIcons.InlineText,
                 subtitle = "在键帽右上角显示双拼韵母或 86 五笔字根助记提示",
                 checked = showShuangpinHints,
                 onCheckedChange = onToggleShuangpinHints
@@ -300,6 +309,9 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         id = "toolbar_order",
         categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
         title = "自定义顶栏工具",
+        titleEn = "Customize Toolbar",
+        titleJa = "ツールバーをカスタマイズ",
+        icon = NeximeIcons.AppsGrid,
         keywords = "工具栏 toolbar 排序 显示 隐藏 顶栏 快捷工具 键盘布局 表情 剪贴板 符号 编辑 常用语 手写 翻译 语音 花漾字 latex 双行 尺寸 悬浮 九键 单手 主题 设置"
     ) {
         ToolbarOrderCard(
@@ -321,6 +333,9 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         id = "fancy_text",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
         title = "花漾字默认样式",
+        titleEn = "Default Fancy Text Style",
+        titleJa = "装飾文字のデフォルト",
+        icon = NeximeIcons.FancyText,
         keywords = "花漾字 fancy 火星文 字体 样式 圈字 粗体 斜体 全角 装饰"
     ) {
         val activeFancy = FancyTextStyle.fromId(fancyTextStyleId)
@@ -371,6 +386,9 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         id = "feel_smart_typing",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
         title = "手感与智能输入",
+        titleEn = "Haptics & Smart Typing",
+        titleJa = "操作感とスマート入力",
+        icon = NeximeIcons.VibrateHaptic,
         keywords = "手感 反馈 震动 振动 强度 声音 音效 音量 长按 延迟 滑行 glide swipe 自动大写 双击空格 句号 标点配对 上滑 下滑 数字标点 字母 词汇 英文 驼峰 代码 english 直出"
     ) {
         Gm3SectionCard(title = tr("手感与智能输入", "Haptics & Smart Typing", "操作感とスマート入力"), icon = NeximeIcons.VibrateHaptic) {
@@ -400,7 +418,10 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                     if (keySoundEnabled) keySoundVolume else 0
                 )
             }
-            Text(tr("按键反馈风格", "Key feedback style", "キーのフィードバック"), style = MaterialTheme.typography.titleSmall)
+            SettingsEntryLabel(
+                NeximeIcons.VibrateHaptic,
+                tr("按键反馈风格", "Key feedback style", "キーのフィードバック")
+            )
             for (styles in KeyFeedbackStyle.entries.chunked(3)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (style in styles) {
@@ -431,12 +452,13 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "按键振动",
+                icon = NeximeIcons.VibrateHaptic,
                 checked = hapticEnabled,
                 onCheckedChange = onToggleHaptic
             )
             if (hapticEnabled) {
                 Gm3MetricHeader(
-                    icon = NeximeIcons.TuneSliders,
+                    icon = NeximeIcons.VibrateHaptic,
                     title = "振动强度",
                     valueText = "${hapticIntensity}%"
                 )
@@ -452,12 +474,13 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "按键音效",
+                icon = SettingsIcons.Sound,
                 checked = keySoundEnabled,
                 onCheckedChange = onToggleKeySoundEnabled
             )
             if (keySoundEnabled) {
                 Gm3MetricHeader(
-                    icon = NeximeIcons.TuneSliders,
+                    icon = SettingsIcons.Sound,
                     title = "按键音量",
                     valueText = "${keySoundVolume}%"
                 )
@@ -471,8 +494,11 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
+            SettingsEntryLabel(NeximeIcons.Handwriting, tr("智能输入", "Smart typing", "スマート入力"))
+
             Gm3SwitchRow(
                 title = "滑行输入 (Glide Typing)",
+                icon = NeximeIcons.Handwriting,
                 subtitle = "英文键盘连笔滑动输入单词",
                 checked = glideTypingEnabled,
                 onCheckedChange = onToggleGlideTyping
@@ -480,6 +506,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "句首自动大写",
+                icon = NeximeIcons.ShiftOutline,
                 subtitle = "英文模式句末后自动切换大写",
                 checked = autoCapEnabled,
                 onCheckedChange = onToggleAutoCap
@@ -487,6 +514,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "双击空格输入句号",
+                icon = NeximeIcons.SpaceBar,
                 subtitle = "英文输入“. ”，中文输入“。”",
                 checked = doubleSpacePeriod,
                 onCheckedChange = onToggleDoubleSpacePeriod
@@ -494,6 +522,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "中文标点自动配对",
+                icon = NeximeIcons.SymbolsOmega,
                 subtitle = "输入“（「《【时自动补全右括号并回退光标",
                 checked = chineseAutoPair,
                 onCheckedChange = onToggleChineseAutoPair
@@ -503,6 +532,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "按键上滑快输",
+                icon = NeximeIcons.ChevronUp,
                 subtitle = "上滑字母键 0 延迟输入数字/符号，上滑九宫格输数字",
                 checked = flickUpEnabled,
                 onCheckedChange = onToggleFlickUpEnabled
@@ -510,6 +540,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "按键下滑大写",
+                icon = NeximeIcons.ChevronDown,
                 subtitle = "向下轻滑字母键快速输入大写字母",
                 checked = flickDownUppercase,
                 onCheckedChange = onToggleFlickDownUppercase
@@ -517,6 +548,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "数字后智能英文标点",
+                icon = NeximeIcons.NumberRowIcon,
                 subtitle = "中文模式下数字后自动输出 . 与 :（如 3.14、12:30）",
                 checked = smartDigitPunct,
                 onCheckedChange = onToggleSmartDigitPunct
@@ -526,6 +558,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "英文字母直出模式",
+                icon = NeximeIcons.EnglishModeAbc,
                 subtitle = "关闭 = 词汇模式（英文联想、自动纠错与滑行）；开启 = 字母模式（逐字符直出，适合代码、网址与公式，亦可直接在键盘工具栏一键切换）",
                 checked = englishLetterMode,
                 onCheckedChange = onToggleEnglishLetterMode
@@ -570,6 +603,8 @@ internal fun ToolbarOrderCard(
             onUpdateToolbarOrder(resolveFullToolbarOrder(DEFAULT_NEXIME_TOOLBAR_ORDER))
             onUpdateHiddenToolbarTools(emptySet())
         }) {
+            SettingsLeadingIcon(NeximeIcons.ResetUndo)
+            Spacer(Modifier.width(8.dp))
             Text(tr("恢复默认", "Restore defaults", "初期設定に戻す"))
         }
 
@@ -634,7 +669,7 @@ internal fun ToolbarOrderCard(
                                 }
                             }
                         }
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                        SettingsLeadingIcon(icon)
                         Text(title, modifier = Modifier.weight(1f), color = cs.onSurface, fontSize = 14.sp)
                         Switch(
                             checked = id !in hiddenToolbarTools,
@@ -795,6 +830,7 @@ internal fun QuickPhrasesManageCard(
                 modifier = Modifier.weight(0.36f),
                 shape = RoundedCornerShape(12.dp),
                 label = { Text("标题(可选)", fontSize = 11.5.sp) },
+                leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
                 placeholder = { Text("如：收货地址", fontSize = 11.5.sp) },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
@@ -808,6 +844,7 @@ internal fun QuickPhrasesManageCard(
                 modifier = Modifier.weight(0.64f),
                 shape = RoundedCornerShape(12.dp),
                 label = { Text(if (editingPhraseId != null) "编辑常用语内容" else "常用语内容", fontSize = 11.5.sp) },
+                leadingIcon = { SettingsLeadingIcon(NeximeIcons.QuickPhrases) },
                 placeholder = { Text("输入常用回复、地址或模板…", fontSize = 11.5.sp) },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
@@ -1011,7 +1048,7 @@ internal fun QuickPhrasesManageCard(
 }
 
 internal fun toolbarToolMeta(toolId: String): Pair<String, ImageVector> = when (toolId) {
-    "layout" -> "键盘布局" to NeximeIcons.Grid9
+    "layout" -> "键盘布局" to SettingsIcons.Layout
     "emoji" -> "表情" to NeximeIcons.EmojiSmile
     "clipboard" -> "剪贴板" to NeximeIcons.Clipboard
     "full_symbols", "symbols" -> "符号" to NeximeIcons.SymbolsOmega
@@ -1025,8 +1062,8 @@ internal fun toolbarToolMeta(toolId: String): Pair<String, ImageVector> = when (
     "resize" -> "尺寸" to NeximeIcons.MoveFourWay
     "floating", "float_kb" -> "悬浮" to NeximeIcons.FloatingMode
     "one_handed" -> "单手" to NeximeIcons.OneHanded
-    "theme" -> "主题" to NeximeIcons.ThemePalette
-    "voice" -> "语音" to NeximeIcons.Mic
+    "theme" -> "主题" to SettingsIcons.Palette
+    "voice" -> "语音" to SettingsIcons.Microphone
     "tools" -> "工具箱" to NeximeIcons.AppsGrid
     "settings" -> "设置" to NeximeIcons.SettingsGear
     else -> toolId to NeximeIcons.AppsGrid

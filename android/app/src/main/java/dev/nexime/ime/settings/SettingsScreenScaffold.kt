@@ -67,7 +67,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
@@ -92,6 +91,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -103,7 +103,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.MutableIntState
@@ -113,7 +112,6 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.nexime.ime.SettingsActivity.*
 import dev.nexime.ime.SettingsActivity.Companion.EXTRA_TARGET_CATEGORY
 import dev.nexime.ime.SettingsActivity.Companion.EXTRA_TARGET_SECTION
-import kotlinx.coroutines.CoroutineScope
 
 internal class SettingsScreenScope(
     val useDarkTheme: Boolean,
@@ -289,7 +287,6 @@ internal class SettingsScreenScope(
     val onSelectGgufModel: (InstalledGgufModel) -> Unit = {},
     val onDeleteGgufModel: (InstalledGgufModel) -> Unit = {},
     val cs: ColorScheme,
-    val scope: CoroutineScope,
     val focusManager: FocusManager,
     val keyboardController: SoftwareKeyboardController?,
     val selectedCd: String,
@@ -494,7 +491,6 @@ internal fun NeximeSettingsScreen(
     onDeleteGgufModel: (InstalledGgufModel) -> Unit = {}
 ) {
     val cs = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val configuration = LocalConfiguration.current
@@ -512,6 +508,7 @@ internal fun NeximeSettingsScreen(
     val fancyRows = remember { FancyTextStyle.entries.chunked(2) }
 
     var activeCategory by rememberSaveable { mutableStateOf(SettingsCategoryTab.ALL) }
+    var activeSectionId by rememberSaveable { mutableStateOf<String?>(null) }
     // Purely user-controlled: NEVER overridden by category switches!
     var livePreviewExpanded by rememberSaveable { mutableStateOf(true) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -530,7 +527,6 @@ internal fun NeximeSettingsScreen(
     val showResetQuickPhrasesConfirmState = remember { mutableStateOf(false) }
     var showResetQuickPhrasesConfirm by showResetQuickPhrasesConfirmState
     val lazyListState = rememberLazyListState()
-    var pendingScrollSectionId by remember { mutableStateOf<String?>(null) }
     val isSystemImeOpen = WindowInsets.ime.getBottom(density) > 0
 
     if (showClearExternalDictConfirm) {
@@ -797,7 +793,6 @@ internal fun NeximeSettingsScreen(
         onSelectGgufModel = onSelectGgufModel,
         onDeleteGgufModel = onDeleteGgufModel,
         cs = cs,
-        scope = scope,
         focusManager = focusManager,
         keyboardController = keyboardController,
         selectedCd = selectedCd,
@@ -835,14 +830,15 @@ internal fun NeximeSettingsScreen(
     }
     val isSearching = searchTokens.isNotEmpty()
 
-    val visibleSections = remember(allSections, activeCategory, searchTokens) {
-        if (searchTokens.isNotEmpty()) {
-            allSections.filter { entry -> matchesSettingsSearch(searchTokens, entry) }
-        } else {
-            allSections.filter { entry -> activeCategory in entry.categories }
-        }
+    val language = currentUiLang()
+    val activeSection = settingsSectionForPage(allSections, activeCategory, activeSectionId)
+    val categorySections = allSections.filter { activeCategory in it.categories }
+    val visibleSections = when {
+        isSearching -> allSections.filter { matchesSettingsSearch(searchTokens, it) }
+        activeSection != null -> listOf(activeSection)
+        activeCategory == SettingsCategoryTab.ALL -> categorySections
+        else -> emptyList()
     }
-    val visibleSectionIds = remember(visibleSections) { visibleSections.map { it.id } }
 
     // Handle Intent Deep-Links (`EXTRA_TARGET_CATEGORY` & `EXTRA_TARGET_SECTION`) on startup & `onNewIntent`
     LaunchedEffect(deepLinkEpoch) {
@@ -852,20 +848,8 @@ internal fun NeximeSettingsScreen(
             activeCategory = if (targetTab == SettingsCategoryTab.ALL && targetSecId != null) {
                 allSections.firstOrNull { it.id == targetSecId }?.categories?.firstOrNull() ?: targetTab
             } else targetTab
-            if (targetSecId != null) {
-                pendingScrollSectionId = targetSecId
-            } else {
-                lazyListState.animateScrollToItem(0)
-            }
-        }
-    }
-
-    LaunchedEffect(pendingScrollSectionId, visibleSectionIds) {
-        val targetSecId = pendingScrollSectionId ?: return@LaunchedEffect
-        val idx = visibleSectionIds.indexOf(targetSecId)
-        if (idx >= 0) {
-            pendingScrollSectionId = null
-            lazyListState.animateScrollToItem(idx + if (activeCategory == SettingsCategoryTab.ALL) 1 else 0)
+            activeSectionId = targetSecId
+            lazyListState.requestScrollToItem(0)
         }
     }
 
@@ -899,14 +883,21 @@ internal fun NeximeSettingsScreen(
         )
     }
 
-    fun openPage(page: SettingsCategoryTab) {
+    fun openPage(page: SettingsCategoryTab, sectionId: String? = null) {
+        focusManager.clearFocus()
         searchQuery = ""
         activeCategory = page
-        scope.launch { lazyListState.scrollToItem(0) }
+        activeSectionId = sectionId
+        lazyListState.requestScrollToItem(0)
     }
 
-    BackHandler(enabled = activeCategory != SettingsCategoryTab.ALL) {
-        openPage(SettingsCategoryTab.ALL)
+    fun goBack() {
+        openPage(if (activeSection != null) activeCategory else SettingsCategoryTab.ALL)
+    }
+
+    val canGoBack = activeSection != null || activeCategory != SettingsCategoryTab.ALL
+    BackHandler(enabled = canGoBack) {
+        goBack()
     }
 
     @Composable
@@ -917,41 +908,32 @@ internal fun NeximeSettingsScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (activeCategory == SettingsCategoryTab.ALL && !isSearching) {
-                item(key = "settings_navigation") {
-                    Gm3SectionCard {
-                        Column {
-                            SettingsCategoryTab.entries.filter { it != SettingsCategoryTab.ALL }.forEach { page ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clickable {
-                                            focusManager.clearFocus()
-                                            openPage(page)
-                                        }
-                                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(cs.secondaryContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            page.navigationIcon,
-                                            contentDescription = null,
-                                            tint = cs.onSecondaryContainer,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                    Text(page.localizedLabel(currentUiLang()), modifier = Modifier.weight(1f))
-                                    Icon(
-                                        NeximeIcons.ChevronRight,
-                                        contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+            if (!isSearching && activeSection == null) {
+                if (activeCategory == SettingsCategoryTab.ALL) {
+                    item(key = "keyboard_navigation") {
+                        SettingsNavigationGroup(tr("键盘", "Keyboard", "キーボード")) {
+                            listOf(
+                                SettingsCategoryTab.SCHEMA_LAYOUT,
+                                SettingsCategoryTab.APPEARANCE_FEEL,
+                                SettingsCategoryTab.SIZE_LAYOUT
+                            ).forEach { page ->
+                                SettingsNavigationRow(page.navigationIcon, page.localizedLabel(language)) { openPage(page) }
+                            }
+                        }
+                    }
+                    item(key = "tools_navigation") {
+                        SettingsNavigationGroup(tr("智能与工具", "Intelligence & Tools", "スマート機能とツール")) {
+                            listOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.CLIPBOARD_VOICE).forEach { page ->
+                                SettingsNavigationRow(page.navigationIcon, page.localizedLabel(language)) { openPage(page) }
+                            }
+                        }
+                    }
+                } else {
+                    item(key = "section_navigation") {
+                        SettingsNavigationGroup {
+                            categorySections.forEach { entry ->
+                                SettingsNavigationRow(entry.icon, entry.localizedTitle(language)) {
+                                    openPage(activeCategory, entry.id)
                                 }
                             }
                         }
@@ -1045,18 +1027,17 @@ internal fun NeximeSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (activeCategory != SettingsCategoryTab.ALL) {
+                    if (canGoBack) {
                         IconButton(onClick = {
                             searchExpanded = false
-                            focusManager.clearFocus()
-                            openPage(SettingsCategoryTab.ALL)
+                            goBack()
                         }) {
-                            Icon(NeximeIcons.ArrowBack, contentDescription = tr("返回设置", "Back to settings", "設定に戻る"))
+                            Icon(NeximeIcons.ArrowBack, contentDescription = tr("返回", "Back", "戻る"))
                         }
                     }
                     Text(
                         text = if (activeCategory == SettingsCategoryTab.ALL) "NexIME"
-                        else activeCategory.localizedLabel(currentUiLang()),
+                        else activeCategory.localizedLabel(language),
                         color = cs.onBackground,
                         fontSize = if (isCompactLandscape || activeCategory != SettingsCategoryTab.ALL) 18.sp else 22.sp,
                         fontWeight = FontWeight.Bold,
@@ -1207,6 +1188,47 @@ internal fun NeximeSettingsScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsNavigationGroup(
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column {
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.primary,
+                modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 4.dp)
+                    .semantics { heading() }
+            )
+        }
+        content()
+        HorizontalDivider(color = cs.outlineVariant)
+    }
+}
+
+@Composable
+private fun SettingsNavigationRow(icon: ImageVector, title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsLeadingIcon(icon)
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(
+            NeximeIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

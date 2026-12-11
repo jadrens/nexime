@@ -58,6 +58,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "onboarding_sandbox",
         categories = setOf(SettingsCategoryTab.ALL),
         title = "启用状态与输入测试",
+        titleEn = "Setup & Typing Test",
+        titleJa = "有効化と入力テスト",
+        icon = SettingsIcons.Layout,
         keywords = "启用 默认 输入测试 沙盒 切换输入法 千韵 关于 onboarding sandbox test about nexime"
     ) {
         ImeOnboardingAndSandboxCard(
@@ -76,6 +79,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "chinese_output",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "中文输出",
+        titleEn = "Chinese Output",
+        titleJa = "中国語の出力",
+        icon = NeximeIcons.Translate,
         keywords = "简体 繁体 简繁 繁简 opencc 内嵌拼音 行内拼音 preedit traditional simplified"
     ) {
         val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -99,6 +105,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         Gm3SectionCard(title = tr("中文输出", "Chinese output", "中国語の出力"), icon = NeximeIcons.Globe) {
             Gm3SwitchRow(
                 title = tr("繁体中文输出", "Traditional Chinese", "繁体字で出力"),
+                icon = NeximeIcons.Translate,
                 checked = traditional.value,
                 onCheckedChange = {
                     traditional.value = it
@@ -107,6 +114,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             )
             Gm3SwitchRow(
                 title = tr("内嵌拼音", "Inline pinyin", "インライン拼音"),
+                icon = NeximeIcons.InlineText,
                 subtitle = tr("在文本框内显示正在输入的拼音", "Show composing pinyin in the text field", "入力中の拼音をテキスト欄に表示"),
                 checked = inlineComposing,
                 onCheckedChange = onToggleInlineComposing
@@ -117,6 +125,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "schema_select",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "输入方案",
+        titleEn = "Input Schema",
+        titleJa = "入力方式",
+        icon = NeximeIcons.Globe,
         keywords = "语言切换 中英 日语 隐藏日语 最近使用 language 输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
     ) {
         Gm3SectionCard(title = tr("输入方案", "Input Schema", "入力方式"), icon = NeximeIcons.Globe) {
@@ -131,6 +142,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             )
             Gm3SwitchRow(
                 title = tr("显示日语", "Show Japanese", "日本語を表示"),
+                icon = NeximeIcons.Globe,
                 subtitle = tr(
                     "关闭后，语言键只在中文和英文之间按最近使用轮换。",
                     "When off, the language key rotates through recently used Chinese and English only.",
@@ -155,6 +167,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "featured_guide",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "特色功能速览",
+        titleEn = "Featured Capabilities",
+        titleJa = "主な機能ガイド",
+        icon = SettingsIcons.Sparkle,
         keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 五笔画 笔画 横竖撇点折 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
     ) {
         FeaturedCapabilitiesCard(
@@ -169,12 +184,16 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "dimensions_position",
         categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
         title = "尺寸与位置",
+        titleEn = "Size & Position",
+        titleJa = "サイズと配置",
+        icon = NeximeIcons.MoveFourWay,
         keywords = "尺寸 位置 高度 宽度 单手 悬浮 底部间距 避让手势条 手势条 水平偏移 大小 缩放 恢复默认 height width one handed float floating padding offset"
     ) {
         val dockedControlAlpha = if (floatingMode) 0.5f else 1f
         Gm3SectionCard(title = tr("尺寸与位置", "Size & Position", "サイズと配置"), icon = NeximeIcons.MoveFourWay) {
             Gm3SwitchRow(
                 title = "悬浮键盘",
+                icon = NeximeIcons.FloatingMode,
                 subtitle = "可自由拖拽定位的浮窗键盘",
                 checked = floatingMode,
                 onCheckedChange = onToggleFloatingMode
@@ -226,7 +245,8 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                 }
 
                 Gm3SwitchRow(
-                    title = "避让手势条",
+                title = "避让手势条",
+                icon = NeximeIcons.NavBarInset,
                     checked = respectNavBarInset,
                     onCheckedChange = onToggleRespectNavBarInset,
                     enabled = !floatingMode
@@ -460,11 +480,14 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         id = "t9_punct",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
         title = "九宫格左栏标点自定义",
+        titleEn = "T9 Left-Bar Punctuation",
+        titleJa = "テンキー左列の記号設定",
+        icon = SettingsIcons.Keypad,
         keywords = "九宫格 t9 九键 标点 左栏 符号 排序 自定义 punctuation"
     ) {
         Gm3SectionCard(
             title = tr("九宫格左栏标点自定义", "T9 Left-Bar Punctuation", "テンキー左列の記号設定"),
-            icon = NeximeIcons.Grid9,
+            icon = SettingsIcons.Keypad,
             defaultExpanded = false
         ) {
             Row(
@@ -616,7 +639,7 @@ internal fun FeaturedCapabilitiesCard(
 
     Gm3SectionCard(
         title = tr("特色功能速览", "Featured Capabilities", "主な機能ガイド"),
-        icon = NeximeIcons.SparkleAi,
+        icon = SettingsIcons.Sparkle,
         defaultExpanded = false
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -764,7 +787,11 @@ internal fun ImeOnboardingAndSandboxCard(
         Color(0xFF1B5E20).copy(alpha = 0.12f)
     }
 
-    Gm3SectionCard {
+    Gm3SectionCard(
+        title = tr("启用状态与输入测试", "Setup & Typing Test", "有効化と入力テスト"),
+        icon = SettingsIcons.Layout,
+        collapsible = false
+    ) {
         if (imeEnabled && imeDefault) {
             // Collapsed high-contrast green "NexIME 已就绪" pill
             Row(
@@ -809,7 +836,7 @@ internal fun ImeOnboardingAndSandboxCard(
             // 2-Step Live Onboarding Banner
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OnboardingStepRow(
-                    stepNumber = 1,
+                    icon = NeximeIcons.SettingsGear,
                     title = tr("启用 NexIME", "Enable NexIME", "NexIME を有効化"),
                     completed = imeEnabled,
                     actionLabel = tr("去启用", "Enable", "有効化"),
@@ -818,7 +845,7 @@ internal fun ImeOnboardingAndSandboxCard(
                     onClick = onOpenSystemImeSettings
                 )
                 OnboardingStepRow(
-                    stepNumber = 2,
+                    icon = NeximeIcons.SwapHoriz,
                     title = tr("切换为默认输入法", "Set as Default IME", "デフォルトIMEに設定"),
                     completed = imeDefault,
                     actionLabel = tr("去切换", "Switch", "切替"),
@@ -835,6 +862,7 @@ internal fun ImeOnboardingAndSandboxCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             label = { Text(tr("输入测试", "Typing Sandbox", "入力テスト")) },
+            leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Default
@@ -846,7 +874,7 @@ internal fun ImeOnboardingAndSandboxCard(
 
 @Composable
 internal fun OnboardingStepRow(
-    stepNumber: Int,
+    icon: ImageVector,
     title: String,
     completed: Boolean,
     actionLabel: String,
@@ -880,11 +908,11 @@ internal fun OnboardingStepRow(
                     modifier = Modifier.size(14.dp)
                 )
             } else {
-                Text(
-                    text = "$stepNumber",
-                    color = cs.onPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = cs.onPrimary,
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

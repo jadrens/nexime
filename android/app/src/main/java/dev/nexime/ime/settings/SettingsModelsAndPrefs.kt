@@ -304,10 +304,10 @@ internal enum class SettingsCategoryTab(val labelZh: String, val labelEn: String
         get() = when (this) {
             ALL -> NeximeIcons.SettingsGear
             SCHEMA_LAYOUT -> NeximeIcons.Globe
-            APPEARANCE_FEEL -> NeximeIcons.ThemePalette
-            SIZE_LAYOUT -> NeximeIcons.Grid9
-            CORRECTION_DICT -> NeximeIcons.SparkleAi
-            CLIPBOARD_VOICE -> NeximeIcons.Mic
+            APPEARANCE_FEEL -> SettingsIcons.Palette
+            SIZE_LAYOUT -> SettingsIcons.Layout
+            CORRECTION_DICT -> NeximeIcons.DictBook
+            CLIPBOARD_VOICE -> SettingsIcons.Microphone
         }
 
     val hasKeyboardPreview: Boolean
@@ -425,9 +425,20 @@ internal data class SettingsSectionEntry(
     val id: String,
     val categories: Set<SettingsCategoryTab>,
     val title: String,
+    private val titleEn: String,
+    private val titleJa: String,
+    val icon: ImageVector,
     val keywords: String,
     val content: @Composable () -> Unit
-)
+) {
+    fun localizedTitle(lang: NeximeUiLang): String = NeximeUiLocale.tr(lang, title, titleEn, titleJa)
+}
+
+internal fun settingsSectionForPage(
+    sections: List<SettingsSectionEntry>,
+    category: SettingsCategoryTab,
+    sectionId: String?
+): SettingsSectionEntry? = sections.firstOrNull { it.id == sectionId && category in it.categories }
 
 internal fun parseSettingsCategoryKey(raw: String?): SettingsCategoryTab? {
     val norm = raw?.trim()?.lowercase(Locale.ROOT)?.replace('-', '_') ?: return null

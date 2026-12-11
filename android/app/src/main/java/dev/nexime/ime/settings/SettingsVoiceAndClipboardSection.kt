@@ -115,6 +115,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -161,8 +162,10 @@ internal fun VoiceEnginePicker(selectedMode: String, onSelect: (String) -> Unit)
     val current = VOICE_BACKEND_OPTIONS.firstOrNull { it.first == selectedMode } ?: VOICE_BACKEND_OPTIONS.first()
     Box(Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            SettingsLeadingIcon(NeximeIcons.TuneSliders)
+            Spacer(Modifier.width(8.dp))
             Text(text = current.second, modifier = Modifier.weight(1f))
-            Text("▾")
+            SettingsLeadingIcon(NeximeIcons.ChevronDown)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((id, label) in VOICE_BACKEND_OPTIONS) {
@@ -204,6 +207,7 @@ private fun ExapiSettings() {
             ExapiVoiceSettings.writeKey(context, it.trim())
         },
         label = { Text("NexIME API 密钥（可选）") },
+        leadingIcon = { SettingsLeadingIcon(NeximeIcons.LockClosed) },
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -234,6 +238,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
         id = "inline_translate",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
         title = "默认行内翻译方向",
+        titleEn = "Default Inline Translation",
+        titleJa = "デフォルト翻訳方向",
+        icon = NeximeIcons.Translate,
         keywords = "翻译 translate 行内翻译 方向 中英 英中 日语 韩语 自动 auto zh en ja ko"
     ) {
         if (BuildConfig.OFFLINE) {
@@ -250,6 +257,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
         id = "quick_phrases",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
         title = "常用语管理",
+        titleEn = "Quick Phrases",
+        titleJa = "定型文管理",
+        icon = NeximeIcons.QuickPhrases,
         keywords = "常用语 phrase quick phrases 快捷回复 地址联络 工作沟通 自定义 模板 日期 时间 剪贴板"
     ) {
         QuickPhrasesManageCard(
@@ -266,6 +276,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
         id = "clipboard_screenshot",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
         title = "剪贴板与截屏感知",
+        titleEn = "Clipboard & Screenshot",
+        titleJa = "クリップボードと画面認識",
+        icon = NeximeIcons.Clipboard,
         keywords = "剪贴板 clipboard 截屏 screenshot 相册 权限 图片 粘贴 验证码"
     ) {
         Gm3SectionCard(title = tr("剪贴板与截屏感知", "Clipboard & Screenshot", "クリップボードと画面認識"), icon = NeximeIcons.CameraCapture) {
@@ -314,9 +327,12 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
         id = "voice_api",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
         title = "语音输入",
+        titleEn = "Voice Input",
+        titleJa = "音声入力",
+        icon = SettingsIcons.Microphone,
         keywords = "语音 voice asr whisper sensevoice groq 麦克风 听写 硅基流动 siliconflow 免费 离线 连续 识别 热词 api"
     ) {
-        Gm3SectionCard(title = tr("语音输入", "Voice Input", "音声入力"), icon = NeximeIcons.Mic) {
+        Gm3SectionCard(title = tr("语音输入", "Voice Input", "音声入力"), icon = SettingsIcons.Microphone) {
             if (BuildConfig.OFFLINE) {
                 Text(stringResource(R.string.offline_voice_unavailable), color = cs.onSurfaceVariant, fontSize = 12.sp)
                 return@Gm3SectionCard
@@ -353,7 +369,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Icon(
-                            imageVector = NeximeIcons.Mic,
+                            imageVector = SettingsIcons.Microphone,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
@@ -377,6 +393,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             }
 
             // Voice language mode 3-segment selector: 自动 / 中文 / English
+            SettingsEntryLabel(NeximeIcons.Globe, tr("识别语言", "Recognition language", "認識言語"))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -417,6 +434,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
             Gm3SwitchRow(
                 title = "连续语音听写",
+                icon = SettingsIcons.Microphone,
                 subtitle = "一句识别完成后自动继续聆听下一句",
                 checked = voiceContinuous,
                 onCheckedChange = onToggleVoiceContinuous
@@ -425,6 +443,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Gm3SwitchRow(
                     title = "离线语音优先",
+                    icon = NeximeIcons.MicOff,
                     subtitle = if (onDeviceVoiceSupported) "系统模式优先本地识别，失败自动回退" else "设备暂未启用系统离线语音包",
                     checked = voicePreferOnDevice,
                     onCheckedChange = onToggleVoicePreferOnDevice
@@ -433,13 +452,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            Text(
-                text = "语音识别引擎",
-                color = cs.onSurfaceVariant,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-
+            SettingsEntryLabel(SettingsIcons.Microphone, tr("语音识别引擎", "Recognition engine", "音声認識エンジン"))
             VoiceEnginePicker(voiceBackendMode, onSelectVoiceBackendMode)
 
             if (voiceBackendMode == VoiceAsrConfig.BACKEND_EXAPI) {
@@ -560,6 +573,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("语音 API Base URL 或完整接口地址", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.Globe) },
                     placeholder = { Text(VoiceAsrConfig.DEFAULT_BASE_URL, fontSize = 12.sp) },
                     isError = isVoiceUrlInvalid,
                     supportingText = {
@@ -584,6 +598,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("语音模型 (Model)", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(SettingsIcons.Microphone) },
                     placeholder = { Text(VoiceAsrConfig.DEFAULT_MODEL, fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Ascii,
@@ -599,6 +614,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("API Key（本地 Whisper/FunASR 可留空）", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.LockClosed) },
                     placeholder = { Text("sk-...", fontSize = 12.sp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -634,6 +650,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("识别热词 / 提示词（可选）", fontSize = 11.5.sp) },
+                    leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
                     placeholder = { Text("如：专业名词、医药名、中英混排标点", fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
@@ -669,7 +686,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     shape = RoundedCornerShape(22.dp)
                 ) {
                     Icon(
-                        imageVector = NeximeIcons.Mic,
+                        imageVector = SettingsIcons.Microphone,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -748,14 +765,9 @@ internal fun Gm3MetricHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = cs.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
+        SettingsLeadingIcon(icon)
         Text(
             text = title,
             color = cs.onSurface,
@@ -788,7 +800,7 @@ internal fun Gm3StatusBadge(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (ready) NeximeIcons.CheckCircle else NeximeIcons.SparkleAi,
+            imageVector = if (ready) NeximeIcons.CheckCircle else SettingsIcons.Sparkle,
             contentDescription = null,
             tint = if (ready) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.55f),
             modifier = Modifier.size(14.dp)
@@ -840,6 +852,31 @@ internal fun Gm3PresetChip(
 }
 
 @Composable
+internal fun SettingsLeadingIcon(icon: ImageVector) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(20.dp)
+    )
+}
+
+@Composable
+internal fun SettingsEntryLabel(icon: ImageVector, title: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsLeadingIcon(icon)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.semantics { heading() }
+        )
+    }
+}
+
+@Composable
 internal fun Gm3SectionCard(
     title: String? = null,
     icon: ImageVector? = null,
@@ -882,31 +919,25 @@ internal fun Gm3SectionCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (icon != null) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        SettingsLeadingIcon(icon)
                     }
                     Text(
                         text = title,
                         color = cs.onSurface,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).semantics { heading() }
                     )
                     if (collapsible) {
-                        Text(
-                            text = "⌄",
-                            color = cs.onSurfaceVariant,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
+                        Icon(
+                            imageVector = NeximeIcons.ChevronDown,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
                             modifier = Modifier
                                 .rotate(chevronRotation)
-                                .padding(horizontal = 4.dp)
+                                .size(18.dp)
                         )
                     }
                 }
@@ -935,6 +966,7 @@ internal fun Gm3SectionCard(
 @Composable
 internal fun Gm3SwitchRow(
     title: String,
+    icon: ImageVector,
     subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -950,6 +982,7 @@ internal fun Gm3SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        SettingsLeadingIcon(icon)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
