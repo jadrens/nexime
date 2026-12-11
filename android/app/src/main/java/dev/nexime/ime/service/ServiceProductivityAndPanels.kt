@@ -98,49 +98,10 @@ internal fun NeximeInputMethodService.clearHandwritingState() {
     handwritingGenCounter.incrementAndGet()
     hasHandwritingStrokes = false
     handwritingClearEpoch++
-    strokeInputCode = ""
-    handwritingCandidates = emptyList()
     if (candidates.any { it.source == "handwriting" }) {
         candidates = emptyList()
         highlightedIndex = 0
         moreCandidatesExpanded = false
-    }
-}
-
-internal fun NeximeInputMethodService.runStrokeCodeLookup(code: String) {
-    handwritingQueryJob?.cancel()
-    handwritingQueryJob = null
-    val hwGen = handwritingGenCounter.incrementAndGet()
-    if (code.isEmpty()) {
-        handwritingCandidates = emptyList()
-        return
-    }
-    val lexiconRef = if (isPhaseZeroLexiconInitialized) phaseZeroLexicon else null
-    handwritingQueryJob = mainScope.launch(lexiconQueryDispatcher) {
-        try {
-            if (handwritingGenCounter.get() != hwGen) return@launch
-            val hits = runCatching {
-                NeximeUModeEngine.queryUMode(
-                    rawInput = "u$code",
-                    chaiziLookup = { c, lim -> lexiconRef?.lookupRadicalChaizi(c, lim).orEmpty() },
-                    strokeLookup = { pat, lim -> lexiconRef?.lookupCharStrokes(pat, lim).orEmpty() },
-                    toneLookup = { ch -> lexiconRef?.lookupCharToneReadings(ch) },
-                    exactChaiziLookup = { c, lim -> lexiconRef?.lookupRadicalChaiziExact(c, lim).orEmpty() }
-                )
-            }.getOrDefault(emptyList())
-            withContext(Dispatchers.Main.immediate) {
-                if (handwritingGenCounter.get() != hwGen) return@withContext
-                handwritingCandidates = hits
-            }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            withContext(Dispatchers.Main.immediate) {
-                if (handwritingGenCounter.get() == hwGen) {
-                    handwritingCandidates = emptyList()
-                }
-            }
-        }
     }
 }
 
@@ -562,7 +523,6 @@ internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(
         }
         withContext(Dispatchers.Main.immediate) {
             if (handwritingGenCounter.get() != hwGen) return@withContext
-            handwritingCandidates = hits
             candidates = hits
             highlightedIndex = 0
             if (hits.isEmpty()) moreCandidatesExpanded = false
@@ -581,26 +541,7 @@ internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(
     }
 }
 
-internal fun NeximeInputMethodService.handleCallbackOnStrokeKeyTap(strokeChar: Char) {
-    val ch = strokeChar.lowercaseChar()
-    if (ch !in setOf('h', 's', 'p', 'n', 'z', '*') || strokeInputCode.length >= 24) return
-    val next = strokeInputCode + ch
-    strokeInputCode = next
-    runStrokeCodeLookup(next)
-}
-
-internal fun NeximeInputMethodService.handleCallbackOnStrokeBackspace() {
-    if (strokeInputCode.isEmpty()) return
-    val next = strokeInputCode.dropLast(1)
-    strokeInputCode = next
-    runStrokeCodeLookup(next)
-}
-
-internal fun NeximeInputMethodService.handleCallbackOnStrokeClear() {
-    clearHandwritingState()
-}
-
-internal fun NeximeInputMethodService.handleCallbackOnCommitHandwritingCandidate(candidate: RichCandidate) {
+internal fun NeximeInputMethodService.commitHandwritingCandidate(candidate: RichCandidate) {
     if (candidate.text.isEmpty()) return
     forgetConfirmWord = null
     clearUndoChip()

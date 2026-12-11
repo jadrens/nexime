@@ -244,7 +244,7 @@ object ChineseScriptConverter {
     /**
      * Centralized candidate output normalizer:
      * - Leaves English (`en_*`, `mixed_en`), raw preedit fallbacks, user literal shortcuts,
-     *   calculator/tool outputs, and single-codepoint Unihan/stroke/chaizi glyph lookups (in
+     *   calculator/tool outputs, and single-codepoint Unihan/chaizi glyph lookups (in
      *   Simplified mode) untouched.
      * - Deterministically normalizes all neural LLM (`qwen_daemon`, `llm_next`, `cloud_assoc`),
      *   phrase/DAG, lexicon, T9, Wubi, and next-word Chinese candidates into the active target script!
@@ -263,11 +263,10 @@ object ChineseScriptConverter {
             return false
         }
         if (!traditionalMode) {
-            // Preserve intentional single-glyph Unihan / 41448 / stroke / chaizi character picking in Simplified mode
+            // Preserve intentional single-glyph Unihan / 41448 / chaizi character picking in Simplified mode
             val isSingleGlyphLookup = (
                 src == "single_char" ||
                     src == "single_chars" ||
-                    src == "stroke" ||
                     src == "chaizi" ||
                     src == "smart_u"
                 ) && cand.text.codePointCount(0, cand.text.length) == 1

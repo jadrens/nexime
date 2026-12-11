@@ -547,7 +547,7 @@ internal fun NeximeInputMethodService.resolvePartialSelectionSlice(
  */
 internal fun NeximeInputMethodService.commitCandidate(cand: RichCandidate) {
     if (cand.source == "handwriting" || hasHandwritingStrokes) {
-        handleCallbackOnCommitHandwritingCandidate(cand)
+        commitHandwritingCandidate(cand)
         return
     }
     val action = cand.action

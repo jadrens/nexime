@@ -129,7 +129,7 @@ internal fun NeximeInputMethodService.isActiveUtilityToolChar(raw: String, ch: C
             ch in '0'..'9' || ch in 'a'..'z' || ch in 'A'..'Z' ||
             ch in setOf('.', '。', '-', '/', '+', '*', '×', '÷', '(', ')', '（', '）', '%', '^')
         effectiveSchema.type == SchemaType.QUANPIN && raw.startsWith("u") ->
-            ch in 'a'..'z' || ch in 'A'..'Z' || ch == '*'
+            ch in 'a'..'z' || ch in 'A'..'Z'
         else -> false
     }
 }

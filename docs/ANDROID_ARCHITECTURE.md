@@ -11,8 +11,8 @@ NexIME is engineered so Desktop Linux (`fcitx5-bridge` + `@nexime/core` + `qwen-
 To maintain strict file-size modularity (`<= 1,200` lines per file), the Android Kotlin layer is organized into focused subpackages:
 - `service/` — InputConnection lifecycle, key dispatch, candidate pipeline, partial commit/undo, voice & clipboard coordination
 - `settings/` — Compose & shared WebView (`assets/ui/settings.html`) settings screens, live keyboard preview, and Plugin Center
-- `ui/` — Jetpack Compose `keyboard/` (26-key, T9, numeric, dual-row), `candidate/` strips, `panels/` (clipboard, symbols, handwriting/stroke, LaTeX, toolbox), and `theme/`
-- `engine/` — Phase-0 SQLite lexicon & sentence decoder, Wubi/stroke, U-mode radical chaizi, V-mode calculator/date, phonetic autocorrect, and next-word prediction
+- `ui/` — Jetpack Compose `keyboard/` (26-key, T9, numeric, dual-row), `candidate/` strips, `panels/` (clipboard, symbols, handwriting, LaTeX, toolbox), and `theme/`
+- `engine/` — Phase-0 SQLite lexicon & sentence decoder, Wubi, U-mode radical chaizi, V-mode calculator/date, phonetic autocorrect, and next-word prediction
 - `data/` — User learning dictionary, clipboard history & smart entity extraction, quick phrases, external dictionary importers, and asset installer
 - `voice/` — Android SpeechRecognizer & custom streaming/HTTP ASR controllers
 - `plugin/` — `PortablePluginStore` & `QuickJsEvaluatorsAndMath` for `.nexplugin.js` bundles

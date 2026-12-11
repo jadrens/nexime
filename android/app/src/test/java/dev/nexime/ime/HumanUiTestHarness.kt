@@ -57,7 +57,7 @@ import kotlin.math.sin
  * Simulated Human UI Operation & Touch Ergonomics Benchmark Suite.
  *
  * Drives REAL rendered Compose keyboard trees (`NeximeImeRoot`, `NeximeClipboardPanel`,
- * `NeximeQuickPhrasesPanel`, `NeximeMoreCandidatesPanel`, `NeximeHandwritingAndStrokePanel`,
+ * `NeximeQuickPhrasesPanel`, `NeximeMoreCandidatesPanel`, `NeximeHandwritingPanel`,
  * `NeximeToolboxPanel`) under Robolectric + `createComposeRule()`, querying exact rendered
  * `boundsInRoot` coordinates and injecting realistic human multi-touch, flick, glide, trackpad,
  * T9, candidate, productivity, and layout/accessibility audits.
@@ -160,7 +160,6 @@ abstract class HumanUiTestHarness {
         val colorPresetSelections = mutableListOf<String>()
         val textContextActions = mutableListOf<String>()
         val handwritingStrokeUpdates = mutableListOf<List<List<HandwritingStrokeRecognizer.InkPoint>>>()
-        val strokeKeyTaps = mutableListOf<Char>()
         var floatingToggles = 0
         var settingsOpens = 0
         var voiceMicTaps = 0
@@ -216,7 +215,6 @@ abstract class HumanUiTestHarness {
             colorPresetSelections.clear()
             textContextActions.clear()
             handwritingStrokeUpdates.clear()
-            strokeKeyTaps.clear()
             floatingToggles = 0
             settingsOpens = 0
             voiceMicTaps = 0
@@ -376,10 +374,6 @@ abstract class HumanUiTestHarness {
         override fun onHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {
             handwritingStrokeUpdates.add(strokes)
         }
-        override fun onStrokeKeyTap(strokeChar: Char) { strokeKeyTaps.add(strokeChar) }
-        override fun onStrokeBackspace() {}
-        override fun onStrokeClear() {}
-        override fun onCommitHandwritingCandidate(candidate: RichCandidate) {}
         override fun onCommitKaomoji(kaomoji: String) {}
         override fun onCommitBigBangText(text: String) {}
         override fun onSetKeyboardThemeModeAndPreset(mode: String, preset: String) {}

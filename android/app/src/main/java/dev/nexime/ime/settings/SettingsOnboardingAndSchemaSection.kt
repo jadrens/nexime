@@ -170,7 +170,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         titleEn = "Featured Capabilities",
         titleJa = "主な機能ガイド",
         icon = SettingsIcons.Sparkle,
-        keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 五笔画 笔画 横竖撇点折 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
+        keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
     ) {
         FeaturedCapabilitiesCard(
             toolbarOrder = resolveToolbarToolIds(toolbarOrder, hiddenToolbarTools),
@@ -653,8 +653,8 @@ internal fun FeaturedCapabilitiesCard(
             )
             FeaturedCapabilityRow(
                 icon = NeximeIcons.Handwriting,
-                title = "手写与五笔画筛选",
-                desc = "工具栏点「手写」：连笔手写识别 + 横(一) 竖(丨) 撇(丿) 点(丶) 折(𠃍) 五笔画查生僻字。",
+                title = "手写识别",
+                desc = "工具栏点「手写」：在画布上连笔手写输入。",
                 pinned = "handwriting" in topFive,
                 pinLabel = "固定手写到顶栏",
                 onPin = { onPinToolToTopFive("handwriting") }

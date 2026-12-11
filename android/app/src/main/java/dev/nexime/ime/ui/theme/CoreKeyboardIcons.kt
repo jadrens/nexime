@@ -851,7 +851,6 @@ object NeximeIcons {
     val FancyText: ImageVector get() = keyboardIconFancyText
     val QuickPhrases: ImageVector get() = keyboardIconQuickPhrases
     val BigBang: ImageVector get() = keyboardIconBigBang
-    val StrokePen: ImageVector get() = keyboardIconStrokePen
     val ExpandOpen: ImageVector get() = keyboardIconExpandOpen
     val LatexMath: ImageVector get() = keyboardIconLatexMath
     val TwoRowSplit: ImageVector get() = keyboardIconTwoRowSplit

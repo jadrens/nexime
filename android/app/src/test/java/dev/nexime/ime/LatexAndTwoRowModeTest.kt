@@ -1,5 +1,6 @@
 package dev.nexime.ime
 
+import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.os.Looper
 import android.view.inputmethod.EditorInfo
@@ -198,10 +199,6 @@ class LatexAndTwoRowModeTest {
         override fun onCommitInlineTranslation() {}
         override fun onClearInlineTranslation() {}
         override fun onHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {}
-        override fun onStrokeKeyTap(strokeChar: Char) {}
-        override fun onStrokeBackspace() {}
-        override fun onStrokeClear() {}
-        override fun onCommitHandwritingCandidate(candidate: RichCandidate) {}
         override fun onCommitKaomoji(kaomoji: String) {}
         override fun onCommitBigBangText(text: String) {}
         override fun onSetKeyboardThemeModeAndPreset(mode: String, preset: String) {}
@@ -796,6 +793,7 @@ class LatexAndTwoRowModeTest {
                 )
             }
             val canvas = composeRule.onNodeWithTag("handwriting_canvas")
+            composeRule.onNodeWithText("五笔画").assertDoesNotExist()
             val halfHeight = canvas.fetchSemanticsNode().boundsInRoot.height
             composeRule.onNodeWithText("全屏").performClick()
             composeRule.onNodeWithText("半屏").assertIsDisplayed()
@@ -841,7 +839,6 @@ class LatexAndTwoRowModeTest {
                         inputLanguage = service.inputLanguage,
                         rawInput = service.rawInput,
                         candidates = service.candidates,
-                        handwritingCandidates = service.handwritingCandidates,
                         handwritingClearEpoch = service.handwritingClearEpoch
                     ),
                     callbacks = recordingCallbacks
@@ -883,13 +880,11 @@ class LatexAndTwoRowModeTest {
             awaitCandidate("中", 4)
             val epoch = service.handwritingClearEpoch
             assertEquals("", service.rawInput)
-            assertEquals(service.candidates, service.handwritingCandidates)
             composeRule.onNodeWithText("手写区").assertDoesNotExist()
             composeRule.onNodeWithText("中").assertIsDisplayed().performClick()
             composeRule.runOnIdle {
                 assertEquals("中", editor.text.toString())
                 assertTrue(service.candidates.none { it.source == "handwriting" })
-                assertTrue(service.handwritingCandidates.isEmpty())
                 assertEquals(epoch + 1, service.handwritingClearEpoch)
             }
             composeRule.onNodeWithText("手写区").assertIsDisplayed()
@@ -945,6 +940,31 @@ class LatexAndTwoRowModeTest {
             assertEquals("Nexime" to 1, service.userDict.getLearnedEnglishWords()["nexime"])
             assertEquals(listOf("Nexime" to 1), service.userDict.queryEnglishNextWords("hello"))
             assertEquals(null, service.undoChipLabel)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun savedStrokeLayoutMigratesToDefaultPinyin() {
+        val prefs = ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(NeximeInputMethodService.PREF_SCHEMA_ID, "stroke")
+            .putString(NeximeInputMethodService.PREF_LAST_26KEY_SCHEMA_ID, "stroke")
+            .putString(NeximeInputMethodService.PREF_INPUT_LANGUAGE, "stroke")
+            .commit()
+
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        try {
+            val service = controller.get()
+            service.assetInitJob?.cancel()
+            assertEquals("microsoft", service.schemaId)
+            assertEquals(NeximeInputLanguage.CHINESE, service.inputLanguage)
+            assertEquals(NeximeLayer.PRIME, service.currentLayer)
+            assertEquals("microsoft", prefs.getString(NeximeInputMethodService.PREF_SCHEMA_ID, null))
+            assertEquals("microsoft", prefs.getString(NeximeInputMethodService.PREF_LAST_26KEY_SCHEMA_ID, null))
+            assertEquals("zh", prefs.getString(NeximeInputMethodService.PREF_INPUT_LANGUAGE, null))
         } finally {
             controller.destroy()
         }

@@ -122,31 +122,24 @@ class SmartModesEnginesTest {
         assertEquals("de / dí / dì", ChineseCalendarLogic.formatToneMarkPinyin("de5,di2,di4"))
     }
 
-    // ==================== 3. Universal u Mode (Component-Split & 5-Stroke Lookup) ====================
+    // ==================== 3. Universal u Mode (Component-Split Lookup) ====================
 
     @Test
-    fun `NeximeUModeEngine supports component-split chaizi, radical aliases, 5-stroke lookup, and tone comments`() {
+    fun `NeximeUModeEngine supports component-split chaizi, radical aliases, and tone comments`() {
         val toneMap = mapOf(
             "焱" to "yan4",
             "森" to "sen1",
             "龘" to "da2",
-            "江" to "jiang1",
-            "一" to "yi1,yi2,yi4",
-            "的" to "de5,di2,di4"
-        )
-        val mockStrokes = mapOf(
-            "hspnz" to listOf("的"),
-            "h" to listOf("一")
+            "江" to "jiang1"
         )
 
-        val help = NeximeUModeEngine.queryUMode("u", { _, _ -> emptyList() }, { _, _ -> emptyList() }, { null })
+        val help = NeximeUModeEngine.queryUMode("u", { _, _ -> emptyList() }, { null })
         assertTrue(help.isNotEmpty())
         assertTrue(help.first().text.contains("u+拆字"))
 
         val yan = NeximeUModeEngine.queryUMode(
             rawInput = "uhuohuohuo",
             chaiziLookup = { _, _ -> emptyList() },
-            strokeLookup = { _, _ -> emptyList() },
             toneLookup = { toneMap[it] }
         )
         assertEquals("焱", yan.first().text)
@@ -155,7 +148,6 @@ class SmartModesEnginesTest {
         val sen = NeximeUModeEngine.queryUMode(
             rawInput = "umumumu",
             chaiziLookup = { _, _ -> emptyList() },
-            strokeLookup = { _, _ -> emptyList() },
             toneLookup = { toneMap[it] }
         )
         assertEquals("森", sen.first().text)
@@ -164,7 +156,6 @@ class SmartModesEnginesTest {
         val da = NeximeUModeEngine.queryUMode(
             rawInput = "ulonglonglong",
             chaiziLookup = { _, _ -> emptyList() },
-            strokeLookup = { _, _ -> emptyList() },
             toneLookup = { toneMap[it] }
         )
         assertEquals("龘", da.first().text)
@@ -174,20 +165,9 @@ class SmartModesEnginesTest {
         val jiang = NeximeUModeEngine.queryUMode(
             rawInput = "usandiangong",
             chaiziLookup = { _, _ -> emptyList() },
-            strokeLookup = { _, _ -> emptyList() },
             toneLookup = { toneMap[it] }
         )
         assertTrue("Expected 江 via radical alias, got ${jiang.map { it.text }}", jiang.any { it.text == "江" && it.comment == "jiāng" })
-
-        // 5-stroke lookup mode (`uhspnz`)
-        val strokeCands = NeximeUModeEngine.queryUMode(
-            rawInput = "uhspnz",
-            chaiziLookup = { _, _ -> emptyList() },
-            strokeLookup = { pat, _ -> mockStrokes[pat].orEmpty() },
-            toneLookup = { toneMap[it] }
-        )
-        assertEquals("的", strokeCands.first().text)
-        assertEquals("de / dí / dì", strokeCands.first().comment)
     }
 
     // ==================== 4. Offline Handwriting Stroke Recognizer ====================
@@ -629,7 +609,6 @@ class SmartModesEnginesTest {
         val prefixHits = NeximeUModeEngine.queryUMode(
             rawInput = "upan",
             chaiziLookup = { _, _ -> listOf("蒯") },
-            strokeLookup = { _, _ -> emptyList() },
             toneLookup = { if (it == "蒯") "kuai3" else null },
             exactChaiziLookup = { _, _ -> emptyList() }
         )
@@ -647,7 +626,6 @@ class SmartModesEnginesTest {
         val exactHits = NeximeUModeEngine.queryUMode(
             rawInput = "uhuohuohuo",
             chaiziLookup = { code, _ -> if (code == "huohuohuo") listOf("焱") else emptyList() },
-            strokeLookup = { _, _ -> emptyList() },
             toneLookup = { if (it == "焱") "yan4" else null },
             exactChaiziLookup = { code, _ -> if (code == "huohuohuo") listOf("焱") else emptyList() }
         )
