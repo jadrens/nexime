@@ -304,10 +304,10 @@ internal enum class SettingsCategoryTab(val labelZh: String, val labelEn: String
         get() = when (this) {
             ALL -> NeximeIcons.SettingsGear
             SCHEMA_LAYOUT -> NeximeIcons.Globe
-            APPEARANCE_FEEL -> SettingsIcons.Palette
-            SIZE_LAYOUT -> SettingsIcons.Layout
-            CORRECTION_DICT -> NeximeIcons.DictBook
-            CLIPBOARD_VOICE -> SettingsIcons.Microphone
+            APPEARANCE_FEEL -> NeximeIcons.ThemePalette
+            SIZE_LAYOUT -> NeximeIcons.Grid9
+            CORRECTION_DICT -> NeximeIcons.SparkleAi
+            CLIPBOARD_VOICE -> NeximeIcons.Mic
         }
 
     val hasKeyboardPreview: Boolean
