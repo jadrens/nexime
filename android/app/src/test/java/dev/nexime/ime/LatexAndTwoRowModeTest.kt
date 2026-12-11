@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -48,6 +49,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +62,7 @@ class LatexAndTwoRowModeTest {
     private class FeatureCallbacks : NeximeKeyboardCallbacks {
         val selectedInputLanguages = mutableListOf<NeximeInputLanguage>()
         var englishModeToggles = 0
+        var numberModeTaps = 0
         var twoRowToggles = 0
         var chineseScriptToggles = 0
         var voiceToggles = 0
@@ -79,6 +82,7 @@ class LatexAndTwoRowModeTest {
 
         fun reset() {
             englishModeToggles = 0
+            numberModeTaps = 0
             twoRowToggles = 0
             chineseScriptToggles = 0
             asyncCandidateClicks.clear()
@@ -116,6 +120,7 @@ class LatexAndTwoRowModeTest {
         override fun canSwitchInputMethod() = offerInputMethodSwitch
         override fun onShowInputMethodPicker() { inputMethodPickers++ }
         override fun onSwitchLayer(layer: NeximeLayer) {}
+        override fun onNumberModeTap() { numberModeTaps++ }
         override fun onCandidateTap(index: Int, candidate: RichCandidate) {
             candidateTaps.add(index to candidate)
         }
@@ -427,25 +432,45 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun englishWordAndLetterMode_keyIconTogglesAndLetterModeDisablesGlide() {
+    fun englishWordAndLetterMode_holding123TogglesAndLetterModeDisablesGlide() {
         val callbacks = FeatureCallbacks()
         var uiState by mutableStateOf(
             baseState(englishMode = true, englishLetterMode = false)
         )
+        var feedback by mutableStateOf<String?>(null)
 
         composeRule.setContent {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                NeximeImeRoot(state = uiState, callbacks = callbacks)
+                NeximeImeRoot(state = uiState, callbacks = callbacks, englishModeFeedback = feedback)
             }
         }
         composeRule.waitForIdle()
 
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val toggleLabel = context.getString(R.string.cd_en_mode_toggle)
+        val numberKey = composeRule.onNodeWithContentDescription(context.getString(R.string.cd_key_symbols))
+        val oldToggle = composeRule.onNodeWithContentDescription(toggleLabel, substring = true)
+        val letterModeMessage = context.getString(R.string.service_english_letter_mode)
+        val feedbackLabel = composeRule.onNodeWithText(letterModeMessage)
+
+        fun holdNumberKey() {
+            numberKey.performTouchInput { down(center) }
+            composeRule.mainClock.advanceTimeBy(700)
+            numberKey.performTouchInput { up() }
+        }
+
         composeRule.onNodeWithText("词汇").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("切换英文词汇与字母模式", substring = true).performClick()
-        composeRule.waitForIdle()
+        feedbackLabel.assertDoesNotExist()
+        oldToggle.assertDoesNotExist()
+        assertEquals(toggleLabel, numberKey.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        holdNumberKey()
+        assertEquals(1, callbacks.englishModeToggles)
+        assertEquals(0, callbacks.numberModeTaps)
+        numberKey.performTouchInput { click() }
+        assertEquals(1, callbacks.numberModeTaps)
         assertEquals(1, callbacks.englishModeToggles)
 
         // Helper to drag a multi-key swipe across h -> e -> l -> o on NeximePrimeLayer
@@ -486,15 +511,28 @@ class LatexAndTwoRowModeTest {
 
         callbacks.reset()
         uiState = uiState.copy(englishLetterMode = true)
+        feedback = letterModeMessage
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("字母").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("切换英文词汇与字母模式", substring = true).assertIsDisplayed()
+        feedbackLabel.assertIsDisplayed()
+        oldToggle.assertDoesNotExist()
+        numberKey.assertIsDisplayed()
         swipeAcrossHello()
         assertTrue(
             "Expected Glide typing to be DISABLED in English Letter Mode, got ${callbacks.glidePaths.size} paths",
             callbacks.glidePaths.isEmpty()
         )
+
+        feedback = null
+        feedbackLabel.assertDoesNotExist()
+        for (state in listOf(baseState(), baseState(englishMode = true).copy(inputMode = NeximeInputMode.EMAIL))) {
+            uiState = state
+            composeRule.waitForIdle()
+            assertFalse(SemanticsActions.OnLongClick in numberKey.fetchSemanticsNode().config)
+            holdNumberKey()
+            assertEquals(0, callbacks.englishModeToggles)
+        }
     }
 
     @Test
@@ -983,6 +1021,7 @@ class LatexAndTwoRowModeTest {
             service.assetInitJob?.cancel()
             subtypeChanged.invoke(service, subtype)
             service.keyboardCallbacks.onToggleEnglishInputMode()
+            assertEquals(service.getString(R.string.service_english_letter_mode), ShadowToast.getTextOfLatestToast())
             service.keyboardCallbacks.onSelectSchemaId("t9")
             service.keyboardCallbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE)
             subtypeChanged.invoke(service, subtype)

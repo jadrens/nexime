@@ -89,6 +89,9 @@ internal fun NeximeActionTextKey(
     callbacks: NeximeKeyboardCallbacks,
     onTap: () -> Unit,
     onLongPress: (() -> Unit)? = null,
+    longClickLabel: String? = null,
+    longPressDelayMs: Long = 350L,
+    cornerHintIcon: ImageVector? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNeximeColors.current
@@ -96,6 +99,7 @@ internal fun NeximeActionTextKey(
     val currentCallbacks = rememberUpdatedState(callbacks)
     val currentOnTap = rememberUpdatedState(onTap)
     val currentOnLongPress = rememberUpdatedState(onLongPress)
+    val currentLongPressDelayMs = rememberUpdatedState(longPressDelayMs)
     val currentFlush = rememberUpdatedState(onDownFlushOthers)
     var pressed by remember(slotId, resetEpoch) { mutableStateOf(false) }
 
@@ -128,7 +132,7 @@ internal fun NeximeActionTextKey(
                     true
                 }
                 if (onLongPress != null) {
-                    onLongClick {
+                    onLongClick(label = longClickLabel) {
                         currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
                         currentOnLongPress.value?.invoke()
                         true
@@ -150,7 +154,7 @@ internal fun NeximeActionTextKey(
                             val lp = currentOnLongPress.value
                             if (lp != null) {
                                 lpJob = launch {
-                                    delay(350L)
+                                    delay(currentLongPressDelayMs.value)
                                     if (isActive && pressed) {
                                         firedLongPress = true
                                         currentCallbacks.value.onKeyHaptic(KeyHapticKind.LONG_PRESS)
@@ -189,6 +193,17 @@ internal fun NeximeActionTextKey(
                 ),
             contentAlignment = Alignment.Center
         ) {
+            if (cornerHintIcon != null) {
+                Icon(
+                    imageVector = cornerHintIcon,
+                    contentDescription = null,
+                    tint = (if (isPill) contentColor else colors.keyHintLabel).copy(alpha = 0.72f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = if (isPill) 6.dp else 3.dp, end = if (isPill) 9.dp else 3.5.dp)
+                        .size(9.dp)
+                )
+            }
             Text(
                 text = label,
                 color = contentColor,

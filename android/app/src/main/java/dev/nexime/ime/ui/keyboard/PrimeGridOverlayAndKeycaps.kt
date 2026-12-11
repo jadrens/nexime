@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -301,18 +300,26 @@ internal fun PrimeBottomActionRow(
     callbacks: NeximeKeyboardCallbacks,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
+    val canToggleEnglishMode = slice.englishMode && slice.inputMode == NeximeInputMode.NORMAL
 
     Row(modifier = modifier) {
         NeximeActionTextKey(
             slotId = "prime_r4_sym",
             label = "123",
-            contentDescription = context.getString(R.string.cd_key_symbols),
+            contentDescription = stringResource(R.string.cd_key_symbols),
             style = KeyVisualStyle.PILL,
             fontSizeSp = 13.5f,
             onDownFlushOthers = onFlushPendingLetters,
             callbacks = callbacks,
             onTap = callbacks::onNumberModeTap,
+            onLongPress = if (canToggleEnglishMode) callbacks::onToggleEnglishInputMode else null,
+            longClickLabel = if (canToggleEnglishMode) stringResource(R.string.cd_en_mode_toggle) else null,
+            longPressDelayMs = longPressDelayMs.toLong(),
+            cornerHintIcon = when {
+                !canToggleEnglishMode -> null
+                slice.englishLetterMode -> NeximeIcons.EnglishModeAbc
+                else -> NeximeIcons.SpellCheck
+            },
             modifier = Modifier.weight(1.5f)
         )
 
@@ -384,24 +391,6 @@ internal fun PrimeBottomActionRow(
             modifier = Modifier.weight(1.0f)
         )
 
-        val showEnglishModeKey = slice.englishMode && slice.inputMode == NeximeInputMode.NORMAL
-        if (showEnglishModeKey) {
-            NeximeIconTapKey(
-                slotId = "prime_en_input_mode",
-                icon = if (slice.englishLetterMode) NeximeIcons.EnglishModeAbc else NeximeIcons.SpellCheck,
-                contentDescription = context.getString(R.string.cd_en_mode_toggle) + " · " + context.getString(
-                    if (slice.englishLetterMode) R.string.kb_tool_en_mode_letter else R.string.kb_tool_en_mode_word
-                ),
-                style = if (slice.englishLetterMode) KeyVisualStyle.MODIFIER_ACTIVE else KeyVisualStyle.MODIFIER,
-                iconSize = modIconSize,
-                compactPadding = isCompactRow,
-                onDownFlushOthers = onFlushPendingLetters,
-                callbacks = callbacks,
-                onTap = { callbacks.onToggleEnglishInputMode() },
-                modifier = Modifier.weight(1.0f)
-            )
-        }
-
         val isEmailOrUri = slice.inputMode == NeximeInputMode.EMAIL || slice.inputMode == NeximeInputMode.URI
         val spaceLabel = when {
             !slice.rawInputEmpty -> ""
@@ -415,7 +404,7 @@ internal fun PrimeBottomActionRow(
             allowVoiceHold = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
             onDownFlushOthers = onFlushPendingLetters,
             callbacks = callbacks,
-            modifier = Modifier.weight(if (isEmailOrUri || showEnglishModeKey) 3.0f else 4.0f)
+            modifier = Modifier.weight(if (isEmailOrUri) 3.0f else 4.0f)
         )
 
         if (isEmailOrUri) {

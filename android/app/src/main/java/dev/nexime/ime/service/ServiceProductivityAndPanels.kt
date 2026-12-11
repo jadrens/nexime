@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
@@ -621,6 +622,18 @@ internal fun NeximeInputMethodService.handleCallbackOnToggleEnglishInputMode() {
         clearEnglishAutocorrectUndo()
     } else {
         updateAutoShiftState()
+    }
+    val message = getString(if (next) R.string.service_english_letter_mode else R.string.service_english_word_mode)
+    englishModeFeedbackJob?.cancel()
+    if (isInputViewShown && !NotificationManagerCompat.from(selfService).areNotificationsEnabled()) {
+        englishModeFeedback = message
+        englishModeFeedbackJob = mainScope.launch {
+            delay(1500L)
+            englishModeFeedback = null
+        }
+    } else {
+        englishModeFeedback = null
+        Toast.makeText(selfService, message, Toast.LENGTH_SHORT).show()
     }
 }
 
