@@ -32,8 +32,10 @@
 - `ja_handwriting.bin.gz`：笔画数据来自 [KanjiVG](https://kanjivg.tagaini.net/)（Copyright © Ulrich Apel，后续
   贡献者见[项目记录](https://github.com/KanjiVG/kanjivg/graphs/contributors)），按
   [CC BY-SA 3.0](licenses/KanjiVG-CC-BY-SA-3.0.txt) 分发。假名和部分汉字使用
-  [CyIME 的 KanjiVG 笔画及其增强变体](https://github.com/Cyletix/CyIME/tree/608b73fd2afa0861c7c98b6155250dbdef38d505/app/src/main/assets/handwriting)
+  [CyIME 的 KanjiVG 笔画及其增强变体][japanese-template-source]
   （CyIME 项目许可 [GPL-3.0](licenses/GPL-3.0.txt)，未复用应用代码或模型）；余下字形采样自
   [KanjiVG SVG](https://github.com/KanjiVG/kanjivg/tree/9b39713b8901dbd8ac7fc69d27935168e3e44553/kanji)。
   常用汉字范围（2,136 字）使用 [kanji-data](https://github.com/davidluzgouveia/kanji-data/tree/00fd7079c3890f430759536f91aa5e854ec0ca4f)
   （[MIT](licenses/kanji-data-MIT.txt)）所汇总的 EDRDG KANJIDIC 年级分类；不包含其读音、释义等数据。
+
+[japanese-template-source]: https://github.com/Cyletix/CyIME/tree/608b73fd2afa0861c7c98b6155250dbdef38d505/app/src/main/assets/handwriting
