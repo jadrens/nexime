@@ -38,7 +38,7 @@
     <string name="settings_api_secret">API シークレット</string>
     <string name="settings_app_id">アプリ ID</string>
     <string name="settings_appearance_theme">外観とテーマ</string>
-    <string name="settings_appearance_themes">外観とテーマ</string>
+    <string name="settings_appearance_themes">ユーザーインターフェース</string>
     <string name="settings_assemblyai">AssemblyAI</string>
     <string name="settings_auto">自動</string>
     <string name="settings_auto_capitalization">文頭を自動で大文字にする</string>

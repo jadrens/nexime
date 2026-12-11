@@ -162,11 +162,14 @@ class Wave1UserSimulationFixesTest {
     @Test
     fun voiceEnginePickerShowsUnabridgedNamesAndSelectsAnotherEngine() {
         var selected by mutableStateOf(VoiceAsrConfig.BACKEND_EXAPI)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val testService = context.getString(R.string.settings_nexime_test_service)
+        val customApi = context.getString(R.string.settings_custom_api)
         composeRule.setContent { VoiceEnginePicker(selected) { selected = it } }
-        composeRule.onAllNodesWithText("NexIME 测试").onLast().performClick()
-        composeRule.onAllNodesWithText("自定义 API").onLast().performClick()
+        composeRule.onAllNodesWithText(testService).onLast().performClick()
+        composeRule.onAllNodesWithText(customApi).onLast().performClick()
         composeRule.runOnIdle { assertEquals(VoiceAsrConfig.BACKEND_API, selected) }
-        assertEquals(1, composeRule.onAllNodesWithText("自定义 API").fetchSemanticsNodes().size)
+        assertEquals(1, composeRule.onAllNodesWithText(customApi).fetchSemanticsNodes().size)
     }
 
     @Test

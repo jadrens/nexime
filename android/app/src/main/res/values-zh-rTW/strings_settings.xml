@@ -38,7 +38,7 @@
     <string name="settings_api_secret">API 金鑰 Secret</string>
     <string name="settings_app_id">應用 ID</string>
     <string name="settings_appearance_theme">外觀與主題</string>
-    <string name="settings_appearance_themes">外觀與主題</string>
+    <string name="settings_appearance_themes">使用者介面</string>
     <string name="settings_assemblyai">AssemblyAI</string>
     <string name="settings_auto">自動</string>
     <string name="settings_auto_capitalization">句首自動大寫</string>

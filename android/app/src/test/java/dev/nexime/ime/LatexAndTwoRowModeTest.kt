@@ -700,7 +700,7 @@ class LatexAndTwoRowModeTest {
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
             .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
         composeRule.onNodeWithText("中文").assertIsDisplayed()
-        composeRule.onNodeWithText("English").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.keyboard_english)).assertIsDisplayed()
         composeRule.onNodeWithText("日本語").performClick()
         composeRule.onNodeWithText("日本語").assertDoesNotExist()
         assertEquals(listOf(NeximeInputLanguage.JAPANESE), callbacks.selectedInputLanguages)
@@ -891,13 +891,14 @@ class LatexAndTwoRowModeTest {
 
             composeRule.runOnIdle { callbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE_HANDWRITING) }
             composeRule.onNodeWithText("、").assertIsDisplayed()
-            composeRule.onNodeWithText("手書き").assertIsDisplayed()
+            composeRule.onNodeWithText(service.getString(R.string.keyboard_handwriting_area)).assertIsDisplayed()
+            composeRule.runOnIdle { assertEquals(NeximeInputLanguage.JAPANESE_HANDWRITING, service.inputLanguage) }
             draw(30, 32, 45, 34, 62, 31, 74, 28)
             draw(50, 17, 48, 41, 45, 67, 48, 91)
             draw(66, 43, 59, 66, 48, 78, 31, 88, 27, 75, 40, 56, 64, 49, 80, 56, 88, 73, 79, 87, 64, 95)
             awaitCandidate("あ", 3)
             composeRule.onNodeWithText("あ").assertIsDisplayed().performClick()
-            composeRule.onNodeWithText("手書き").assertIsDisplayed()
+            composeRule.onNodeWithText(service.getString(R.string.keyboard_handwriting_area)).assertIsDisplayed()
             assertEquals("中あ", editor.text.toString())
 
             composeRule.runOnIdle { service.handwritingAutoCommitMs = HANDWRITING_AUTO_COMMIT_RANGE.first }
@@ -1131,7 +1132,7 @@ class LatexAndTwoRowModeTest {
 
             composeRule.onAllNodesWithContentDescription("键盘布局").onFirst().performClick()
             composeRule.onNodeWithText("五笔").performClick()
-            composeRule.onNodeWithText(ShuangpinDecoder.getSchema("wubi86").name).performClick()
+            composeRule.onNodeWithText(service.getString(R.string.service_schema_wubi86_name)).performClick()
             composeRule.runOnIdle { assertEquals("wubi86", service.schemaId) }
 
             composeRule.onAllNodesWithContentDescription("键盘布局").onFirst().performClick()
