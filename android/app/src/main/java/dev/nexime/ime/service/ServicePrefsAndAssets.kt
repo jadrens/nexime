@@ -680,6 +680,8 @@ internal fun NeximeInputMethodService.unregisterUserUnlockedReceiver() {
 }
 
 internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
+    handwritingFullScreen = sp.getBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, false)
+    handwritingAutoCommitMs = sp.getInt(NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS, 0)
     val prevSchema = schemaId
     val prevTypo = typoTolerant
     val prevTrad = traditionalChinese

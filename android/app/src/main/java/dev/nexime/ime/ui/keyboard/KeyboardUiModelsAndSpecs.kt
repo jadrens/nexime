@@ -108,6 +108,16 @@ internal fun handwritingInputLanguages(hideJapanese: Boolean): List<NeximeInputL
     if (hideJapanese) listOf(NeximeInputLanguage.CHINESE_HANDWRITING)
     else listOf(NeximeInputLanguage.CHINESE_HANDWRITING, NeximeInputLanguage.JAPANESE_HANDWRITING)
 
+internal fun showsHandwritingCanvas(
+    inputMode: NeximeInputMode,
+    panel: NeximeOverlayPanel,
+    language: NeximeInputLanguage
+): Boolean = inputMode == NeximeInputMode.NORMAL &&
+    (panel == NeximeOverlayPanel.HANDWRITING || (panel == NeximeOverlayPanel.NONE && language.isHandwriting))
+
+internal val HANDWRITING_AUTO_COMMIT_RANGE = 500..2000
+internal const val HANDWRITING_AUTO_COMMIT_DEFAULT_MS = 1000
+
 internal val NeximeInputLanguage.menuLabel: String get() = when (this) {
     NeximeInputLanguage.CHINESE -> "中文"
     NeximeInputLanguage.ENGLISH -> "English"
@@ -304,6 +314,7 @@ data class NeximeUiState(
     val inlineTranslateErrorMessage: String? = null,
     val handwritingCandidates: List<RichCandidate> = emptyList(),
     val handwritingClearEpoch: Int = 0,
+    val handwritingFullScreen: Boolean = false,
     val strokeInputCode: String = "",
     val recentKaomoji: List<String> = emptyList(),
     // Wave 2: English Letter Mode, Two-Row Async Candidate Strip (enabled by default) & LaTeX Keyboard
@@ -495,7 +506,11 @@ interface NeximeKeyboardCallbacks {
     fun onCycleTranslateDirection() {}
     fun onCommitInlineTranslation() {}
     fun onClearInlineTranslation() {}
+    fun onHandwritingStrokeStarted() {}
     fun onHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {}
+    fun onToggleHandwritingFullScreen() {}
+    fun onFullScreenHandwritingControlsPosition(top: Int?) {}
+    fun onExitHandwriting() {}
     fun onStrokeKeyTap(strokeChar: Char) {}
     fun onStrokeBackspace() {}
     fun onStrokeClear() {}

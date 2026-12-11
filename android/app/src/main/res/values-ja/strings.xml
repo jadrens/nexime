@@ -134,4 +134,14 @@
     <string name="cd_latex_close">キーボードに戻る</string>
     <string name="cd_en_mode_toggle">英語の単語・直接入力モードを切替</string>
     <string name="cd_two_row_toggle">2行非同期候補モードを切替</string>
+    <string name="handwriting_full_screen">全画面</string>
+    <string name="handwriting_half_screen">半画面</string>
+    <string name="handwriting_enter">改行</string>
+    <string name="handwriting_exit">キーボード</string>
+    <string name="handwriting_auto_commit">連続手書き</string>
+    <string name="handwriting_auto_commit_delay">停止後に自動確定</string>
+    <string name="handwriting_delay_ms">%1$d ms</string>
+    <string name="handwriting_clear">クリア</string>
+    <string name="handwriting_undo">元に戻す</string>
+    <string name="handwriting_space">空白</string>
 </resources>

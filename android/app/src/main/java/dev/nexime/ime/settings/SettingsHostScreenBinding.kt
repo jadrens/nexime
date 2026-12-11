@@ -173,6 +173,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         showKeyBorders = showKeyBorders,
         keyPreviewPopup = keyPreviewPopup,
         longPressDelayMs = longPressDelayMs,
+        handwritingAutoCommitMs = handwritingAutoCommitMs,
         keySoundEnabled = keySoundEnabled,
         keySoundVolume = keySoundVolume,
         hapticIntensity = hapticIntensity,
@@ -284,6 +285,10 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 longPressDelayMs = clamped
                 prefs.edit().putInt(PREF_LONG_PRESS_DELAY_MS, clamped).apply()
             }
+        },
+        onUpdateHandwritingAutoCommitMs = { delayMs ->
+            handwritingAutoCommitMs = delayMs
+            prefs.edit().putInt(NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS, delayMs).apply()
         },
         onToggleKeySoundEnabled = { enabled ->
             if (enabled != keySoundEnabled) {

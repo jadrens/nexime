@@ -192,7 +192,16 @@ fun NeximeImeRoot(
                 .fillMaxWidth()
                 .neximeImeEnterMotion()
         ) {
-        if (state.floatingMode) {
+        if (state.handwritingFullScreen) {
+            NeximeHandwritingAndStrokePanel(
+                state = state,
+                callbacks = callbacks,
+                colors = palette,
+                bodyHeight = bodyHeight,
+                modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                canvasOnly = true
+            )
+        } else if (state.floatingMode) {
             NeximeFloatingKeyboardHost(
                 state = state,
                 isLandscape = isLandscape,

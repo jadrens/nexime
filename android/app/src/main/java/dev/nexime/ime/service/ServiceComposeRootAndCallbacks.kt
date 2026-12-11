@@ -88,6 +88,7 @@ import kotlin.math.roundToInt
 import dev.nexime.ime.NeximeInputMethodService.*
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_FLOATING_OFFSET_X_DP
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_FLOATING_OFFSET_Y_DP
+import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_HANDWRITING_FULL_SCREEN
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_SHOW_NUMBER_ROW
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_SHOW_SHUANGPIN_HINTS
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_THEME_MODE
@@ -191,6 +192,7 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 inlineTranslateErrorMessage = inlineTranslateErrorMessage,
                 handwritingCandidates = handwritingCandidates,
                 handwritingClearEpoch = handwritingClearEpoch,
+                handwritingFullScreen = isFullScreenHandwriting,
                 strokeInputCode = strokeInputCode,
                 recentKaomoji = recentKaomoji,
                 englishLetterMode = englishLetterMode,
@@ -1076,7 +1078,32 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onCommitInlineTranslation() = handleCallbackOnCommitInlineTranslation()
     override fun onClearInlineTranslation() = handleCallbackOnClearInlineTranslation()
     override fun onRetryInlineTranslation() = handleCallbackOnRetryInlineTranslation()
+    override fun onHandwritingStrokeStarted() {
+        handwritingQueryJob?.cancel()
+        handwritingGenCounter.incrementAndGet()
+    }
+
     override fun onHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) = handleCallbackOnHandwritingStrokesUpdated(strokes)
+    override fun onToggleHandwritingFullScreen() {
+        if (!showsHandwritingCanvas(inputMode, overlayPanel, inputLanguage)) return
+        clearHandwritingState()
+        handwritingFullScreen = !handwritingFullScreen
+        if (isPrefsInitialized) prefs.edit().putBoolean(PREF_HANDWRITING_FULL_SCREEN, handwritingFullScreen).apply()
+    }
+
+    override fun onFullScreenHandwritingControlsPosition(top: Int?) {
+        if (fullScreenHandwritingControlsTop == top) return
+        fullScreenHandwritingControlsTop = top
+        window?.window?.decorView?.requestLayout()
+    }
+
+    override fun onExitHandwriting() {
+        if (overlayPanel == NeximeOverlayPanel.HANDWRITING) {
+            onSetOverlayPanel(NeximeOverlayPanel.NONE)
+        } else if (inputLanguage.isHandwriting) {
+            onToggleLanguage()
+        }
+    }
     override fun onStrokeKeyTap(strokeChar: Char) = handleCallbackOnStrokeKeyTap(strokeChar)
     override fun onStrokeBackspace() = handleCallbackOnStrokeBackspace()
     override fun onStrokeClear() = handleCallbackOnStrokeClear()

@@ -134,4 +134,14 @@
     <string name="cd_latex_close">Back to keyboard</string>
     <string name="cd_en_mode_toggle">Toggle English word/letter mode</string>
     <string name="cd_two_row_toggle">Toggle two-row async candidates</string>
+    <string name="handwriting_full_screen">Full screen</string>
+    <string name="handwriting_half_screen">Half screen</string>
+    <string name="handwriting_enter">Enter</string>
+    <string name="handwriting_exit">Keyboard</string>
+    <string name="handwriting_auto_commit">Continuous handwriting</string>
+    <string name="handwriting_auto_commit_delay">Commit after a pause</string>
+    <string name="handwriting_delay_ms">%1$d ms</string>
+    <string name="handwriting_clear">Clear</string>
+    <string name="handwriting_undo">Undo</string>
+    <string name="handwriting_space">Space</string>
 </resources>
