@@ -72,6 +72,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -183,8 +185,42 @@ internal fun SettingsScreenScope.HandwritingAutoCommitControls() {
     }
 }
 
+@Composable
+private fun UiLanguagePicker() {
+    val activity = LocalContext.current as? SettingsActivity ?: return
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(UiLocale.selected(activity).labelRes), Modifier.weight(1f))
+            SettingsLeadingIcon(NeximeIcons.ChevronDown)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            UiLanguage.entries.forEach { language ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(language.labelRes)) },
+                    onClick = {
+                        expanded = false
+                        UiLocale.select(activity, language)
+                    }
+                )
+            }
+        }
+    }
+}
+
 internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<SettingsSectionEntry> = listOf(
     // ==================== CATEGORY 2: 外观与手感 ====================
+    SettingsSectionEntry(
+        id = "ui_language",
+        categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
+        titleRes = R.string.ui_language_title,
+        icon = NeximeIcons.Globe,
+        keywords = "界面语言 介面語言 表示言語 UI language"
+    ) {
+        Gm3SectionCard(title = stringResource(R.string.ui_language_title), icon = NeximeIcons.Globe) {
+            UiLanguagePicker()
+        }
+    },
     SettingsSectionEntry(
         id = "appearance_theme",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
