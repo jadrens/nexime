@@ -222,6 +222,35 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         }
     },
     SettingsSectionEntry(
+        id = "number_pad_for_123",
+        categories = setOf(SettingsCategoryTab.UI),
+        titleRes = R.string.settings_123_number_pad,
+        icon = NeximeIcons.Grid9,
+        keywords = "数字键盘 數字鍵盤 テンキー number pad 123"
+    ) {
+        val context = LocalContext.current
+        val prefs = remember(context) {
+            context.getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+        }
+        val key = NeximeInputMethodService.PREF_NUMBER_PAD_FOR_123
+        var enabled by remember(prefs) { mutableStateOf(prefs.getBoolean(key, false)) }
+        Gm3SectionCard(
+            title = stringResource(R.string.settings_123_number_pad),
+            icon = NeximeIcons.Grid9
+        ) {
+            Gm3SwitchRow(
+                title = stringResource(R.string.keyboard_number_pad),
+                icon = NeximeIcons.Grid9,
+                subtitle = stringResource(R.string.settings_123_number_pad_detail),
+                checked = enabled,
+                onCheckedChange = {
+                    enabled = it
+                    prefs.edit().putBoolean(key, it).apply()
+                }
+            )
+        }
+    },
+    SettingsSectionEntry(
         id = "appearance_theme",
         categories = setOf(SettingsCategoryTab.UI),
         titleRes = R.string.settings_appearance_theme,

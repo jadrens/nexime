@@ -432,7 +432,7 @@ internal fun SettingsCategoryTab.subgroups(): List<SettingsSubgroup> = when (thi
         SettingsSubgroup(R.string.settings_group_clipboard, listOf("clipboard_screenshot"))
     )
     SettingsCategoryTab.UI -> listOf(
-        SettingsSubgroup(R.string.settings_group_appearance, listOf("ui_language", "appearance_theme", "fancy_text")),
+        SettingsSubgroup(R.string.settings_group_appearance, listOf("ui_language", "appearance_theme", "fancy_text", "number_pad_for_123")),
         SettingsSubgroup(R.string.settings_group_keyboard_display, listOf("dimensions_position", "toolbar_order"))
     )
     SettingsCategoryTab.AI_DICTIONARY -> listOf(
@@ -480,6 +480,7 @@ internal fun resolveDeepLinkTarget(
         "inline_translate", "translate" -> SettingsCategoryTab.MISC to "inline_translate"
         "clipboard_screenshot", "clipboard", "screenshot" -> SettingsCategoryTab.INPUT to "clipboard_screenshot"
         "ui_language" -> SettingsCategoryTab.UI to "ui_language"
+        "number_pad_for_123" -> SettingsCategoryTab.UI to "number_pad_for_123"
         "fancy_text", "fancy" -> SettingsCategoryTab.UI to "fancy_text"
         "appearance_theme", "theme" -> SettingsCategoryTab.UI to "appearance_theme"
         "feel_smart_typing", "feel" -> SettingsCategoryTab.INPUT to "feel_smart_typing"

@@ -416,6 +416,7 @@ interface NeximeKeyboardCallbacks {
     fun canSwitchInputMethod(): Boolean = false
     fun onShowInputMethodPicker()
     fun onSwitchLayer(layer: NeximeLayer)
+    fun onNumberModeTap() = onSwitchLayer(NeximeLayer.SYMBOL_1)
     fun onCandidateTap(index: Int, candidate: RichCandidate)
     fun onCandidateLongPress(index: Int, candidate: RichCandidate)
     fun onToggleMoreCandidates()

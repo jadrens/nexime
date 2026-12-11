@@ -134,6 +134,7 @@ class NeximeInputMethodService :
         const val PREF_TRADITIONAL_CHINESE = "traditional_chinese"
         const val PREF_HAPTIC_ENABLED = "haptic_enabled"
         const val PREF_SHOW_NUMBER_ROW = "show_number_row"
+        const val PREF_NUMBER_PAD_FOR_123 = "number_pad_for_123"
         const val PREF_SHOW_SHUANGPIN_HINTS = "show_shuangpin_hints"
         const val PREF_INLINE_COMPOSING = "inline_composing"
         const val PREF_THEME_MODE = "theme_mode"

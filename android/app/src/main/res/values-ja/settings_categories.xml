@@ -18,4 +18,6 @@
     <string name="settings_about_project">GitHub プロジェクト</string>
     <string name="settings_about_license">オープンソースライセンス</string>
     <string name="settings_about_sources">辞書と手書きデータの出典</string>
+    <string name="settings_123_number_pad">123 キーでテンキーを開く</string>
+    <string name="settings_123_number_pad_detail">26 キー配列で 123 キーを押すと、記号の代わりにテンキーが開きます。</string>
 </resources>

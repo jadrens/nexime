@@ -672,6 +672,11 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             ?.showInputMethodPicker()
     }
 
+    override fun onNumberModeTap() {
+        val useNumberPad = isPrefsInitialized && prefs.getBoolean(NeximeInputMethodService.PREF_NUMBER_PAD_FOR_123, false)
+        onSwitchLayer(if (useNumberPad) NeximeLayer.DIGIT else NeximeLayer.SYMBOL_1)
+    }
+
     override fun onSwitchLayer(layer: NeximeLayer) {
         forgetConfirmWord = null
         forgetConfirmCandidate = null
