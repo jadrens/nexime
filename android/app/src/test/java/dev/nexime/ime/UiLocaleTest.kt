@@ -39,6 +39,23 @@ class UiLocaleTest {
     }
 
     @Test
+    fun imeReadsTheAppLocaleInsteadOfTheSystemLocale() {
+        val activity = Robolectric.buildActivity(Activity::class.java).get()
+        val manager = activity.getSystemService(LocaleManager::class.java)!!
+        manager.applicationLocales = LocaleList.forLanguageTags("ja")
+        try {
+            val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+            try {
+                assertEquals("句読点", controller.get().getString(R.string.keyboard_punctuation))
+            } finally {
+                controller.destroy()
+            }
+        } finally {
+            manager.applicationLocales = LocaleList.getEmptyLocaleList()
+        }
+    }
+
+    @Test
     fun languageTagsMatchTheirResourceCatalogs() {
         val context = Robolectric.buildActivity(Activity::class.java).get().applicationContext
         val expected = mapOf(

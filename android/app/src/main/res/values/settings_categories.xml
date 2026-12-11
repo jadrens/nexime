@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_input">Input</string>
+    <string name="settings_category_ai_dictionary">AI &amp; Dictionary</string>
+    <string name="settings_category_misc">Misc</string>
+    <string name="settings_category_sound_vibration">Sound &amp; Vibration</string>
+    <string name="settings_category_addons">Add-ons</string>
+    <string name="settings_category_about">About</string>
+    <string name="settings_group_typing">Typing behavior</string>
+    <string name="settings_group_clipboard">Clipboard</string>
+    <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_group_keyboard_display">Keyboard display</string>
+    <string name="settings_group_models">AI &amp; models</string>
+    <string name="settings_group_dictionary">Dictionaries &amp; learning</string>
+    <string name="settings_group_tools">Tools</string>
+    <string name="settings_group_setup">Setup &amp; help</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_project">Project on GitHub</string>
+    <string name="settings_about_license">Open-source license</string>
+    <string name="settings_about_sources">Dictionary and handwriting sources</string>
+</resources>

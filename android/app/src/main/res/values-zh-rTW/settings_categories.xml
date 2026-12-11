@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_input">輸入</string>
+    <string name="settings_category_ai_dictionary">AI與詞典</string>
+    <string name="settings_category_misc">雜項</string>
+    <string name="settings_category_sound_vibration">聲音與震動</string>
+    <string name="settings_category_addons">外掛</string>
+    <string name="settings_category_about">關於</string>
+    <string name="settings_group_typing">輸入行為</string>
+    <string name="settings_group_clipboard">剪貼簿</string>
+    <string name="settings_group_appearance">外觀</string>
+    <string name="settings_group_keyboard_display">鍵盤顯示</string>
+    <string name="settings_group_models">AI 與模型</string>
+    <string name="settings_group_dictionary">詞典與學習</string>
+    <string name="settings_group_tools">工具</string>
+    <string name="settings_group_setup">設定與說明</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_project">GitHub 專案</string>
+    <string name="settings_about_license">開放原始碼授權</string>
+    <string name="settings_about_sources">詞典與手寫資料來源</string>
+</resources>

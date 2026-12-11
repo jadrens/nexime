@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -845,7 +846,28 @@ internal fun NeximeSettingsScreen(
         addAll(screenScope.buildOnboardingAndSchemaSections())
         addAll(screenScope.buildAppearanceAndFeelSections())
         addAll(screenScope.buildCorrectionAndDictSections())
-        addAll(screenScope.buildClipboardAndVoiceSections().sortedBy { it.id != "voice_api" })
+        addAll(screenScope.buildClipboardAndVoiceSections())
+        val punctuation = first { it.id == "t9_punct" }
+        for (group in KeyboardLayoutGroup.entries) {
+            add(SettingsSectionEntry(
+                id = group.sectionId,
+                categories = setOf(SettingsCategoryTab.INPUT),
+                titleRes = group.title,
+                icon = NeximeIcons.Grid9,
+                keywords = group.keywords
+            ) {
+                screenScope.KeyboardLayoutGroupContent(group) { punctuation.content() }
+            })
+        }
+        add(SettingsSectionEntry(
+            id = "about",
+            categories = setOf(SettingsCategoryTab.ABOUT),
+            titleRes = R.string.settings_category_about,
+            icon = SettingsCategoryTab.ABOUT.navigationIcon,
+            keywords = "千韵 千韻 版本 许可 授權 开源 來源 ライセンス version license sources github nexime"
+        ) {
+            SettingsAboutCard()
+        })
     }
 
     val searchTokens = remember(searchQuery) {
@@ -866,9 +888,8 @@ internal fun NeximeSettingsScreen(
         if (deepLinkEpoch > 0) {
             val (targetTab, targetSecId) = resolveDeepLinkTarget(deepLinkCategory, deepLinkSection)
             searchQuery = ""
-            activeCategory = if (targetTab == SettingsCategoryTab.ALL && targetSecId != null) {
-                allSections.firstOrNull { it.id == targetSecId }?.categories?.firstOrNull() ?: targetTab
-            } else targetTab
+            activeCategory = allSections.firstOrNull { it.id == targetSecId }
+                ?.categories?.firstOrNull() ?: targetTab
             activeSectionId = targetSecId
             scrollResetEpoch++
         }
@@ -876,7 +897,9 @@ internal fun NeximeSettingsScreen(
 
     @Composable
     fun PreviewContent() {
-        val previewLanguage = if (activeCategory == SettingsCategoryTab.SIZE_LAYOUT) keyboardLayoutSelection.language
+        val previewLanguage = if (activeCategory == SettingsCategoryTab.INPUT ||
+            activeSection?.id in setOf("dimensions_position", "toolbar_order")
+        ) keyboardLayoutSelection.language
         else NeximeInputLanguage.CHINESE
         SettingsKeyboardPreview(
             state = NeximeUiState(
@@ -934,10 +957,12 @@ internal fun NeximeSettingsScreen(
         val category = destination.category
         val section = settingsSectionForPage(allSections, category, destination.sectionId)
         val categorySections = allSections.filter { category in it.categories }
+        val showCategoryCards = category in setOf(SettingsCategoryTab.SOUND_VIBRATION, SettingsCategoryTab.ADDONS, SettingsCategoryTab.ABOUT)
         val visibleSections = when {
             isSearching -> allSections.filter { matchesSettingsSearch(searchTokens, it, resources.getString(it.titleRes)) }
             section != null -> listOf(section)
-            category == SettingsCategoryTab.ALL -> categorySections
+            category == SettingsCategoryTab.ALL && (!imeEnabled || !imeDefault) -> allSections.filter { it.id == "onboarding_sandbox" }
+            showCategoryCards -> categorySections
             else -> emptyList()
         }
         LazyColumn(
@@ -948,50 +973,36 @@ internal fun NeximeSettingsScreen(
         ) {
             if (!isSearching && section == null) {
                 if (category == SettingsCategoryTab.ALL) {
-                    item(key = "keyboard_navigation") {
-                        SettingsNavigationGroup(stringResource(R.string.settings_keyboard)) {
-                            listOf(
-                                SettingsCategoryTab.SCHEMA_LAYOUT,
-                                SettingsCategoryTab.APPEARANCE_FEEL,
-                                SettingsCategoryTab.SIZE_LAYOUT
-                            ).forEach { page ->
-                                SettingsNavigationRow(page.navigationIcon, stringResource(page.labelRes)) { openPage(page) }
-                            }
-                        }
-                    }
-                    item(key = "tools_navigation") {
-                        SettingsNavigationGroup(stringResource(R.string.settings_intelligence_tools)) {
-                            listOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.CLIPBOARD_VOICE).forEach { page ->
-                                SettingsNavigationRow(page.navigationIcon, stringResource(page.labelRes)) { openPage(page) }
-                            }
-                        }
-                    }
-                } else if (category == SettingsCategoryTab.SIZE_LAYOUT) {
-                    val t9Punctuation = categorySections.firstOrNull { it.id == "t9_punct" }
-                    items(KeyboardLayoutGroup.entries, key = { it.name }) { group ->
-                        screenScope.KeyboardLayoutGroupContent(group) {
-                            if (t9Punctuation != null) {
-                                SettingsNavigationRow(t9Punctuation.icon, stringResource(t9Punctuation.titleRes)) {
-                                    openPage(category, t9Punctuation.id)
-                                }
-                            }
-                        }
-                    }
-                    item(key = "keyboard_appearance") {
-                        SettingsNavigationGroup(stringResource(R.string.settings_layout_appearance)) {
-                            categorySections.filter { it.id != "t9_punct" }.forEach { entry ->
-                                SettingsNavigationRow(entry.icon, stringResource(entry.titleRes)) {
-                                    openPage(category, entry.id)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    item(key = "section_navigation") {
+                    item(key = "category_navigation") {
                         SettingsNavigationGroup {
-                            categorySections.forEach { entry ->
-                                SettingsNavigationRow(entry.icon, stringResource(entry.titleRes)) {
-                                    openPage(category, entry.id)
+                            SettingsCategoryTab.entries.filter { it != SettingsCategoryTab.ALL }.forEach { page ->
+                                SettingsNavigationRow(page.navigationIcon, stringResource(page.labelRes)) { openPage(page) }
+                            }
+                        }
+                    }
+                } else if (!showCategoryCards) {
+                    val t9Punctuation = categorySections.firstOrNull { it.id == "t9_punct" }
+                    if (category == SettingsCategoryTab.INPUT) {
+                        items(KeyboardLayoutGroup.entries, key = { it.sectionId }) { group ->
+                            screenScope.KeyboardLayoutGroupContent(group) {
+                                if (t9Punctuation != null) {
+                                    SettingsNavigationRow(t9Punctuation.icon, stringResource(t9Punctuation.titleRes)) {
+                                        openPage(category, t9Punctuation.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for (group in category.subgroups()) {
+                        val entries = group.sectionIds.mapNotNull { id -> categorySections.firstOrNull { it.id == id } }
+                        if (entries.isNotEmpty()) {
+                            item(key = entries.first().id + "_navigation") {
+                                SettingsNavigationGroup(stringResource(group.labelRes)) {
+                                    entries.forEach { entry ->
+                                        SettingsNavigationRow(entry.icon, stringResource(entry.titleRes)) {
+                                            openPage(category, entry.id)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1235,6 +1246,23 @@ internal fun NeximeSettingsScreen(
                         .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsAboutCard() {
+    val links = LocalUriHandler.current
+    Gm3SectionCard(title = stringResource(R.string.app_name), icon = SettingsCategoryTab.ABOUT.navigationIcon) {
+        Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME))
+        TextButton(onClick = { runCatching { links.openUri("https://github.com/jadrens/nexime") } }) {
+            Text(stringResource(R.string.settings_about_project))
+        }
+        TextButton(onClick = { runCatching { links.openUri("https://github.com/jadrens/nexime/blob/main/LICENSE") } }) {
+            Text(stringResource(R.string.settings_about_license))
+        }
+        TextButton(onClick = { runCatching { links.openUri("https://github.com/jadrens/nexime/blob/main/android/app/src/main/assets/dict/SOURCES.md") } }) {
+            Text(stringResource(R.string.settings_about_sources))
         }
     }
 }

@@ -295,24 +295,28 @@ internal fun parseT9PunctOrderPref(raw: String?): List<String> {
 
 internal enum class SettingsCategoryTab(@StringRes val labelRes: Int) {
     ALL(R.string.settings_settings),
-    SCHEMA_LAYOUT(R.string.settings_language_input),
-    APPEARANCE_FEEL(R.string.settings_appearance_themes),
-    SIZE_LAYOUT(R.string.settings_keyboard_layout),
-    CORRECTION_DICT(R.string.settings_dictionaries_ai),
-    CLIPBOARD_VOICE(R.string.settings_voice_clipboard);
+    INPUT(R.string.settings_category_input),
+    UI(R.string.settings_appearance_themes),
+    AI_DICTIONARY(R.string.settings_category_ai_dictionary),
+    MISC(R.string.settings_category_misc),
+    SOUND_VIBRATION(R.string.settings_category_sound_vibration),
+    ADDONS(R.string.settings_category_addons),
+    ABOUT(R.string.settings_category_about);
 
     val navigationIcon: ImageVector
         get() = when (this) {
             ALL -> NeximeIcons.SettingsGear
-            SCHEMA_LAYOUT -> NeximeIcons.Globe
-            APPEARANCE_FEEL -> NeximeIcons.ThemePalette
-            SIZE_LAYOUT -> NeximeIcons.Grid9
-            CORRECTION_DICT -> NeximeIcons.SparkleAi
-            CLIPBOARD_VOICE -> NeximeIcons.Mic
+            INPUT -> NeximeIcons.Grid9
+            UI -> NeximeIcons.ThemePalette
+            AI_DICTIONARY -> NeximeIcons.SparkleAi
+            SOUND_VIBRATION -> NeximeIcons.VibrateHaptic
+            ADDONS -> NeximeIcons.AppsGrid
+            MISC -> NeximeIcons.TuneSliders
+            ABOUT -> NeximeIcons.TextSelectHandle
         }
 
     val hasKeyboardPreview: Boolean
-        get() = this == APPEARANCE_FEEL || this == SIZE_LAYOUT
+        get() = this == INPUT || this == UI
 
 }
 
@@ -420,15 +424,40 @@ internal fun settingsSectionForPage(
     sectionId: String?
 ): SettingsSectionEntry? = sections.firstOrNull { it.id == sectionId && category in it.categories }
 
+internal data class SettingsSubgroup(@StringRes val labelRes: Int, val sectionIds: List<String>)
+
+internal fun SettingsCategoryTab.subgroups(): List<SettingsSubgroup> = when (this) {
+    SettingsCategoryTab.INPUT -> listOf(
+        SettingsSubgroup(R.string.settings_group_typing, listOf("schema_select", "chinese_output", "typo_fuzzy", "t9_punct", "feel_smart_typing")),
+        SettingsSubgroup(R.string.settings_group_clipboard, listOf("clipboard_screenshot"))
+    )
+    SettingsCategoryTab.UI -> listOf(
+        SettingsSubgroup(R.string.settings_group_appearance, listOf("ui_language", "appearance_theme", "fancy_text")),
+        SettingsSubgroup(R.string.settings_group_keyboard_display, listOf("dimensions_position", "toolbar_order"))
+    )
+    SettingsCategoryTab.AI_DICTIONARY -> listOf(
+        SettingsSubgroup(R.string.settings_group_models, listOf("llm_suggest", "neural_engine")),
+        SettingsSubgroup(R.string.settings_group_dictionary, listOf("dict_manage", "quick_phrases", "shortcuts"))
+    )
+    SettingsCategoryTab.MISC -> listOf(
+        SettingsSubgroup(R.string.settings_group_tools, listOf("voice_api", "inline_translate")),
+        SettingsSubgroup(R.string.settings_group_setup, listOf("onboarding_sandbox", "featured_guide"))
+    )
+    else -> emptyList()
+}
+
 internal fun parseSettingsCategoryKey(raw: String?): SettingsCategoryTab? {
     val norm = raw?.trim()?.lowercase(Locale.ROOT)?.replace('-', '_') ?: return null
     return when (norm) {
         "all", "全部" -> SettingsCategoryTab.ALL
-        "schema_layout", "input_typing", "schema", "方案与布局" -> SettingsCategoryTab.SCHEMA_LAYOUT
-        "size_layout", "layout", "键盘布局" -> SettingsCategoryTab.SIZE_LAYOUT
-        "appearance_feel", "appearance", "theme", "feel", "外观与手感" -> SettingsCategoryTab.APPEARANCE_FEEL
-        "correction_dict", "dict", "cloud", "ai", "纠错与词库" -> SettingsCategoryTab.CORRECTION_DICT
-        "clipboard_voice", "voice", "clipboard", "剪贴板与语音" -> SettingsCategoryTab.CLIPBOARD_VOICE
+        "input", "schema_layout", "input_typing", "schema", "size_layout", "layout", "键盘布局", "方案与布局" -> SettingsCategoryTab.INPUT
+        "ui", "appearance_feel", "appearance", "theme", "feel", "外观与手感" -> SettingsCategoryTab.UI
+        "ai_dictionary", "correction_dict", "dict", "cloud", "ai", "纠错与词库" -> SettingsCategoryTab.AI_DICTIONARY
+        "sound_vibration", "sound", "vibration" -> SettingsCategoryTab.SOUND_VIBRATION
+        "addons", "add_ons", "plugins" -> SettingsCategoryTab.ADDONS
+        "misc", "clipboard_voice", "voice", "剪贴板与语音" -> SettingsCategoryTab.MISC
+        "clipboard" -> SettingsCategoryTab.INPUT
+        "about" -> SettingsCategoryTab.ABOUT
         else -> null
     }
 }
@@ -443,26 +472,32 @@ internal fun resolveDeepLinkTarget(
         return (explicitCat ?: SettingsCategoryTab.ALL) to null
     }
     val (secTab, canonicalId) = when (normSec) {
-        "voice_api", "voice", "asr" -> SettingsCategoryTab.CLIPBOARD_VOICE to "voice_api"
-        "llm_suggest", "llm", "cloud_suggest", "cloud" -> SettingsCategoryTab.CORRECTION_DICT to "llm_suggest"
-        "quick_phrases", "phrases", "quick_phrase" -> SettingsCategoryTab.CLIPBOARD_VOICE to "quick_phrases"
-        "t9_punct", "t9" -> SettingsCategoryTab.SCHEMA_LAYOUT to "t9_punct"
-        "toolbar_order", "toolbar" -> SettingsCategoryTab.SIZE_LAYOUT to "toolbar_order"
-        "inline_translate", "translate" -> SettingsCategoryTab.CLIPBOARD_VOICE to "inline_translate"
-        "clipboard_screenshot", "clipboard", "screenshot" -> SettingsCategoryTab.CLIPBOARD_VOICE to "clipboard_screenshot"
-        "fancy_text", "fancy" -> SettingsCategoryTab.APPEARANCE_FEEL to "fancy_text"
-        "appearance_theme", "theme" -> SettingsCategoryTab.APPEARANCE_FEEL to "appearance_theme"
-        "feel_smart_typing", "feel" -> SettingsCategoryTab.APPEARANCE_FEEL to "feel_smart_typing"
-        "schema_select", "schema" -> SettingsCategoryTab.SCHEMA_LAYOUT to "schema_select"
-        "dimensions_position", "dimensions", "resize" -> SettingsCategoryTab.SIZE_LAYOUT to "dimensions_position"
-        "featured_guide", "latex", "handwriting" -> SettingsCategoryTab.SCHEMA_LAYOUT to "featured_guide"
-        "typo_fuzzy", "fuzzy" -> SettingsCategoryTab.CORRECTION_DICT to "typo_fuzzy"
-        "shortcuts", "shortcut" -> SettingsCategoryTab.CORRECTION_DICT to "shortcuts"
-        "dict_manage", "dict" -> SettingsCategoryTab.CORRECTION_DICT to "dict_manage"
-        "neural_engine", "gguf" -> SettingsCategoryTab.CORRECTION_DICT to "neural_engine"
-        "plugins_center", "plugins", "plugin", "shared_settings" -> SettingsCategoryTab.CORRECTION_DICT to "plugins_center"
-        "onboarding_sandbox", "sandbox" -> SettingsCategoryTab.ALL to "onboarding_sandbox"
-        else -> (explicitCat ?: SettingsCategoryTab.ALL) to normSec
+        "voice_api", "voice", "asr" -> SettingsCategoryTab.MISC to "voice_api"
+        "llm_suggest", "llm", "cloud_suggest", "cloud" -> SettingsCategoryTab.AI_DICTIONARY to "llm_suggest"
+        "quick_phrases", "phrases", "quick_phrase" -> SettingsCategoryTab.AI_DICTIONARY to "quick_phrases"
+        "t9_punct", "t9" -> SettingsCategoryTab.INPUT to "t9_punct"
+        "toolbar_order", "toolbar" -> SettingsCategoryTab.UI to "toolbar_order"
+        "inline_translate", "translate" -> SettingsCategoryTab.MISC to "inline_translate"
+        "clipboard_screenshot", "clipboard", "screenshot" -> SettingsCategoryTab.INPUT to "clipboard_screenshot"
+        "ui_language" -> SettingsCategoryTab.UI to "ui_language"
+        "fancy_text", "fancy" -> SettingsCategoryTab.UI to "fancy_text"
+        "appearance_theme", "theme" -> SettingsCategoryTab.UI to "appearance_theme"
+        "feel_smart_typing", "feel" -> SettingsCategoryTab.INPUT to "feel_smart_typing"
+        "key_feedback", "haptics" -> SettingsCategoryTab.SOUND_VIBRATION to "key_feedback"
+        "schema_select", "schema" -> SettingsCategoryTab.INPUT to "schema_select"
+        "dimensions_position", "dimensions", "resize" -> SettingsCategoryTab.UI to "dimensions_position"
+        "featured_guide", "latex" -> SettingsCategoryTab.MISC to "featured_guide"
+        "handwriting" -> SettingsCategoryTab.INPUT to "layout_handwriting"
+        "typo_fuzzy", "fuzzy" -> SettingsCategoryTab.INPUT to "typo_fuzzy"
+        "shortcuts", "shortcut" -> SettingsCategoryTab.AI_DICTIONARY to "shortcuts"
+        "dict_manage", "dict" -> SettingsCategoryTab.AI_DICTIONARY to "dict_manage"
+        "neural_engine", "gguf" -> SettingsCategoryTab.AI_DICTIONARY to "neural_engine"
+        "plugins_center", "plugins", "plugin", "shared_settings" -> SettingsCategoryTab.ADDONS to "plugins_center"
+        "onboarding_sandbox", "sandbox" -> SettingsCategoryTab.MISC to "onboarding_sandbox"
+        "chinese_output" -> SettingsCategoryTab.INPUT to normSec
+        "about" -> SettingsCategoryTab.ABOUT to normSec
+        else -> (if (KeyboardLayoutGroup.entries.any { it.sectionId == normSec }) SettingsCategoryTab.INPUT
+            else explicitCat ?: SettingsCategoryTab.ALL) to normSec
     }
     return secTab to canonicalId
 }

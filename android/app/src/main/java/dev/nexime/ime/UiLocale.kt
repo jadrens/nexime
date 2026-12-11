@@ -42,9 +42,7 @@ internal object UiLocale {
         }
     }
 
-    fun legacyContext(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= 33) return base
-        val selection = selected(base)
+    fun localizedContext(base: Context, selection: UiLanguage): Context {
         if (selection == UiLanguage.SYSTEM) return base
         return base.createConfigurationContext(Configuration().apply {
             setLocales(LocaleList.forLanguageTags(selection.tag))

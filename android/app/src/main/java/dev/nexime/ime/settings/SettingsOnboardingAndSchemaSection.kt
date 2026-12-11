@@ -57,7 +57,7 @@ import androidx.compose.ui.res.stringResource
 internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<SettingsSectionEntry> = listOf(
     SettingsSectionEntry(
         id = "onboarding_sandbox",
-        categories = setOf(SettingsCategoryTab.ALL),
+        categories = setOf(SettingsCategoryTab.MISC),
         titleRes = R.string.settings_setup_typing_test,
         icon = SettingsIcons.Layout,
         keywords = "启用 默认 输入测试 沙盒 切换输入法 千韵 关于 onboarding sandbox test about nexime"
@@ -76,7 +76,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     // ==================== CATEGORY 1: 方案与布局 ====================
     SettingsSectionEntry(
         id = "chinese_output",
-        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
+        categories = setOf(SettingsCategoryTab.INPUT),
         titleRes = R.string.settings_chinese_output_2,
         icon = NeximeIcons.Translate,
         keywords = "简体 繁体 简繁 繁简 opencc 内嵌拼音 行内拼音 preedit traditional simplified"
@@ -120,7 +120,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     },
     SettingsSectionEntry(
         id = "schema_select",
-        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
+        categories = setOf(SettingsCategoryTab.INPUT),
         titleRes = R.string.settings_input_schema,
         icon = NeximeIcons.Globe,
         keywords = "语言切换 中英 日语 隐藏日语 最近使用 language 输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
@@ -148,7 +148,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
 
     SettingsSectionEntry(
         id = "featured_guide",
-        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
+        categories = setOf(SettingsCategoryTab.MISC),
         titleRes = R.string.settings_featured_capabilities,
         icon = SettingsIcons.Sparkle,
         keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
@@ -163,7 +163,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
 
     SettingsSectionEntry(
         id = "dimensions_position",
-        categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
+        categories = setOf(SettingsCategoryTab.UI),
         titleRes = R.string.settings_size_position,
         icon = NeximeIcons.MoveFourWay,
         keywords = "尺寸 位置 高度 宽度 单手 悬浮 底部间距 避让手势条 手势条 水平偏移 大小 缩放 恢复默认 height width one handed float floating padding offset"
@@ -457,7 +457,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
 
     SettingsSectionEntry(
         id = "t9_punct",
-        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT, SettingsCategoryTab.SIZE_LAYOUT),
+        categories = setOf(SettingsCategoryTab.INPUT),
         titleRes = R.string.settings_t9_left_bar_punctuation,
         icon = SettingsIcons.Keypad,
         keywords = "九宫格 t9 九键 标点 左栏 符号 排序 自定义 punctuation"
