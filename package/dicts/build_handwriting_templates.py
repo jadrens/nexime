@@ -19,7 +19,6 @@ from pathlib import Path
 ASSETS = Path(__file__).resolve().parents[2] / "android/app/src/main/assets"
 RAW = "https://raw.githubusercontent.com"
 HANZI = f"{RAW}/skishore/makemeahanzi/bddc96d41bef78427ed0e034e9f7e31d71fd1b92"
-CYIME = f"{RAW}/Cyletix/CyIME/608b73fd2afa0861c7c98b6155250dbdef38d505"
 KANJIVG_REV = "9b39713b8901dbd8ac7fc69d27935168e3e44553"
 KANJIVG = f"{RAW}/KanjiVG/kanjivg/{KANJIVG_REV}"
 KANJI_DATA = f"{RAW}/davidluzgouveia/kanji-data/00fd7079c3890f430759536f91aa5e854ec0ca4f"
@@ -131,12 +130,21 @@ def svg_stroke(path: str) -> list[Point]:
     return points
 
 
-def japanese(cyime_assets: Path | None) -> list[tuple[str, int, Glyph]]:
+def japanese_template_source() -> str:
+    notices = (ASSETS / "dict" / "SOURCES.md").read_text(encoding="utf-8")
+    source = re.search(r"^\[japanese-template-source\]: https://github\.com/([^\s]+)$", notices, re.MULTILINE)
+    if source is None:
+        raise ValueError("Missing Japanese handwriting template source in dict/SOURCES.md")
+    return f"{RAW}/{source[1].replace('/tree/', '/', 1)}"
+
+
+def japanese(template_assets: Path | None) -> list[tuple[str, int, Glyph]]:
     templates = {}
+    template_source = japanese_template_source() if template_assets is None else None
     kana = {chr(cp) for cp in (*range(0x3041, 0x3097), *range(0x30A1, 0x30FB), 0x30FC)}
     for name in ("kana_default_strokes.json", "japanese_kanji_strokes.json"):
-        raw = ((cyime_assets / name).read_bytes() if cyime_assets
-               else fetch(f"{CYIME}/app/src/main/assets/handwriting/{name}"))
+        raw = ((template_assets / name).read_bytes() if template_assets is not None
+               else fetch(f"{template_source}/{name}"))
         templates.update(json.loads(raw)["chars"])
     grades = json.loads(fetch(f"{KANJI_DATA}/kanji.json"))
     joyo = {char for char, entry in grades.items() if entry["grade"] in (1, 2, 3, 4, 5, 6, 8)}
@@ -171,9 +179,9 @@ def write_templates(name: str, entries: list[tuple[str, int, Glyph]], notice: st
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cyime-assets", type=Path, help="local handwriting assets from the pinned CyIME revision")
+    parser.add_argument("--japanese-template-assets", type=Path, help="local Japanese handwriting assets from the pinned upstream revision")
     args = parser.parse_args()
-    zh, ja = chinese(), japanese(args.cyime_assets)
+    zh, ja = chinese(), japanese(args.japanese_template_assets)
     (ASSETS / "handwriting").mkdir(exist_ok=True)
     write_templates("zh", zh, "NexIME, 2026-12-10: selected, flipped, normalized and resampled MakeMeAHanzi medians; see dict/licenses/ARPHICPL.TXT.")
     write_templates("ja", ja)

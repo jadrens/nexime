@@ -152,8 +152,6 @@ NEXIME_REPLAY_BASELINE_OUT="$PWD/app/src/test/resources/phase-zero-replay-baseli
   testDebugUnitTest --tests dev.nexime.ime.PhaseZeroSentenceReplayTest
 ```
 
-参考 [CyIME 的逐键计时回放](https://github.com/Cyletix/CyIME/blob/608b73fd/tools/ime_lab/t9_replay.py)，本测试独立实现。
-
 ### 4.4 C++ 推理守护进程 (`daemon`)
 
 ```bash
