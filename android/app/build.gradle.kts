@@ -44,8 +44,8 @@ android {
         minSdk = 28
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = if (bundleGguf) 23 else 21
-        versionName = if (bundleGguf) "0.7.2-v2" else "0.7.2"
+        versionCode = if (bundleGguf) 26 else 25
+        versionName = if (bundleGguf) "0.7.3-v2" else "0.7.3"
 
         ndk {
             abiFilters += if (bundleGguf) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64")
