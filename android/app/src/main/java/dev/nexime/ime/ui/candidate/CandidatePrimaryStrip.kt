@@ -182,7 +182,9 @@ private fun NeximeCandidatePrimaryRow(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (state.overlayPanel == NeximeOverlayPanel.NONE || state.overlayPanel == NeximeOverlayPanel.HANDWRITING) {
+        if (!state.handwritingFullScreen &&
+            (state.overlayPanel == NeximeOverlayPanel.NONE || state.overlayPanel == NeximeOverlayPanel.HANDWRITING)
+        ) {
             resolveToolbarToolIds(state.toolbarOrder, state.hiddenToolbarTools).forEach { id ->
                 if (id == "handwriting" || (id == "layout" && state.overlayPanel == NeximeOverlayPanel.NONE)) {
                     resolveToolbarToolVisual(id, state)?.let { spec ->

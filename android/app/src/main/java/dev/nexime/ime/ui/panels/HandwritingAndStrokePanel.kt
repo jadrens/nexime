@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,6 +52,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 private data class StrokeKeySpec(
     val glyph: String,
@@ -141,7 +145,13 @@ fun NeximeHandwritingAndStrokePanel(
     val spaceCd = stringResource(R.string.cd_key_space)
     val closeCd = stringResource(R.string.cd_panel_close)
 
-    val topBarHeight = if (isCompact) 28.dp else 32.dp
+    val fullScreen = state.handwritingFullScreen
+    val topBarHeight = if (fullScreen) 40.dp else if (isCompact) 28.dp else 32.dp
+    if (fullScreen) {
+        DisposableEffect(Unit) {
+            onDispose { currentCallbacks.value.onFullScreenHandwritingControlsPosition(null) }
+        }
+    }
     val visualStrokeSeq = remember(state.strokeInputCode) {
         formatStrokeSequenceVisual(state.strokeInputCode)
     }
@@ -155,8 +165,7 @@ fun NeximeHandwritingAndStrokePanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(bodyHeight)
-            .background(colors.keyboardBg)
+            .then(if (fullScreen) Modifier else Modifier.height(bodyHeight).background(colors.keyboardBg))
             .padding(horizontal = 6.dp, vertical = if (isCompact) 3.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 4.dp)
     ) {
@@ -245,7 +254,10 @@ fun NeximeHandwritingAndStrokePanel(
                 )
             }
 
-            if (activeTab == 0 || state.handwritingCandidates.isEmpty()) {
+            if (activeTab == 0) {
+                Spacer(Modifier.weight(1f))
+                HandwritingModeButton(state, callbacks, colors, Modifier.height(topBarHeight), isCompact)
+            } else if (state.handwritingCandidates.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -329,7 +341,7 @@ fun NeximeHandwritingAndStrokePanel(
                     }
                     .clickable {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
+                        callbacks.onExitHandwriting()
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -344,19 +356,19 @@ fun NeximeHandwritingAndStrokePanel(
 
         // 2. Main Body: Tab 0 Handwriting Ink Canvas OR Tab 1 Offline 5-Stroke Keypad
         if (canvasOnly || activeTab == 0) {
-            Row(
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .fillMaxWidth()
             ) {
+                val railWidth = if (isCompact) 58.dp else 64.dp
                 // Smooth Multi-Stroke Ink Canvas
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
+                        .fillMaxSize()
+                        .then(if (fullScreen) Modifier else Modifier.padding(end = railWidth + 6.dp))
                         .clip(RoundedCornerShape(12.dp))
-                        .background(colors.composingPopupBg)
+                        .background(if (fullScreen) colors.composingPopupBg.copy(alpha = 0.24f) else colors.composingPopupBg)
                         .border(0.8.dp, colors.divider.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                 ) {
                     val inkColor = colors.keyLabel
@@ -368,6 +380,7 @@ fun NeximeHandwritingAndStrokePanel(
                             .pointerInput(state.handwritingClearEpoch) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
+                                    currentCallbacks.value.onHandwritingStrokeStarted()
                                     down.consume()
                                     val strokePoints = ArrayList<HandwritingStrokeRecognizer.InkPoint>(32)
                                     strokePoints.add(
@@ -495,12 +508,14 @@ fun NeximeHandwritingAndStrokePanel(
 
                 Column(
                     modifier = Modifier
-                        .width(if (isCompact) 58.dp else 64.dp)
-                        .fillMaxHeight(),
+                        .align(Alignment.BottomEnd)
+                        .width(railWidth)
+                        .then(if (fullScreen) Modifier.padding(4.dp).height(bodyHeight.coerceAtMost(192.dp))
+                            else Modifier.fillMaxHeight()),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 3.dp else 4.dp)
                 ) {
                     HandwritingRailButton(
-                        label = "清空",
+                        label = stringResource(R.string.handwriting_clear),
                         contentDescription = clearCanvasCd,
                         bg = colors.modifierKeyBg,
                         fg = colors.keyLabel,
@@ -512,7 +527,7 @@ fun NeximeHandwritingAndStrokePanel(
                         }
                     )
                     HandwritingRailButton(
-                        label = "撤销",
+                        label = stringResource(R.string.handwriting_undo),
                         contentDescription = undoCd,
                         bg = colors.modifierKeyBg,
                         fg = colors.keyLabel,
@@ -555,7 +570,7 @@ fun NeximeHandwritingAndStrokePanel(
                         )
                     }
                     HandwritingRailButton(
-                        label = "空格",
+                        label = stringResource(R.string.handwriting_space),
                         contentDescription = spaceCd,
                         bg = colors.pillKeyBg,
                         fg = colors.pillKeyContent,
@@ -570,7 +585,21 @@ fun NeximeHandwritingAndStrokePanel(
                 }
             }
             if (canvasOnly) {
-                val comma = if (state.inputLanguage.handwritingScript() == HandwritingScript.JAPANESE) "、" else "，"
+                if (fullScreen) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                            .onGloballyPositioned {
+                                callbacks.onFullScreenHandwritingControlsPosition(it.positionInWindow().y.roundToInt())
+                            }
+                            .clip(RoundedCornerShape(9.dp)).background(colors.headerBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (state.candidates.firstOrNull()?.source == "handwriting") {
+                            NeximeCandidateStrip(state, callbacks)
+                        }
+                    }
+                }
+                val comma = if (toolbarHandwritingLanguage(state.inputLanguage) == NeximeInputLanguage.JAPANESE_HANDWRITING) "、" else "，"
                 Row(
                     modifier = Modifier.fillMaxWidth().height(topBarHeight),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -578,8 +607,8 @@ fun NeximeHandwritingAndStrokePanel(
                     val controls: List<Pair<String, () -> Unit>> = listOf(
                         comma to { callbacks.onCommitSymbolText(comma) },
                         "。" to { callbacks.onCommitSymbolText("。") },
-                        "回车" to { callbacks.onEnterTap() },
-                        "键盘" to { callbacks.onToggleLanguage() }
+                        stringResource(R.string.handwriting_enter) to { callbacks.onEnterTap() },
+                        stringResource(R.string.handwriting_exit) to { callbacks.onExitHandwriting() }
                     )
                     for ((label, action) in controls) {
                         HandwritingRailButton(
@@ -595,6 +624,7 @@ fun NeximeHandwritingAndStrokePanel(
                             action()
                         }
                     }
+                    HandwritingModeButton(state, callbacks, colors, Modifier.weight(1.45f).fillMaxHeight(), isCompact)
                 }
             }
         } else {
@@ -758,6 +788,28 @@ fun NeximeHandwritingAndStrokePanel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HandwritingModeButton(
+    state: NeximeUiState,
+    callbacks: NeximeKeyboardCallbacks,
+    colors: NeximeColorPalette,
+    modifier: Modifier,
+    isCompact: Boolean
+) {
+    val label = stringResource(if (state.handwritingFullScreen) R.string.handwriting_half_screen else R.string.handwriting_full_screen)
+    HandwritingRailButton(
+        label = label,
+        contentDescription = label,
+        bg = colors.pillKeyBg,
+        fg = colors.pillKeyContent,
+        isCompact = isCompact,
+        modifier = modifier.widthIn(min = 76.dp)
+    ) {
+        callbacks.onKeyHaptic(KeyHapticKind.TAP)
+        callbacks.onToggleHandwritingFullScreen()
     }
 }
 

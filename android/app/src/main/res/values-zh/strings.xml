@@ -134,4 +134,14 @@
     <string name="cd_latex_close">返回键盘</string>
     <string name="cd_en_mode_toggle">切换英文词汇与字母模式</string>
     <string name="cd_two_row_toggle">切换双行异步候选模式</string>
+    <string name="handwriting_full_screen">全屏</string>
+    <string name="handwriting_half_screen">半屏</string>
+    <string name="handwriting_enter">回车</string>
+    <string name="handwriting_exit">键盘</string>
+    <string name="handwriting_auto_commit">连续手写</string>
+    <string name="handwriting_auto_commit_delay">停顿后自动上屏</string>
+    <string name="handwriting_delay_ms">%1$d ms</string>
+    <string name="handwriting_clear">清空</string>
+    <string name="handwriting_undo">撤销</string>
+    <string name="handwriting_space">空格</string>
 </resources>

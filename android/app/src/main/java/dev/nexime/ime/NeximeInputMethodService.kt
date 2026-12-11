@@ -127,6 +127,8 @@ class NeximeInputMethodService :
         const val PREF_INPUT_LANGUAGE = "input_language"
         const val PREF_RECENT_INPUT_LANGUAGES = "recent_input_languages"
         const val PREF_HIDE_JAPANESE = "hide_japanese_input"
+        internal const val PREF_HANDWRITING_FULL_SCREEN = "handwriting_full_screen"
+        internal const val PREF_HANDWRITING_AUTO_COMMIT_MS = "handwriting_auto_commit_ms"
         const val PREF_TYPO_TOLERANT = "typo_tolerant"
         const val PREF_TRADITIONAL_CHINESE = "traditional_chinese"
         const val PREF_HAPTIC_ENABLED = "haptic_enabled"
@@ -436,6 +438,11 @@ class NeximeInputMethodService :
     internal var inlineTranslateErrorMessage by mutableStateOf<String?>(null)
     internal var handwritingCandidates by mutableStateOf<List<RichCandidate>>(emptyList())
     internal var handwritingClearEpoch by mutableIntStateOf(0)
+    internal var handwritingFullScreen by mutableStateOf(false)
+    internal var handwritingAutoCommitMs = 0
+    internal var fullScreenHandwritingControlsTop: Int? = null
+    internal val isFullScreenHandwriting: Boolean
+        get() = handwritingFullScreen && showsHandwritingCanvas(inputMode, overlayPanel, inputLanguage)
     internal var hasHandwritingStrokes = false
     internal val handwritingRecognizer by lazy { GeometricHandwritingRecognizer.fromAssets(applicationContext) }
     internal var strokeInputCode by mutableStateOf("")
@@ -703,7 +710,13 @@ class NeximeInputMethodService :
     override fun onComputeInsets(outInsets: Insets) {
         super.onComputeInsets(outInsets)
         val decorH = window?.window?.decorView?.height?.takeIf { it > 0 }
-        if (floatingMode) {
+        if (isFullScreenHandwriting && isInputViewShown) {
+            val fullH = decorH ?: outInsets.visibleTopInsets
+            val controlsTop = fullScreenHandwritingControlsTop?.coerceIn(0, fullH) ?: fullH
+            outInsets.contentTopInsets = controlsTop
+            outInsets.visibleTopInsets = controlsTop
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME
+        } else if (floatingMode) {
             val fullH = decorH ?: outInsets.visibleTopInsets
             outInsets.contentTopInsets = fullH
             outInsets.visibleTopInsets = fullH
@@ -1141,7 +1154,7 @@ class NeximeInputMethodService :
 
     // Physical / Bluetooth Keyboard Interception (Tablet & Emulator Parity)
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && overlayPanel == NeximeOverlayPanel.HANDWRITING && event != null) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && (overlayPanel == NeximeOverlayPanel.HANDWRITING || isFullScreenHandwriting) && event != null) {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
@@ -1152,9 +1165,9 @@ class NeximeInputMethodService :
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK && overlayPanel == NeximeOverlayPanel.HANDWRITING && event != null) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && (overlayPanel == NeximeOverlayPanel.HANDWRITING || isFullScreenHandwriting) && event != null) {
             if (event.isTracking && !event.isCanceled) {
-                keyboardCallbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
+                keyboardCallbacks.onExitHandwriting()
             }
             return true
         }

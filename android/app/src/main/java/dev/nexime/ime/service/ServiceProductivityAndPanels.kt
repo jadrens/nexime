@@ -531,6 +531,7 @@ internal fun NeximeInputMethodService.handleCallbackOnRetryInlineTranslation() {
 }
 
 internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(strokes: List<List<HandwritingStrokeRecognizer.InkPoint>>) {
+    if (!showsHandwritingCanvas(inputMode, overlayPanel, inputLanguage)) return
     if (strokes.none { it.isNotEmpty() }) {
         clearHandwritingState()
         return
@@ -565,6 +566,17 @@ internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(
             candidates = hits
             highlightedIndex = 0
             if (hits.isEmpty()) moreCandidatesExpanded = false
+            val top = hits.firstOrNull()
+            val pauseMs = handwritingAutoCommitMs
+            if (top != null && pauseMs in HANDWRITING_AUTO_COMMIT_RANGE) {
+                delay(pauseMs.toLong())
+                if (handwritingGenCounter.get() == hwGen && handwritingAutoCommitMs == pauseMs &&
+                    showsHandwritingCanvas(inputMode, overlayPanel, inputLanguage) &&
+                    candidates.firstOrNull() === top && currentInputConnection != null
+                ) {
+                    handleCallbackOnCommitHandwritingCandidate(top)
+                }
+            }
         }
     }
 }

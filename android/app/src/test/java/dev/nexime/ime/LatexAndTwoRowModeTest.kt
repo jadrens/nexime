@@ -774,6 +774,47 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun japaneseToolbarHandwritingTogglesFullScreenAndRestoresThePreferredMode() {
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        try {
+            service.assetInitJob?.cancel()
+            val callbacks = service.keyboardCallbacks
+            callbacks.onSelectInputLanguage(NeximeInputLanguage.JAPANESE)
+            val toolbarState = baseState().copy(inputLanguage = service.inputLanguage)
+            executeToolbarToolClick("handwriting", toolbarState, callbacks)
+            assertEquals(NeximeOverlayPanel.HANDWRITING, service.overlayPanel)
+            composeRule.setContent {
+                NeximeImeRoot(
+                    state = baseState().copy(
+                        inputLanguage = service.inputLanguage,
+                        overlayPanel = service.overlayPanel,
+                        handwritingFullScreen = service.isFullScreenHandwriting,
+                        handwritingClearEpoch = service.handwritingClearEpoch
+                    ),
+                    callbacks = callbacks
+                )
+            }
+            val canvas = composeRule.onNodeWithTag("handwriting_canvas")
+            val halfHeight = canvas.fetchSemanticsNode().boundsInRoot.height
+            composeRule.onNodeWithText("全屏").performClick()
+            composeRule.onNodeWithText("半屏").assertIsDisplayed()
+            assertTrue(canvas.fetchSemanticsNode().boundsInRoot.height > halfHeight)
+            composeRule.onNodeWithText("键盘").performClick()
+            canvas.assertDoesNotExist()
+            assertEquals(NeximeInputLanguage.JAPANESE, service.inputLanguage)
+            assertTrue(service.prefs.getBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, false))
+
+            composeRule.runOnIdle { callbacks.onSelectInputLanguage(NeximeInputLanguage.CHINESE_HANDWRITING) }
+            composeRule.onNodeWithText("半屏").assertIsDisplayed().performClick()
+            composeRule.onNodeWithText("全屏").assertIsDisplayed()
+            assertFalse(service.prefs.getBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, true))
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
     fun handwritingCanvasPublishesAndCommitsInNormalCandidateRow() {
         val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
         val service = controller.get()
@@ -863,6 +904,17 @@ class LatexAndTwoRowModeTest {
             composeRule.onNodeWithText("あ").assertIsDisplayed().performClick()
             composeRule.onNodeWithText("手書き").assertIsDisplayed()
             assertEquals("中あ", editor.text.toString())
+
+            composeRule.runOnIdle { service.handwritingAutoCommitMs = HANDWRITING_AUTO_COMMIT_RANGE.first }
+            draw(24, 49, 50, 48, 77, 47)
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                service.candidates.firstOrNull()?.source == "handwriting"
+            }
+            val top = service.candidates.first().text
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(service.handwritingAutoCommitMs.toLong()))
+            assertEquals("中あ$top", editor.text.toString())
+            assertTrue(service.candidates.isEmpty())
 
             composeRule.onNodeWithText("键盘").performClick()
             canvas.assertDoesNotExist()

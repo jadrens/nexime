@@ -500,6 +500,30 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             SettingsEntryLabel(NeximeIcons.Handwriting, tr("智能输入", "Smart typing", "スマート入力"))
 
+            val handwritingAutoCommitEnabled = handwritingAutoCommitMs in HANDWRITING_AUTO_COMMIT_RANGE
+            Gm3SwitchRow(
+                title = stringResource(R.string.handwriting_auto_commit),
+                icon = NeximeIcons.Handwriting,
+                subtitle = stringResource(R.string.handwriting_auto_commit_delay),
+                checked = handwritingAutoCommitEnabled,
+                onCheckedChange = { enabled ->
+                    onUpdateHandwritingAutoCommitMs(if (enabled) HANDWRITING_AUTO_COMMIT_DEFAULT_MS else 0)
+                }
+            )
+            if (handwritingAutoCommitEnabled) {
+                Gm3MetricHeader(
+                    icon = NeximeIcons.History,
+                    title = stringResource(R.string.handwriting_auto_commit_delay),
+                    valueText = stringResource(R.string.handwriting_delay_ms, handwritingAutoCommitMs)
+                )
+                Gm3IntSlider(
+                    value = handwritingAutoCommitMs,
+                    onValueChange = onUpdateHandwritingAutoCommitMs,
+                    valueRange = HANDWRITING_AUTO_COMMIT_RANGE.first.toFloat()..HANDWRITING_AUTO_COMMIT_RANGE.last.toFloat(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             Gm3SwitchRow(
                 title = "滑行输入 (Glide Typing)",
                 icon = NeximeIcons.Handwriting,
