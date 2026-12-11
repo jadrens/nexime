@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_layout_pinyin">拼音</string>
+    <string name="settings_layout_quanpin">全拼</string>
+    <string name="settings_layout_quanpin_detail">拼音の音節をすべて入力</string>
+    <string name="settings_layout_chiboard">Chiboard 整文入力（実験）</string>
+    <string name="settings_layout_chiboard_detail">文全体を続けて入力</string>
+    <string name="settings_layout_shuangpin">双拼</string>
+    <string name="settings_layout_shuangpin_detail">1音節を2キーで入力 · %1$s</string>
+    <string name="settings_layout_mapping">キー配列</string>
+    <string name="settings_layout_variant_microsoft">Microsoft</string>
+    <string name="settings_layout_variant_xiaohe">小鶴</string>
+    <string name="settings_layout_variant_moqi">墨奇</string>
+    <string name="settings_layout_variant_ziranma">自然碼</string>
+    <string name="settings_layout_variant_sogou">捜狗</string>
+    <string name="settings_layout_wubi">五筆</string>
+    <string name="settings_layout_wubi86">五筆86</string>
+    <string name="settings_layout_wubi86_detail">字根を組み合わせて入力</string>
+    <string name="settings_layout_wubi_pinyin">五筆・拼音混在</string>
+    <string name="settings_layout_wubi_pinyin_detail">五筆と拼音を同じ配列で入力</string>
+    <string name="settings_layout_keypad">テンキー</string>
+    <string name="settings_layout_t9">9キー拼音</string>
+    <string name="settings_layout_t9_detail">3 × 3のキーで拼音を入力</string>
+    <string name="settings_layout_t9_correction">自動補正</string>
+    <string name="settings_layout_t9_correction_detail">数字の入力ミスや抜けがあると、候補を表示します。</string>
+    <string name="settings_layout_handwriting">手書き</string>
+    <string name="settings_layout_handwriting_zh">中国語手書き</string>
+    <string name="settings_layout_handwriting_zh_detail">手書き欄に漢字を書く</string>
+    <string name="settings_layout_handwriting_ja">日本語手書き</string>
+    <string name="settings_layout_handwriting_ja_detail">手書き欄に仮名と漢字を書く</string>
+    <string name="settings_layout_languages">その他の言語</string>
+    <string name="settings_layout_english">英語</string>
+    <string name="settings_layout_english_detail">QWERTY配列で英語を入力</string>
+    <string name="settings_layout_japanese">日本語</string>
+    <string name="settings_layout_japanese_detail">ローマ字を仮名・漢字に変換</string>
+    <string name="settings_layout_appearance">キーボードの外観</string>
+    <string name="settings_layout_fuzzy">あいまい音</string>
+    <string name="settings_layout_fuzzy_detail">似た声母や韻母を区別せずに入力</string>
+</resources>

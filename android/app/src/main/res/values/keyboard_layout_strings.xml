@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_layout_pinyin">Pinyin</string>
+    <string name="settings_layout_quanpin">Quanpin</string>
+    <string name="settings_layout_quanpin_detail">Type complete Pinyin syllables</string>
+    <string name="settings_layout_chiboard">Chiboard · experimental</string>
+    <string name="settings_layout_chiboard_detail">Type full sentences continuously</string>
+    <string name="settings_layout_shuangpin">Shuangpin</string>
+    <string name="settings_layout_shuangpin_detail">Two keys per syllable · %1$s</string>
+    <string name="settings_layout_mapping">Key mapping</string>
+    <string name="settings_layout_variant_microsoft">Microsoft</string>
+    <string name="settings_layout_variant_xiaohe">Xiaohe</string>
+    <string name="settings_layout_variant_moqi">Moqi</string>
+    <string name="settings_layout_variant_ziranma">Ziranma</string>
+    <string name="settings_layout_variant_sogou">Sogou</string>
+    <string name="settings_layout_wubi">Wubi</string>
+    <string name="settings_layout_wubi86">Wubi 86</string>
+    <string name="settings_layout_wubi86_detail">Build characters from their roots</string>
+    <string name="settings_layout_wubi_pinyin">Wubi + Pinyin</string>
+    <string name="settings_layout_wubi_pinyin_detail">Type Wubi or Pinyin on one keyboard</string>
+    <string name="settings_layout_keypad">Numeric keypad</string>
+    <string name="settings_layout_t9">T9 Pinyin</string>
+    <string name="settings_layout_t9_detail">Pinyin on a compact 3 × 3 grid</string>
+    <string name="settings_layout_t9_correction">Automatic correction</string>
+    <string name="settings_layout_t9_correction_detail">Suggests likely words when a digit is mistyped or missing.</string>
+    <string name="settings_layout_handwriting">Handwriting</string>
+    <string name="settings_layout_handwriting_zh">Chinese handwriting</string>
+    <string name="settings_layout_handwriting_zh_detail">Write Chinese characters by hand</string>
+    <string name="settings_layout_handwriting_ja">Japanese handwriting</string>
+    <string name="settings_layout_handwriting_ja_detail">Write kana and kanji by hand</string>
+    <string name="settings_layout_languages">Other languages</string>
+    <string name="settings_layout_english">English</string>
+    <string name="settings_layout_english_detail">Type directly on a QWERTY keyboard</string>
+    <string name="settings_layout_japanese">日本語</string>
+    <string name="settings_layout_japanese_detail">Convert romaji to kana and kanji</string>
+    <string name="settings_layout_appearance">Keyboard appearance</string>
+    <string name="settings_layout_fuzzy">Fuzzy Pinyin</string>
+    <string name="settings_layout_fuzzy_detail">Match easily confused initials and finals</string>
+</resources>
