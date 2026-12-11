@@ -1,5 +1,9 @@
 package dev.nexime.ime
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.IntOffset
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -578,7 +582,7 @@ internal fun ToolbarOrderCard(
     val fullOrder = resolveFullToolbarOrder(toolbarOrder)
     val availableOrder = fullOrder.filter { !BuildConfig.OFFLINE || (it != "voice" && it != "translate") }
     val rowHeight = 54.dp
-    val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
+    val rowHeightPx = with(LocalDensity.current) { rowHeight.roundToPx() }
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragDistance by remember { mutableStateOf(0f) }
     val from = availableOrder.indexOf(draggedId)
@@ -612,17 +616,23 @@ internal fun ToolbarOrderCard(
             availableOrder.forEachIndexed { index, id ->
                 key(id) {
                     val (title, icon) = toolbarToolMeta(id)
+                    val rowPosition = index * rowHeightPx
+                    val animatedPosition by animateIntAsState(rowPosition, tween(220), label = "toolbarPosition")
+                    val rowBackground by animateColorAsState(
+                        when {
+                            draggedId != null && target == index -> cs.secondaryContainer
+                            draggedId == id -> cs.surfaceVariant
+                            else -> Color.Transparent
+                        },
+                        tween(150),
+                        label = "toolbarHighlight"
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(rowHeight)
-                            .background(
-                                when {
-                                    draggedId != null && target == index -> cs.secondaryContainer
-                                    draggedId == id -> cs.surfaceVariant
-                                    else -> Color.Transparent
-                                }
-                            )
+                            .offset { IntOffset(0, animatedPosition - rowPosition) }
+                            .background(rowBackground)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)

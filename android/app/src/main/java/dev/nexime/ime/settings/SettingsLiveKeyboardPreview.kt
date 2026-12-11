@@ -1,5 +1,10 @@
 package dev.nexime.ime
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +64,14 @@ internal fun SettingsKeyboardPreview(state: NeximeUiState, forceIdleHeaderEpoch:
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
             content = {
                 Box {
-                    NeximeImeRoot(previewState, PreviewKeyboardCallbacks)
+                    AnimatedContent(
+                        targetState = previewState,
+                        contentKey = { listOf(it.schema.id, it.colorPreset, it.themeMode, it.rawInput) },
+                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
+                        label = "settingsKeyboardPreview"
+                    ) { keyboard ->
+                        NeximeImeRoot(keyboard, PreviewKeyboardCallbacks)
+                    }
                     Box(
                         Modifier.matchParentSize().pointerInput(Unit) {
                             awaitPointerEventScope {

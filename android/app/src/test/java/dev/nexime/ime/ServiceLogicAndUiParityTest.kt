@@ -397,6 +397,13 @@ class ServiceLogicAndUiParityTest {
     }
 
     @Test
+    fun `settings navigation has distinct home category and detail depths`() {
+        assertEquals(0, SettingsPage(SettingsCategoryTab.ALL, null).depth)
+        assertEquals(1, SettingsPage(SettingsCategoryTab.SIZE_LAYOUT, null).depth)
+        assertEquals(2, SettingsPage(SettingsCategoryTab.SIZE_LAYOUT, "toolbar_order").depth)
+    }
+
+    @Test
     fun `settings detail respects the category for shared entries and stale links`() {
         val entry = SettingsSectionEntry(
             id = "plugins_center",

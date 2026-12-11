@@ -69,11 +69,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -315,6 +320,14 @@ internal class SettingsScreenScope(
     var showResetQuickPhrasesConfirm by showResetQuickPhrasesConfirmState
 }
 
+internal data class SettingsPage(val category: SettingsCategoryTab, val sectionId: String?) {
+    val depth: Int get() = when {
+        sectionId != null -> 2
+        category != SettingsCategoryTab.ALL -> 1
+        else -> 0
+    }
+}
+
 @Composable
 internal fun NeximeSettingsScreen(
     useDarkTheme: Boolean = isSystemInDarkTheme(),
@@ -524,7 +537,7 @@ internal fun NeximeSettingsScreen(
     var showClearUserDictConfirm by showClearUserDictConfirmState
     val showResetQuickPhrasesConfirmState = remember { mutableStateOf(false) }
     var showResetQuickPhrasesConfirm by showResetQuickPhrasesConfirmState
-    val lazyListState = rememberLazyListState()
+    var scrollResetEpoch by remember { mutableIntStateOf(0) }
     val isSystemImeOpen = WindowInsets.ime.getBottom(density) > 0
 
     if (showClearExternalDictConfirm) {
@@ -830,13 +843,7 @@ internal fun NeximeSettingsScreen(
 
     val language = currentUiLang()
     val activeSection = settingsSectionForPage(allSections, activeCategory, activeSectionId)
-    val categorySections = allSections.filter { activeCategory in it.categories }
-    val visibleSections = when {
-        isSearching -> allSections.filter { matchesSettingsSearch(searchTokens, it) }
-        activeSection != null -> listOf(activeSection)
-        activeCategory == SettingsCategoryTab.ALL -> categorySections
-        else -> emptyList()
-    }
+    val page = SettingsPage(activeCategory, activeSection?.id)
 
     // Handle Intent Deep-Links (`EXTRA_TARGET_CATEGORY` & `EXTRA_TARGET_SECTION`) on startup & `onNewIntent`
     LaunchedEffect(deepLinkEpoch) {
@@ -847,7 +854,7 @@ internal fun NeximeSettingsScreen(
                 allSections.firstOrNull { it.id == targetSecId }?.categories?.firstOrNull() ?: targetTab
             } else targetTab
             activeSectionId = targetSecId
-            lazyListState.requestScrollToItem(0)
+            scrollResetEpoch++
         }
     }
 
@@ -886,7 +893,7 @@ internal fun NeximeSettingsScreen(
         searchQuery = ""
         activeCategory = page
         activeSectionId = sectionId
-        lazyListState.requestScrollToItem(0)
+        scrollResetEpoch++
     }
 
     fun goBack() {
@@ -899,15 +906,28 @@ internal fun NeximeSettingsScreen(
     }
 
     @Composable
-    fun SettingsCardsLazyList(modifier: Modifier = Modifier) {
+    fun SettingsCardsLazyList(destination: SettingsPage) {
+        val lazyListState = rememberLazyListState()
+        LaunchedEffect(scrollResetEpoch) {
+            if (scrollResetEpoch > 0 && destination == page) lazyListState.requestScrollToItem(0)
+        }
+        val category = destination.category
+        val section = settingsSectionForPage(allSections, category, destination.sectionId)
+        val categorySections = allSections.filter { category in it.categories }
+        val visibleSections = when {
+            isSearching -> allSections.filter { matchesSettingsSearch(searchTokens, it) }
+            section != null -> listOf(section)
+            category == SettingsCategoryTab.ALL -> categorySections
+            else -> emptyList()
+        }
         LazyColumn(
             state = lazyListState,
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (!isSearching && activeSection == null) {
-                if (activeCategory == SettingsCategoryTab.ALL) {
+            if (!isSearching && section == null) {
+                if (category == SettingsCategoryTab.ALL) {
                     item(key = "keyboard_navigation") {
                         SettingsNavigationGroup(tr("键盘", "Keyboard", "キーボード")) {
                             listOf(
@@ -931,7 +951,7 @@ internal fun NeximeSettingsScreen(
                         SettingsNavigationGroup {
                             categorySections.forEach { entry ->
                                 SettingsNavigationRow(entry.icon, entry.localizedTitle(language)) {
-                                    openPage(activeCategory, entry.id)
+                                    openPage(category, entry.id)
                                 }
                             }
                         }
@@ -991,6 +1011,22 @@ internal fun NeximeSettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
             }
+        }
+    }
+
+    @Composable
+    fun SettingsPageContent(modifier: Modifier = Modifier) {
+        AnimatedContent(
+            targetState = page,
+            modifier = modifier,
+            transitionSpec = {
+                val direction = if (targetState.depth < initialState.depth) -1 else 1
+                (fadeIn(tween(220)) + slideInHorizontally(tween(220)) { direction * it / 10 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -direction * it / 10 })
+            },
+            label = "settingsPage"
+        ) { destination ->
+            SettingsCardsLazyList(destination)
         }
     }
 
@@ -1153,10 +1189,10 @@ internal fun NeximeSettingsScreen(
                             .fillMaxHeight()
                             .background(cs.outlineVariant.copy(alpha = 0.35f))
                     )
-                    SettingsCardsLazyList(modifier = Modifier.weight(0.58f).fillMaxHeight())
+                    SettingsPageContent(modifier = Modifier.weight(0.58f).fillMaxHeight())
                 }
             } else {
-                SettingsCardsLazyList(
+                SettingsPageContent(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
