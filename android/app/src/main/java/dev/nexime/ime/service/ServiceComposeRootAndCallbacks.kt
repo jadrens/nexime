@@ -986,7 +986,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             selectedClipIds = emptySet()
         }
         if (next != NeximeOverlayPanel.NONE && next != NeximeOverlayPanel.LANGUAGES &&
-            next != NeximeOverlayPanel.KEYBOARD_LAYOUT
+            next != NeximeOverlayPanel.KEYBOARD_LAYOUT && next != NeximeOverlayPanel.TOOLBOX
         ) {
             if (rawInput.isNotEmpty() && next != NeximeOverlayPanel.RESIZE) {
                 clearComposeState(finishComposingInEditor = true, preserveEnglishComposingText = true)

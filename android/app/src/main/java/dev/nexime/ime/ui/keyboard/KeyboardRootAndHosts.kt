@@ -849,6 +849,9 @@ private fun NeximeDockedKeyboardColumn(
                         callbacks = callbacks
                     )
                 }
+                token.panel == NeximeOverlayPanel.TOOLBOX -> {
+                    NeximeToolbarToolsPanel(state = state, bodyHeight = bodyHeight, callbacks = callbacks)
+                }
                 token.panel == NeximeOverlayPanel.TEXT_EDIT -> {
                     NeximeTextEditPanel(
                         state = state,
