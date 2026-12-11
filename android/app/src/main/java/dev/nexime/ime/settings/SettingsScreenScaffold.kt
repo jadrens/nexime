@@ -1221,7 +1221,19 @@ private fun SettingsNavigationRow(icon: ImageVector, title: String, onClick: () 
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SettingsLeadingIcon(icon)
+        Box(
+            modifier = Modifier.size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(19.dp)
+            )
+        }
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Icon(
             NeximeIcons.ChevronRight,
