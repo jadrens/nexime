@@ -509,8 +509,6 @@ internal fun NeximeSettingsScreen(
 
     var activeCategory by rememberSaveable { mutableStateOf(SettingsCategoryTab.ALL) }
     var activeSectionId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Purely user-controlled: NEVER overridden by category switches!
-    var livePreviewExpanded by rememberSaveable { mutableStateOf(true) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val forceIdleHeaderEpochState = remember { mutableIntStateOf(0) }
     var forceIdleHeaderEpoch by forceIdleHeaderEpochState
@@ -1004,7 +1002,7 @@ internal fun NeximeSettingsScreen(
         val isCompactLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             maxHeight < 480.dp
         val canShowPreview = activeCategory.hasKeyboardPreview && !isSearching
-        val showPreview = canShowPreview && livePreviewExpanded && !isSystemImeOpen
+        val showPreview = canShowPreview && !isSystemImeOpen
         val useSideBySideSplit = isCompactLandscape && showPreview
         var searchExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -1055,49 +1053,27 @@ internal fun NeximeSettingsScreen(
                         )
                     }
 
-                    val previewChipBg = when {
-                        isSystemImeOpen -> cs.secondaryContainer
-                        livePreviewExpanded -> cs.primaryContainer
-                        else -> cs.surfaceVariant.copy(alpha = 0.75f)
-                    }
-                    val previewChipTextColor = when {
-                        isSystemImeOpen -> cs.onSecondaryContainer
-                        livePreviewExpanded -> cs.onPrimaryContainer
-                        else -> cs.onSurfaceVariant
-                    }
-                    val previewChipLabel = when {
-                        isSystemImeOpen -> tr("真键盘预览中", "Live IME", "IMEプレビュー中")
-                        livePreviewExpanded -> tr("预览 · 开", "Preview · On", "プレビュー・オン")
-                        else -> tr("预览", "Preview", "プレビュー")
-                    }
-
-                    if (canShowPreview) Row(
+                    if (canShowPreview && isSystemImeOpen) Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(previewChipBg)
+                            .background(cs.secondaryContainer)
                             .clickable {
-                                if (isSystemImeOpen) {
-                                    focusManager.clearFocus(force = true)
-                                    keyboardController?.hide()
-                                } else {
-                                    livePreviewExpanded = !livePreviewExpanded
-                                }
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
                             }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (isSystemImeOpen) {
-                            Icon(
-                                imageVector = NeximeIcons.KeyboardHide,
-                                contentDescription = null,
-                                tint = previewChipTextColor,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = NeximeIcons.KeyboardHide,
+                            contentDescription = null,
+                            tint = cs.onSecondaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Text(
-                            text = previewChipLabel,
-                            color = previewChipTextColor,
+                            text = tr("真键盘预览中", "Live IME", "IMEプレビュー中"),
+                            color = cs.onSecondaryContainer,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
