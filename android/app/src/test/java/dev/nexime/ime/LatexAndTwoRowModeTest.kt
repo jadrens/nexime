@@ -62,6 +62,8 @@ class LatexAndTwoRowModeTest {
         var twoRowToggles = 0
         var chineseScriptToggles = 0
         var voiceToggles = 0
+        var offerInputMethodSwitch by mutableStateOf(false)
+        var inputMethodPickers = 0
         val asyncCandidateClicks = mutableListOf<Int>()
         val candidateTaps = mutableListOf<Pair<Int, RichCandidate>>()
         val latexCommits = mutableListOf<Triple<String, String, String>>()
@@ -110,7 +112,8 @@ class LatexAndTwoRowModeTest {
         override fun onSelectInputLanguage(language: NeximeInputLanguage) {
             selectedInputLanguages.add(language)
         }
-        override fun onLongPressLanguagePicker() {}
+        override fun canSwitchInputMethod() = offerInputMethodSwitch
+        override fun onShowInputMethodPicker() { inputMethodPickers++ }
         override fun onSwitchLayer(layer: NeximeLayer) {}
         override fun onCandidateTap(index: Int, candidate: RichCandidate) {
             candidateTaps.add(index to candidate)
@@ -722,6 +725,26 @@ class LatexAndTwoRowModeTest {
             callbacks.selectedInputLanguages
         )
         assertEquals(listOf(NeximeOverlayPanel.NONE, NeximeOverlayPanel.NONE), callbacks.overlayChanges)
+    }
+
+    @Test
+    fun globeLongPressOnlyOffersSystemPickerWhenAvailable() {
+        val callbacks = FeatureCallbacks()
+        composeRule.setContent { NeximeGlobeKey(callbacks = callbacks) }
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_key_globe)).onFirst()
+            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+        composeRule.onNodeWithText("中文").assertIsDisplayed()
+        composeRule.onNodeWithText("切换输入法").assertDoesNotExist()
+        composeRule.runOnIdle { callbacks.offerInputMethodSwitch = true }
+        composeRule.onNodeWithText("切换输入法").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(0, callbacks.inputMethodPickers) }
+        composeRule.onNodeWithText("切换输入法").performClick()
+        composeRule.onNodeWithText("中文").assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(1, callbacks.inputMethodPickers)
+            assertTrue(callbacks.selectedInputLanguages.isEmpty())
+        }
     }
 
     @Test

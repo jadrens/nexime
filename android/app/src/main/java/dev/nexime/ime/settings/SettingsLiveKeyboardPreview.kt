@@ -97,7 +97,7 @@ private object PreviewKeyboardCallbacks : NeximeKeyboardCallbacks {
     override fun onEnterTap() = Unit
     override fun onShiftTap() = Unit
     override fun onToggleLanguage() = Unit
-    override fun onLongPressLanguagePicker() = Unit
+    override fun onShowInputMethodPicker() = Unit
     override fun onSwitchLayer(layer: NeximeLayer) = Unit
     override fun onCandidateTap(index: Int, candidate: RichCandidate) = Unit
     override fun onCandidateLongPress(index: Int, candidate: RichCandidate) = Unit

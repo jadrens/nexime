@@ -690,7 +690,7 @@ internal fun NeximeLanguagesPanel(
                     .clickable {
                         callbacks.onKeyPressHaptic()
                         callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
-                        callbacks.onLongPressLanguagePicker()
+                        callbacks.onShowInputMethodPicker()
                     }
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,

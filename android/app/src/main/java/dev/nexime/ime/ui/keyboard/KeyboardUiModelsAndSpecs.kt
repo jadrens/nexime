@@ -402,7 +402,8 @@ interface NeximeKeyboardCallbacks {
     fun onToggleLanguage()
     fun onSelectInputLanguage(language: NeximeInputLanguage) {}
     fun onSetHideJapaneseInput(hide: Boolean) {}
-    fun onLongPressLanguagePicker()
+    fun canSwitchInputMethod(): Boolean = false
+    fun onShowInputMethodPicker()
     fun onSwitchLayer(layer: NeximeLayer)
     fun onCandidateTap(index: Int, candidate: RichCandidate)
     fun onCandidateLongPress(index: Int, candidate: RichCandidate)
