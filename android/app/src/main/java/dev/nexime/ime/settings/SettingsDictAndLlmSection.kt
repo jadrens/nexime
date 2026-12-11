@@ -613,7 +613,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         categories = setOf(SettingsCategoryTab.AI_DICTIONARY),
         titleRes = R.string.settings_dictionary_management,
         icon = NeximeIcons.DictBook,
-        keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 迁移 备份 dictionary blocked backup migration gboard"
+        keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 迁移 dictionary blocked migration gboard"
     ) {
         Gm3SectionCard(title = stringResource(R.string.settings_dictionary_management), icon = NeximeIcons.DictBook) {
             if (!sqlitePresent) {
@@ -800,6 +800,17 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
         }
     },
 
+    SettingsSectionEntry(
+        id = "dictionary_backup",
+        categories = setOf(SettingsCategoryTab.CLIPBOARD_SYNC),
+        titleRes = R.string.settings_dictionary_backup,
+        icon = NeximeIcons.DictBook,
+        keywords = "词库 备份 恢复 詞庫 備份 還原 辞書 バックアップ 復元 dictionary backup restore nexime-dict"
+    ) {
+        Gm3SectionCard(title = stringResource(R.string.settings_dictionary_backup), icon = NeximeIcons.DictBook) {
+            personalDictionaryBackup()
+        }
+    },
     SettingsSectionEntry(
         id = "neural_engine",
         categories = setOf(SettingsCategoryTab.AI_DICTIONARY),

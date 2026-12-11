@@ -155,7 +155,8 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
     micPermLauncher: ManagedActivityResultLauncher<String, Boolean>,
     screenshotPermLauncher: ManagedActivityResultLauncher<String, Boolean>
 ) = with(hostState) {
-    val personalDictionaryMigration = rememberPersonalDictionaryMigration(hostState)
+    val personalDictionaryMigration = rememberPersonalDictionaryMigration(hostState, PersonalDictionaryMigration.ImportMode.WORDS)
+    val personalDictionaryBackup = rememberPersonalDictionaryMigration(hostState, PersonalDictionaryMigration.ImportMode.BACKUP)
     NeximeSettingsScreen(
         useDarkTheme = useDarkTheme,
         deepLinkCategory = deepLinkCategory,
@@ -1032,6 +1033,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
             }
         },
         personalDictionaryMigration = personalDictionaryMigration,
+        personalDictionaryBackup = personalDictionaryBackup,
         onClearExternalDict = {
             if (!isDictBusy) {
                 isDictBusy = true

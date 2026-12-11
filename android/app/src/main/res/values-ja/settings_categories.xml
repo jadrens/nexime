@@ -20,4 +20,9 @@
     <string name="settings_about_sources">辞書と手書きデータの出典</string>
     <string name="settings_123_number_pad">123 キーでテンキーを開く</string>
     <string name="settings_123_number_pad_detail">26 キー配列で 123 キーを押すと、記号の代わりにテンキーが開きます。</string>
+    <string name="settings_category_clipboard_sync">クリップボードと同期</string>
+    <string name="settings_dictionary_backup">個人辞書のバックアップ</string>
+    <string name="settings_restore_dictionary_backup">バックアップを復元</string>
+    <string name="settings_dictionary_backup_detail">バックアップには学習データ、ショートカット、非表示の単語が含まれます。</string>
+    <string name="settings_restore_backup_in_clipboard_sync">NexIME のバックアップは「クリップボードと同期」で復元してください。</string>
 </resources>

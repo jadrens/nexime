@@ -25,7 +25,11 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 @Composable
-internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: SettingsHostState): @Composable () -> Unit {
+internal fun SettingsActivity.rememberPersonalDictionaryMigration(
+    host: SettingsHostState,
+    mode: PersonalDictionaryMigration.ImportMode
+): @Composable () -> Unit {
+    val backup = mode == PersonalDictionaryMigration.ImportMode.BACKUP
     var importResult by remember { mutableStateOf<PersonalDictionaryMigration.Result?>(null) }
     var exportCount by remember { mutableStateOf<Int?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
@@ -56,9 +60,11 @@ internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: Settings
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) runMigration {
             importResult = withContext(Dispatchers.IO) {
-                NeximeAssetInstaller.ensureBundledAssetsExtracted(applicationContext)
+                if (!backup) NeximeAssetInstaller.ensureBundledAssetsExtracted(applicationContext)
                 val input = checkNotNull(resolver.openInputStream(uri)) { host.activity.getString(R.string.settings_couldn_t_read_the_selected_file) }
-                val result = PersonalDictionaryMigration.import(input, resolveDisplayFileName(uri), host.sqliteTarget, host.userDictTarget, host.activity)
+                val result = PersonalDictionaryMigration.import(
+                    input, resolveDisplayFileName(uri), host.sqliteTarget, host.userDictTarget, host.activity, mode
+                )
                 if (result.imported > 0 && result.error == null) {
                     val epoch = PREF_SHORTCUTS_EPOCH
                     host.prefs.edit().putLong(epoch, host.prefs.getLongCompat(epoch, 0L) + 1L).apply()
@@ -89,19 +95,23 @@ internal fun SettingsActivity.rememberPersonalDictionaryMigration(host: Settings
         val count = exportCount
         val error = failure ?: result?.error
         val colors = MaterialTheme.colorScheme
-        Text(stringResource(R.string.settings_personal_dictionary_migration),
-            fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        if (!backup) {
+            Text(stringResource(R.string.settings_personal_dictionary_migration),
+                fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
         Text(
-            stringResource(R.string.settings_import_personal_words_txt_rime_scel),
+            stringResource(if (backup) R.string.settings_dictionary_backup_detail else R.string.settings_import_personal_words_txt_rime_scel),
             color = colors.onSurfaceVariant,
             fontSize = 12.sp
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = { importer.launch(arrayOf("*/*")) }, enabled = !host.isDictBusy) {
-                Text(stringResource(R.string.settings_import_words))
+                Text(stringResource(if (backup) R.string.settings_restore_dictionary_backup else R.string.settings_import_words))
             }
-            OutlinedButton(onClick = { exporter.launch(PersonalDictionaryMigration.BACKUP_FILE_NAME) }, enabled = !host.isDictBusy) {
-                Text(stringResource(R.string.settings_export_backup))
+            if (backup) {
+                OutlinedButton(onClick = { exporter.launch(PersonalDictionaryMigration.BACKUP_FILE_NAME) }, enabled = !host.isDictBusy) {
+                    Text(stringResource(R.string.settings_export_backup))
+                }
             }
         }
         val status = when {

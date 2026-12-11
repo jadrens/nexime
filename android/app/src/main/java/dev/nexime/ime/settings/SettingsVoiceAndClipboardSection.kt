@@ -272,7 +272,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
     SettingsSectionEntry(
         id = "clipboard_screenshot",
-        categories = setOf(SettingsCategoryTab.INPUT),
+        categories = setOf(SettingsCategoryTab.CLIPBOARD_SYNC),
         titleRes = R.string.settings_clipboard_screenshot,
         icon = NeximeIcons.Clipboard,
         keywords = "剪贴板 clipboard 截屏 screenshot 相册 权限 图片 粘贴 验证码"
