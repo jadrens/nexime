@@ -534,7 +534,7 @@ internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(
                     showsHandwritingCanvas(inputMode, overlayPanel, inputLanguage) &&
                     candidates.firstOrNull() === top && currentInputConnection != null
                 ) {
-                    handleCallbackOnCommitHandwritingCandidate(top)
+                    commitHandwritingCandidate(top)
                 }
             }
         }
