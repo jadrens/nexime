@@ -20,4 +20,9 @@
     <string name="settings_about_sources">詞典與手寫資料來源</string>
     <string name="settings_123_number_pad">123 開啟數字鍵盤</string>
     <string name="settings_123_number_pad_detail">在 26 鍵鍵盤上點按 123 時，開啟數字鍵盤而不是符號面板。</string>
+    <string name="settings_category_clipboard_sync">剪貼簿與同步</string>
+    <string name="settings_dictionary_backup">個人詞庫備份</string>
+    <string name="settings_restore_dictionary_backup">還原備份</string>
+    <string name="settings_dictionary_backup_detail">備份含學習詞頻、詞語聯想、快速短語和遮蔽詞，請妥善保管。</string>
+    <string name="settings_restore_backup_in_clipboard_sync">請在「剪貼簿與同步」中還原 NexIME 備份。</string>
 </resources>

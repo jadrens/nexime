@@ -240,7 +240,7 @@
     <string name="settings_import_failed_please_select_a_valid">导入失败，请选择有效的 .gguf 模型文件（需包含 GGUF 文件头且 &gt;= 10 MB）</string>
     <string name="settings_import_local_gguf_model_file">导入本地 GGUF 模型文件</string>
     <string name="settings_import_local_gguf_weight">导入本地 GGUF 权重</string>
-    <string name="settings_import_personal_words_txt_rime_scel">导入其他输入法的个人词条（TXT、Rime、SCEL、Gboard），或恢复 NexIME 备份。备份含学习词频、词语联想、快捷短语和屏蔽词，请妥善保管。</string>
+    <string name="settings_import_personal_words_txt_rime_scel">导入其他输入法的个人词条（TXT、Rime、SCEL、Gboard）。</string>
     <string name="settings_import_words">导入个人词库</string>
     <string name="settings_imported_dictionary">外部词库</string>
     <string name="settings_imported_plugin_1_s_2_s">已导入跨端插件：%1$s (%2$s)</string>

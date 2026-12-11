@@ -14,6 +14,8 @@ internal object PersonalDictionaryMigration {
     private const val HEADER = "${MAGIC}1"
     private const val MAX_BYTES = 64 * 1024 * 1024
 
+    enum class ImportMode { AUTO, WORDS, BACKUP }
+
     data class Result(
         val format: String,
         val imported: Int = 0,
@@ -45,19 +47,28 @@ internal object PersonalDictionaryMigration {
         val keys = fields.take(keyCount).joinToString()
     }
 
-    fun import(input: InputStream, fileName: String, baseFile: File, userFile: File, context: android.content.Context): Result {
+    fun import(
+        input: InputStream,
+        fileName: String,
+        baseFile: File,
+        userFile: File,
+        context: android.content.Context,
+        mode: ImportMode = ImportMode.AUTO
+    ): Result {
         val read = input.use { ExternalDictImporter.readStreamWithCap(it, MAX_BYTES) }
         if (read.exceededLimit) return Result("—", error = context.getString(R.string.service_backup_file_too_large))
         if (read.bytes.isEmpty()) return Result("—", error = context.getString(R.string.service_file_empty))
         val bytes = read.bytes
         if (bytes.size >= MAGIC.length && String(bytes, 0, MAGIC.length, Charsets.US_ASCII) == MAGIC) {
             val format = context.getString(R.string.service_dict_backup_format)
+            if (mode == ImportMode.WORDS) return Result(format, error = context.getString(R.string.settings_restore_backup_in_clipboard_sync))
             return try {
                 Result(format, imported = restoreBackup(bytes, userFile, context))
             } catch (e: Exception) {
                 Result(format, error = e.localizedMessage ?: e.javaClass.simpleName)
             }
         }
+        if (mode == ImportMode.BACKUP) return Result("—", error = context.getString(R.string.service_backup_invalid))
 
         val romanizer = ExternalDictImporter.CharPinyinRomanizer(baseFile, completeOnly = true)
         var records = 0

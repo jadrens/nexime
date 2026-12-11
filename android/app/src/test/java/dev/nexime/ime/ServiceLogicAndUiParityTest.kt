@@ -407,14 +407,15 @@ class ServiceLogicAndUiParityTest {
     fun `settings categories and legacy entry links follow the reorganized home`() {
         assertEquals(
             listOf(SettingsCategoryTab.INPUT, SettingsCategoryTab.UI, SettingsCategoryTab.AI_DICTIONARY,
-                SettingsCategoryTab.MISC, SettingsCategoryTab.SOUND_VIBRATION, SettingsCategoryTab.ADDONS,
-                SettingsCategoryTab.ABOUT),
+                SettingsCategoryTab.SOUND_VIBRATION, SettingsCategoryTab.CLIPBOARD_SYNC, SettingsCategoryTab.ADDONS,
+                SettingsCategoryTab.MISC, SettingsCategoryTab.ABOUT),
             SettingsCategoryTab.entries.filter { it != SettingsCategoryTab.ALL }
         )
         assertEquals(SettingsCategoryTab.SOUND_VIBRATION to "key_feedback", resolveDeepLinkTarget("appearance", "haptics"))
         assertEquals(SettingsCategoryTab.ADDONS to "plugins_center", resolveDeepLinkTarget("dict", "shared_settings"))
         assertEquals(SettingsCategoryTab.AI_DICTIONARY to "quick_phrases", resolveDeepLinkTarget("voice", "phrases"))
         assertEquals(SettingsCategoryTab.INPUT to "layout_handwriting", resolveDeepLinkTarget(null, "handwriting"))
+        assertEquals(SettingsCategoryTab.CLIPBOARD_SYNC to "clipboard_screenshot", resolveDeepLinkTarget("input", "clipboard"))
         for (category in SettingsCategoryTab.entries) {
             for (id in category.subgroups().flatMap { it.sectionIds }) {
                 assertEquals(category to id, resolveDeepLinkTarget(null, id))

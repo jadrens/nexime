@@ -298,9 +298,10 @@ internal enum class SettingsCategoryTab(@StringRes val labelRes: Int) {
     INPUT(R.string.settings_category_input),
     UI(R.string.settings_appearance_themes),
     AI_DICTIONARY(R.string.settings_category_ai_dictionary),
-    MISC(R.string.settings_category_misc),
     SOUND_VIBRATION(R.string.settings_category_sound_vibration),
+    CLIPBOARD_SYNC(R.string.settings_category_clipboard_sync),
     ADDONS(R.string.settings_category_addons),
+    MISC(R.string.settings_category_misc),
     ABOUT(R.string.settings_category_about);
 
     val navigationIcon: ImageVector
@@ -310,6 +311,7 @@ internal enum class SettingsCategoryTab(@StringRes val labelRes: Int) {
             UI -> NeximeIcons.ThemePalette
             AI_DICTIONARY -> NeximeIcons.SparkleAi
             SOUND_VIBRATION -> NeximeIcons.VibrateHaptic
+            CLIPBOARD_SYNC -> NeximeIcons.Clipboard
             ADDONS -> NeximeIcons.AppsGrid
             MISC -> NeximeIcons.TuneSliders
             ABOUT -> NeximeIcons.TextSelectHandle
@@ -428,8 +430,7 @@ internal data class SettingsSubgroup(@StringRes val labelRes: Int, val sectionId
 
 internal fun SettingsCategoryTab.subgroups(): List<SettingsSubgroup> = when (this) {
     SettingsCategoryTab.INPUT -> listOf(
-        SettingsSubgroup(R.string.settings_group_typing, listOf("schema_select", "chinese_output", "typo_fuzzy", "t9_punct", "feel_smart_typing")),
-        SettingsSubgroup(R.string.settings_group_clipboard, listOf("clipboard_screenshot"))
+        SettingsSubgroup(R.string.settings_group_typing, listOf("schema_select", "chinese_output", "typo_fuzzy", "t9_punct", "feel_smart_typing"))
     )
     SettingsCategoryTab.UI -> listOf(
         SettingsSubgroup(R.string.settings_group_appearance, listOf("ui_language", "appearance_theme", "fancy_text", "number_pad_for_123")),
@@ -442,6 +443,10 @@ internal fun SettingsCategoryTab.subgroups(): List<SettingsSubgroup> = when (thi
     SettingsCategoryTab.MISC -> listOf(
         SettingsSubgroup(R.string.settings_group_tools, listOf("voice_api", "inline_translate")),
         SettingsSubgroup(R.string.settings_group_setup, listOf("onboarding_sandbox", "featured_guide"))
+    )
+    SettingsCategoryTab.CLIPBOARD_SYNC -> listOf(
+        SettingsSubgroup(R.string.settings_group_clipboard, listOf("clipboard_screenshot")),
+        SettingsSubgroup(R.string.settings_group_dictionary, listOf("dictionary_backup"))
     )
     else -> emptyList()
 }
@@ -456,7 +461,7 @@ internal fun parseSettingsCategoryKey(raw: String?): SettingsCategoryTab? {
         "sound_vibration", "sound", "vibration" -> SettingsCategoryTab.SOUND_VIBRATION
         "addons", "add_ons", "plugins" -> SettingsCategoryTab.ADDONS
         "misc", "clipboard_voice", "voice", "剪贴板与语音" -> SettingsCategoryTab.MISC
-        "clipboard" -> SettingsCategoryTab.INPUT
+        "clipboard_sync", "clipboard" -> SettingsCategoryTab.CLIPBOARD_SYNC
         "about" -> SettingsCategoryTab.ABOUT
         else -> null
     }
@@ -478,7 +483,8 @@ internal fun resolveDeepLinkTarget(
         "t9_punct", "t9" -> SettingsCategoryTab.INPUT to "t9_punct"
         "toolbar_order", "toolbar" -> SettingsCategoryTab.UI to "toolbar_order"
         "inline_translate", "translate" -> SettingsCategoryTab.MISC to "inline_translate"
-        "clipboard_screenshot", "clipboard", "screenshot" -> SettingsCategoryTab.INPUT to "clipboard_screenshot"
+        "clipboard_screenshot", "clipboard", "screenshot" -> SettingsCategoryTab.CLIPBOARD_SYNC to "clipboard_screenshot"
+        "dictionary_backup" -> SettingsCategoryTab.CLIPBOARD_SYNC to "dictionary_backup"
         "ui_language" -> SettingsCategoryTab.UI to "ui_language"
         "number_pad_for_123" -> SettingsCategoryTab.UI to "number_pad_for_123"
         "fancy_text", "fancy" -> SettingsCategoryTab.UI to "fancy_text"

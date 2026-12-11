@@ -240,7 +240,7 @@
     <string name="settings_import_failed_please_select_a_valid">インポート失敗：有効な .gguf ファイルを選択してください（GGUF ヘッダー必須・10 MB 以上）</string>
     <string name="settings_import_local_gguf_model_file">ローカル GGUF モデルをインポート</string>
     <string name="settings_import_local_gguf_weight">ローカル GGUF 重みをインポート</string>
-    <string name="settings_import_personal_words_txt_rime_scel">個人辞書（TXT、Rime、SCEL、Gboard）の読み込みや NexIME バックアップの復元ができます。バックアップには学習データ、ショートカット、非表示の単語が含まれます。</string>
+    <string name="settings_import_personal_words_txt_rime_scel">他のキーボードの個人辞書（TXT、Rime、SCEL、Gboard）を読み込みます。</string>
     <string name="settings_import_words">読み込む</string>
     <string name="settings_imported_dictionary">外部辞書</string>
     <string name="settings_imported_plugin_1_s_2_s">プラグインを読み込みました：%1$s（%2$s）</string>

@@ -20,4 +20,9 @@
     <string name="settings_about_sources">Dictionary and handwriting sources</string>
     <string name="settings_123_number_pad">Number pad for 123</string>
     <string name="settings_123_number_pad_detail">Open the number pad instead of symbols on the 26-key keyboard.</string>
+    <string name="settings_category_clipboard_sync">Clipboard &amp; Sync</string>
+    <string name="settings_dictionary_backup">Personal dictionary backup</string>
+    <string name="settings_restore_dictionary_backup">Restore backup</string>
+    <string name="settings_dictionary_backup_detail">Backups contain learned words and predictions, shortcuts, and blocked words. Keep them private.</string>
+    <string name="settings_restore_backup_in_clipboard_sync">Restore NexIME backups in Clipboard &amp; Sync.</string>
 </resources>

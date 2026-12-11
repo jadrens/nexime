@@ -154,8 +154,26 @@ class PersonalDictionaryMigrationTest {
         assertNotNull(import(unknownVersion, "unknown.nexime-dict", emptyFile).error)
     }
 
-    private fun import(bytes: ByteArray, fileName: String, target: File = userFile) =
-        PersonalDictionaryMigration.import(bytes.inputStream(), fileName, baseFile, target, org.robolectric.RuntimeEnvironment.getApplication())
+    @Test
+    fun backupAndWordImportAreSeparateActions() = runBlocking(Dispatchers.IO) {
+        val text = "你好\tni hao\t3\n".toByteArray()
+        assertNotNull(import(text, "words.txt", mode = PersonalDictionaryMigration.ImportMode.BACKUP).error)
+        assertEquals(1, import(text, "words.txt", mode = PersonalDictionaryMigration.ImportMode.WORDS).imported)
+        val backup = backup(userFile)
+        assertNotNull(import(backup, "renamed.txt", mode = PersonalDictionaryMigration.ImportMode.WORDS).error)
+        val restoredFile = File(folder.root, "separate-restore.sqlite")
+        assertNull(import(backup, "renamed.txt", target = restoredFile, mode = PersonalDictionaryMigration.ImportMode.BACKUP).error)
+        assertArrayEquals(backup, backup(restoredFile))
+    }
+
+    private fun import(
+        bytes: ByteArray,
+        fileName: String,
+        target: File = userFile,
+        mode: PersonalDictionaryMigration.ImportMode = PersonalDictionaryMigration.ImportMode.AUTO
+    ) = PersonalDictionaryMigration.import(
+        bytes.inputStream(), fileName, baseFile, target, org.robolectric.RuntimeEnvironment.getApplication(), mode
+    )
 
     private fun backup(file: File): ByteArray =
         ByteArrayOutputStream().also { PersonalDictionaryMigration.export(file, it, org.robolectric.RuntimeEnvironment.getApplication()) }.toByteArray()

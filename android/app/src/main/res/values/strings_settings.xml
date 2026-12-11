@@ -243,7 +243,7 @@
     <string name="settings_import_failed_please_select_a_valid">Import failed: please select a valid .gguf file (valid GGUF header and &gt;= 10 MB)</string>
     <string name="settings_import_local_gguf_model_file">Import Local GGUF Model File</string>
     <string name="settings_import_local_gguf_weight">Import Local GGUF Weight</string>
-    <string name="settings_import_personal_words_txt_rime_scel">Import personal words (TXT, Rime, SCEL, Gboard) or restore a NexIME backup. Backups contain learned words and predictions, shortcuts, and blocked words. Keep them private.</string>
+    <string name="settings_import_personal_words_txt_rime_scel">Import personal words from another keyboard (TXT, Rime, SCEL, Gboard).</string>
     <string name="settings_import_words">Import words</string>
     <string name="settings_imported_dictionary">Imported dictionary</string>
     <string name="settings_imported_plugin_1_s_2_s">Imported plugin: %1$s (%2$s)</string>
