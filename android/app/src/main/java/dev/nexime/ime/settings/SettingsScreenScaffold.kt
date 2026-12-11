@@ -921,10 +921,29 @@ internal fun NeximeSettingsScreen(
                                             openPage(page)
                                         }
                                         .padding(horizontal = 12.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier.size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(cs.secondaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            page.navigationIcon,
+                                            contentDescription = null,
+                                            tint = cs.onSecondaryContainer,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                     Text(page.localizedLabel(currentUiLang()), modifier = Modifier.weight(1f))
-                                    Icon(NeximeIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        NeximeIcons.ChevronRight,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }

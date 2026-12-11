@@ -300,6 +300,16 @@ internal enum class SettingsCategoryTab(val labelZh: String, val labelEn: String
     CORRECTION_DICT("词库与 AI", "Dictionaries & AI", "辞書と AI"),
     CLIPBOARD_VOICE("语音与剪贴板", "Voice & Clipboard", "音声とクリップボード");
 
+    val navigationIcon: ImageVector
+        get() = when (this) {
+            ALL -> NeximeIcons.SettingsGear
+            SCHEMA_LAYOUT -> NeximeIcons.Globe
+            APPEARANCE_FEEL -> NeximeIcons.ThemePalette
+            SIZE_LAYOUT -> NeximeIcons.Grid9
+            CORRECTION_DICT -> NeximeIcons.SparkleAi
+            CLIPBOARD_VOICE -> NeximeIcons.Mic
+        }
+
     val hasKeyboardPreview: Boolean
         get() = this == APPEARANCE_FEEL || this == SIZE_LAYOUT
 
