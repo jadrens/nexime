@@ -312,7 +312,7 @@ internal fun PrimeBottomActionRow(
             fontSizeSp = 13.5f,
             onDownFlushOthers = onFlushPendingLetters,
             callbacks = callbacks,
-            onTap = { callbacks.onSwitchLayer(NeximeLayer.SYMBOL_1) },
+            onTap = callbacks::onNumberModeTap,
             modifier = Modifier.weight(1.5f)
         )
 

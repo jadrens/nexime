@@ -1050,6 +1050,36 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
+    fun numberModeKeyUsesPreferenceAfterImeRestart() {
+        val key = NeximeInputMethodService.PREF_NUMBER_PAD_FOR_123
+        val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        val service = controller.get()
+        val prefs = service.prefs
+        try {
+            service.assetInitJob?.cancel()
+            prefs.edit().remove(key).apply()
+            service.keyboardCallbacks.onNumberModeTap()
+            assertEquals(NeximeLayer.SYMBOL_1, service.currentLayer)
+            prefs.edit().putBoolean(key, true).apply()
+            service.keyboardCallbacks.onNumberModeTap()
+            assertEquals(NeximeLayer.DIGIT, service.currentLayer)
+        } finally {
+            controller.destroy()
+        }
+
+        val restarted = Robolectric.buildService(NeximeInputMethodService::class.java).create()
+        try {
+            val restored = restarted.get()
+            restored.assetInitJob?.cancel()
+            restored.keyboardCallbacks.onNumberModeTap()
+            assertEquals(NeximeLayer.DIGIT, restored.currentLayer)
+        } finally {
+            prefs.edit().remove(key).apply()
+            restarted.destroy()
+        }
+    }
+
+    @Test
     fun keyboardLayoutDismissAndReselectPreserveInlineShuangpinDraft() {
         val controller = Robolectric.buildService(NeximeInputMethodService::class.java).create()
         val service = controller.get()

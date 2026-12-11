@@ -18,4 +18,6 @@
     <string name="settings_about_project">Project on GitHub</string>
     <string name="settings_about_license">Open-source license</string>
     <string name="settings_about_sources">Dictionary and handwriting sources</string>
+    <string name="settings_123_number_pad">Number pad for 123</string>
+    <string name="settings_123_number_pad_detail">Open the number pad instead of symbols on the 26-key keyboard.</string>
 </resources>
