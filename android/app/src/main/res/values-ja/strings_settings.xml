@@ -455,7 +455,7 @@
     <string name="settings_swipe_up_on_letter_keys_for">文字キーを上にスワイプすると数字や記号、テンキーでは数字をすぐに入力できます</string>
     <string name="settings_switch">切替</string>
     <string name="settings_switch_ime">IME切替</string>
-    <string name="settings_switch_tools_on_to_show_them">スイッチで表示を切り替え、ドラッグで並べ替えます。収まらない項目は「その他」に表示されます。</string>
+    <string name="settings_switch_tools_on_to_show_them">スイッチで表示を切り替え、ドラッグで並べ替えます。ツールバーを左右にスワイプすると、ほかのツールを表示できます。</string>
     <string name="settings_symbols">記号</string>
     <string name="settings_system">システム</string>
     <string name="settings_system_recognition">システム認識</string>
@@ -483,7 +483,7 @@
     <string name="settings_theme_mode">テーマモード</string>
     <string name="settings_this_service_sends_audio_to_1">音声は %1$s に送信されます。再試行にも失敗した場合、録音は exapi.jadren.cn に送信されることがあります。認証情報は端末内に暗号化して保存されます。接続テストでは合成した無音のみを送信し、利用枠を消費する場合があります。</string>
     <string name="settings_title_optional">タイトル（任意）</string>
-    <string name="settings_toolbox">ツールボックス</string>
+    <string name="settings_chinese_script">中国語の字体切り替え</string>
     <string name="settings_traditional_chinese">繁体字で出力</string>
     <string name="settings_translate">翻訳</string>
     <string name="settings_turn_off_for_borderless_material_you">オフにすると枠線のない Material You キーになります</string>

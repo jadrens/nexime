@@ -1022,7 +1022,6 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
     override fun onUpdateKeyboardOffsetXDp(offsetDp: Int) = handleCallbackOnUpdateKeyboardOffsetXDp(offsetDp)
     override fun onResetKeyboardDimensions() = handleCallbackOnResetKeyboardDimensions()
     override fun onSetOneHandedMode(mode: String) = handleCallbackOnSetOneHandedMode(mode)
-    override fun onUpdateToolbarOrder(order: List<String>) = handleCallbackOnUpdateToolbarOrder(order)
     override fun onToggleSelectionLock() = handleCallbackOnToggleSelectionLock()
     override fun onCursorDpad(keyCode: Int) = handleCallbackOnCursorDpad(keyCode)
     override fun onTextEditUndo() = handleCallbackOnTextEditUndo()

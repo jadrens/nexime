@@ -551,7 +551,7 @@ internal fun NeximeInlineAutofillStrip(
     callbacks: NeximeKeyboardCallbacks
 ) {
     val colors = LocalNeximeColors.current
-    val appsCd = stringResource(R.string.cd_toolbar_apps)
+    val showToolbarCd = stringResource(R.string.cd_show_toolbar)
     val hideCd = stringResource(R.string.cd_key_hide_keyboard)
 
     Row(
@@ -569,7 +569,7 @@ internal fun NeximeInlineAutofillStrip(
                 .background(colors.modifierKeyBg.copy(alpha = 0.85f))
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
-                    contentDescription = appsCd
+                    contentDescription = showToolbarCd
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -697,51 +697,6 @@ internal fun NeximeIncognitoBadgePill() {
 }
 
 @Composable
-internal fun NeximeToolboxCircleButton(
-    active: Boolean,
-    callbacks: NeximeKeyboardCallbacks,
-    buttonSize: Dp = 36.dp
-) {
-    val colors = LocalNeximeColors.current
-    val appsCd = stringResource(R.string.cd_toolbar_apps)
-    val iconSize = if (buttonSize < 32.dp) 15.dp else 19.dp
-    Box(
-        modifier = Modifier
-            .padding(start = 5.dp, end = 2.dp)
-            .size(buttonSize)
-            .clip(CircleShape)
-            .background(
-                if (active) {
-                    colors.modifierActiveBg
-                } else {
-                    colors.modifierKeyBg.copy(alpha = 0.85f)
-                }
-            )
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = appsCd
-            }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) {
-                callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                callbacks.onSetOverlayPanel(
-                    if (active) NeximeOverlayPanel.NONE else NeximeOverlayPanel.TOOLBOX
-                )
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = NeximeIcons.AppsGrid,
-            contentDescription = null,
-            tint = if (active) colors.modifierActiveContent else colors.headerIcon,
-            modifier = Modifier.size(iconSize)
-        )
-    }
-}
-
-@Composable
 internal fun NeximeSymbolHeaderCategoryBar(
     state: NeximeUiState,
     selectedCategory: Int,
@@ -789,11 +744,6 @@ internal fun NeximeSymbolHeaderCategoryBar(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        NeximeToolboxCircleButton(
-            active = state.overlayPanel == NeximeOverlayPanel.TOOLBOX,
-            callbacks = callbacks
-        )
-
         // Iconic 10-category quick tabs
         Box(
             modifier = Modifier

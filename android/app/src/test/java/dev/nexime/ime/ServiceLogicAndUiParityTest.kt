@@ -312,17 +312,7 @@ class ServiceLogicAndUiParityTest {
         assertEquals("hi ", withEmoji.dropLast(span1))
     }
 
-    // ==================== 7. Toolbar Slots & Responsive Body Height ====================
-
-    @Test
-    fun `computeMaxVisibleToolbarSlots respects one-handed width buckets`() {
-        assertEquals(3, computeMaxVisibleToolbarSlots(240f))
-        assertEquals(3, computeMaxVisibleToolbarSlots(289.9f))
-        assertEquals(4, computeMaxVisibleToolbarSlots(290f))
-        assertEquals(4, computeMaxVisibleToolbarSlots(335.9f))
-        assertEquals(5, computeMaxVisibleToolbarSlots(336f))
-        assertEquals(5, computeMaxVisibleToolbarSlots(412f))
-    }
+    // ==================== 7. Responsive Body Height ====================
 
     @Test
     fun `computeResponsiveKeyboardBodyDp caps landscape height cleanly`() {

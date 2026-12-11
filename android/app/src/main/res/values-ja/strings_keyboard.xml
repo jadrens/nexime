@@ -55,7 +55,6 @@
     <string name="keyboard_chinese_punctuation">中国語の句読点</string>
     <string name="keyboard_clear">クリア</string>
     <string name="keyboard_clipboard">クリップボード</string>
-    <string name="keyboard_clipboard_2">クリップボード</string>
     <string name="keyboard_clipboard_clipboard">{clipboard} クリップボード</string>
     <string name="keyboard_clipboard_history_is_paused_in_private_mode_or_password_fields">プライベートモードやパスワード欄ではクリップボード履歴を一時停止します</string>
     <string name="keyboard_clipboard_is_empty">クリップボードは空です</string>
@@ -171,7 +170,6 @@
     <string name="keyboard_math_line_break">数式の改行</string>
     <string name="keyboard_microphone_permission_required">マイクの許可が必要</string>
     <string name="keyboard_model">モデル</string>
-    <string name="keyboard_more">その他</string>
     <string name="keyboard_more_symbols">その他の記号</string>
     <string name="keyboard_move_cursor_down">カーソルを下に移動</string>
     <string name="keyboard_move_cursor_left">カーソルを左に移動</string>
@@ -245,14 +243,12 @@
     <string name="keyboard_segmented_1_s">分割 · %1$s</string>
     <string name="keyboard_select_all">すべて選択</string>
     <string name="keyboard_select_text_segments_below_to_paste_together">下のテキストを選んでまとめて貼り付け</string>
-    <string name="keyboard_selected_1_d">選択中：#%1$d</string>
     <string name="keyboard_selection_mode_on">選択モード：オン</string>
     <string name="keyboard_settings">設定</string>
     <string name="keyboard_show_japanese">日本語を表示</string>
     <string name="keyboard_show_math_symbols_row">数式記号の行を表示</string>
     <string name="keyboard_show_number_row">数字の行を表示</string>
     <string name="keyboard_simplified">簡体字</string>
-    <string name="keyboard_simplified_chinese">簡体字中国語</string>
     <string name="keyboard_slash">スラッシュ</string>
     <string name="keyboard_space">スペース</string>
     <string name="keyboard_spaces_on">スペース：オン</string>
@@ -281,7 +277,6 @@
     <string name="keyboard_tap_strokes_to_find_characters">画をタップして文字を検索</string>
     <string name="keyboard_tap_the_microphone_to_start_speaking">マイクをタップして話し始める</string>
     <string name="keyboard_tap_to_retry"> · タップして再試行</string>
-    <string name="keyboard_tap_two_tools_to_swap_them_change_toolbar_visibility_in_settings">2 つのツールをタップして入れ替えます。ツールバーの表示は設定で変更できます。</string>
     <string name="keyboard_text_will_appear_when_recognition_finishes">認識が終わると文字が入力されます</string>
     <string name="keyboard_the_clipboard_is_not_read_and_typing_is_not_recorded_in_these_contexts">この場合、クリップボードの読み取りや入力の記録は行いません</string>
     <string name="keyboard_theme">テーマ</string>
@@ -290,9 +285,7 @@
     <string name="keyboard_toggle_case">大文字・小文字を切り替え</string>
     <string name="keyboard_toggle_selection_mode">選択モードを切り替え</string>
     <string name="keyboard_too_many_voice_requests_tap_to_retry">音声入力のリクエストが多すぎます · タップして再試行</string>
-    <string name="keyboard_tool_order">ツールの順序</string>
     <string name="keyboard_traditional">繁体字</string>
-    <string name="keyboard_traditional_chinese">繁体字中国語</string>
     <string name="keyboard_translate">翻訳</string>
     <string name="keyboard_translating">翻訳中…</string>
     <string name="keyboard_translation_failed_tap_to_retry">翻訳失敗 · タップして再試行</string>

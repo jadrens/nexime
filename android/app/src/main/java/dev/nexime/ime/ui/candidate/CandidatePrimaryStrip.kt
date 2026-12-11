@@ -61,7 +61,7 @@ import androidx.compose.ui.platform.LocalResources
 internal fun NeximeCandidateStrip(
     state: NeximeUiState,
     callbacks: NeximeKeyboardCallbacks,
-    showLeadingToolbox: Boolean = false,
+    showIdleActions: Boolean = false,
     onDismissPredictions: (() -> Unit)? = null,
     twoRowMode: Boolean = false,
     isCompact: Boolean = false
@@ -70,7 +70,7 @@ internal fun NeximeCandidateStrip(
         NeximeCandidatePrimaryRow(
             state = state,
             callbacks = callbacks,
-            showLeadingToolbox = showLeadingToolbox,
+            showIdleActions = showIdleActions,
             onDismissPredictions = onDismissPredictions,
             isTwoRowPrimary = false,
             isCompact = isCompact,
@@ -88,7 +88,7 @@ internal fun NeximeCandidateStrip(
         NeximeCandidatePrimaryRow(
             state = state,
             callbacks = callbacks,
-            showLeadingToolbox = showLeadingToolbox,
+            showIdleActions = showIdleActions,
             onDismissPredictions = onDismissPredictions,
             isTwoRowPrimary = true,
             isCompact = isCompact,
@@ -122,7 +122,7 @@ internal fun NeximeCandidateStrip(
 private fun NeximeCandidatePrimaryRow(
     state: NeximeUiState,
     callbacks: NeximeKeyboardCallbacks,
-    showLeadingToolbox: Boolean,
+    showIdleActions: Boolean,
     onDismissPredictions: (() -> Unit)?,
     isTwoRowPrimary: Boolean,
     isCompact: Boolean,
@@ -133,7 +133,7 @@ private fun NeximeCandidatePrimaryRow(
     val listState = rememberLazyListState()
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val suggestion = if (isPrivacyBlocked) null else state.clipboardSuggestion
-    val hasLeadingPasteChip = showLeadingToolbox && suggestion != null
+    val hasLeadingPasteChip = showIdleActions && suggestion != null
     val leadingItemsOffset = if (hasLeadingPasteChip) 1 else 0
     val hideCd = stringResource(R.string.cd_key_hide_keyboard)
     val expandCd = stringResource(R.string.cd_toolbar_expand_candidates)
@@ -195,16 +195,7 @@ private fun NeximeCandidatePrimaryRow(
                 }
             }
         }
-        if (showLeadingToolbox) {
-            NeximeToolboxCircleButton(
-                active = state.overlayPanel == NeximeOverlayPanel.TOOLBOX,
-                callbacks = callbacks,
-                buttonSize = when {
-                    isTwoRowPrimary && isCompact -> 24.dp
-                    isTwoRowPrimary -> 28.dp
-                    else -> 36.dp
-                }
-            )
+        if (showIdleActions) {
             if (state.latexReturnChipVisible && state.inputMode == NeximeInputMode.NORMAL) {
                 Box(
                     modifier = Modifier
@@ -352,7 +343,7 @@ private fun NeximeCandidatePrimaryRow(
         if (undoLabel != null) {
             Row(
                 modifier = Modifier
-                    .padding(start = if (showLeadingToolbox) 2.dp else 6.dp, end = 2.dp)
+                    .padding(start = if (showIdleActions) 2.dp else 6.dp, end = 2.dp)
                     .height(28.dp)
                     .clip(RoundedCornerShape(50))
                     .background(colors.pillKeyBg)
@@ -425,7 +416,7 @@ private fun NeximeCandidatePrimaryRow(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (showLeadingToolbox && suggestion != null) {
+            if (showIdleActions && suggestion != null) {
                 item(key = "cand_strip_clip_${suggestion.id}") {
                     val candStripThumb = if (suggestion.isImage) {
                         rememberClipboardThumbnail(suggestion.imagePath, targetPx = 112)
@@ -664,7 +655,7 @@ private fun NeximeCandidatePrimaryRow(
                                 val candFontSp = when {
                                     isTwoRowPrimary && isCompact -> if (labelCpCount == 1) 15.5.sp else 14.5.sp
                                     isTwoRowPrimary -> if (labelCpCount == 1) 17.5.sp else 16.5.sp
-                                    state.englishMode || showLeadingToolbox -> 17.sp
+                                    state.englishMode || showIdleActions -> 17.sp
                                     labelCpCount == 1 -> 21.sp
                                     else -> 19.5.sp
                                 }
@@ -793,7 +784,7 @@ private fun NeximeCandidatePrimaryRow(
         }
         Box(
             modifier = Modifier
-                .width(if (showLeadingToolbox) 38.dp else 44.dp)
+                .width(if (showIdleActions) 38.dp else 44.dp)
                 .fillMaxHeight()
                 .semantics(mergeDescendants = true) {
                     role = Role.Button

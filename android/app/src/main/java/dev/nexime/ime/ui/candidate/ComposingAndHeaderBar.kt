@@ -491,13 +491,12 @@ internal fun shouldUseTwoRowCandidateStrip(
 /**
  * Minimalist icon-first `44.dp` header bar (stays at constant `72.dp` portrait / `61.dp` compact
  * landscape with zero vertical window jump whenever [isTwoRowHeaderPersistent] is active):
- * - Far-left Toolbox circle button (`NeximeIcons.AppsGrid`) whenever `state.rawInput.isEmpty()`
  * - Forget-word + `以词定字` inline bar on long-press candidate
  * - Inline Translator bar when active (strictly blocked in Incognito/Password)
  * - Android 11+ Inline Autofill suggestion strip (`state.inlineAutofillViews`)
  * - Undo / Restore suggestion chip & Smart Clipboard entity pills
  * - Incognito mode visual badge (`NeximeIcons.Incognito`)
- * - Dynamic toolbar slot count via [computeMaxVisibleToolbarSlots]
+ * - Horizontally scrollable toolbar
  */
 @Composable
 fun NeximeHeaderBar(
@@ -605,7 +604,7 @@ fun NeximeHeaderBar(
                 NeximeCandidateStrip(
                     state = state,
                     callbacks = callbacks,
-                    showLeadingToolbox = false,
+                    showIdleActions = false,
                     onDismissPredictions = null,
                     twoRowMode = showTwoRowComposing,
                     isCompact = isCompactHeader
@@ -637,7 +636,7 @@ fun NeximeHeaderBar(
                 NeximeCandidateStrip(
                     state = state,
                     callbacks = callbacks,
-                    showLeadingToolbox = true,
+                    showIdleActions = true,
                     onDismissPredictions = {
                         predictionsDismissed = true
                         callbacks.onClearComposing()

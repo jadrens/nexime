@@ -56,7 +56,6 @@
     <string name="keyboard_chinese_punctuation">Chinese punctuation</string>
     <string name="keyboard_clear">Clear</string>
     <string name="keyboard_clipboard">Clipboard</string>
-    <string name="keyboard_clipboard_2">Clipboard</string>
     <string name="keyboard_clipboard_clipboard">{clipboard} Clipboard</string>
     <string name="keyboard_clipboard_history_is_paused_in_private_mode_or_password_fields">Clipboard history is paused in private mode or password fields</string>
     <string name="keyboard_clipboard_is_empty">Clipboard is empty</string>
@@ -173,7 +172,6 @@
     <string name="keyboard_math_line_break">Math line break</string>
     <string name="keyboard_microphone_permission_required">Microphone permission required</string>
     <string name="keyboard_model">Model</string>
-    <string name="keyboard_more">More</string>
     <string name="keyboard_more_symbols">More symbols</string>
     <string name="keyboard_move_cursor_down">Move cursor down</string>
     <string name="keyboard_move_cursor_left">Move cursor left</string>
@@ -247,14 +245,12 @@
     <string name="keyboard_segmented_1_s">Segmented · %1$s</string>
     <string name="keyboard_select_all">Select all</string>
     <string name="keyboard_select_text_segments_below_to_paste_together">Select text segments below to paste together</string>
-    <string name="keyboard_selected_1_d">Selected #%1$d</string>
     <string name="keyboard_selection_mode_on">Selection mode on</string>
     <string name="keyboard_settings">Settings</string>
     <string name="keyboard_show_japanese">Show Japanese</string>
     <string name="keyboard_show_math_symbols_row">Show math symbols row</string>
     <string name="keyboard_show_number_row">Show number row</string>
     <string name="keyboard_simplified">Simplified</string>
-    <string name="keyboard_simplified_chinese">Simplified Chinese</string>
     <string name="keyboard_slash">Slash</string>
     <string name="keyboard_space">Space</string>
     <string name="keyboard_spaces_on">Spaces: On</string>
@@ -283,7 +279,6 @@
     <string name="keyboard_tap_strokes_to_find_characters">Tap strokes to find characters</string>
     <string name="keyboard_tap_the_microphone_to_start_speaking">Tap the microphone to start speaking</string>
     <string name="keyboard_tap_to_retry"> · Tap to retry</string>
-    <string name="keyboard_tap_two_tools_to_swap_them_change_toolbar_visibility_in_settings">Tap two tools to swap them. Change toolbar visibility in Settings.</string>
     <string name="keyboard_text_will_appear_when_recognition_finishes">Text will appear when recognition finishes</string>
     <string name="keyboard_the_clipboard_is_not_read_and_typing_is_not_recorded_in_these_contexts">The clipboard is not read and typing is not recorded in these contexts</string>
     <string name="keyboard_theme">Theme</string>
@@ -292,9 +287,7 @@
     <string name="keyboard_toggle_case">Toggle case</string>
     <string name="keyboard_toggle_selection_mode">Toggle selection mode</string>
     <string name="keyboard_too_many_voice_requests_tap_to_retry">Too many voice requests · Tap to retry</string>
-    <string name="keyboard_tool_order">Tool order</string>
     <string name="keyboard_traditional">Traditional</string>
-    <string name="keyboard_traditional_chinese">Traditional Chinese</string>
     <string name="keyboard_translate">Translate</string>
     <string name="keyboard_translating">Translating…</string>
     <string name="keyboard_translation_failed_tap_to_retry">Translation failed · Tap to retry</string>

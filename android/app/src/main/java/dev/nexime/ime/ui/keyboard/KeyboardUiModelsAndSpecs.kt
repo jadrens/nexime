@@ -52,7 +52,6 @@ internal fun isT9CapableInputMode(mode: NeximeInputMode): Boolean =
         mode == NeximeInputMode.EMAIL
 enum class NeximeOverlayPanel {
     NONE,
-    TOOLBOX,
     RESIZE,
     CLIPBOARD,
     TEXT_EDIT,
@@ -443,7 +442,6 @@ interface NeximeKeyboardCallbacks {
     fun onDeleteClipboardClip(clipId: String)
     fun onClearUnpinnedClips()
     fun onRequestMediaPermission()
-    fun onUpdateToolbarOrder(order: List<String>)
     fun onToggleSelectionLock()
     fun onCursorDpad(keyCode: Int)
     fun onTextContextAction(action: String)

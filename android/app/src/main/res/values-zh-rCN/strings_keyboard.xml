@@ -55,7 +55,6 @@
     <string name="keyboard_chinese_punctuation">中文标点</string>
     <string name="keyboard_clear">清空</string>
     <string name="keyboard_clipboard">剪贴板</string>
-    <string name="keyboard_clipboard_2">剪贴</string>
     <string name="keyboard_clipboard_clipboard">{clipboard} 剪贴板</string>
     <string name="keyboard_clipboard_history_is_paused_in_private_mode_or_password_fields">隐私/密码模式下已暂停剪贴板历史</string>
     <string name="keyboard_clipboard_is_empty">暂无剪贴</string>
@@ -171,7 +170,6 @@
     <string name="keyboard_math_line_break">公式换行</string>
     <string name="keyboard_microphone_permission_required">需要麦克风权限</string>
     <string name="keyboard_model">模型</string>
-    <string name="keyboard_more">更多</string>
     <string name="keyboard_more_symbols">更多符号</string>
     <string name="keyboard_move_cursor_down">光标下移</string>
     <string name="keyboard_move_cursor_left">光标左移</string>
@@ -245,14 +243,12 @@
     <string name="keyboard_segmented_1_s">分段 · %1$s</string>
     <string name="keyboard_select_all">全选</string>
     <string name="keyboard_select_text_segments_below_to_paste_together">点选下方词块组合粘贴</string>
-    <string name="keyboard_selected_1_d">已选 #%1$d</string>
     <string name="keyboard_selection_mode_on">已开启选择模式</string>
     <string name="keyboard_settings">设置</string>
     <string name="keyboard_show_japanese">显示日语</string>
     <string name="keyboard_show_math_symbols_row">切换数学符号行</string>
     <string name="keyboard_show_number_row">切换数字行</string>
     <string name="keyboard_simplified">简体</string>
-    <string name="keyboard_simplified_chinese">简体中文</string>
     <string name="keyboard_slash">斜杠</string>
     <string name="keyboard_space">空格</string>
     <string name="keyboard_spaces_on">空格:开</string>
@@ -281,7 +277,6 @@
     <string name="keyboard_tap_strokes_to_find_characters">点击笔画查字</string>
     <string name="keyboard_tap_the_microphone_to_start_speaking">点击麦克风开始说话</string>
     <string name="keyboard_tap_to_retry"> · 点击重试</string>
-    <string name="keyboard_tap_two_tools_to_swap_them_change_toolbar_visibility_in_settings">点击两项互换位置 · 顶栏显示可在设置中调整</string>
     <string name="keyboard_text_will_appear_when_recognition_finishes">请稍候，识别完成后写入文字</string>
     <string name="keyboard_the_clipboard_is_not_read_and_typing_is_not_recorded_in_these_contexts">敏感场景不读取系统剪贴板，也不记录输入内容</string>
     <string name="keyboard_theme">主题</string>
@@ -290,9 +285,7 @@
     <string name="keyboard_toggle_case">切换大小写</string>
     <string name="keyboard_toggle_selection_mode">切换选择模式</string>
     <string name="keyboard_too_many_voice_requests_tap_to_retry">语音请求过于频繁，点此重试</string>
-    <string name="keyboard_tool_order">工具顺序</string>
     <string name="keyboard_traditional">繁體</string>
-    <string name="keyboard_traditional_chinese">繁體中文</string>
     <string name="keyboard_translate">翻译</string>
     <string name="keyboard_translating">译…</string>
     <string name="keyboard_translation_failed_tap_to_retry">译败·点此重试</string>

@@ -462,7 +462,7 @@
     <string name="settings_swipe_up_on_letter_keys_for">Swipe up on letter keys for numbers or symbols, or on T9 keys for numbers</string>
     <string name="settings_switch">Switch</string>
     <string name="settings_switch_ime">Switch IME</string>
-    <string name="settings_switch_tools_on_to_show_them">Switch tools on to show them. Drag to reorder. Tools that don’t fit appear under More.</string>
+    <string name="settings_switch_tools_on_to_show_them">Switch tools on to show them. Drag to reorder. Swipe the toolbar to reach more tools.</string>
     <string name="settings_symbols">Symbols</string>
     <string name="settings_system">System</string>
     <string name="settings_system_recognition">System recognition</string>
@@ -490,7 +490,7 @@
     <string name="settings_theme_mode">Theme mode</string>
     <string name="settings_this_service_sends_audio_to_1">This service sends audio to %1$s. If retrying fails, the recording may be sent to exapi.jadren.cn. Credentials are encrypted on this device. Connection tests send only synthetic silence and may use your quota.</string>
     <string name="settings_title_optional">Title (optional)</string>
-    <string name="settings_toolbox">Toolbox</string>
+    <string name="settings_chinese_script">Chinese script</string>
     <string name="settings_traditional_chinese">Traditional Chinese</string>
     <string name="settings_translate">Translate</string>
     <string name="settings_turn_off_for_borderless_material_you">Turn off for borderless Material You keys</string>

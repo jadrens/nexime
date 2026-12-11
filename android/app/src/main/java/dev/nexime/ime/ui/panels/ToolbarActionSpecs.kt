@@ -105,6 +105,8 @@ enum class NeximeToolbarAction(val id: String) {
     FANCY_TEXT("fancy_text"),
     LATEX("latex"),
     TWO_ROW_CANDIDATES("two_row_candidates"),
+    LANGUAGES("languages"),
+    CHINESE_SCRIPT("chinese_script"),
     VOICE("voice"),
     SETTINGS("settings")
 }
@@ -136,7 +138,9 @@ internal val ALL_NEXIME_TOOLBAR_TOOLS: List<String> = listOf(
     NeximeToolbarAction.ONE_HANDED.id,
     NeximeToolbarAction.THEME.id,
     NeximeToolbarAction.VOICE.id,
-    NeximeToolbarAction.SETTINGS.id
+    NeximeToolbarAction.SETTINGS.id,
+    NeximeToolbarAction.LANGUAGES.id,
+    NeximeToolbarAction.CHINESE_SCRIPT.id
 )
 
 internal val PRESET_QUICK_PHRASES: List<String> = listOf(
@@ -165,7 +169,6 @@ internal fun resolveToolbarToolVisual(
 ): ToolbarToolVisual? {
     if (BuildConfig.OFFLINE && (toolId == "voice" || toolId == "translate")) return null
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
-    val isT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
     return when (toolId) {
         "layout" -> if (state.inputMode == NeximeInputMode.NORMAL) ToolbarToolVisual(
             id = "layout",
@@ -258,6 +261,21 @@ internal fun resolveToolbarToolVisual(
             title = stringResource(R.string.keyboard_two_rows),
             icon = NeximeIcons.TwoRowSplit,
             isActive = state.twoRowCandidateMode
+        )
+        "languages" -> ToolbarToolVisual(
+            id = "languages",
+            title = stringResource(R.string.keyboard_languages),
+            icon = NeximeIcons.Globe,
+            isActive = state.overlayPanel == NeximeOverlayPanel.LANGUAGES
+        )
+        "chinese_script" -> ToolbarToolVisual(
+            id = "chinese_script",
+            title = stringResource(
+                if (state.traditionalChinese) R.string.keyboard_switch_chinese_script_current_traditional_chinese
+                else R.string.keyboard_switch_chinese_script_current_simplified_chinese
+            ),
+            icon = NeximeIcons.SwapHoriz,
+            isActive = state.traditionalChinese
         )
         "settings" -> ToolbarToolVisual(
             id = "settings",
@@ -367,6 +385,11 @@ internal fun executeToolbarToolClick(
             }
         )
         "two_row_candidates" -> callbacks.onToggleTwoRowCandidateMode()
+        "languages" -> callbacks.onSetOverlayPanel(
+            if (state.overlayPanel == NeximeOverlayPanel.LANGUAGES) NeximeOverlayPanel.NONE
+            else NeximeOverlayPanel.LANGUAGES
+        )
+        "chinese_script" -> callbacks.onToggleChineseScript()
         "translate" -> {
             val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
             if (!isPrivacyBlocked) {
@@ -410,13 +433,6 @@ internal fun moveToolbarTool(order: List<String>, source: String, destination: S
     val to = order.indexOf(destination)
     if (from < 0 || to < 0 || from == to) return order
     return order.toMutableList().apply { add(to, removeAt(from)) }
-}
-
-internal data class ToolbarSlots(val visible: List<String>, val overflow: List<String>)
-
-internal fun partitionToolbarSlots(available: List<String>, capacity: Int): ToolbarSlots {
-    val visibleCount = if (available.size > capacity) (capacity - 1).coerceAtLeast(0) else available.size
-    return ToolbarSlots(available.take(visibleCount), available.drop(visibleCount))
 }
 
 internal const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
