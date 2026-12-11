@@ -171,7 +171,8 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         longPressDelayMs = longPressDelayMs,
         keySoundEnabled = keySoundEnabled,
         keySoundVolume = keySoundVolume,
-        hapticStrengthMs = hapticStrengthMs,
+        hapticIntensity = hapticIntensity,
+        keyFeedbackStyle = keyFeedbackStyle,
         autoCapEnabled = autoCapEnabled,
         doubleSpacePeriod = doubleSpacePeriod,
         glideTypingEnabled = glideTypingEnabled,
@@ -292,15 +293,17 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 prefs.edit().putInt(PREF_KEY_SOUND_VOLUME, clamped).apply()
             }
         },
-        onUpdateHapticStrengthMs = { ms ->
-            val normalized = when {
-                ms <= 2 -> 0
-                ms < 5 -> 5
-                else -> ms.coerceIn(5, 50)
+        onUpdateHapticIntensity = { intensity ->
+            val clamped = intensity.coerceIn(0, 100)
+            if (clamped != hapticIntensity) {
+                hapticIntensity = clamped
+                prefs.edit().putInt(PREF_HAPTIC_INTENSITY, clamped).apply()
             }
-            if (normalized != hapticStrengthMs) {
-                hapticStrengthMs = normalized
-                prefs.edit().putInt(PREF_HAPTIC_STRENGTH_MS, normalized).apply()
+        },
+        onSelectKeyFeedbackStyle = { style ->
+            if (style != keyFeedbackStyle) {
+                keyFeedbackStyle = style
+                prefs.edit().putString(PREF_KEY_FEEDBACK_STYLE, style.id).apply()
             }
         },
         onToggleAutoCap = { enabled ->
