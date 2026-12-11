@@ -268,6 +268,7 @@ class SettingsActivity : ComponentActivity() {
         consumeIncomingIntent(intent)
 
         val prefs = getSharedPreferences(NeximeInputMethodService.PREFS_NAME, Context.MODE_PRIVATE)
+        migrateRemovedStrokeLayout(prefs)
         val mainHandler = Handler(Looper.getMainLooper())
         val modelsDir = File(filesDir, "models")
         val ggufTarget = File(modelsDir, "qwen3_pinyin_0.6b_q4_k_m.gguf")

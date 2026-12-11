@@ -465,7 +465,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
         return
     }
 
-    // Quanpin `u` smart mode (component-split 拆字 & 5-stroke h/s/p/n/z lookup) — off-Main SQLite lookup
+    // Quanpin `u` smart mode (component-split 拆字) — off-Main SQLite lookup
     if (schema.type == SchemaType.QUANPIN && rawInput.startsWith("u")) {
         if (isEngineBridgeInitialized) {
             engineBridge.cancelPendingPrediction()
@@ -496,7 +496,6 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                     NeximeUModeEngine.queryUMode(
                         rawInput = rawSnapshot,
                         chaiziLookup = { code, lim -> lexiconRef?.lookupRadicalChaizi(code, lim).orEmpty() },
-                        strokeLookup = { pat, lim -> lexiconRef?.lookupCharStrokes(pat, lim).orEmpty() },
                         toneLookup = { ch -> lexiconRef?.lookupCharToneReadings(ch) },
                         exactChaiziLookup = { code, lim -> lexiconRef?.lookupRadicalChaiziExact(code, lim).orEmpty() }
                     )
@@ -563,7 +562,7 @@ internal fun NeximeInputMethodService.runTranslationPipeline() {
                         RichCandidate(
                             id = "u_mode_raw_$rawSnapshot",
                             text = rawSnapshot,
-                            comment = "u+拆字/笔画(h横s竖p撇n捺z折)",
+                            comment = "u+拆字",
                             score = 200.0,
                             source = "raw_fallback",
                             consumedSyllables = 1

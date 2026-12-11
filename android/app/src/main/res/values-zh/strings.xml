@@ -101,7 +101,7 @@
     <string name="cd_dismiss_smart_chips">关闭智能建议</string>
 
     <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
-    <string name="cd_tool_handwriting">手写与笔画</string>
+    <string name="cd_tool_handwriting">手写输入</string>
     <string name="cd_tool_quick_phrases">常用语</string>
     <string name="cd_tool_translate">快捷翻译</string>
     <string name="cd_tool_fancy_text">花漾字</string>
@@ -120,8 +120,6 @@
     <string name="translate_bar_placeholder">输入文字实时翻译</string>
     <string name="translate_bar_loading">翻译中…</string>
     <string name="cd_handwriting_clear">清空手写画布</string>
-    <string name="cd_handwriting_tab">手写输入</string>
-    <string name="cd_stroke_tab">笔画输入</string>
     <string name="cd_quick_phrase_add">新建常用语</string>
     <string name="cd_fancy_text_clear">关闭花漾字</string>
     <string name="cd_subchar_commit">单字上屏</string>

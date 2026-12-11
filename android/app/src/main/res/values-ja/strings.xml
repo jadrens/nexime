@@ -101,7 +101,7 @@
     <string name="cd_dismiss_smart_chips">スマート提案を閉じる</string>
 
     <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
-    <string name="cd_tool_handwriting">手書き・画数入力</string>
+    <string name="cd_tool_handwriting">手書き入力</string>
     <string name="cd_tool_quick_phrases">定型文</string>
     <string name="cd_tool_translate">クイック翻訳</string>
     <string name="cd_tool_fancy_text">装飾文字</string>
@@ -120,8 +120,6 @@
     <string name="translate_bar_placeholder">入力してリアルタイム翻訳</string>
     <string name="translate_bar_loading">翻訳中…</string>
     <string name="cd_handwriting_clear">手書きキャンバスをクリア</string>
-    <string name="cd_handwriting_tab">手書き入力</string>
-    <string name="cd_stroke_tab">五筆画入力</string>
     <string name="cd_quick_phrase_add">定型文を追加</string>
     <string name="cd_fancy_text_clear">装飾文字をオフ</string>
     <string name="cd_subchar_commit">単漢字を確定</string>

@@ -190,10 +190,8 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 inlineTranslateLoading = inlineTranslateLoading,
                 inlineTranslateOfflineFallback = inlineTranslateOfflineFallback,
                 inlineTranslateErrorMessage = inlineTranslateErrorMessage,
-                handwritingCandidates = handwritingCandidates,
                 handwritingClearEpoch = handwritingClearEpoch,
                 handwritingFullScreen = isFullScreenHandwriting,
-                strokeInputCode = strokeInputCode,
                 recentKaomoji = recentKaomoji,
                 englishLetterMode = englishLetterMode,
                 twoRowCandidateMode = twoRowCandidateMode,
@@ -1104,10 +1102,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             onToggleLanguage()
         }
     }
-    override fun onStrokeKeyTap(strokeChar: Char) = handleCallbackOnStrokeKeyTap(strokeChar)
-    override fun onStrokeBackspace() = handleCallbackOnStrokeBackspace()
-    override fun onStrokeClear() = handleCallbackOnStrokeClear()
-    override fun onCommitHandwritingCandidate(candidate: RichCandidate) = handleCallbackOnCommitHandwritingCandidate(candidate)
+
     override fun onCommitKaomoji(kaomoji: String) = handleCallbackOnCommitKaomoji(kaomoji)
     override fun onCommitBigBangText(text: String) = handleCallbackOnCommitBigBangText(text)
     override fun onToggleEnglishInputMode() = handleCallbackOnToggleEnglishInputMode()

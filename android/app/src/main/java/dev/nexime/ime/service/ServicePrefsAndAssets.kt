@@ -297,6 +297,18 @@ internal fun NeximeInputMethodService.persistPreferredInputLanguage(includeLangu
     if (changed) editor.apply()
 }
 
+internal fun migrateRemovedStrokeLayout(prefs: SharedPreferences) {
+    val strokeLanguage = prefs.getString(PREF_INPUT_LANGUAGE, null) == "stroke"
+    val strokeSchema = prefs.getString(PREF_SCHEMA_ID, null) == "stroke"
+    val strokeLast26 = prefs.getString(PREF_LAST_26KEY_SCHEMA_ID, null) == "stroke"
+    if (!strokeLanguage && !strokeSchema && !strokeLast26) return
+    prefs.edit().apply {
+        if (strokeLanguage) putString(PREF_INPUT_LANGUAGE, NeximeInputLanguage.CHINESE.id)
+        if (strokeLanguage || strokeSchema) putString(PREF_SCHEMA_ID, "microsoft")
+        if (strokeLast26) putString(PREF_LAST_26KEY_SCHEMA_ID, "microsoft")
+    }.apply()
+}
+
 internal fun NeximeInputMethodService.syncPersistedInputLanguage(sp: SharedPreferences) {
     val nextHide = sp.getBoolean(PREF_HIDE_JAPANESE, false)
     if (nextHide != hideJapaneseInput) {
@@ -581,6 +593,7 @@ internal fun NeximeInputMethodService.performServiceOnCreate() {
     val unlocked = isUserUnlocked()
     val initialCtx = if (unlocked) this else createDeviceProtectedStorageContext()
     prefs = initialCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    migrateRemovedStrokeLayout(prefs)
     prefs.registerOnSharedPreferenceChangeListener(prefListener)
     reloadPreferences(prefs)
 
@@ -652,6 +665,7 @@ internal fun NeximeInputMethodService.performServiceOnCreate() {
                         runCatching { prefs.unregisterOnSharedPreferenceChangeListener(prefListener) }
                     }
                     prefs = selfService.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    migrateRemovedStrokeLayout(prefs)
                     prefs.registerOnSharedPreferenceChangeListener(prefListener)
                     reloadPreferences(prefs)
                     initializeStorageBackedComponents(selfService)

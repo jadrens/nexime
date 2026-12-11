@@ -7,15 +7,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Pure-JVM Radical/Component-Split (`u`拆字), 5-Stroke Lookup & Offline Handwriting Stroke Recognizer:
- * 1. [NeximeUModeEngine]: Component-split (`u`拆字) & 5-stroke (`h/s/p/n/z`) lookup with tone-marked Pinyin comments.
- * 2. [HandwritingStrokeRecognizer]: Offline geometric 5-stroke classifier & multi-stroke recognizer.
- */
-
 object NeximeUModeEngine {
-
-    private val STROKE_PATTERN_CHARS = setOf('h', 's', 'p', 'n', 'z', '*')
 
     private val RADICAL_ALIASES: List<Pair<String, String>> = listOf(
         "sandianshui" to "shui",
@@ -159,7 +151,6 @@ object NeximeUModeEngine {
     fun queryUMode(
         rawInput: String,
         chaiziLookup: (String, Int) -> List<String>,
-        strokeLookup: (String, Int) -> List<String>,
         toneLookup: (String) -> String?,
         exactChaiziLookup: ((String, Int) -> List<String>)? = null
     ): List<RichCandidate> {
@@ -169,9 +160,9 @@ object NeximeUModeEngine {
             return listOf(
                 RichCandidate(
                     id = "u_mode_help",
-                    text = "u+拆字拼音(如uhuohuohuo)/笔画(h横s竖p撇n捺z折)",
-                    displayText = "u+拆字拼音(如uhuohuohuo)/笔画(h横s竖p撇n捺z折)",
-                    comment = "拆字 / 笔画反查",
+                    text = "u+拆字拼音(如uhuohuohuo)",
+                    displayText = "u+拆字拼音(如uhuohuohuo)",
+                    comment = "拆字反查",
                     score = 260.0,
                     source = "smart_u",
                     action = CandidateAction(type = CandidateActionType.NOOP)
@@ -179,35 +170,7 @@ object NeximeUModeEngine {
             )
         }
 
-        // Mode 1: 5-Stroke Lookup (`h`横 `s`竖 `p`撇 `n`捺 `z`折 `*`通配)
-        val isPureStroke = body.all { it in STROKE_PATTERN_CHARS }
-        if (isPureStroke) {
-            val strokeChars = LinkedHashSet<String>(48)
-            for (ch in strokeLookup(body, 40)) {
-                if (ch.isNotEmpty()) strokeChars.add(ch)
-            }
-            val out = ArrayList<RichCandidate>(strokeChars.size)
-            var idx = 0
-            for (ch in strokeChars) {
-                val rawTone = toneLookup(ch)?.takeIf { it.isNotBlank() } ?: FALLBACK_TONE_MAP[ch]
-                val comment = rawTone?.let { ChineseCalendarLogic.formatToneMarkPinyin(it) }.orEmpty()
-                out.add(
-                    RichCandidate(
-                        id = "u_st_${idx}_$ch",
-                        text = ch,
-                        comment = comment,
-                        score = 250.0 - idx * 1.2,
-                        source = "smart_u",
-                        consumedSyllables = 1
-                    )
-                )
-                idx++
-                if (idx >= 40) break
-            }
-            return out
-        }
-
-        // Mode 2: Component-Split (`拆字`) with radical alias expansion + exact vs prefix scoring
+        // Component-Split (`拆字`) with radical alias expansion + exact vs prefix scoring
         val exactChars = LinkedHashSet<String>(32)
         val prefixChars = LinkedHashSet<String>(32)
         val queryKeys = expandRadicalAliases(body)

@@ -312,10 +312,8 @@ data class NeximeUiState(
     val inlineTranslateLoading: Boolean = false,
     val inlineTranslateOfflineFallback: Boolean = false,
     val inlineTranslateErrorMessage: String? = null,
-    val handwritingCandidates: List<RichCandidate> = emptyList(),
     val handwritingClearEpoch: Int = 0,
     val handwritingFullScreen: Boolean = false,
-    val strokeInputCode: String = "",
     val recentKaomoji: List<String> = emptyList(),
     // Wave 2: English Letter Mode, Two-Row Async Candidate Strip (enabled by default) & LaTeX Keyboard
     val englishLetterMode: Boolean = false,
@@ -511,11 +509,7 @@ interface NeximeKeyboardCallbacks {
     fun onToggleHandwritingFullScreen() {}
     fun onFullScreenHandwritingControlsPosition(top: Int?) {}
     fun onExitHandwriting() {}
-    fun onStrokeKeyTap(strokeChar: Char) {}
-    fun onStrokeBackspace() {}
-    fun onStrokeClear() {}
     fun onDismissLatexReturnChip() {}
-    fun onCommitHandwritingCandidate(candidate: RichCandidate) {}
     fun onCommitKaomoji(kaomoji: String) {}
     fun onCommitBigBangText(text: String) {}
     fun onSetKeyboardThemeModeAndPreset(mode: String, preset: String) {}

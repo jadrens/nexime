@@ -686,33 +686,6 @@ internal val keyboardIconBigBang: ImageVector by lazy {
     }
 }
 
-/** Calligraphy fountain-pen nib icon for 5-stroke Chinese input. */
-internal val keyboardIconStrokePen: ImageVector by lazy {
-    buildKeyboardVectorIcon("StrokePen") {
-        path(
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.85f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round
-        ) {
-            // Fountain nib body
-            moveTo(12.0f, 3.4f)
-            lineTo(17.4f, 10.6f)
-            lineTo(15.2f, 16.8f)
-            lineTo(8.8f, 16.8f)
-            lineTo(6.6f, 10.6f)
-            close()
-            // Center slit & breather hole
-            moveTo(12.0f, 3.8f)
-            lineTo(12.0f, 10.6f)
-            addCirclePath(12.0f, 12.1f, 1.35f)
-            // Nib base collar
-            addRoundedSquare(7.8f, 16.8f, 16.2f, 20.2f, 1.2f)
-        }
-    }
-}
-
 /** Diagonal outward arrows (`open_in_full`) for expanding long clipboard previews. */
 internal val keyboardIconExpandOpen: ImageVector by lazy {
     buildKeyboardVectorIcon("ExpandOpen") {

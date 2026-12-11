@@ -101,7 +101,7 @@
     <string name="cd_dismiss_smart_chips">Dismiss smart suggestions</string>
 
     <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
-    <string name="cd_tool_handwriting">Handwriting &amp; Strokes</string>
+    <string name="cd_tool_handwriting">Handwriting</string>
     <string name="cd_tool_quick_phrases">Quick phrases</string>
     <string name="cd_tool_translate">Quick translate</string>
     <string name="cd_tool_fancy_text">Fancy text</string>
@@ -120,8 +120,6 @@
     <string name="translate_bar_placeholder">Type to translate live</string>
     <string name="translate_bar_loading">Translating…</string>
     <string name="cd_handwriting_clear">Clear handwriting canvas</string>
-    <string name="cd_handwriting_tab">Handwriting</string>
-    <string name="cd_stroke_tab">5-Stroke</string>
     <string name="cd_quick_phrase_add">Add quick phrase</string>
     <string name="cd_fancy_text_clear">Disable fancy text</string>
     <string name="cd_subchar_commit">Commit single character</string>

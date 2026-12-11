@@ -436,7 +436,6 @@ class NeximeInputMethodService :
     internal var inlineTranslateLoading by mutableStateOf(false)
     internal var inlineTranslateOfflineFallback by mutableStateOf(false)
     internal var inlineTranslateErrorMessage by mutableStateOf<String?>(null)
-    internal var handwritingCandidates by mutableStateOf<List<RichCandidate>>(emptyList())
     internal var handwritingClearEpoch by mutableIntStateOf(0)
     internal var handwritingFullScreen by mutableStateOf(false)
     internal var handwritingAutoCommitMs = 0
@@ -445,7 +444,6 @@ class NeximeInputMethodService :
         get() = handwritingFullScreen && showsHandwritingCanvas(inputMode, overlayPanel, inputLanguage)
     internal var hasHandwritingStrokes = false
     internal val handwritingRecognizer by lazy { GeometricHandwritingRecognizer.fromAssets(applicationContext) }
-    internal var strokeInputCode by mutableStateOf("")
     internal var recentKaomoji by mutableStateOf<List<String>>(emptyList())
 
     internal var bottomPaddingDp by mutableIntStateOf(DEFAULT_BOTTOM_PADDING_DP)

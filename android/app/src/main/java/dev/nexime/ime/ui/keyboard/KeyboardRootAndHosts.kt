@@ -193,7 +193,7 @@ fun NeximeImeRoot(
                 .neximeImeEnterMotion()
         ) {
         if (state.handwritingFullScreen) {
-            NeximeHandwritingAndStrokePanel(
+            NeximeHandwritingPanel(
                 state = state,
                 callbacks = callbacks,
                 colors = palette,
@@ -893,10 +893,10 @@ private fun NeximeDockedKeyboardColumn(
                     )
                 }
                 token.panel == NeximeOverlayPanel.HANDWRITING -> {
-                    NeximeHandwritingAndStrokePanel(state, callbacks, colors, bodyHeight)
+                    NeximeHandwritingPanel(state, callbacks, colors, bodyHeight)
                 }
                 token.panel == NeximeOverlayPanel.NONE && state.inputLanguage.isHandwriting -> {
-                    NeximeHandwritingAndStrokePanel(state, callbacks, colors, bodyHeight, canvasOnly = true)
+                    NeximeHandwritingPanel(state, callbacks, colors, bodyHeight, canvasOnly = true)
                 }
                 token.panel == NeximeOverlayPanel.QUICK_PHRASES -> {
                     NeximeQuickPhrasesPanel(
