@@ -58,7 +58,7 @@ import kotlin.math.sin
  *
  * Drives REAL rendered Compose keyboard trees (`NeximeImeRoot`, `NeximeClipboardPanel`,
  * `NeximeQuickPhrasesPanel`, `NeximeMoreCandidatesPanel`, `NeximeHandwritingPanel`,
- * `NeximeToolboxPanel`) under Robolectric + `createComposeRule()`, querying exact rendered
+ * `NeximeIdleToolbar`) under Robolectric + `createComposeRule()`, querying exact rendered
  * `boundsInRoot` coordinates and injecting realistic human multi-touch, flick, glide, trackpad,
  * T9, candidate, productivity, and layout/accessibility audits.
  */
@@ -284,7 +284,6 @@ abstract class HumanUiTestHarness {
         override fun onDeleteClipboardClip(clipId: String) {}
         override fun onClearUnpinnedClips() {}
         override fun onRequestMediaPermission() {}
-        override fun onUpdateToolbarOrder(order: List<String>) {}
         override fun onToggleSelectionLock() {}
         override fun onCursorDpad(keyCode: Int) {}
         override fun onTextContextAction(action: String) { textContextActions.add(action) }

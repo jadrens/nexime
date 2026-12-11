@@ -33,7 +33,7 @@
     <string name="cd_action_done">完了</string>
 
     <!-- Accessibility descriptions: toolbar actions -->
-    <string name="cd_toolbar_apps">その他のツール</string>
+    <string name="cd_show_toolbar">ツールバーを表示</string>
     <string name="cd_toolbar_clipboard">クリップボード</string>
     <string name="cd_toolbar_cursor_edit">テキスト編集</string>
     <string name="cd_toolbar_one_handed">片手モード</string>
@@ -90,11 +90,7 @@
     <string name="cd_increase">大きくする</string>
     <string name="cd_close">閉じる</string>
     <string name="cd_reset_order">ツールバー順序をリセット</string>
-    <string name="cd_done_reordering">並び替え完了</string>
-    <string name="cd_reorder_toolbar">ツールバーを並び替え</string>
-    <string name="cd_close_toolbox">ツールボックスを閉じる</string>
     <string name="cd_move_left">左へ移動</string>
-    <string name="cd_move_right">右へ移動</string>
     <string name="cd_selected">選択済み</string>
     <string name="cd_clear_external_dict">外部辞書をクリア</string>
     <string name="cd_clear_user_dict">個人辞書をクリア</string>
@@ -102,10 +98,6 @@
 
     <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
     <string name="cd_tool_handwriting">手書き入力</string>
-    <string name="cd_tool_quick_phrases">定型文</string>
-    <string name="cd_tool_translate">クイック翻訳</string>
-    <string name="cd_tool_fancy_text">装飾文字</string>
-    <string name="cd_tool_theme_picker">クイックテーマ</string>
     <string name="cd_clip_big_bang">テキストを単語分割</string>
     <string name="cd_clip_expand_preview">全文プレビューを展開</string>
     <string name="cd_big_bang_paste">選択した語句を貼り付け</string>
@@ -126,7 +118,6 @@
 
     <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
     <string name="kb_tool_latex">LaTeX数式</string>
-    <string name="kb_tool_two_row">2行候補</string>
     <string name="kb_tool_en_mode_word">英語・単語</string>
     <string name="kb_tool_en_mode_letter">英語・直接</string>
     <string name="cd_latex_close">キーボードに戻る</string>

@@ -1161,7 +1161,8 @@ private fun toolbarToolMeta(toolId: String): Pair<Int?, ImageVector> = when (too
     "one_handed" -> R.string.settings_one_hand to NeximeIcons.OneHanded
     "theme" -> R.string.settings_theme to SettingsIcons.Palette
     "voice" -> R.string.settings_voice to SettingsIcons.Microphone
-    "tools" -> R.string.settings_toolbox to NeximeIcons.AppsGrid
+    "languages" -> R.string.keyboard_languages to NeximeIcons.Globe
+    "chinese_script" -> R.string.settings_chinese_script to NeximeIcons.SwapHoriz
     "settings" -> R.string.settings_settings to NeximeIcons.SettingsGear
     else -> null to NeximeIcons.AppsGrid
 }

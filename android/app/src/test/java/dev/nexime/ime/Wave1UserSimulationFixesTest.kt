@@ -604,7 +604,6 @@ class Wave1UserSimulationFixesTest {
         override fun onDeleteClipboardClip(clipId: String) {}
         override fun onClearUnpinnedClips() {}
         override fun onRequestMediaPermission() {}
-        override fun onUpdateToolbarOrder(order: List<String>) {}
         override fun onToggleSelectionLock() {}
         override fun onCursorDpad(keyCode: Int) {}
         override fun onTextContextAction(action: String) {}

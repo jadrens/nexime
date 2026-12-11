@@ -306,7 +306,6 @@ internal class SettingsScreenScope(
     val resetDimensionsCd: String,
     val resetOrderCd: String,
     val moveLeftCd: String,
-    val moveRightCd: String,
     val clearExternalDictCd: String,
     val clearUserDictCd: String,
     val fuzzyRows: List<List<FuzzyPairChipSpec>>,
@@ -527,7 +526,6 @@ internal fun NeximeSettingsScreen(
     val resetDimensionsCd = stringResource(R.string.cd_reset_dimensions)
     val resetOrderCd = stringResource(R.string.cd_reset_order)
     val moveLeftCd = stringResource(R.string.cd_move_left)
-    val moveRightCd = stringResource(R.string.cd_move_right)
     val clearExternalDictCd = stringResource(R.string.cd_clear_external_dict)
     val clearUserDictCd = stringResource(R.string.cd_clear_user_dict)
     val fuzzyRows = remember { FUZZY_PAIR_SPECS.chunked(3) }
@@ -830,7 +828,6 @@ internal fun NeximeSettingsScreen(
         resetDimensionsCd = resetDimensionsCd,
         resetOrderCd = resetOrderCd,
         moveLeftCd = moveLeftCd,
-        moveRightCd = moveRightCd,
         clearExternalDictCd = clearExternalDictCd,
         clearUserDictCd = clearUserDictCd,
         fuzzyRows = fuzzyRows,

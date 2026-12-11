@@ -144,7 +144,6 @@ class LatexAndTwoRowModeTest {
         override fun onDeleteClipboardClip(clipId: String) {}
         override fun onClearUnpinnedClips() {}
         override fun onRequestMediaPermission() {}
-        override fun onUpdateToolbarOrder(order: List<String>) {}
         override fun onToggleSelectionLock() {}
         override fun onCursorDpad(keyCode: Int) {}
         override fun onTextContextAction(action: String) {}
@@ -1225,9 +1224,9 @@ class LatexAndTwoRowModeTest {
     }
 
     @Test
-    fun toolbox_rendersAll20ToolsIncludingLatexTwoRowEnglishModeAndChineseScript() {
+    fun toolbar_scrollsToToolsWithoutOverflowOrEditingPopup() {
         val callbacks = FeatureCallbacks()
-        val uiState = baseState(overlayPanel = NeximeOverlayPanel.TOOLBOX)
+        val uiState = baseState().copy(hiddenToolbarTools = setOf("clipboard"))
 
         composeRule.setContent {
             Box(
@@ -1239,41 +1238,37 @@ class LatexAndTwoRowModeTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onAllNodesWithText("语言").onFirst().assertIsDisplayed()
-        composeRule.onAllNodesWithText("简↔繁").onFirst().assertIsDisplayed()
-        composeRule.onAllNodesWithText("简体中文").onFirst().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("更多").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("更多工具").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("剪贴板").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("收起键盘").assertIsDisplayed()
 
         val expectedLabels = listOf(
-            "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
-            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "简体中文", "悬浮", "语言", "单手", "设置"
+            "键盘布局", "中文手写", "语音", "常用语", "翻译", "花漾字", "主题", "编辑",
+            "尺寸", "表情", "符号", "LaTeX公式", "双行", "简繁切换，当前简体中文", "悬浮", "语言", "单手", "设置"
         )
-        assertEquals(18, expectedLabels.size)
-
         for (label in expectedLabels) {
-            runCatching { composeRule.onAllNodesWithText(label).onFirst().performScrollTo() }
-            composeRule.waitForIdle()
-            val nodes = composeRule.onAllNodesWithText(label).fetchSemanticsNodes()
-            assertTrue(
-                "Expected Toolbox tile '$label' to render with positive bounds",
-                nodes.any { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
-            )
+            composeRule.onAllNodesWithContentDescription(label).onFirst().performScrollTo().assertIsDisplayed()
         }
 
         // Trigger LaTeX tool
         composeRule.onAllNodesWithContentDescription("LaTeX公式").onFirst().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertTrue(
-            "Expected LaTeX tile to open NeximeOverlayPanel.LATEX",
+            "Expected LaTeX tool to open NeximeOverlayPanel.LATEX",
             callbacks.overlayChanges.contains(NeximeOverlayPanel.LATEX)
         )
 
         // Trigger Two-Row Candidate tool
-        composeRule.onAllNodesWithContentDescription("双行候选").onFirst().performScrollTo().performClick()
+        composeRule.onAllNodesWithContentDescription("双行").onFirst().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, callbacks.twoRowToggles)
 
         composeRule.onAllNodesWithContentDescription("简繁切换，当前简体中文").onFirst().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(1, callbacks.chineseScriptToggles)
+        composeRule.onAllNodesWithContentDescription("语言").onFirst().performScrollTo().performClick()
+        assertTrue(callbacks.overlayChanges.contains(NeximeOverlayPanel.LANGUAGES))
+        composeRule.onNodeWithContentDescription("收起键盘").assertIsDisplayed()
     }
 }

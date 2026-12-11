@@ -138,7 +138,6 @@ private object PreviewKeyboardCallbacks : NeximeKeyboardCallbacks {
     override fun onDeleteClipboardClip(clipId: String) = Unit
     override fun onClearUnpinnedClips() = Unit
     override fun onRequestMediaPermission() = Unit
-    override fun onUpdateToolbarOrder(order: List<String>) = Unit
     override fun onToggleSelectionLock() = Unit
     override fun onCursorDpad(keyCode: Int) = Unit
     override fun onTextContextAction(action: String) = Unit

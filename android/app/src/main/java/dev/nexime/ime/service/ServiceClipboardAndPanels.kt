@@ -96,8 +96,6 @@ import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_KEYBOARD_OFFSET_X_
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_KEYBOARD_WIDTH_PERCENT
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_ONE_HANDED_MODE
 import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_RESPECT_NAV_BAR_INSET
-import dev.nexime.ime.NeximeInputMethodService.Companion.PREF_TOOLBAR_ORDER
-import dev.nexime.ime.NeximeInputMethodService.Companion.parseToolbarOrder
 
 internal fun NeximeInputMethodService.updateSmartClipEntities(suggestion: ClipboardClipItem?) {
     if (isPrivacyHardened || suggestion == null || suggestion.isImage || suggestion.text.isBlank()) {
@@ -434,16 +432,6 @@ internal fun NeximeInputMethodService.handleCallbackOnSetOneHandedMode(mode: Str
         applyWindowNavigationBarStyle()
         runCatching { window?.window?.decorView?.requestLayout() }
         runCatching { activeComposeView?.requestLayout() }
-    }
-}
-
-internal fun NeximeInputMethodService.handleCallbackOnUpdateToolbarOrder(order: List<String>) {
-    val normalized = parseToolbarOrder(order.joinToString(","))
-    if (normalized != toolbarOrder) {
-        toolbarOrder = normalized
-        if (isPrefsInitialized) {
-            prefs.edit().putString(PREF_TOOLBAR_ORDER, normalized.joinToString(",")).apply()
-        }
     }
 }
 

@@ -2,7 +2,6 @@ package dev.nexime.ime
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ToolbarCustomizationTest {
@@ -17,26 +16,14 @@ class ToolbarCustomizationTest {
     }
 
     @Test
-    fun movedOrderSurvivesReloadAndHiddenToolsNeverAppearInOverflow() {
+    fun movedOrderSurvivesReloadAndHiddenToolsNeverAppearInToolbar() {
         val initial = resolveFullToolbarOrder(listOf("layout", "handwriting", "emoji", "voice"))
         val moved = moveToolbarTool(initial, "voice", "layout")
         val reloaded = NeximeInputMethodService.parseToolbarOrder(moved.joinToString(","))
         val available = resolveToolbarToolIds(reloaded, setOf("layout", "emoji"))
-        val slots = partitionToolbarSlots(available, capacity = 3)
-
-        assertEquals(listOf("voice", "handwriting"), slots.visible)
-        assertTrue(slots.overflow.isNotEmpty())
-        assertEquals(available, slots.visible + slots.overflow)
+        assertEquals(listOf("voice", "handwriting"), available.take(2))
+        assertEquals(listOf("languages", "chinese_script"), available.takeLast(2))
         assertFalse("layout" in available || "emoji" in available)
-    }
-
-    @Test
-    fun moreOnlyUsesASlotWhenThereIsOverflow() {
-        val ids = listOf("layout", "handwriting", "clipboard")
-        assertEquals(ToolbarSlots(ids, emptyList()), partitionToolbarSlots(ids, capacity = 3))
-        assertEquals(ToolbarSlots(ids.take(1), ids.drop(1)), partitionToolbarSlots(ids, capacity = 2))
-        assertEquals(ToolbarSlots(emptyList(), ids), partitionToolbarSlots(ids, capacity = 1))
-        assertEquals(ToolbarSlots(emptyList(), emptyList()), partitionToolbarSlots(emptyList(), capacity = 1))
     }
 
     @Test

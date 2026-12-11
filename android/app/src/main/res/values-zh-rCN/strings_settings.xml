@@ -455,7 +455,7 @@
     <string name="settings_swipe_up_on_letter_keys_for">上滑字母键 0 延迟输入数字/符号，上滑九宫格输数字</string>
     <string name="settings_switch">去切换</string>
     <string name="settings_switch_ime">切换输入法</string>
-    <string name="settings_switch_tools_on_to_show_them">打开开关显示工具，拖动把手调整顺序。放不下的工具收在「更多」。</string>
+    <string name="settings_switch_tools_on_to_show_them">打开开关显示工具，拖动把手调整顺序。左右滑动工具栏可查看其余工具。</string>
     <string name="settings_symbols">符号</string>
     <string name="settings_system">跟随系统</string>
     <string name="settings_system_recognition">系统语音</string>
@@ -465,7 +465,7 @@
     <string name="settings_tap_keyboard_layout_in_the_keyboard">在键盘上方轻点「键盘布局」，即可切换拼音、五笔或九键。</string>
     <string name="settings_tap_latex_in_the_toolbar_for">键盘工具栏点「LaTeX」：含希腊字母、分式根号、矩阵 &amp; / \\\\\\\\ 分隔与 ⇥ 跳空占位符。</string>
     <string name="settings_tap_punctuation_to_move_it_left">点击当前标点可左移排序（最多 10 项）</string>
-    <string name="settings_tap_the_language_key_to_rotate">轻点键盘底行的语言键，按最近使用的语言轮换。工具箱「语言」里长按「日」可隐藏日语。</string>
+    <string name="settings_tap_the_language_key_to_rotate">轻点键盘底行的语言键，按最近使用的语言轮换。在工具栏的「语言」面板中长按「日」可隐藏日语。</string>
     <string name="settings_tap_to_show_a_word_again">点击 × 恢复提示</string>
     <string name="settings_tap_to_switch">点击切换当前模型</string>
     <string name="settings_tap_translate_in_the_toolbar_to">工具栏点「翻译」：输入中文实时互译英 / 日 / 韩并一键上屏，断网支持常用语兜底。</string>
@@ -483,7 +483,7 @@
     <string name="settings_theme_mode">主题模式</string>
     <string name="settings_this_service_sends_audio_to_1">使用此服务时，音频将发送至 %1$s。如果重试仍失败，刚才的录音可能发送至 exapi.jadren.cn 识别。凭据加密保存在本机，测试连接只发送合成静音，可能消耗额度。</string>
     <string name="settings_title_optional">标题(可选)</string>
-    <string name="settings_toolbox">工具箱</string>
+    <string name="settings_chinese_script">简繁切换</string>
     <string name="settings_traditional_chinese">繁体中文输出</string>
     <string name="settings_translate">翻译</string>
     <string name="settings_turn_off_for_borderless_material_you">关闭可启用无边框 Material You 键帽</string>

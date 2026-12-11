@@ -33,7 +33,7 @@
     <string name="cd_action_done">完成</string>
 
     <!-- Accessibility descriptions: toolbar actions -->
-    <string name="cd_toolbar_apps">更多工具</string>
+    <string name="cd_show_toolbar">显示工具栏</string>
     <string name="cd_toolbar_clipboard">剪贴板</string>
     <string name="cd_toolbar_cursor_edit">文本编辑</string>
     <string name="cd_toolbar_one_handed">单手模式</string>
@@ -90,11 +90,7 @@
     <string name="cd_increase">增大</string>
     <string name="cd_close">关闭</string>
     <string name="cd_reset_order">重置工具栏顺序</string>
-    <string name="cd_done_reordering">完成排序</string>
-    <string name="cd_reorder_toolbar">调整工具栏顺序</string>
-    <string name="cd_close_toolbox">关闭工具箱</string>
     <string name="cd_move_left">向左移动</string>
-    <string name="cd_move_right">向右移动</string>
     <string name="cd_selected">已选中</string>
     <string name="cd_clear_external_dict">清空扩展词库</string>
     <string name="cd_clear_user_dict">清空个人词频</string>
@@ -102,10 +98,6 @@
 
     <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
     <string name="cd_tool_handwriting">手写输入</string>
-    <string name="cd_tool_quick_phrases">常用语</string>
-    <string name="cd_tool_translate">快捷翻译</string>
-    <string name="cd_tool_fancy_text">花漾字</string>
-    <string name="cd_tool_theme_picker">快捷换肤</string>
     <string name="cd_clip_big_bang">剪贴板分词</string>
     <string name="cd_clip_expand_preview">展开完整预览</string>
     <string name="cd_big_bang_paste">粘贴所选词块</string>
@@ -126,7 +118,6 @@
 
     <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
     <string name="kb_tool_latex">LaTeX公式</string>
-    <string name="kb_tool_two_row">双行候选</string>
     <string name="kb_tool_en_mode_word">英文·词汇</string>
     <string name="kb_tool_en_mode_letter">英文·字母</string>
     <string name="cd_latex_close">返回键盘</string>

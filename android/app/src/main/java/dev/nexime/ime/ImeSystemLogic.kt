@@ -641,23 +641,6 @@ fun computeSwipeDeleteWordSpanLength(textBeforeCursor: String, steps: Int): Int 
 }
 
 /**
- * Dynamically caps visible toolbar slots (`0..maxSlots`) so narrowed / 72% / one-handed / floating
- * toolbars never overflow or crush icons to `0dp`.
- */
-fun computeMaxVisibleToolbarSlots(availableWidthDp: Float, maxSlots: Int = 5): Int {
-    if (maxSlots <= 0) return 0
-    val count = when {
-        availableWidthDp < 48f -> 0
-        availableWidthDp < 90f -> 1
-        availableWidthDp < 140f -> 2
-        availableWidthDp < 290f -> 3
-        availableWidthDp < 336f -> 4
-        else -> 5
-    }
-    return count.coerceIn(0, maxSlots)
-}
-
-/**
  * Computes responsive keyboard body height (dp) for portrait & landscape viewports.
  * Caps landscape body height cleanly (`<= 56%` of `screenHeightDp`, compact `156..182dp` base)
  * so the `75%–130%` height slider scales smoothly in landscape while preserving editor viewport.

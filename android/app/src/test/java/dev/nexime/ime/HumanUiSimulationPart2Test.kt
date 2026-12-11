@@ -237,11 +237,11 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
     }
 
     // =========================================================================
-    // Task 7 — Productivity Suite (Translate Bar, 16-Tool Toolbox, Quick Phrases Privacy)
+    // Task 7 — Productivity Suite (Translate Bar, Toolbar, Quick Phrases Privacy)
     // =========================================================================
 
     @Test
-    fun task07_productivitySuiteTranslateToolboxAndPrivacy() {
+    fun task07_productivitySuiteTranslateToolbarAndPrivacy() {
         val sampleQuickPhrases = listOf(
             QuickPhraseItem("qp1", QuickPhraseCategory.REPLY, "收到", "收到，谢谢！", pinned = true),
             QuickPhraseItem("qp2", QuickPhraseCategory.WORK, "开会", "正在开会，稍后回复 {clipboard}", pinned = false),
@@ -330,39 +330,40 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
             ?.let { it.width > 0f && it.height > 0f } == true
         flowChecks.add("Inline Translate error message renders visibly with positive bounds" to errVisible)
 
-        // 7B. 18-Tool Toolbox (`NeximeOverlayPanel.TOOLBOX`)
+        // 7B. Scrollable keyboard toolbar
         callbacks.reset()
         uiState = uiState.copy(
             inlineTranslateActive = false,
             inlineTranslateErrorMessage = null,
-            overlayPanel = NeximeOverlayPanel.TOOLBOX
+            overlayPanel = NeximeOverlayPanel.NONE
         )
         composeRule.waitForIdle()
 
-        val expectedToolboxLabels = listOf(
-            "语音", "剪贴", "常用语", "手写", "翻译", "花漾字", "主题", "编辑",
-            "尺寸", "表情", "符号", "LaTeX公式", "双行候选", "简体中文", "悬浮", "语言", "单手", "设置"
+        val expectedToolbarLabels = listOf(
+            "键盘布局", "中文手写", "语音", "剪贴板", "常用语", "翻译", "花漾字", "主题", "编辑",
+            "尺寸", "表情", "符号", "LaTeX公式", "双行", "简繁切换，当前简体中文", "悬浮", "语言", "单手", "设置"
         )
-        val renderedTileCount = expectedToolboxLabels.count { label ->
-            runCatching { composeRule.onAllNodesWithText(label).onFirst().performScrollTo() }
+        val renderedToolCount = expectedToolbarLabels.count { label ->
+            runCatching { composeRule.onAllNodesWithContentDescription(label).onFirst().performScrollTo() }
             composeRule.waitForIdle()
-            composeRule.onAllNodesWithText(label).fetchSemanticsNodes().any { node ->
+            composeRule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().any { node ->
                 node.boundsInRoot.width > 0f && node.boundsInRoot.height > 0f
             }
         }
-        flowChecks.add("All 18 Toolbox tiles render cleanly ($renderedTileCount/18)" to (renderedTileCount == 18))
+        flowChecks.add("All toolbar tools render when scrolled ($renderedToolCount/${expectedToolbarLabels.size})" to
+            (renderedToolCount == expectedToolbarLabels.size))
 
-        val toolboxClickableCds = listOf(
+        val toolbarClickableCds = listOf(
             "常用语",
-            "手写与笔画",
-            "快捷翻译",
+            "中文手写",
+            "翻译",
             "花漾字",
-            "快捷换肤",
+            "主题",
             "悬浮",
             "单手"
         )
         var toolClicksSucceeded = 0
-        for (cd in toolboxClickableCds) {
+        for (cd in toolbarClickableCds) {
             val beforeTaps = callbacks.toolTaps.size
             runCatching {
                 composeRule.onAllNodesWithContentDescription(cd).onFirst().performScrollTo().performClick()
@@ -373,8 +374,8 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
             if (callbacks.toolTaps.size > beforeTaps) toolClicksSucceeded++
         }
         flowChecks.add(
-            "Clicking Toolbox tools dispatches callbacks ($toolClicksSucceeded/${toolboxClickableCds.size}, taps=${callbacks.toolTaps})" to
-                (toolClicksSucceeded == toolboxClickableCds.size)
+            "Clicking toolbar tools dispatches callbacks ($toolClicksSucceeded/${toolbarClickableCds.size}, taps=${callbacks.toolTaps})" to
+                (toolClicksSucceeded == toolbarClickableCds.size)
         )
 
         // 7C. Quick Phrases Privacy (`isIncognito = true` & `PASSWORD` mode -> zero add/pin/delete controls)
@@ -420,13 +421,13 @@ class HumanUiSimulationPart2Test : HumanUiTestHarness() {
         recordTaskResult(
             TaskScorecard(
                 taskId = 7,
-                title = "Productivity Suite (Translate Bar, 19-Tool Toolbox, Quick Phrases Privacy)",
+                title = "Productivity Suite (Translate Bar, Toolbar, Quick Phrases Privacy)",
                 summaryMetrics = String.format(
                     Locale.US,
-                    "Flow=%.1f%% (%d/%d), Privacy=%.1f%% (%d/%d), Tools=%d/19",
+                    "Flow=%.1f%% (%d/%d), Privacy=%.1f%% (%d/%d), Tools=%d/%d",
                     flowPct, flowPassed, flowChecks.size,
                     privacyPct, privacyPassed, privacyChecks.size,
-                    renderedTileCount
+                    renderedToolCount, expectedToolbarLabels.size
                 ),
                 score = score,
                 details = flowChecks.map { (d, ok) -> "${if (ok) "[PASS]" else "[FAIL]"} $d" } +

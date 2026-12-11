@@ -10,7 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,8 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,7 +62,6 @@ internal fun NeximeIdleToolbar(
 ) {
     val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
-    val isToolboxOpen = state.overlayPanel == NeximeOverlayPanel.TOOLBOX
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val suggestion = if (isPrivacyBlocked) null else state.clipboardSuggestion
     val smartEntities = if (isPrivacyBlocked) emptyList() else state.smartClipEntities
@@ -83,43 +79,21 @@ internal fun NeximeIdleToolbar(
     val closeCd = stringResource(R.string.cd_panel_close)
     val dismissSmartChipsCd = stringResource(R.string.cd_dismiss_smart_chips)
     val clipCd = stringResource(R.string.cd_toolbar_clipboard)
-    val appsCd = stringResource(R.string.cd_toolbar_apps)
+    val showToolbarCd = stringResource(R.string.cd_show_toolbar)
     val fancyLabel = stringResource(state.fancyTextStyle.labelRes)
     val fancyClearCd = stringResource(R.string.cd_fancy_text_clear)
     val isFancyActive = state.fancyTextStyle != FancyTextStyle.OFF
     val showLatexReturnChip = state.latexReturnChipVisible && state.overlayPanel != NeximeOverlayPanel.LATEX
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val rawAvailWidthDp = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth.value else 360f
-        val availWidthDp = if (omitStatusChipsMovedToTopRow) {
-            rawAvailWidthDp
-        } else {
-            (
-                rawAvailWidthDp -
-                    (if (state.isIncognito) 36f else 0f) -
-                    (if (isFancyActive) 66f else 0f) -
-                    (if (showLatexReturnChip) 64f else 0f)
-                ).coerceAtLeast(0f)
-        }
-        val maxSlots = computeMaxVisibleToolbarSlots(availWidthDp).coerceAtLeast(1)
+    Box(modifier = Modifier.fillMaxSize()) {
         val toolbarTools = resolveToolbarToolIds(state.toolbarOrder, state.hiddenToolbarTools)
             .mapNotNull { resolveToolbarToolVisual(it, state) }
-        val specs = toolbarTools.associateBy { it.id }
-        val slots = partitionToolbarSlots(toolbarTools.map { it.id }, maxSlots)
         val showProactivePill = hasProactiveCenterPill && !peekToolbarIcons
-        val proactiveSlots = if (showProactivePill) {
-            slots.visible.filter { it == "layout" || it == "handwriting" }
-        } else {
-            emptyList()
-        }
-        val overflow = if (showProactivePill) toolbarTools.map { it.id }.filterNot { it in proactiveSlots }
-            else slots.overflow
 
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 1. Far-left Toolbox circle button (or compact restore-autofill arrow)
             if (hasHiddenAutofill && onRestoreAutofill != null) {
                 Box(
                     modifier = Modifier
@@ -144,16 +118,12 @@ internal fun NeximeIdleToolbar(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-            } else {
-                NeximeToolboxCircleButton(
-                    active = isToolboxOpen,
-                    callbacks = callbacks,
-                    buttonSize = if (isCompactSubRow) 30.dp else 36.dp
-                )
             }
 
-            proactiveSlots.forEach { id ->
-                NeximeToolbarToolButton(specs.getValue(id), state, callbacks)
+            if (showProactivePill) {
+                toolbarTools.filter { it.id == "layout" || it.id == "handwriting" }.forEach { spec ->
+                    NeximeToolbarToolButton(spec, state, callbacks)
+                }
             }
 
             if (!omitStatusChipsMovedToTopRow) {
@@ -266,8 +236,8 @@ internal fun NeximeIdleToolbar(
                 }
             }
 
-            // 4. Center area: Undo/Restore chip -> Smart Clip entities -> Clipboard suggestion -> Toolbar slots
-            if (hasProactiveCenterPill && !peekToolbarIcons) {
+            // 4. Center area: Undo/Restore chip -> Smart Clip entities -> Clipboard suggestion -> Toolbar tools
+            if (showProactivePill) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -283,7 +253,7 @@ internal fun NeximeIdleToolbar(
                             .background(colors.modifierKeyBg.copy(alpha = 0.7f))
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = appsCd
+                                contentDescription = showToolbarCd
                             }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -641,8 +611,9 @@ internal fun NeximeIdleToolbar(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                        .fillMaxHeight()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (hasProactiveCenterPill && peekToolbarIcons) {
@@ -669,36 +640,8 @@ internal fun NeximeIdleToolbar(
                             )
                         }
                     }
-                    slots.visible.forEach { id ->
-                        NeximeToolbarToolButton(specs.getValue(id), state, callbacks)
-                    }
-                }
-            }
-
-            if (overflow.isNotEmpty()) {
-                var expanded by remember(state.overlayPanel) { mutableStateOf(false) }
-                Box {
-                    HeaderAccessPointIconButton(
-                        icon = NeximeIcons.ChevronDown,
-                        contentDescription = stringResource(R.string.keyboard_more),
-                        active = expanded,
-                        onClick = {
-                            callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                            expanded = !expanded
-                        }
-                    )
-                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        overflow.forEach { id ->
-                            val spec = specs.getValue(id)
-                            DropdownMenuItem(
-                                text = { Text(spec.title) },
-                                leadingIcon = { Icon(spec.icon, contentDescription = null) },
-                                onClick = {
-                                    expanded = false
-                                    executeToolbarToolClick(id, state, callbacks)
-                                }
-                            )
-                        }
+                    toolbarTools.forEach { spec ->
+                        NeximeToolbarToolButton(spec, state, callbacks, buttonSize = if (isCompactSubRow) 30.dp else 34.dp)
                     }
                 }
             }

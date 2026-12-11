@@ -33,7 +33,7 @@
     <string name="cd_action_done">Done</string>
 
     <!-- Accessibility descriptions: toolbar actions -->
-    <string name="cd_toolbar_apps">More tools</string>
+    <string name="cd_show_toolbar">Show toolbar</string>
     <string name="cd_toolbar_clipboard">Clipboard</string>
     <string name="cd_toolbar_cursor_edit">Text editing</string>
     <string name="cd_toolbar_one_handed">One-handed mode</string>
@@ -90,11 +90,7 @@
     <string name="cd_increase">Increase</string>
     <string name="cd_close">Close</string>
     <string name="cd_reset_order">Reset toolbar order</string>
-    <string name="cd_done_reordering">Done reordering</string>
-    <string name="cd_reorder_toolbar">Reorder toolbar</string>
-    <string name="cd_close_toolbox">Close toolbox</string>
     <string name="cd_move_left">Move left</string>
-    <string name="cd_move_right">Move right</string>
     <string name="cd_selected">Selected</string>
     <string name="cd_clear_external_dict">Clear external dictionary</string>
     <string name="cd_clear_user_dict">Clear personal dictionary</string>
@@ -102,10 +98,6 @@
 
     <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
     <string name="cd_tool_handwriting">Handwriting</string>
-    <string name="cd_tool_quick_phrases">Quick phrases</string>
-    <string name="cd_tool_translate">Quick translate</string>
-    <string name="cd_tool_fancy_text">Fancy text</string>
-    <string name="cd_tool_theme_picker">Quick theme</string>
     <string name="cd_clip_big_bang">Split clipboard text</string>
     <string name="cd_clip_expand_preview">Expand full preview</string>
     <string name="cd_big_bang_paste">Paste selected segments</string>
@@ -126,7 +118,6 @@
 
     <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
     <string name="kb_tool_latex">LaTeX</string>
-    <string name="kb_tool_two_row">2-Row</string>
     <string name="kb_tool_en_mode_word">EN·Word</string>
     <string name="kb_tool_en_mode_letter">EN·Raw</string>
     <string name="cd_latex_close">Back to keyboard</string>
