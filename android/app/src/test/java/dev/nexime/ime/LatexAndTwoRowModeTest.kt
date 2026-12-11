@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -1260,6 +1262,42 @@ class LatexAndTwoRowModeTest {
         assertHints()
         composeRule.runOnIdle { showGrid = true }
         assertHints()
+    }
+
+    @Test
+    fun toolbarMenuStaysPinnedAndIncludesToolsHiddenFromTheStrip() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val menu = composeRule.onNodeWithContentDescription(context.getString(R.string.cd_keyboard_tools_menu))
+        val clipboard = context.getString(R.string.keyboard_clipboard)
+        val languages = context.getString(R.string.keyboard_languages)
+        val script = context.getString(R.string.keyboard_switch_chinese_script_current_simplified_chinese)
+        var panel by mutableStateOf(NeximeOverlayPanel.NONE)
+        val callbacks = FeatureCallbacks()
+        val state = baseState().copy(toolbarOrder = listOf("settings"), hiddenToolbarTools = setOf("clipboard", "languages", "chinese_script"))
+        composeRule.setContent {
+            NeximeImeRoot(state = state.copy(overlayPanel = panel), callbacks = callbacks)
+        }
+
+        val pinned = menu.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val settings = composeRule.onNodeWithContentDescription(context.getString(R.string.keyboard_settings))
+        assertTrue(pinned.left < settings.fetchSemanticsNode().boundsInRoot.left)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.keyboard_one_hand)).performScrollTo()
+        assertEquals(pinned, menu.fetchSemanticsNode().boundsInRoot)
+        composeRule.onNodeWithContentDescription(clipboard).assertDoesNotExist()
+        menu.performClick()
+        assertEquals(NeximeOverlayPanel.TOOLBOX, callbacks.overlayChanges.last())
+
+        composeRule.runOnIdle { panel = NeximeOverlayPanel.TOOLBOX }
+        composeRule.onNodeWithText(clipboard).assertIsDisplayed().performClick()
+        assertEquals(NeximeOverlayPanel.CLIPBOARD, callbacks.overlayChanges.last())
+
+        val grid = composeRule.onNode(hasScrollToIndexAction())
+        val order = resolveFullToolbarOrder(DEFAULT_NEXIME_TOOLBAR_ORDER)
+        grid.performScrollToIndex(order.indexOf("languages"))
+        composeRule.onNodeWithText(languages).assertIsDisplayed().performClick()
+        assertEquals(NeximeOverlayPanel.LANGUAGES, callbacks.overlayChanges.last())
+        composeRule.onNodeWithText(script).assertIsDisplayed().performClick()
+        assertEquals(1, callbacks.chineseScriptToggles)
     }
 
     @Test

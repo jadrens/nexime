@@ -94,6 +94,20 @@ internal fun NeximeIdleToolbar(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            HeaderAccessPointIconButton(
+                icon = NeximeIcons.KeyboardReturn,
+                contentDescription = stringResource(R.string.cd_keyboard_tools_menu),
+                active = state.overlayPanel == NeximeOverlayPanel.TOOLBOX,
+                buttonSize = if (isCompactSubRow) 37.dp else 40.dp,
+                iconSize = 23.dp,
+                onClick = {
+                    callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                    callbacks.onSetOverlayPanel(
+                        if (state.overlayPanel == NeximeOverlayPanel.TOOLBOX) NeximeOverlayPanel.NONE
+                        else NeximeOverlayPanel.TOOLBOX
+                    )
+                }
+            )
             if (hasHiddenAutofill && onRestoreAutofill != null) {
                 Box(
                     modifier = Modifier
@@ -698,6 +712,7 @@ internal fun HeaderAccessPointIconButton(
     active: Boolean,
     showDotBadge: Boolean = false,
     buttonSize: Dp = 34.dp,
+    iconSize: Dp = 19.dp,
     onClick: () -> Unit
 ) {
     val colors = LocalNeximeColors.current
@@ -723,7 +738,7 @@ internal fun HeaderAccessPointIconButton(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(iconSize)
         )
         if (showDotBadge && !active) {
             Box(

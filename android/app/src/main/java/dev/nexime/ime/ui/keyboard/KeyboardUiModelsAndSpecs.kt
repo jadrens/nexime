@@ -64,7 +64,8 @@ enum class NeximeOverlayPanel {
     QUICK_PHRASES,
     THEME_PICKER,
     FANCY_TEXT,
-    LATEX
+    LATEX,
+    TOOLBOX
 }
 
 enum class NeximeInputLanguage(val id: String, val shortLabel: String) {

@@ -133,4 +133,5 @@
     <string name="handwriting_clear">清除</string>
     <string name="handwriting_undo">復原</string>
     <string name="handwriting_space">空格</string>
+    <string name="cd_keyboard_tools_menu">鍵盤工具選單</string>
 </resources>

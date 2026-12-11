@@ -133,4 +133,5 @@
     <string name="handwriting_clear">Clear</string>
     <string name="handwriting_undo">Undo</string>
     <string name="handwriting_space">Space</string>
+    <string name="cd_keyboard_tools_menu">Keyboard tools menu</string>
 </resources>

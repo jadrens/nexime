@@ -133,4 +133,5 @@
     <string name="handwriting_clear">クリア</string>
     <string name="handwriting_undo">元に戻す</string>
     <string name="handwriting_space">空白</string>
+    <string name="cd_keyboard_tools_menu">キーボードツールメニュー</string>
 </resources>
