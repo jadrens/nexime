@@ -36,4 +36,5 @@
     <string name="settings_layout_appearance">外观</string>
     <string name="settings_layout_fuzzy">模糊音</string>
     <string name="settings_layout_fuzzy_detail">按需启用声母与前后鼻音模糊匹配</string>
+    <string name="settings_layout_handwriting_area">书写区域</string>
 </resources>

@@ -36,4 +36,5 @@
     <string name="settings_layout_appearance">キーボードの外観</string>
     <string name="settings_layout_fuzzy">あいまい音</string>
     <string name="settings_layout_fuzzy_detail">似た声母や韻母を区別せずに入力</string>
+    <string name="settings_layout_handwriting_area">手書き領域</string>
 </resources>

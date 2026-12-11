@@ -174,6 +174,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         keyPreviewPopup = keyPreviewPopup,
         longPressDelayMs = longPressDelayMs,
         handwritingAutoCommitMs = handwritingAutoCommitMs,
+        handwritingFullScreen = handwritingFullScreen,
         keySoundEnabled = keySoundEnabled,
         keySoundVolume = keySoundVolume,
         hapticIntensity = hapticIntensity,
@@ -289,6 +290,12 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         onUpdateHandwritingAutoCommitMs = { delayMs ->
             handwritingAutoCommitMs = delayMs
             prefs.edit().putInt(NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS, delayMs).apply()
+        },
+        onSetHandwritingFullScreen = { fullScreen ->
+            if (handwritingFullScreen != fullScreen) {
+                handwritingFullScreen = fullScreen
+                prefs.edit().putBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, fullScreen).apply()
+            }
         },
         onToggleKeySoundEnabled = { enabled ->
             if (enabled != keySoundEnabled) {

@@ -116,14 +116,14 @@ internal fun SettingsScreenScope.KeyboardLayoutGroupContent(
                     R.string.settings_layout_handwriting_zh,
                     R.string.settings_layout_handwriting_zh_detail,
                     KeyboardThumbnail.HANDWRITING
-                )
+                ) { HandwritingLayoutControls() }
                 if (!hideJapaneseInput) {
                     LanguageRow(
                         NeximeInputLanguage.JAPANESE_HANDWRITING,
                         R.string.settings_layout_handwriting_ja,
                         R.string.settings_layout_handwriting_ja_detail,
                         KeyboardThumbnail.HANDWRITING
-                    )
+                    ) { HandwritingLayoutControls() }
                 }
             }
 
@@ -158,16 +158,19 @@ private fun SettingsScreenScope.LanguageRow(
     language: NeximeInputLanguage,
     @StringRes title: Int,
     @StringRes description: Int,
-    thumbnail: KeyboardThumbnail = KeyboardThumbnail.QWERTY
+    thumbnail: KeyboardThumbnail = KeyboardThumbnail.QWERTY,
+    details: (@Composable () -> Unit)? = null
 ) {
+    val selected = keyboardLayoutSelection.language == language
     LayoutChoiceRow(
         stringResource(title),
         stringResource(description),
         thumbnail,
-        keyboardLayoutSelection.language == language
+        selected
     ) {
         onSelectKeyboardLayout(keyboardLayoutSelection.copy(language = language))
     }
+    if (selected && details != null) LayoutDetails(details)
 }
 
 @Composable
@@ -307,30 +310,31 @@ private fun SchemaDefinition.localizedVariant(): String {
 }
 
 @Composable
+private fun SettingsScreenScope.HandwritingLayoutControls() {
+    LayoutSectionLabel(stringResource(R.string.settings_layout_handwriting_area))
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LayoutDetailChoice(stringResource(R.string.handwriting_half_screen), !handwritingFullScreen, Modifier.weight(1f)) {
+            onSetHandwritingFullScreen(false)
+        }
+        LayoutDetailChoice(stringResource(R.string.handwriting_full_screen), handwritingFullScreen, Modifier.weight(1f)) {
+            onSetHandwritingFullScreen(true)
+        }
+    }
+    HandwritingAutoCommitControls()
+}
+
+@Composable
 private fun ShuangpinPicker(selected: SchemaDefinition, onSelect: (String) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(6.dp)
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         ShuangpinDecoder.AVAILABLE_SCHEMAS.filter { it.type == SchemaType.SHUANGPIN }.chunked(3).forEach { variants ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 variants.forEach { variant ->
-                    val active = variant.id == selected.id
-                    Box(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            .clip(shape)
-                            .background(if (active) cs.primaryContainer else cs.surface)
-                            .border(1.dp, if (active) cs.primary else cs.outlineVariant, shape)
-                            .selectable(active, role = Role.RadioButton) { onSelect(variant.id) },
-                        contentAlignment = Alignment.Center
+                    LayoutDetailChoice(
+                        variant.localizedVariant(),
+                        variant.id == selected.id,
+                        Modifier.weight(1f)
                     ) {
-                        Text(
-                            variant.localizedVariant(),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) cs.onPrimaryContainer else cs.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(4.dp)
-                        )
+                        onSelect(variant.id)
                     }
                 }
                 repeat(3 - variants.size) { Spacer(Modifier.weight(1f)) }
@@ -339,6 +343,34 @@ private fun ShuangpinPicker(selected: SchemaDefinition, onSelect: (String) -> Un
     }
     LayoutSectionLabel(stringResource(R.string.settings_layout_mapping))
     ShuangpinMappingPreview(selected)
+}
+
+@Composable
+private fun LayoutDetailChoice(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        modifier = modifier.heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) cs.primaryContainer else cs.surface)
+            .border(1.dp, if (selected) cs.primary else cs.outlineVariant, shape)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(4.dp)
+        )
+    }
 }
 
 @Composable
