@@ -36,4 +36,5 @@
     <string name="settings_layout_appearance">Keyboard appearance</string>
     <string name="settings_layout_fuzzy">Fuzzy Pinyin</string>
     <string name="settings_layout_fuzzy_detail">Match easily confused initials and finals</string>
+    <string name="settings_layout_handwriting_area">Writing area</string>
 </resources>

@@ -600,6 +600,9 @@ internal class SettingsHostState(
     var handwritingAutoCommitMs by mutableIntStateOf(
         prefs.getInt(NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS, 0)
     )
+    var handwritingFullScreen by mutableStateOf(
+        prefs.getBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, false)
+    )
     var keySoundEnabled by run {
         mutableStateOf(prefs.getBoolean(PREF_KEY_SOUND_ENABLED, false))
     }
@@ -970,6 +973,9 @@ internal class SettingsHostState(
             NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS -> {
                 handwritingAutoCommitMs = sp.getInt(NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS, 0)
             }
+            NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN -> {
+                handwritingFullScreen = sp.getBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, false)
+            }
             PREF_KEY_SOUND_ENABLED -> {
                 keySoundEnabled = sp.getBoolean(PREF_KEY_SOUND_ENABLED, false)
             }
@@ -1169,6 +1175,7 @@ internal class SettingsHostState(
                 keyPreviewPopup = sp.getBoolean(PREF_KEY_PREVIEW_POPUP, true)
                 longPressDelayMs = sp.getInt(PREF_LONG_PRESS_DELAY_MS, 280).coerceIn(150, 600)
                 handwritingAutoCommitMs = sp.getInt(NeximeInputMethodService.PREF_HANDWRITING_AUTO_COMMIT_MS, 0)
+                handwritingFullScreen = sp.getBoolean(NeximeInputMethodService.PREF_HANDWRITING_FULL_SCREEN, false)
                 keySoundEnabled = sp.getBoolean(PREF_KEY_SOUND_ENABLED, false)
                 keySoundVolume = sp.getInt(PREF_KEY_SOUND_VOLUME, 50).coerceIn(0, 100)
                 hapticIntensity = readHapticIntensity(sp)
