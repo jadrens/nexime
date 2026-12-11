@@ -125,7 +125,8 @@ internal class SettingsScreenScope(
     val deepLinkEpoch: Int,
     val imeEnabled: Boolean,
     val imeDefault: Boolean,
-    val selectedSchema: String,
+    val keyboardLayoutSelection: KeyboardLayoutSelection,
+    val onSelectKeyboardLayout: (KeyboardLayoutSelection) -> Unit,
     val themeMode: String,
     val colorPreset: String,
     val showKeyBorders: Boolean,
@@ -336,7 +337,8 @@ internal fun NeximeSettingsScreen(
     deepLinkEpoch: Int = 0,
     imeEnabled: Boolean,
     imeDefault: Boolean,
-    selectedSchema: String,
+    keyboardLayoutSelection: KeyboardLayoutSelection,
+    onSelectKeyboardLayout: (KeyboardLayoutSelection) -> Unit,
     themeMode: String,
     colorPreset: String,
     showKeyBorders: Boolean,
@@ -637,7 +639,8 @@ internal fun NeximeSettingsScreen(
         deepLinkEpoch = deepLinkEpoch,
         imeEnabled = imeEnabled,
         imeDefault = imeDefault,
-        selectedSchema = selectedSchema,
+        keyboardLayoutSelection = keyboardLayoutSelection,
+        onSelectKeyboardLayout = onSelectKeyboardLayout,
         themeMode = themeMode,
         colorPreset = colorPreset,
         showKeyBorders = showKeyBorders,
@@ -860,9 +863,13 @@ internal fun NeximeSettingsScreen(
 
     @Composable
     fun PreviewContent() {
+        val previewLanguage = if (activeCategory == SettingsCategoryTab.SIZE_LAYOUT) keyboardLayoutSelection.language
+        else NeximeInputLanguage.CHINESE
         SettingsKeyboardPreview(
             state = NeximeUiState(
-                schema = ShuangpinDecoder.getSchema(selectedSchema),
+                schema = keyboardLayoutSelection.schema,
+                inputLanguage = previewLanguage,
+                englishMode = previewLanguage == NeximeInputLanguage.ENGLISH,
                 themeMode = themeMode,
                 colorPreset = colorPreset,
                 showKeyBorders = showKeyBorders,
@@ -943,6 +950,26 @@ internal fun NeximeSettingsScreen(
                         SettingsNavigationGroup(tr("智能与工具", "Intelligence & Tools", "スマート機能とツール")) {
                             listOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.CLIPBOARD_VOICE).forEach { page ->
                                 SettingsNavigationRow(page.navigationIcon, page.localizedLabel(language)) { openPage(page) }
+                            }
+                        }
+                    }
+                } else if (category == SettingsCategoryTab.SIZE_LAYOUT) {
+                    val t9Punctuation = categorySections.firstOrNull { it.id == "t9_punct" }
+                    items(KeyboardLayoutGroup.entries, key = { it.name }) { group ->
+                        screenScope.KeyboardLayoutGroupContent(group) {
+                            if (t9Punctuation != null) {
+                                SettingsNavigationRow(t9Punctuation.icon, t9Punctuation.localizedTitle(language)) {
+                                    openPage(category, t9Punctuation.id)
+                                }
+                            }
+                        }
+                    }
+                    item(key = "keyboard_appearance") {
+                        SettingsNavigationGroup(stringResource(R.string.settings_layout_appearance)) {
+                            categorySections.filter { it.id != "t9_punct" }.forEach { entry ->
+                                SettingsNavigationRow(entry.icon, entry.localizedTitle(language)) {
+                                    openPage(category, entry.id)
+                                }
                             }
                         }
                     }

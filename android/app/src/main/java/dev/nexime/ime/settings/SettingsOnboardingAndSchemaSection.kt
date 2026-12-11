@@ -478,7 +478,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
 
     SettingsSectionEntry(
         id = "t9_punct",
-        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
+        categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT, SettingsCategoryTab.SIZE_LAYOUT),
         title = "九宫格左栏标点自定义",
         titleEn = "T9 Left-Bar Punctuation",
         titleJa = "テンキー左列の記号設定",

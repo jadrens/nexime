@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_layout_pinyin">拼音</string>
+    <string name="settings_layout_quanpin">全拼</string>
+    <string name="settings_layout_quanpin_detail">输入完整拼音音节</string>
+    <string name="settings_layout_chiboard">驰笔整句 · 实验</string>
+    <string name="settings_layout_chiboard_detail">连续输入整句拼音</string>
+    <string name="settings_layout_shuangpin">双拼</string>
+    <string name="settings_layout_shuangpin_detail">每个音节两键 · %1$s</string>
+    <string name="settings_layout_mapping">键位映射</string>
+    <string name="settings_layout_variant_microsoft">微软</string>
+    <string name="settings_layout_variant_xiaohe">小鹤</string>
+    <string name="settings_layout_variant_moqi">墨奇</string>
+    <string name="settings_layout_variant_ziranma">自然码</string>
+    <string name="settings_layout_variant_sogou">搜狗</string>
+    <string name="settings_layout_wubi">五笔</string>
+    <string name="settings_layout_wubi86">五笔 86</string>
+    <string name="settings_layout_wubi86_detail">按字根拆字输入</string>
+    <string name="settings_layout_wubi_pinyin">五笔拼音混输</string>
+    <string name="settings_layout_wubi_pinyin_detail">同一键盘输入五笔或全拼</string>
+    <string name="settings_layout_keypad">九宫格</string>
+    <string name="settings_layout_t9">九键拼音</string>
+    <string name="settings_layout_t9_detail">用紧凑的九宫格输入拼音</string>
+    <string name="settings_layout_t9_correction">自动纠错</string>
+    <string name="settings_layout_t9_correction_detail">数字误按或漏按时，推荐可能的词语。</string>
+    <string name="settings_layout_handwriting">手写</string>
+    <string name="settings_layout_handwriting_zh">中文手写</string>
+    <string name="settings_layout_handwriting_zh_detail">在书写区手写汉字</string>
+    <string name="settings_layout_handwriting_ja">日本語手書き</string>
+    <string name="settings_layout_handwriting_ja_detail">在书写区手写假名和汉字</string>
+    <string name="settings_layout_languages">其他语言</string>
+    <string name="settings_layout_english">英语</string>
+    <string name="settings_layout_english_detail">使用 QWERTY 键盘输入英文</string>
+    <string name="settings_layout_japanese">日本語</string>
+    <string name="settings_layout_japanese_detail">罗马字转换为假名和汉字</string>
+    <string name="settings_layout_appearance">外观</string>
+    <string name="settings_layout_fuzzy">模糊音</string>
+    <string name="settings_layout_fuzzy_detail">按需启用声母与前后鼻音模糊匹配</string>
+</resources>

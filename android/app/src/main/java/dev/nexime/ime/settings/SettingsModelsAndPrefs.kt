@@ -513,11 +513,7 @@ internal class SettingsHostState(
     fun nextQuickPhrasesEpoch(): Long = prefs.getLongCompat(PREF_QUICK_PHRASES_EPOCH, 0L) + 1L
 
     // Core existing preferences
-    var selectedSchema by run {
-        mutableStateOf(
-            prefs.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
-        )
-    }
+    var keyboardLayoutSelection by mutableStateOf(readKeyboardLayoutSelection(prefs))
     var themeMode by run {
         mutableStateOf(
             prefs.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
@@ -894,8 +890,10 @@ internal class SettingsHostState(
 
     fun syncFromSharedPreferenceChange(sp: SharedPreferences, key: String?) {
         when (key) {
-            NeximeInputMethodService.PREF_SCHEMA_ID -> {
-                selectedSchema = sp.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
+            NeximeInputMethodService.PREF_SCHEMA_ID,
+            NeximeInputMethodService.PREF_INPUT_LANGUAGE,
+            NeximeInputMethodService.PREF_RECENT_INPUT_LANGUAGES -> {
+                keyboardLayoutSelection = readKeyboardLayoutSelection(sp)
             }
             NeximeInputMethodService.PREF_THEME_MODE -> {
                 themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
@@ -927,6 +925,7 @@ internal class SettingsHostState(
             }
             NeximeInputMethodService.PREF_HIDE_JAPANESE -> {
                 hideJapaneseInput = sp.getBoolean(NeximeInputMethodService.PREF_HIDE_JAPANESE, false)
+                keyboardLayoutSelection = readKeyboardLayoutSelection(sp)
             }
             NeximeInputMethodService.PREF_INLINE_COMPOSING -> {
                 inlineComposing = sp.getBoolean(NeximeInputMethodService.PREF_INLINE_COMPOSING, NeximeInputMethodService.DEFAULT_INLINE_COMPOSING)
@@ -1132,7 +1131,7 @@ internal class SettingsHostState(
                 refreshDictCountsAsync()
             }
             null -> {
-                selectedSchema = sp.getString(NeximeInputMethodService.PREF_SCHEMA_ID, "microsoft") ?: "microsoft"
+                keyboardLayoutSelection = readKeyboardLayoutSelection(sp)
                 themeMode = sp.getString(NeximeInputMethodService.PREF_THEME_MODE, "system") ?: "system"
                 bottomPaddingDp = sp.getInt(NeximeInputMethodService.PREF_BOTTOM_PADDING_DP, NeximeInputMethodService.DEFAULT_BOTTOM_PADDING_DP).coerceIn(0, 96)
                 respectNavBarInset = sp.getBoolean(NeximeInputMethodService.PREF_RESPECT_NAV_BAR_INSET, true)

@@ -163,7 +163,11 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         deepLinkEpoch = deepLinkEpoch,
         imeEnabled = onboardingStatus.isEnabled,
         imeDefault = onboardingStatus.isDefault,
-        selectedSchema = selectedSchema,
+        keyboardLayoutSelection = keyboardLayoutSelection,
+        onSelectKeyboardLayout = { selection ->
+            selection.persist(prefs)
+            keyboardLayoutSelection = readKeyboardLayoutSelection(prefs)
+        },
         themeMode = themeMode,
         colorPreset = colorPreset,
         showKeyBorders = showKeyBorders,

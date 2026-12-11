@@ -147,6 +147,40 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.nexime.ime.SettingsActivity.*
 import kotlinx.coroutines.CoroutineScope
 
+@Composable
+internal fun SettingsScreenScope.FuzzyPinyinControls() {
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_layout_fuzzy),
+        icon = NeximeIcons.Translate,
+        subtitle = stringResource(R.string.settings_layout_fuzzy_detail),
+        checked = fuzzyConfig.enabled,
+        onCheckedChange = { enabled -> onUpdateFuzzyConfig(fuzzyConfig.copy(enabled = enabled)) }
+    )
+
+    if (fuzzyConfig.enabled) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            fuzzyRows.forEach { rowSpecs ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowSpecs.forEach { spec ->
+                        Gm3PresetChip(
+                            label = spec.label,
+                            active = spec.isChecked(fuzzyConfig),
+                            onClick = { onUpdateFuzzyConfig(spec.toggle(fuzzyConfig)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowSpecs.size < 3) {
+                        Spacer(modifier = Modifier.weight((3 - rowSpecs.size).toFloat()))
+                    }
+                }
+            }
+        }
+    }
+}
+
 internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<SettingsSectionEntry> = listOf(
     // ==================== CATEGORY 3: 纠错与词库 ====================
     SettingsSectionEntry(
@@ -429,39 +463,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            Gm3SwitchRow(
-                title = "模糊音",
-                icon = NeximeIcons.Translate,
-                subtitle = "按需启用声母与前后鼻音模糊匹配",
-                checked = fuzzyConfig.enabled,
-                onCheckedChange = { enabled ->
-                    onUpdateFuzzyConfig(fuzzyConfig.copy(enabled = enabled))
-                }
-            )
-
-            if (fuzzyConfig.enabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    fuzzyRows.forEach { rowSpecs ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rowSpecs.forEach { spec ->
-                                val active = spec.isChecked(fuzzyConfig)
-                                Gm3PresetChip(
-                                    label = spec.label,
-                                    active = active,
-                                    onClick = { onUpdateFuzzyConfig(spec.toggle(fuzzyConfig)) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowSpecs.size < 3) {
-                                Spacer(modifier = Modifier.weight((3 - rowSpecs.size).toFloat()))
-                            }
-                        }
-                    }
-                }
-            }
+            FuzzyPinyinControls()
         }
     },
 
