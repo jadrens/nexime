@@ -971,7 +971,7 @@ internal fun NeximeSettingsScreen(
                     items(KeyboardLayoutGroup.entries, key = { it.name }) { group ->
                         screenScope.KeyboardLayoutGroupContent(group) {
                             if (t9Punctuation != null) {
-                                SettingsNavigationRow(t9Punctuation.icon, t9Punctuation.localizedTitle(language)) {
+                                SettingsNavigationRow(t9Punctuation.icon, stringResource(t9Punctuation.titleRes)) {
                                     openPage(category, t9Punctuation.id)
                                 }
                             }
@@ -980,7 +980,7 @@ internal fun NeximeSettingsScreen(
                     item(key = "keyboard_appearance") {
                         SettingsNavigationGroup(stringResource(R.string.settings_layout_appearance)) {
                             categorySections.filter { it.id != "t9_punct" }.forEach { entry ->
-                                SettingsNavigationRow(entry.icon, entry.localizedTitle(language)) {
+                                SettingsNavigationRow(entry.icon, stringResource(entry.titleRes)) {
                                     openPage(category, entry.id)
                                 }
                             }
