@@ -188,14 +188,12 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     SettingsSectionEntry(
         id = "appearance_theme",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
-        title = "外观与主题",
-        titleEn = "Appearance & Theme",
-        titleJa = "外観とテーマ",
+        titleRes = R.string.settings_appearance_theme,
         icon = SettingsIcons.Palette,
         keywords = "外观 主题 配色 动态取色 默认蓝 纯黑 amoled 护眼 青黛绿 暮光粉 暖沙金 深色 浅色 边框 气泡 数字行 双拼韵母 五笔字根 提示 theme border wubi shuangpin"
     ) {
-        Gm3SectionCard(title = tr("外观与主题", "Appearance & Theme", "外観とテーマ"), icon = SettingsIcons.Palette) {
-            SettingsEntryLabel(SettingsIcons.Palette, tr("配色", "Colors", "配色"))
+        Gm3SectionCard(title = stringResource(R.string.settings_appearance_theme), icon = SettingsIcons.Palette) {
+            SettingsEntryLabel(SettingsIcons.Palette, stringResource(R.string.settings_colors))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val isDarkPreview = when (themeMode) {
                     "dark" -> true
@@ -211,9 +209,9 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                             val selected = colorPreset == preset.id
                             val swatch = presetSwatchColor(preset, isDarkPreview)
                             val displayLabel = if (preset == NeximeColorPreset.AMOLED_BLACK) {
-                                "AMOLED 纯黑"
+                                stringResource(R.string.settings_amoled_black_2)
                             } else {
-                                preset.label
+                                stringResource(preset.settingsLabelRes)
                             }
                             Row(
                                 modifier = Modifier
@@ -255,7 +253,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             }
 
             // Theme mode 3-segment selector
-            SettingsEntryLabel(NeximeIcons.AutoTheme, tr("主题模式", "Theme mode", "テーマモード"))
+            SettingsEntryLabel(NeximeIcons.AutoTheme, stringResource(R.string.settings_theme_mode))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -267,7 +265,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                 for (opt in THEME_OPTIONS) {
                     val selected = themeMode == opt.id
                     val tint = if (selected) cs.onPrimaryContainer else cs.onSurface
-                    val optTitle = opt.localizedTitle(currentUiLang())
+                    val optTitle = stringResource(opt.titleRes)
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -304,32 +302,32 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                title = "按键边框",
+                title = stringResource(R.string.settings_key_borders),
                 icon = NeximeIcons.AppsGrid,
-                subtitle = "关闭可启用无边框 Material You 键帽",
+                subtitle = stringResource(R.string.settings_turn_off_for_borderless_material_you),
                 checked = showKeyBorders,
                 onCheckedChange = onToggleShowKeyBorders
             )
 
             Gm3SwitchRow(
-                title = "按键气泡预览",
+                title = stringResource(R.string.settings_key_popup_preview),
                 icon = NeximeIcons.ExpandOpen,
-                subtitle = "按下字母键时显示放大确认气泡",
+                subtitle = stringResource(R.string.settings_show_an_enlarged_letter_when_a),
                 checked = keyPreviewPopup,
                 onCheckedChange = onToggleKeyPreviewPopup
             )
 
             Gm3SwitchRow(
-                title = "独立数字行",
+                title = stringResource(R.string.settings_dedicated_number_row),
                 icon = NeximeIcons.NumberRowIcon,
                 checked = showNumberRow,
                 onCheckedChange = onToggleNumberRow
             )
 
             Gm3SwitchRow(
-                title = "双拼韵母 / 五笔字根提示",
+                title = stringResource(R.string.settings_shuangpin_finals_and_wubi_radicals),
                 icon = NeximeIcons.InlineText,
-                subtitle = "在键帽右上角显示双拼韵母或 86 五笔字根助记提示",
+                subtitle = stringResource(R.string.settings_show_shuangpin_finals_or_wubi_86),
                 checked = showShuangpinHints,
                 onCheckedChange = onToggleShuangpinHints
             )
@@ -339,9 +337,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     SettingsSectionEntry(
         id = "toolbar_order",
         categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
-        title = "自定义顶栏工具",
-        titleEn = "Customize Toolbar",
-        titleJa = "ツールバーをカスタマイズ",
+        titleRes = R.string.settings_customize_toolbar,
         icon = NeximeIcons.AppsGrid,
         keywords = "工具栏 toolbar 排序 显示 隐藏 顶栏 快捷工具 键盘布局 表情 剪贴板 符号 编辑 常用语 手写 翻译 语音 花漾字 latex 双行 尺寸 悬浮 九键 单手 主题 设置"
     ) {
@@ -363,26 +359,24 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     SettingsSectionEntry(
         id = "fancy_text",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
-        title = "花漾字默认样式",
-        titleEn = "Default Fancy Text Style",
-        titleJa = "装飾文字のデフォルト",
+        titleRes = R.string.settings_default_fancy_text_style,
         icon = NeximeIcons.FancyText,
         keywords = "花漾字 fancy 火星文 字体 样式 圈字 粗体 斜体 全角 装饰"
     ) {
         val activeFancy = FancyTextStyle.fromId(fancyTextStyleId)
-        Gm3SectionCard(title = tr("花漾字默认样式", "Default Fancy Text Style", "装飾文字のデフォルト"), icon = NeximeIcons.FancyText) {
+        Gm3SectionCard(title = stringResource(R.string.settings_default_fancy_text_style), icon = NeximeIcons.FancyText) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "当前：${activeFancy.label}",
+                    text = stringResource(R.string.settings_current_1_s, stringResource(activeFancy.settingsLabelRes)),
                     color = cs.onSurfaceVariant,
                     fontSize = 12.sp
                 )
                 Text(
-                    text = activeFancy.preview,
+                    text = if (activeFancy == FancyTextStyle.OFF) stringResource(R.string.settings_normal) else activeFancy.preview,
                     color = cs.primary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -398,7 +392,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                         rowStyles.forEach { style ->
                             val selected = activeFancy == style
                             Gm3PresetChip(
-                                label = "${style.label}  ${style.preview}",
+                                label = stringResource(R.string.settings_fancy_text_style_preview, stringResource(style.settingsLabelRes), if (style == FancyTextStyle.OFF) stringResource(R.string.settings_normal) else style.preview),
                                 active = selected,
                                 onClick = { onSelectFancyTextStyle(style.id) },
                                 modifier = Modifier.weight(1f)
@@ -416,17 +410,15 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     SettingsSectionEntry(
         id = "feel_smart_typing",
         categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
-        title = "手感与智能输入",
-        titleEn = "Haptics & Smart Typing",
-        titleJa = "操作感とスマート入力",
+        titleRes = R.string.settings_haptics_smart_typing,
         icon = NeximeIcons.VibrateHaptic,
         keywords = "手感 反馈 震动 振动 强度 声音 音效 音量 长按 延迟 滑行 glide swipe 自动大写 双击空格 句号 标点配对 上滑 下滑 数字标点 字母 词汇 英文 驼峰 代码 english 直出"
     ) {
-        Gm3SectionCard(title = tr("手感与智能输入", "Haptics & Smart Typing", "操作感とスマート入力"), icon = NeximeIcons.VibrateHaptic) {
+        Gm3SectionCard(title = stringResource(R.string.settings_haptics_smart_typing), icon = NeximeIcons.VibrateHaptic) {
             Gm3MetricHeader(
                 icon = NeximeIcons.History,
-                title = "长按符号延迟",
-                valueText = "${longPressDelayMs} ms"
+                title = stringResource(R.string.settings_long_press_delay_for_symbols),
+                valueText = stringResource(R.string.settings_1_d_ms, longPressDelayMs)
             )
             Gm3IntSlider(
                 value = longPressDelayMs,
@@ -451,18 +443,18 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             }
             SettingsEntryLabel(
                 NeximeIcons.VibrateHaptic,
-                tr("按键反馈风格", "Key feedback style", "キーのフィードバック")
+                stringResource(R.string.settings_key_feedback_style)
             )
             for (styles in KeyFeedbackStyle.entries.chunked(3)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (style in styles) {
                         Gm3PresetChip(
                             label = when (style) {
-                                KeyFeedbackStyle.LIGHT -> tr("轻触", "Light", "軽め")
-                                KeyFeedbackStyle.CRISP -> tr("清脆", "Crisp", "軽快")
-                                KeyFeedbackStyle.HEAVY -> tr("厚重", "Heavy", "重め")
-                                KeyFeedbackStyle.MECHANICAL -> tr("机械", "Mechanical", "メカニカル")
-                                KeyFeedbackStyle.SOFT -> tr("软阻尼", "Soft", "ソフト")
+                                KeyFeedbackStyle.LIGHT -> stringResource(R.string.settings_light_2)
+                                KeyFeedbackStyle.CRISP -> stringResource(R.string.settings_crisp)
+                                KeyFeedbackStyle.HEAVY -> stringResource(R.string.settings_heavy)
+                                KeyFeedbackStyle.MECHANICAL -> stringResource(R.string.settings_mechanical)
+                                KeyFeedbackStyle.SOFT -> stringResource(R.string.settings_soft)
                             },
                             active = style == keyFeedbackStyle,
                             onClick = {
@@ -475,14 +467,14 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                 }
             }
             Gm3PresetChip(
-                label = tr("试听 / 试振", "Preview feedback", "試聴・振動テスト"),
+                label = stringResource(R.string.settings_preview_feedback),
                 active = false,
                 enabled = canPreview,
                 onClick = { previewFeedback(keyFeedbackStyle) }
             )
 
             Gm3SwitchRow(
-                title = "按键振动",
+                title = stringResource(R.string.settings_key_vibration),
                 icon = NeximeIcons.VibrateHaptic,
                 checked = hapticEnabled,
                 onCheckedChange = onToggleHaptic
@@ -490,8 +482,8 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             if (hapticEnabled) {
                 Gm3MetricHeader(
                     icon = NeximeIcons.VibrateHaptic,
-                    title = "振动强度",
-                    valueText = "${hapticIntensity}%"
+                    title = stringResource(R.string.settings_vibration_strength),
+                    valueText = stringResource(R.string.settings_percentage, hapticIntensity)
                 )
                 Gm3IntSlider(
                     value = hapticIntensity,
@@ -504,7 +496,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                title = "按键音效",
+                title = stringResource(R.string.settings_key_sounds),
                 icon = SettingsIcons.Sound,
                 checked = keySoundEnabled,
                 onCheckedChange = onToggleKeySoundEnabled
@@ -512,8 +504,8 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             if (keySoundEnabled) {
                 Gm3MetricHeader(
                     icon = SettingsIcons.Sound,
-                    title = "按键音量",
-                    valueText = "${keySoundVolume}%"
+                    title = stringResource(R.string.settings_key_sound_volume),
+                    valueText = stringResource(R.string.settings_percentage, keySoundVolume)
                 )
                 Gm3IntSlider(
                     value = keySoundVolume,
@@ -525,38 +517,38 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            SettingsEntryLabel(NeximeIcons.Handwriting, tr("智能输入", "Smart typing", "スマート入力"))
+            SettingsEntryLabel(NeximeIcons.Handwriting, stringResource(R.string.settings_smart_typing))
 
             HandwritingAutoCommitControls()
 
             Gm3SwitchRow(
-                title = "滑行输入 (Glide Typing)",
+                title = stringResource(R.string.settings_glide_typing),
                 icon = NeximeIcons.Handwriting,
-                subtitle = "英文键盘连笔滑动输入单词",
+                subtitle = stringResource(R.string.settings_swipe_across_the_english_keyboard_to),
                 checked = glideTypingEnabled,
                 onCheckedChange = onToggleGlideTyping
             )
 
             Gm3SwitchRow(
-                title = "句首自动大写",
+                title = stringResource(R.string.settings_auto_capitalization),
                 icon = NeximeIcons.ShiftOutline,
-                subtitle = "英文模式句末后自动切换大写",
+                subtitle = stringResource(R.string.settings_capitalize_the_next_letter_after_a),
                 checked = autoCapEnabled,
                 onCheckedChange = onToggleAutoCap
             )
 
             Gm3SwitchRow(
-                title = "双击空格输入句号",
+                title = stringResource(R.string.settings_double_space_for_a_period),
                 icon = NeximeIcons.SpaceBar,
-                subtitle = "英文输入“. ”，中文输入“。”",
+                subtitle = stringResource(R.string.settings_inserts_in_english_and_in_chinese),
                 checked = doubleSpacePeriod,
                 onCheckedChange = onToggleDoubleSpacePeriod
             )
 
             Gm3SwitchRow(
-                title = "中文标点自动配对",
+                title = stringResource(R.string.settings_pair_chinese_punctuation),
                 icon = NeximeIcons.SymbolsOmega,
-                subtitle = "输入“（「《【时自动补全右括号并回退光标",
+                subtitle = stringResource(R.string.settings_insert_the_matching_closing_mark_and),
                 checked = chineseAutoPair,
                 onCheckedChange = onToggleChineseAutoPair
             )
@@ -564,25 +556,25 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                title = "按键上滑快输",
+                title = stringResource(R.string.settings_swipe_up_for_shortcuts),
                 icon = NeximeIcons.ChevronUp,
-                subtitle = "上滑字母键 0 延迟输入数字/符号，上滑九宫格输数字",
+                subtitle = stringResource(R.string.settings_swipe_up_on_letter_keys_for),
                 checked = flickUpEnabled,
                 onCheckedChange = onToggleFlickUpEnabled
             )
 
             Gm3SwitchRow(
-                title = "按键下滑大写",
+                title = stringResource(R.string.settings_swipe_down_for_capitals),
                 icon = NeximeIcons.ChevronDown,
-                subtitle = "向下轻滑字母键快速输入大写字母",
+                subtitle = stringResource(R.string.settings_swipe_down_on_a_letter_key),
                 checked = flickDownUppercase,
                 onCheckedChange = onToggleFlickDownUppercase
             )
 
             Gm3SwitchRow(
-                title = "数字后智能英文标点",
+                title = stringResource(R.string.settings_use_ascii_punctuation_after_numbers),
                 icon = NeximeIcons.NumberRowIcon,
-                subtitle = "中文模式下数字后自动输出 . 与 :（如 3.14、12:30）",
+                subtitle = stringResource(R.string.settings_use_and_after_numbers_in_chinese),
                 checked = smartDigitPunct,
                 onCheckedChange = onToggleSmartDigitPunct
             )
@@ -590,9 +582,9 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                title = "英文字母直出模式",
+                title = stringResource(R.string.settings_english_letter_mode),
                 icon = NeximeIcons.EnglishModeAbc,
-                subtitle = "关闭 = 词汇模式（英文联想、自动纠错与滑行）；开启 = 字母模式（逐字符直出，适合代码、网址与公式，亦可直接在键盘工具栏一键切换）",
+                subtitle = stringResource(R.string.settings_off_word_suggestions_autocorrect_and_glide),
                 checked = englishLetterMode,
                 onCheckedChange = onToggleEnglishLetterMode
             )
@@ -619,16 +611,12 @@ internal fun ToolbarOrderCard(
     val move = rememberUpdatedState<(Int, Int) -> Unit> { source, destination ->
         onUpdateToolbarOrder(moveToolbarTool(fullOrder, availableOrder[source], availableOrder[destination]))
     }
-    val moveUpLabel = tr("上移", "Move up", "上へ移動")
-    val moveDownLabel = tr("下移", "Move down", "下へ移動")
+    val moveUpLabel = stringResource(R.string.settings_move_up)
+    val moveDownLabel = stringResource(R.string.settings_move_down)
 
-    Gm3SectionCard(title = tr("自定义顶栏工具", "Customize Toolbar", "ツールバーをカスタマイズ"), icon = NeximeIcons.AppsGrid) {
+    Gm3SectionCard(title = stringResource(R.string.settings_customize_toolbar), icon = NeximeIcons.AppsGrid) {
         Text(
-            text = tr(
-                "打开开关显示工具，拖动把手调整顺序。放不下的工具收在「更多」。",
-                "Switch tools on to show them. Drag to reorder. Tools that don’t fit appear under More.",
-                "スイッチで表示を切り替え、ドラッグで並べ替えます。収まらない項目は「その他」に表示されます。"
-            ),
+            text = stringResource(R.string.settings_switch_tools_on_to_show_them),
             color = cs.onSurfaceVariant,
             fontSize = 12.sp
         )
@@ -638,13 +626,14 @@ internal fun ToolbarOrderCard(
         }) {
             SettingsLeadingIcon(NeximeIcons.ResetUndo)
             Spacer(Modifier.width(8.dp))
-            Text(tr("恢复默认", "Restore defaults", "初期設定に戻す"))
+            Text(stringResource(R.string.settings_restore_defaults))
         }
 
         Column {
             availableOrder.forEachIndexed { index, id ->
                 key(id) {
-                    val (title, icon) = toolbarToolMeta(id)
+                    val (titleRes, icon) = toolbarToolMeta(id)
+                    val title = titleRes?.let { stringResource(it) } ?: id
                     val rowPosition = index * rowHeightPx
                     val animatedPosition by animateIntAsState(rowPosition, tween(220), label = "toolbarPosition")
                     val rowBackground by animateColorAsState(
@@ -733,9 +722,9 @@ internal fun TranslateDirectionCard(
     val normalizedSelected = normalizeTranslateDirectionPref(selectedDirectionId)
     val rows = remember { TRANSLATE_DIRECTION_OPTIONS.chunked(3) }
 
-    Gm3SectionCard(title = tr("默认行内翻译方向", "Default Inline Translation", "デフォルト翻訳方向"), icon = NeximeIcons.Translate) {
+    Gm3SectionCard(title = stringResource(R.string.settings_default_inline_translation), icon = NeximeIcons.Translate) {
         Text(
-            text = "设置键盘工具栏「翻译」开启后的默认语向（亦可在翻译栏左侧胶囊一键循环切换）。",
+            text = stringResource(R.string.settings_choose_the_default_direction_for_toolbar),
             color = cs.onSurfaceVariant,
             fontSize = 12.sp,
             lineHeight = 16.sp
@@ -748,7 +737,7 @@ internal fun TranslateDirectionCard(
                 ) {
                     rowOpts.forEach { (dirId, label) ->
                         Gm3PresetChip(
-                            label = label,
+                            label = stringResource(label),
                             active = normalizedSelected == dirId,
                             onClick = { onSelectTranslateDirection(dirId) },
                             modifier = Modifier.weight(1f)
@@ -805,14 +794,14 @@ internal fun QuickPhrasesManageCard(
         focusManager.clearFocus()
     }
 
-    Gm3SectionCard(title = tr("常用语管理", "Quick Phrases", "定型文管理"), icon = NeximeIcons.QuickPhrases) {
+    Gm3SectionCard(title = stringResource(R.string.settings_quick_phrases), icon = NeximeIcons.QuickPhrases) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "支持 {date}、{cn_date}、{time}、{weekday}、{clipboard} 动态变量",
+                text = stringResource(R.string.settings_available_placeholders_date_cn_date_time),
                 color = cs.onSurfaceVariant,
                 fontSize = 11.5.sp,
                 modifier = Modifier.weight(1f)
@@ -834,7 +823,7 @@ internal fun QuickPhrasesManageCard(
                     modifier = Modifier.size(13.dp)
                 )
                 Text(
-                    text = "恢复默认",
+                    text = stringResource(R.string.settings_restore_defaults),
                     color = cs.onSurfaceVariant,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -850,7 +839,7 @@ internal fun QuickPhrasesManageCard(
         ) {
             QuickPhraseCategory.entries.forEach { cat ->
                 Gm3PresetChip(
-                    label = cat.label,
+                    label = stringResource(cat.settingsLabelRes),
                     active = draftCategory == cat.id,
                     onClick = { draftCategory = cat.id },
                     modifier = Modifier.weight(1f)
@@ -868,9 +857,9 @@ internal fun QuickPhrasesManageCard(
                 onValueChange = { if (it.length <= 32) draftTitle = it },
                 modifier = Modifier.weight(0.36f),
                 shape = RoundedCornerShape(12.dp),
-                label = { Text("标题(可选)", fontSize = 11.5.sp) },
+                label = { Text(stringResource(R.string.settings_title_optional), fontSize = 11.5.sp) },
                 leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
-                placeholder = { Text("如：收货地址", fontSize = 11.5.sp) },
+                placeholder = { Text(stringResource(R.string.settings_e_g_delivery_address), fontSize = 11.5.sp) },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Next
@@ -882,9 +871,9 @@ internal fun QuickPhrasesManageCard(
                 onValueChange = { if (it.length <= 500) draftContent = it },
                 modifier = Modifier.weight(0.64f),
                 shape = RoundedCornerShape(12.dp),
-                label = { Text(if (editingPhraseId != null) "编辑常用语内容" else "常用语内容", fontSize = 11.5.sp) },
+                label = { Text(if (editingPhraseId != null) stringResource(R.string.settings_edit_quick_phrase) else stringResource(R.string.settings_quick_phrase_text), fontSize = 11.5.sp) },
                 leadingIcon = { SettingsLeadingIcon(NeximeIcons.QuickPhrases) },
-                placeholder = { Text("输入常用回复、地址或模板…", fontSize = 11.5.sp) },
+                placeholder = { Text(stringResource(R.string.settings_enter_a_reply_address_or_template), fontSize = 11.5.sp) },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
                     imeAction = ImeAction.Done
@@ -910,7 +899,7 @@ internal fun QuickPhrasesManageCard(
                     modifier = Modifier.weight(0.38f),
                     shape = RoundedCornerShape(22.dp)
                 ) {
-                    Text("取消编辑", fontSize = 12.5.sp)
+                    Text(stringResource(R.string.settings_cancel_editing), fontSize = 12.5.sp)
                 }
             }
             Button(
@@ -926,7 +915,7 @@ internal fun QuickPhrasesManageCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (editingPhraseId != null) "保存修改" else "添加常用语",
+                    text = if (editingPhraseId != null) stringResource(R.string.settings_save_changes) else stringResource(R.string.settings_add_quick_phrase),
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -942,14 +931,14 @@ internal fun QuickPhrasesManageCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Gm3PresetChip(
-                label = "全部 (${phrases.size})",
+                label = stringResource(R.string.settings_all_1_d, phrases.size),
                 active = filterCategory == "all",
                 onClick = { filterCategory = "all" }
             )
             QuickPhraseCategory.entries.forEach { cat ->
                 val count = phrases.count { it.category == cat }
                 Gm3PresetChip(
-                    label = "${cat.label} ($count)",
+                    label = stringResource(R.string.settings_1_s_2_d, stringResource(cat.settingsLabelRes), count),
                     active = filterCategory == cat.id,
                     onClick = { filterCategory = cat.id }
                 )
@@ -958,7 +947,7 @@ internal fun QuickPhrasesManageCard(
 
         if (visiblePhrases.isEmpty()) {
             Text(
-                text = "当前分类暂无常用语",
+                text = stringResource(R.string.settings_no_quick_phrases_in_this_category),
                 color = cs.onSurfaceVariant.copy(alpha = 0.75f),
                 fontSize = 12.sp
             )
@@ -998,7 +987,7 @@ internal fun QuickPhrasesManageCard(
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = if (item.pinned) "置顶 · ${item.category.label}" else item.category.label,
+                                        text = if (item.pinned) stringResource(R.string.settings_pinned_1_s, stringResource(item.category.settingsLabelRes)) else stringResource(item.category.settingsLabelRes),
                                         color = if (item.pinned) cs.onPrimaryContainer else cs.onSurfaceVariant,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -1034,7 +1023,7 @@ internal fun QuickPhrasesManageCard(
                         ) {
                             Icon(
                                 imageVector = NeximeIcons.Pin,
-                                contentDescription = if (item.pinned) "取消置顶" else "置顶常用语",
+                                contentDescription = if (item.pinned) stringResource(R.string.settings_unpin) else stringResource(R.string.settings_pin_quick_phrase),
                                 tint = if (item.pinned) cs.primary else cs.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -1053,7 +1042,7 @@ internal fun QuickPhrasesManageCard(
                         ) {
                             Icon(
                                 imageVector = NeximeIcons.CursorEdit,
-                                contentDescription = "编辑常用语 ${item.title}",
+                                contentDescription = stringResource(R.string.settings_edit_quick_phrase_1_s, item.title),
                                 tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -1074,7 +1063,7 @@ internal fun QuickPhrasesManageCard(
                         ) {
                             Icon(
                                 imageVector = NeximeIcons.DeleteTrash,
-                                contentDescription = "删除常用语 ${item.title}",
+                                contentDescription = stringResource(R.string.settings_delete_quick_phrase_1_s, item.title),
                                 tint = cs.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -1086,24 +1075,24 @@ internal fun QuickPhrasesManageCard(
     }
 }
 
-internal fun toolbarToolMeta(toolId: String): Pair<String, ImageVector> = when (toolId) {
-    "layout" -> "键盘布局" to SettingsIcons.Layout
-    "emoji" -> "表情" to NeximeIcons.EmojiSmile
-    "clipboard" -> "剪贴板" to NeximeIcons.Clipboard
-    "full_symbols", "symbols" -> "符号" to NeximeIcons.SymbolsOmega
-    "text_edit" -> "编辑" to NeximeIcons.CursorEdit
-    "quick_phrases" -> "常用语" to NeximeIcons.QuickPhrases
-    "handwriting" -> "手写" to NeximeIcons.Handwriting
-    "translate" -> "翻译" to NeximeIcons.Translate
-    "fancy_text" -> "花漾字" to NeximeIcons.FancyText
-    "latex" -> "LaTeX" to NeximeIcons.LatexMath
-    "two_row_candidates" -> "双行" to NeximeIcons.TwoRowSplit
-    "resize" -> "尺寸" to NeximeIcons.MoveFourWay
-    "floating", "float_kb" -> "悬浮" to NeximeIcons.FloatingMode
-    "one_handed" -> "单手" to NeximeIcons.OneHanded
-    "theme" -> "主题" to SettingsIcons.Palette
-    "voice" -> "语音" to SettingsIcons.Microphone
-    "tools" -> "工具箱" to NeximeIcons.AppsGrid
-    "settings" -> "设置" to NeximeIcons.SettingsGear
-    else -> toolId to NeximeIcons.AppsGrid
+private fun toolbarToolMeta(toolId: String): Pair<Int?, ImageVector> = when (toolId) {
+    "layout" -> R.string.settings_keyboard_layout_2 to SettingsIcons.Layout
+    "emoji" -> R.string.settings_emoji to NeximeIcons.EmojiSmile
+    "clipboard" -> R.string.settings_clipboard to NeximeIcons.Clipboard
+    "full_symbols", "symbols" -> R.string.settings_symbols to NeximeIcons.SymbolsOmega
+    "text_edit" -> R.string.settings_edit to NeximeIcons.CursorEdit
+    "quick_phrases" -> R.string.settings_quick_phrases_2 to NeximeIcons.QuickPhrases
+    "handwriting" -> R.string.settings_handwriting to NeximeIcons.Handwriting
+    "translate" -> R.string.settings_translate to NeximeIcons.Translate
+    "fancy_text" -> R.string.settings_fancy_text to NeximeIcons.FancyText
+    "latex" -> R.string.settings_latex to NeximeIcons.LatexMath
+    "two_row_candidates" -> R.string.settings_two_rows to NeximeIcons.TwoRowSplit
+    "resize" -> R.string.settings_resize to NeximeIcons.MoveFourWay
+    "floating", "float_kb" -> R.string.settings_float to NeximeIcons.FloatingMode
+    "one_handed" -> R.string.settings_one_hand to NeximeIcons.OneHanded
+    "theme" -> R.string.settings_theme to SettingsIcons.Palette
+    "voice" -> R.string.settings_voice to SettingsIcons.Microphone
+    "tools" -> R.string.settings_toolbox to NeximeIcons.AppsGrid
+    "settings" -> R.string.settings_settings to NeximeIcons.SettingsGear
+    else -> null to NeximeIcons.AppsGrid
 }

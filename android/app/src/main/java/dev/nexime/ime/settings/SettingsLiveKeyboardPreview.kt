@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun SettingsKeyboardPreview(state: NeximeUiState, forceIdleHeaderEpoch: Int) {
@@ -51,10 +52,10 @@ internal fun SettingsKeyboardPreview(state: NeximeUiState, forceIdleHeaderEpoch:
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(tr("键盘预览", "Keyboard preview", "キーボードプレビュー"), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.settings_keyboard_preview), style = MaterialTheme.typography.labelMedium)
             Text(
-                text = if (showIdleToolbar) tr("显示候选", "Show candidates", "候補を表示")
-                else tr("显示工具栏", "Show toolbar", "ツールバーを表示"),
+                text = if (showIdleToolbar) stringResource(R.string.settings_show_candidates)
+                else stringResource(R.string.settings_show_toolbar),
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.clickable { showIdleToolbar = !showIdleToolbar }.padding(8.dp)

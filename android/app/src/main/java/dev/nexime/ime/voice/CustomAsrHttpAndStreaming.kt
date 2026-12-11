@@ -69,13 +69,13 @@ internal fun CustomAsrVoiceEngine.transcribeWavInternal(
         ?: return finalizeResult(
             VoiceAsrResult(
                 ok = false,
-                errorHint = "语音 API 地址无效（公网需 https://）"
+                error = VoiceAsrError(R.string.service_voice_api_invalid_url)
             )
         )
     val model = config.model.trim()
     if (model.isEmpty()) {
         return finalizeResult(
-            VoiceAsrResult(ok = false, errorHint = "请先在设置中填写语音模型名称")
+            VoiceAsrResult(ok = false, error = VoiceAsrError(R.string.service_voice_api_missing_model))
         )
     }
 
@@ -142,7 +142,8 @@ internal fun CustomAsrVoiceEngine.transcribeWavInternal(
         if (code !in 200..299) {
             VoiceAsrResult(
                 ok = false,
-                errorHint = CustomAsrVoiceEngine.formatHttpErrorHint(code, respBody),
+                error = CustomAsrVoiceEngine.httpError(code),
+                errorHint = CustomAsrVoiceEngine.httpErrorDetail(respBody),
                 latencyMs = latencyMs,
                 httpCode = code
             )
@@ -156,7 +157,7 @@ internal fun CustomAsrVoiceEngine.transcribeWavInternal(
     } catch (e: Exception) {
         VoiceAsrResult(
             ok = false,
-            errorHint = "语音 API 连接失败: ${e.message?.take(42) ?: e.javaClass.simpleName}",
+            error = VoiceAsrError(R.string.service_voice_api_connection, listOf(e.message?.take(42) ?: e.javaClass.simpleName)),
             latencyMs = System.currentTimeMillis() - startMs
         )
     } finally {
@@ -170,7 +171,10 @@ internal fun CustomAsrVoiceEngine.transcribeWavInternal(
  * Tests the configured ASR API using a tiny synthetic 0.35s WAV probe so users get immediate,
  * reliable verification right inside SettingsActivity.
  */
-fun CustomAsrVoiceEngine.testConnection(config: VoiceAsrConfig): Pair<Boolean, String> {
+fun CustomAsrVoiceEngine.testConnection(
+    config: VoiceAsrConfig,
+    resolve: (Int, Array<Any>) -> String
+): Pair<Boolean, String> {
     val wav = CustomAsrVoiceEngine.buildTestToneWav()
     val result = transcribeWavInternal(
         config = config,
@@ -180,10 +184,14 @@ fun CustomAsrVoiceEngine.testConnection(config: VoiceAsrConfig): Pair<Boolean, S
         retainOnFailure = false
     )
     return if (result.ok) {
-        val preview = if (result.text.isNotBlank()) "，返回「${result.text.take(24)}」" else "（静音探针正常响应）"
-        true to "连接成功（${result.latencyMs}ms，HTTP ${result.httpCode}$preview）"
+        val message = if (result.text.isNotBlank()) {
+            resolve(R.string.service_voice_test_preview, arrayOf(result.latencyMs, result.httpCode, result.text.take(24)))
+        } else {
+            resolve(R.string.service_voice_test_success, arrayOf(result.latencyMs, result.httpCode))
+        }
+        true to message
     } else {
-        false to (result.errorHint ?: "测试失败")
+        false to (result.localizedError(resolve) ?: resolve(R.string.service_voice_test_failed, emptyArray()))
     }
 }
 
@@ -308,7 +316,7 @@ internal fun CustomAsrVoiceEngine.transcribeGradioSenseVoiceInternal(
         if (uploadCode !in 200..299) {
             return VoiceAsrResult(
                 ok = false,
-                errorHint = "免费语音上传失败 (HTTP $uploadCode)",
+                error = VoiceAsrError(R.string.service_free_voice_upload, listOf(uploadCode)),
                 latencyMs = System.currentTimeMillis() - startMs,
                 httpCode = uploadCode
             )
@@ -317,7 +325,7 @@ internal fun CustomAsrVoiceEngine.transcribeGradioSenseVoiceInternal(
         if (uploadedPath.isBlank()) {
             return VoiceAsrResult(
                 ok = false,
-                errorHint = "免费语音上传返回异常",
+                error = VoiceAsrError(R.string.service_free_voice_upload_response),
                 latencyMs = System.currentTimeMillis() - startMs,
                 httpCode = uploadCode
             )
@@ -358,7 +366,7 @@ internal fun CustomAsrVoiceEngine.transcribeGradioSenseVoiceInternal(
         if (callCode !in 200..299) {
             return VoiceAsrResult(
                 ok = false,
-                errorHint = "免费语音识别排队失败 (HTTP $callCode)",
+                error = VoiceAsrError(R.string.service_free_voice_queue, listOf(callCode)),
                 latencyMs = System.currentTimeMillis() - startMs,
                 httpCode = callCode
             )
@@ -367,7 +375,7 @@ internal fun CustomAsrVoiceEngine.transcribeGradioSenseVoiceInternal(
         if (eventId.isBlank()) {
             return VoiceAsrResult(
                 ok = false,
-                errorHint = "免费语音服务未返回任务 ID",
+                error = VoiceAsrError(R.string.service_free_voice_no_job),
                 latencyMs = System.currentTimeMillis() - startMs,
                 httpCode = callCode
             )
@@ -391,7 +399,7 @@ internal fun CustomAsrVoiceEngine.transcribeGradioSenseVoiceInternal(
         if (sseCode !in 200..299) {
             return VoiceAsrResult(
                 ok = false,
-                errorHint = "免费语音服务繁忙 (HTTP $sseCode)",
+                error = VoiceAsrError(R.string.service_free_voice_busy, listOf(sseCode)),
                 latencyMs = latency,
                 httpCode = sseCode
             )
@@ -407,7 +415,7 @@ internal fun CustomAsrVoiceEngine.transcribeGradioSenseVoiceInternal(
     } catch (t: Throwable) {
         VoiceAsrResult(
             ok = false,
-            errorHint = "免费语音连接失败：${t.message?.take(60) ?: t.javaClass.simpleName}",
+            error = VoiceAsrError(R.string.service_free_voice_connection, listOf(t.message?.take(60) ?: t.javaClass.simpleName)),
             latencyMs = System.currentTimeMillis() - startMs
         )
     } finally {
@@ -663,7 +671,7 @@ fun CustomAsrVoiceEngine.Companion.parseAsrResponseResult(
     val trimmed = rawBody?.trim() ?: return VoiceAsrResult(
         ok = true,
         text = "",
-        errorHint = "未识别到内容，请重试",
+        error = VoiceAsrError(R.string.service_asr_empty_result),
         latencyMs = latencyMs,
         httpCode = httpCode
     )
@@ -671,7 +679,7 @@ fun CustomAsrVoiceEngine.Companion.parseAsrResponseResult(
         return VoiceAsrResult(
             ok = true,
             text = "",
-            errorHint = "未识别到内容，请重试",
+            error = VoiceAsrError(R.string.service_asr_empty_result),
             latencyMs = latencyMs,
             httpCode = httpCode
         )
@@ -681,7 +689,7 @@ fun CustomAsrVoiceEngine.Companion.parseAsrResponseResult(
         return VoiceAsrResult(
             ok = false,
             text = "",
-            errorHint = "接口返回了网页而非语音识别结果，请检查 API 地址",
+            error = VoiceAsrError(R.string.service_asr_html_response),
             latencyMs = latencyMs,
             httpCode = httpCode
         )
@@ -692,7 +700,7 @@ fun CustomAsrVoiceEngine.Companion.parseAsrResponseResult(
             ?: return VoiceAsrResult(
                 ok = false,
                 text = "",
-                errorHint = "语音接口返回了无效的 JSON 数据",
+                error = VoiceAsrError(R.string.service_asr_invalid_json),
                 latencyMs = latencyMs,
                 httpCode = httpCode
             )
@@ -801,7 +809,7 @@ fun CustomAsrVoiceEngine.Companion.parseAsrResponseResult(
         return VoiceAsrResult(
             ok = true,
             text = cleaned,
-            errorHint = if (cleaned.isEmpty()) "未识别到内容，请重试" else null,
+            error = if (cleaned.isEmpty()) VoiceAsrError(R.string.service_asr_empty_result) else null,
             latencyMs = latencyMs,
             httpCode = httpCode
         )
@@ -811,7 +819,7 @@ fun CustomAsrVoiceEngine.Companion.parseAsrResponseResult(
     return VoiceAsrResult(
         ok = true,
         text = cleanedPlain,
-        errorHint = if (cleanedPlain.isEmpty()) "未识别到内容，请重试" else null,
+        error = if (cleanedPlain.isEmpty()) VoiceAsrError(R.string.service_asr_empty_result) else null,
         latencyMs = latencyMs,
         httpCode = httpCode
     )
@@ -845,22 +853,23 @@ internal fun CustomAsrVoiceEngine.Companion.computeNormalizedPcmRms(sumSq: Doubl
     return ((db + 55.0) / 45.0).toFloat().coerceIn(0f, 1f)
 }
 
-internal fun CustomAsrVoiceEngine.Companion.formatHttpErrorHint(code: Int, respBody: String): String {
-    val detail = runCatching {
+internal fun CustomAsrVoiceEngine.Companion.httpErrorDetail(respBody: String): String? =
+    runCatching {
         val obj = JSONObject(respBody)
         obj.optJSONObject("error")?.optString("message", "").orEmpty()
             .ifBlank { obj.optString("message", "") }
             .ifBlank { obj.optString("detail", "") }
-    }.getOrDefault("").trim().take(48)
+    }.getOrDefault("").trim().take(48).ifBlank { null }
 
-    val prefix = when (code) {
-        401, 403 -> "API Key 无效或无权限 (HTTP $code)"
-        404 -> "接口路径或模型不存在 (HTTP 404)"
-        429 -> "请求频率超限或额度不足 (HTTP 429)"
-        in 500..599 -> "语音服务端异常 (HTTP $code)"
-        else -> "语音 API 错误 (HTTP $code)"
+internal fun CustomAsrVoiceEngine.Companion.httpError(code: Int): VoiceAsrError {
+    val resourceId = when (code) {
+        401, 403 -> R.string.service_http_invalid_key
+        404 -> R.string.service_http_not_found
+        429 -> R.string.service_http_rate_limited
+        in 500..599 -> R.string.service_http_server_error
+        else -> R.string.service_voice_api_error
     }
-    return if (detail.isNotEmpty()) "$prefix: $detail" else prefix
+    return VoiceAsrError(resourceId, listOf(code))
 }
 
 internal fun CustomAsrVoiceEngine.Companion.buildTestToneWav(): ByteArray {

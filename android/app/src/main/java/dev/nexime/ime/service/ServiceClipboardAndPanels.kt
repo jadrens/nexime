@@ -259,7 +259,7 @@ internal fun NeximeInputMethodService.dispatchFileProviderCommitContent(
         }
     }
 
-    val description = ClipDescription(label.ifEmpty { "图片" }, arrayOf(sendMime))
+    val description = ClipDescription(label.ifEmpty { getString(R.string.keyboard_image) }, arrayOf(sendMime))
     val contentInfo = InputContentInfoCompat(contentUri, description, null)
     val committed = runCatching {
         InputConnectionCompat.commitContent(
@@ -298,7 +298,7 @@ internal fun NeximeInputMethodService.dispatchFileProviderCommitContent(
             clipboardStore.markSelfPublishedClipUri(contentUri)
         }
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        cm?.setPrimaryClip(ClipData.newUri(contentResolver, label.ifEmpty { "图片" }, contentUri))
+        cm?.setPrimaryClip(ClipData.newUri(contentResolver, label.ifEmpty { getString(R.string.keyboard_image) }, contentUri))
     }
 
     val editorAcceptsRichImage = RichImagePasteLogic.isMimeAcceptedByList(sendMime, supportedMimes) ||
@@ -330,7 +330,7 @@ internal fun NeximeInputMethodService.dispatchFileProviderCommitContent(
 
     Toast.makeText(
         this,
-        "当前输入框不支持直接插入图片，已复制到剪贴板",
+        getString(R.string.service_image_copied_instead),
         Toast.LENGTH_SHORT
     ).show()
     return false
@@ -593,7 +593,7 @@ internal fun NeximeInputMethodService.handleCallbackOnTextContextAction(action: 
                         commitImageFileToEditor(
                             rawFile = File(targetImg.imagePath),
                             rawMime = targetImg.mimeType,
-                            label = targetImg.text.ifEmpty { "图片" }
+                            label = targetImg.text.ifEmpty { getString(R.string.keyboard_image) }
                         )
                         clipboardStore.dismissSuggestion(targetImg.id)
                         refreshClipboardState(syncSystem = false)
@@ -615,7 +615,7 @@ internal fun NeximeInputMethodService.handleCallbackOnTextContextAction(action: 
                     commitImageFileToEditor(
                         rawFile = File(newest.imagePath),
                         rawMime = newest.mimeType,
-                        label = newest.text.ifEmpty { "图片" }
+                        label = newest.text.ifEmpty { getString(R.string.keyboard_image) }
                     )
                 } else {
                     val fallbackText = newest?.takeIf { !it.isImage }?.text
@@ -651,7 +651,7 @@ internal fun NeximeInputMethodService.handleCallbackOnCommitClipboardClip(clip: 
         commitImageFileToEditor(
             rawFile = File(clip.imagePath),
             rawMime = clip.mimeType,
-            label = clip.text.ifEmpty { "图片" }
+            label = clip.text.ifEmpty { getString(R.string.keyboard_image) }
         )
     } else if (clip.text.isNotEmpty()) {
         if (isInlineTranslateCapturing()) {
@@ -679,7 +679,7 @@ internal fun NeximeInputMethodService.handleCallbackOnAddPinnedClip(text: String
         refreshClipboardState(syncSystem = false)
         Toast.makeText(
             selfService,
-            if (pinnedOk) "已收藏当前系统剪贴板内容" else "系统剪贴板暂无可收藏内容",
+            if (pinnedOk) getString(R.string.service_clipboard_saved) else getString(R.string.service_clipboard_nothing_to_save),
             Toast.LENGTH_SHORT
         ).show()
         return
@@ -697,14 +697,14 @@ internal fun NeximeInputMethodService.handleCallbackOnAddPinnedClip(text: String
         if (added) {
             Toast.makeText(
                 selfService,
-                "已固定到剪贴板",
+                getString(R.string.service_clipboard_pinned),
                 Toast.LENGTH_SHORT
             ).show()
         }
     } else {
         Toast.makeText(
             selfService,
-            "请先在输入框中选中文字以固定",
+            getString(R.string.service_select_text_to_pin),
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -782,13 +782,13 @@ internal fun NeximeInputMethodService.handleCallbackOnRequestMediaPermission() {
             }
             Toast.makeText(
                 selfService,
-                "已开启截屏自动识别",
+                getString(R.string.service_screenshot_detection_on),
                 Toast.LENGTH_SHORT
             ).show()
         } else if (permanentlyDenied) {
             Toast.makeText(
                 selfService,
-                "请在系统设置中授予照片/媒体权限以识别截屏",
+                getString(R.string.service_screenshot_permission),
                 Toast.LENGTH_SHORT
             ).show()
             AndroidVoiceInputController.openAppPermissionSettings(selfService)

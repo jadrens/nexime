@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalConfiguration
 
 /**
  * High-performance smooth-scrolling Expanded Candidate Grid (`more_candidates`):
@@ -66,6 +68,7 @@ fun NeximeMoreCandidatesPanel(
     callbacks: NeximeKeyboardCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -116,7 +119,10 @@ fun NeximeMoreCandidatesPanel(
     val mergedExpandedCandidates = remember(mergedOrigins) {
         mergedOrigins.map { it.candidate }
     }
+    val configuration = LocalConfiguration.current
     val packed = remember(
+        uiResources,
+        configuration,
         mergedOrigins,
         mergedExpandedCandidates,
         state.composingSpans,
@@ -135,7 +141,8 @@ fun NeximeMoreCandidatesPanel(
             useToneFilter = showToneFilters,
             colsPerRow = colsPerRow,
             origins = mergedOrigins,
-            composingSpans = state.composingSpans
+            composingSpans = state.composingSpans,
+            commentFor = { candidate -> candidate.resolveComment { id, args -> uiResources.getString(id, *args) } }
         )
     }
     val gridRows = packed.rows
@@ -195,7 +202,7 @@ fun NeximeMoreCandidatesPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "${packed.filteredCount}",
+                    text = packed.filteredCount.toString(),
                     color = colors.keyHintLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -234,7 +241,7 @@ fun NeximeMoreCandidatesPanel(
                     modifier = Modifier.size(13.5.dp)
                 )
                 Text(
-                    text = "单",
+                    text = stringResource(R.string.keyboard_1_char),
                     color = if (state.singleCharFilter) colors.modifierActiveContent else colors.keyLabel,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -328,7 +335,8 @@ fun NeximeMoreCandidatesPanel(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (showToneFilters) {
-                    MORE_PANEL_TONE_FILTERS.forEach { (toneVal, toneLabel) ->
+                    MORE_PANEL_TONE_FILTERS.forEach { (toneVal, toneLabelRes) ->
+                        val toneLabel = stringResource(toneLabelRes)
                         val active = state.singleCharToneFilter == toneVal
                         Box(
                             modifier = Modifier
@@ -357,7 +365,8 @@ fun NeximeMoreCandidatesPanel(
                         }
                     }
                 } else {
-                    MORE_PANEL_LENGTH_FILTERS.forEach { (lenVal, lenLabel) ->
+                    MORE_PANEL_LENGTH_FILTERS.forEach { (lenVal, lenLabelRes) ->
+                        val lenLabel = stringResource(lenLabelRes)
                         val active = state.candidateLengthFilter == lenVal
                         Box(
                             modifier = Modifier
@@ -501,7 +510,7 @@ fun NeximeMoreCandidatesPanel(
                                 val isHighlighted = !entry.isAsync &&
                                     entry.sourceIndex == state.highlightedIndex &&
                                     state.rawInput.isNotEmpty()
-                                val label = entry.candidate.displayText ?: entry.candidate.text
+                                val label = candidateDisplayLabel(entry.candidate)
                                 val labelCpCount = label.codePointCount(0, label.length)
                                 val swatch = parseColorHexOrNull(entry.candidate.rich?.colorHex)
                                 val badgeColor = candidateSourceBadgeColor(entry.candidate, colors)
@@ -588,9 +597,9 @@ fun NeximeMoreCandidatesPanel(
                                             candidateCompositionHint(entry.candidate, state.composingSpans)
                                         val isPillBadgeTag = compositionHint == null && isPillBadgeCandidateSource(entry.candidate.source) &&
                                             badgeColor != null
-                                        val badgeTagText = compositionHint ?: entry.candidate.comment.ifEmpty {
+                                        val badgeTagText = compositionHint ?: candidateComment(entry.candidate).ifEmpty {
                                             if (entry.isAsync && isPillBadgeTag) {
-                                                if (entry.candidate.source.lowercase().startsWith("cloud")) "云" else "AI"
+                                                stringResource(if (entry.candidate.source.lowercase().startsWith("cloud")) R.string.keyboard_cloud else R.string.keyboard_ai_badge)
                                             } else {
                                                 ""
                                             }
@@ -716,7 +725,7 @@ fun NeximeMoreCandidatesPanel(
                             .background(colors.pillKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "重输"
+                                contentDescription = uiResources.getString(R.string.keyboard_retype)
                             }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -728,7 +737,7 @@ fun NeximeMoreCandidatesPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "重输",
+                            text = stringResource(R.string.keyboard_retype),
                             color = colors.pillKeyContent,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,

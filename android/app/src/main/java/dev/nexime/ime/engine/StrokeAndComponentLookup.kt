@@ -582,7 +582,7 @@ private fun AndroidPhaseZeroLexicon.formatChineseRmb(numStr: String): List<RichC
         RichCandidate(
             id = "rmb_upper",
             text = rmbFull,
-            comment = "金额大写",
+            caption = CandidateCaption(R.string.service_amount_uppercase),
             score = 242.0,
             source = "plugin"
         )
@@ -593,7 +593,7 @@ private fun AndroidPhaseZeroLexicon.formatChineseRmb(numStr: String): List<RichC
             RichCandidate(
                 id = "rmb_lower",
                 text = lower,
-                comment = "中文小写",
+                caption = CandidateCaption(R.string.service_lowercase_numerals),
                 score = 238.0,
                 source = "plugin"
             )
@@ -605,7 +605,7 @@ private fun AndroidPhaseZeroLexicon.formatChineseRmb(numStr: String): List<RichC
             RichCandidate(
                 id = "rmb_digits",
                 text = digits,
-                comment = "逐位读法",
+                caption = CandidateCaption(R.string.service_read_digit_by_digit),
                 score = 234.0,
                 source = "plugin"
             )

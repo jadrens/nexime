@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * Dedicated STEM & Medical Grade Material You LaTeX math formula keyboard panel with:
@@ -105,6 +106,7 @@ fun NeximeLatexPanel(
     initialShowMathQwerty: Boolean = false,
     onShowMathQwertyChanged: (Boolean) -> Unit = {}
 ) {
+    val uiResources = LocalResources.current
     val isCompact = bodyHeight < 180.dp
     val isTightHeight = bodyHeight < 165.dp
     val isUltraCompact = bodyHeight < 146.dp
@@ -216,7 +218,7 @@ fun NeximeLatexPanel(
                             .background(if (showMathQwerty) colors.modifierActiveBg else colors.modifierKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab
-                                contentDescription = "公式字母与数字键盘"
+                                contentDescription = uiResources.getString(R.string.keyboard_math_letters_and_numbers_keyboard)
                                 selected = showMathQwerty
                             }
                             .clickable {
@@ -238,6 +240,7 @@ fun NeximeLatexPanel(
                     }
 
                     LatexCategory.entries.forEach { category ->
+                        val categoryLabel = stringResource(category.labelRes)
                         val isSelected = !showMathQwerty && selectedCategory == category
                         Box(
                             modifier = Modifier
@@ -246,7 +249,7 @@ fun NeximeLatexPanel(
                                 .background(if (isSelected) colors.modifierActiveBg else colors.modifierKeyBg)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Tab
-                                    contentDescription = category.label
+                                    contentDescription = categoryLabel
                                     selected = isSelected
                                 }
                                 .clickable {
@@ -264,7 +267,7 @@ fun NeximeLatexPanel(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = category.label,
+                                text = categoryLabel,
                                 color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
                                 fontSize = if (isCompact) 10.sp else 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -282,7 +285,7 @@ fun NeximeLatexPanel(
                         .background(colors.pillKeyBg)
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "插入行内公式美元符号"
+                            contentDescription = uiResources.getString(R.string.keyboard_insert_inline_math_delimiters)
                         }
                         .clickable {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -308,7 +311,7 @@ fun NeximeLatexPanel(
                         .background(colors.pillKeyBg)
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "插入块级公式双美元符号"
+                            contentDescription = uiResources.getString(R.string.keyboard_insert_display_math_delimiters)
                         }
                         .clickable {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -384,7 +387,7 @@ fun NeximeLatexPanel(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "暂无最近使用的公式，点击常用符号即可自动记录",
+                                text = stringResource(R.string.keyboard_no_recent_formulas_tap_a_symbol_to_add_it_here),
                                 color = colors.keyHintLabel,
                                 fontSize = if (isCompact) 11.sp else 12.5.sp,
                                 textAlign = TextAlign.Center,
@@ -455,7 +458,7 @@ fun NeximeLatexPanel(
                                 .border(0.55.dp, colors.divider.copy(alpha = 0.6f), RoundedCornerShape(7.dp))
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "公式字符 $sym"
+                                    contentDescription = uiResources.getString(R.string.keyboard_math_character_1_s, sym)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -526,9 +529,9 @@ private fun LatexBottomUtilityBar(
     val modeLabel = when {
         !showMathQwerty -> "abc"
         isNarrow -> "∑"
-        else -> "∑公式"
+        else -> stringResource(R.string.keyboard_math)
     }
-    val modeCd = if (showMathQwerty) "返回 LaTeX 公式面板" else lettersCd
+    val modeCd = if (showMathQwerty) stringResource(R.string.keyboard_return_to_latex_panel) else lettersCd
     val iconSize = if (isUltraCompact) 13.5.dp else if (isCompact || isNarrow) 14.5.dp else 17.dp
 
     if (isVeryNarrow) {
@@ -710,7 +713,7 @@ private fun LatexMiddleUtilityButtons(
 ) {
     LatexUtilityTextKey(
         label = "\\",
-        contentDescription = "反斜杠",
+        contentDescription = stringResource(R.string.keyboard_backslash),
         bg = colors.modifierKeyBg,
         fg = colors.keyLabel,
         isCompact = isCompact,
@@ -722,7 +725,7 @@ private fun LatexMiddleUtilityButtons(
     )
     LatexUtilityTextKey(
         label = "{}",
-        contentDescription = "花括号",
+        contentDescription = stringResource(R.string.keyboard_braces),
         bg = colors.modifierKeyBg,
         fg = colors.keyLabel,
         isCompact = isCompact,
@@ -734,7 +737,7 @@ private fun LatexMiddleUtilityButtons(
     )
     LatexUtilityTextKey(
         label = "^",
-        contentDescription = "上标",
+        contentDescription = stringResource(R.string.keyboard_superscript),
         bg = colors.modifierKeyBg,
         fg = colors.keyLabel,
         isCompact = isCompact,
@@ -746,7 +749,7 @@ private fun LatexMiddleUtilityButtons(
     )
     LatexUtilityTextKey(
         label = "_",
-        contentDescription = "下标",
+        contentDescription = stringResource(R.string.keyboard_subscript),
         bg = colors.modifierKeyBg,
         fg = colors.keyLabel,
         isCompact = isCompact,
@@ -758,7 +761,7 @@ private fun LatexMiddleUtilityButtons(
     )
     LatexUtilityTextKey(
         label = "⇥",
-        contentDescription = "跳至下一填空",
+        contentDescription = stringResource(R.string.keyboard_jump_to_next_placeholder),
         bg = colors.pillKeyBg,
         fg = colors.pillKeyContent,
         isCompact = isCompact,
@@ -774,7 +777,7 @@ private fun LatexMiddleUtilityButtons(
         normalBg = colors.modifierKeyBg,
         pressedBg = colors.modifierKeyPressedBg,
         shape = RoundedCornerShape(8.dp),
-        contentDescription = "光标左移",
+        contentDescription = stringResource(R.string.keyboard_move_cursor_left),
         onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE) },
         onFire = { callbacks.onCursorMove(-1) },
         modifier = cellModifier(0.92f)
@@ -791,7 +794,7 @@ private fun LatexMiddleUtilityButtons(
         normalBg = colors.modifierKeyBg,
         pressedBg = colors.modifierKeyPressedBg,
         shape = RoundedCornerShape(8.dp),
-        contentDescription = "光标右移",
+        contentDescription = stringResource(R.string.keyboard_move_cursor_right),
         onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE) },
         onFire = { callbacks.onCursorMove(1) },
         modifier = cellModifier(0.92f)

@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 enum class NeximeToolbarAction(val id: String) {
     LAYOUT("layout"),
@@ -168,105 +169,105 @@ internal fun resolveToolbarToolVisual(
     return when (toolId) {
         "layout" -> if (state.inputMode == NeximeInputMode.NORMAL) ToolbarToolVisual(
             id = "layout",
-            title = tr("键盘布局", "Keyboard layout", "キーボード配列"),
+            title = stringResource(R.string.keyboard_keyboard_layout),
             icon = NeximeIcons.Grid9,
             isActive = state.overlayPanel == NeximeOverlayPanel.KEYBOARD_LAYOUT
         ) else null
         "clipboard" -> ToolbarToolVisual(
             id = "clipboard",
-            title = "剪贴板",
+            title = stringResource(R.string.keyboard_clipboard),
             icon = NeximeIcons.Clipboard,
             isActive = state.overlayPanel == NeximeOverlayPanel.CLIPBOARD,
             showDotBadge = !isPrivacyBlocked && state.clipboardItems.isNotEmpty()
         )
         "full_symbols" -> ToolbarToolVisual(
             id = "full_symbols",
-            title = "符号",
+            title = stringResource(R.string.keyboard_symbols),
             icon = NeximeIcons.SymbolsOmega,
             isActive = state.overlayPanel == NeximeOverlayPanel.FULL_SYMBOLS
         )
         "text_edit" -> ToolbarToolVisual(
             id = "text_edit",
-            title = "编辑",
+            title = stringResource(R.string.keyboard_edit),
             icon = NeximeIcons.CursorEdit,
             isActive = state.overlayPanel == NeximeOverlayPanel.TEXT_EDIT
         )
         "resize" -> ToolbarToolVisual(
             id = "resize",
-            title = "尺寸",
+            title = stringResource(R.string.keyboard_resize),
             icon = NeximeIcons.MoveFourWay,
             isActive = state.overlayPanel == NeximeOverlayPanel.RESIZE
         )
         "emoji" -> ToolbarToolVisual(
             id = "emoji",
-            title = "表情",
+            title = stringResource(R.string.keyboard_emoji),
             icon = NeximeIcons.EmojiSmile,
             isActive = state.overlayPanel == NeximeOverlayPanel.EMOJI_KAOMOJI
         )
         "floating" -> ToolbarToolVisual(
             id = "floating",
-            title = "悬浮",
+            title = stringResource(R.string.keyboard_float),
             icon = NeximeIcons.FloatingMode,
             isActive = state.floatingMode
         )
         "one_handed" -> ToolbarToolVisual(
             id = "one_handed",
-            title = "单手",
+            title = stringResource(R.string.keyboard_one_hand),
             icon = NeximeIcons.OneHanded,
             isActive = state.oneHandedMode != "off"
         )
         "theme" -> ToolbarToolVisual(
             id = "theme",
-            title = "主题",
+            title = stringResource(R.string.keyboard_theme),
             icon = NeximeIcons.ThemePalette,
             isActive = state.overlayPanel == NeximeOverlayPanel.THEME_PICKER
         )
         "handwriting" -> if (state.inputMode == NeximeInputMode.NORMAL) ToolbarToolVisual(
             id = "handwriting",
-            title = toolbarHandwritingLanguage(state.inputLanguage).menuLabel,
+            title = stringResource(toolbarHandwritingLanguage(state.inputLanguage).menuLabelRes),
             icon = NeximeIcons.Handwriting,
             isActive = state.overlayPanel == NeximeOverlayPanel.HANDWRITING
         ) else null
         "quick_phrases" -> ToolbarToolVisual(
             id = "quick_phrases",
-            title = "常用语",
+            title = stringResource(R.string.keyboard_quick_phrases),
             icon = NeximeIcons.QuickPhrases,
             isActive = state.overlayPanel == NeximeOverlayPanel.QUICK_PHRASES
         )
         "translate" -> ToolbarToolVisual(
             id = "translate",
-            title = "翻译",
+            title = stringResource(R.string.keyboard_translate),
             icon = NeximeIcons.Translate,
             isActive = !isPrivacyBlocked && state.inlineTranslateActive
         )
         "fancy_text" -> ToolbarToolVisual(
             id = "fancy_text",
-            title = "花漾字",
+            title = stringResource(R.string.keyboard_fancy_text),
             icon = NeximeIcons.FancyText,
             isActive = state.overlayPanel == NeximeOverlayPanel.FANCY_TEXT ||
                 state.fancyTextStyle != FancyTextStyle.OFF
         )
         "latex" -> ToolbarToolVisual(
             id = "latex",
-            title = "LaTeX",
+            title = stringResource(R.string.kb_tool_latex),
             icon = NeximeIcons.LatexMath,
             isActive = state.overlayPanel == NeximeOverlayPanel.LATEX
         )
         "two_row_candidates" -> ToolbarToolVisual(
             id = "two_row_candidates",
-            title = "双行",
+            title = stringResource(R.string.keyboard_two_rows),
             icon = NeximeIcons.TwoRowSplit,
             isActive = state.twoRowCandidateMode
         )
         "settings" -> ToolbarToolVisual(
             id = "settings",
-            title = "设置",
+            title = stringResource(R.string.keyboard_settings),
             icon = NeximeIcons.SettingsGear,
             isActive = false
         )
         "voice" -> ToolbarToolVisual(
             id = "voice",
-            title = "语音",
+            title = stringResource(R.string.keyboard_voice),
             icon = NeximeIcons.Mic,
             isActive = state.overlayPanel == NeximeOverlayPanel.VOICE ||
                 state.voiceState.status == VoiceStatus.LISTENING
@@ -624,6 +625,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
     callbacks: NeximeKeyboardCallbacks,
     onOpenClipboardSettings: () -> Unit
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val context = LocalContext.current
     var phraseDraft by phraseDraftState
@@ -665,7 +667,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                             )
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "固定剪贴草稿输入框"
+                                contentDescription = uiResources.getString(R.string.keyboard_pinned_clip_draft)
                             }
                             .clickable {
                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -678,7 +680,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                             text = if (showClipMiniKeyboard) {
                                 "${phraseDraft}|"
                             } else {
-                                phraseDraft.ifEmpty { "点此输入英文/数字，或选下方剪贴板导入·去设置新建" }
+                                phraseDraft.ifEmpty { stringResource(R.string.keyboard_type_letters_or_digits_import_from_clipboard_or_create_in_settings_2) }
                             },
                             color = if (phraseDraft.isEmpty() && !showClipMiniKeyboard) {
                                 colors.keyHintLabel
@@ -739,7 +741,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "保存",
+                            text = stringResource(R.string.keyboard_save),
                             color = colors.actionKeyContent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -813,7 +815,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                 modifier = Modifier.size(11.5.dp)
                             )
                             Text(
-                                text = "从剪贴板导入",
+                                text = stringResource(R.string.keyboard_import_from_clipboard),
                                 color = colors.keyLabel,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
@@ -829,7 +831,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                 .background(colors.pillKeyBg)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "去设置打字新建"
+                                    contentDescription = uiResources.getString(R.string.keyboard_create_in_settings)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -851,7 +853,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                 modifier = Modifier.size(11.5.dp)
                             )
                             Text(
-                                text = "去设置打字新建",
+                                text = stringResource(R.string.keyboard_create_in_settings),
                                 color = colors.pillKeyContent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
@@ -926,7 +928,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "从剪贴板导入",
+                                    text = stringResource(R.string.keyboard_import_from_clipboard),
                                     color = colors.keyLabel,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -942,7 +944,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                     .background(colors.pillKeyBg)
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "打开面板内英文数字键盘"
+                                        contentDescription = uiResources.getString(R.string.keyboard_open_letters_and_numbers_keyboard)
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -959,7 +961,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                     modifier = Modifier.size(13.5.dp)
                                 )
                                 Text(
-                                    text = "英文/数字打字",
+                                    text = stringResource(R.string.keyboard_type_letters_or_digits),
                                     color = colors.pillKeyContent,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -980,7 +982,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                     )
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "去设置打字新建"
+                                        contentDescription = uiResources.getString(R.string.keyboard_create_in_settings)
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -1002,7 +1004,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "去设置打字新建",
+                                    text = stringResource(R.string.keyboard_create_in_settings),
                                     color = colors.candidateHighlightText,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -1013,7 +1015,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                         }
 
                         Text(
-                            text = "提示：邮箱/网址/号码可点「英文/数字打字」直输；中文长句可点「去设置打字新建」或复制后「从剪贴板导入」",
+                            text = stringResource(R.string.keyboard_type_addresses_urls_or_numbers_here_for_longer_text_use_settings_or_import_from_the_clipboard),
                             color = colors.keyHintLabel,
                             fontSize = 10.sp,
                             lineHeight = 13.sp,
@@ -1036,7 +1038,7 @@ internal fun ColumnScope.ClipboardInlineAdderSheet(
                                         .background(colors.modifierKeyBg)
                                         .semantics(mergeDescendants = true) {
                                             role = Role.Button
-                                            contentDescription = "插入短语 $snippet"
+                                            contentDescription = uiResources.getString(R.string.keyboard_insert_phrase_1_s, snippet)
                                         }
                                         .clickable {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)

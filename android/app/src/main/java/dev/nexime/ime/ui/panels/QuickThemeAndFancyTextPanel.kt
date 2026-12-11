@@ -64,17 +64,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.hypot
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalResources
 
 private data class QuickThemeModeSpec(
     val id: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector
 )
 
 private val QUICK_THEME_MODES = listOf(
-    QuickThemeModeSpec("system", "跟随系统", NeximeIcons.AutoTheme),
-    QuickThemeModeSpec("light", "浅色", NeximeIcons.SunLight),
-    QuickThemeModeSpec("dark", "深色", NeximeIcons.MoonDark)
+    QuickThemeModeSpec("system", R.string.keyboard_system, NeximeIcons.AutoTheme),
+    QuickThemeModeSpec("light", R.string.keyboard_light, NeximeIcons.SunLight),
+    QuickThemeModeSpec("dark", R.string.keyboard_dark, NeximeIcons.MoonDark)
 )
 
 private fun quickThemeSwatchAccent(preset: NeximeColorPreset, isDark: Boolean): Color = when (preset) {
@@ -101,6 +103,7 @@ fun NeximeQuickThemePanel(
     bodyHeight: Dp,
     modifier: Modifier = Modifier
 ) {
+    val uiResources = LocalResources.current
     val isCompact = bodyHeight < 176.dp
     val systemDark = isSystemInDarkTheme()
     val forceLightMode = state.themeMode.equals("light", ignoreCase = true)
@@ -135,7 +138,7 @@ fun NeximeQuickThemePanel(
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "快捷换肤",
+                text = stringResource(R.string.keyboard_quick_theme_switch),
                 color = colors.keyLabel,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -151,7 +154,7 @@ fun NeximeQuickThemePanel(
                     .background(if (state.showKeyBorders) colors.modifierActiveBg else colors.modifierKeyBg)
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "按键边框"
+                        contentDescription = uiResources.getString(R.string.keyboard_key_borders)
                         selected = state.showKeyBorders
                     }
                     .clickable {
@@ -171,7 +174,7 @@ fun NeximeQuickThemePanel(
                     )
                 }
                 Text(
-                    text = "按键边框",
+                    text = stringResource(R.string.keyboard_key_borders),
                     color = if (state.showKeyBorders) colors.modifierActiveContent else colors.keyLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -234,7 +237,7 @@ fun NeximeQuickThemePanel(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "隐身模式当前已接管深色外观，退出后立即生效",
+                            text = stringResource(R.string.keyboard_private_mode_overrides_the_dark_theme_your_choice_applies_when_you_exit_private_mode),
                             color = colors.incognitoBannerContent,
                             fontSize = 10.5.sp,
                             maxLines = 1,
@@ -255,6 +258,7 @@ fun NeximeQuickThemePanel(
                 ) {
                     QUICK_THEME_MODES.forEach { modeSpec ->
                         val active = state.themeMode.equals(modeSpec.id, ignoreCase = true)
+                        val modeLabel = stringResource(modeSpec.labelRes)
                         Row(
                             modifier = Modifier
                                 .weight(1f)
@@ -263,7 +267,7 @@ fun NeximeQuickThemePanel(
                                 .background(if (active) colors.modifierActiveBg else Color.Transparent)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Tab
-                                    contentDescription = modeSpec.label
+                                    contentDescription = modeLabel
                                     selected = active
                                 }
                                 .clickable {
@@ -281,7 +285,7 @@ fun NeximeQuickThemePanel(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = modeSpec.label,
+                                text = modeLabel,
                                 color = if (active) colors.modifierActiveContent else colors.keyLabel,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
@@ -304,6 +308,7 @@ fun NeximeQuickThemePanel(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         rowPresets.forEach { preset ->
+                            val presetLabel = stringResource(preset.labelRes)
                             val isSelected = state.colorPreset.equals(preset.id, ignoreCase = true)
                             val effectivePresetDark = previewDark ||
                                 (preset == NeximeColorPreset.AMOLED_BLACK && !forceLightMode)
@@ -337,9 +342,9 @@ fun NeximeQuickThemePanel(
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
                                         contentDescription = if (isSelected) {
-                                            "${preset.label} $selectedCd"
+                                            "$presetLabel $selectedCd"
                                         } else {
-                                            preset.label
+                                            presetLabel
                                         }
                                         selected = isSelected
                                     }
@@ -367,7 +372,7 @@ fun NeximeQuickThemePanel(
                                     )
                                 }
                                 Text(
-                                    text = preset.label,
+                                    text = presetLabel,
                                     color = if (isSelected) colors.candidateHighlightText else colors.keyLabel,
                                     fontSize = if (useSingleRowLandscape) 10.5.sp else 11.5.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -432,7 +437,7 @@ fun NeximeFancyTextPanel(
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "花漾字样式",
+                text = stringResource(R.string.keyboard_fancy_text_style),
                 color = colors.keyLabel,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -448,7 +453,7 @@ fun NeximeFancyTextPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = state.fancyTextStyle.label,
+                        text = stringResource(state.fancyTextStyle.labelRes),
                         color = colors.candidateHighlightText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -482,7 +487,7 @@ fun NeximeFancyTextPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "恢复正常",
+                    text = stringResource(R.string.keyboard_reset_to_normal),
                     color = if (state.fancyTextStyle == FancyTextStyle.OFF) {
                         colors.keyHintLabel
                     } else {
@@ -536,6 +541,8 @@ fun NeximeFancyTextPanel(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     rowPair.forEach { style ->
+                        val styleLabel = stringResource(style.labelRes)
+                        val stylePreview = if (style == FancyTextStyle.OFF) stringResource(R.string.settings_normal) else style.preview
                         val isSelected = state.fancyTextStyle == style
                         Row(
                             modifier = Modifier
@@ -557,9 +564,9 @@ fun NeximeFancyTextPanel(
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
                                     contentDescription = if (isSelected) {
-                                        "${style.label} ${style.preview} $selectedCd"
+                                        "$styleLabel $stylePreview $selectedCd"
                                     } else {
-                                        "${style.label} ${style.preview}"
+                                        "$styleLabel $stylePreview"
                                     }
                                     selected = isSelected
                                 }
@@ -572,7 +579,7 @@ fun NeximeFancyTextPanel(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = style.label,
+                                text = styleLabel,
                                 color = if (isSelected) colors.candidateHighlightText else colors.keyHintLabel,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -580,7 +587,7 @@ fun NeximeFancyTextPanel(
                                 modifier = Modifier.widthIn(min = 32.dp)
                             )
                             Text(
-                                text = style.preview,
+                                text = stylePreview,
                                 color = if (isSelected) colors.candidateHighlightText else colors.keyLabel,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,

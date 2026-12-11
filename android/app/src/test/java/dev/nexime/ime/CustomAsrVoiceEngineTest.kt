@@ -206,16 +206,17 @@ class CustomAsrVoiceEngineTest {
                 apiKey = "sk-test-voice",
                 model = "whisper-local"
             )
-            val (ok, msg) = engine.testConnection(cfgOk)
+            val resolve = { id: Int, args: Array<Any> -> "$id: ${args.joinToString()}" }
+            val (ok, msg) = engine.testConnection(cfgOk, resolve)
             assertTrue("Expected testConnection ok, got: $msg", ok)
-            assertTrue(msg.contains("自定义语音接口测试成功"))
+            assertTrue(msg.startsWith("${R.string.service_voice_test_preview}:"))
             assertEquals("Bearer sk-test-voice", capturedAuth)
             assertNotNull(capturedContentType)
             assertTrue(capturedContentType!!.startsWith("multipart/form-data; boundary="))
             assertTrue(capturedBytes > 1000)
 
             val cfgFail = cfgOk.copy(baseUrl = "http://127.0.0.1:$port/v1/auth-fail")
-            val (failOk, failMsg) = engine.testConnection(cfgFail)
+            val (failOk, failMsg) = engine.testConnection(cfgFail, resolve)
             assertFalse(failOk)
             assertTrue(failMsg.contains("401"))
             assertTrue(failMsg.contains("invalid api key"))

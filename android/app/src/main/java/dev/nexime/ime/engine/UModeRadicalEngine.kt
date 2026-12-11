@@ -161,8 +161,8 @@ object NeximeUModeEngine {
                 RichCandidate(
                     id = "u_mode_help",
                     text = "u+拆字拼音(如uhuohuohuo)",
-                    displayText = "u+拆字拼音(如uhuohuohuo)",
-                    comment = "拆字反查",
+                    displayCaption = CandidateCaption(R.string.service_u_mode_help),
+                    caption = CandidateCaption(R.string.service_radical_lookup),
                     score = 260.0,
                     source = "smart_u",
                     action = CandidateAction(type = CandidateActionType.NOOP)

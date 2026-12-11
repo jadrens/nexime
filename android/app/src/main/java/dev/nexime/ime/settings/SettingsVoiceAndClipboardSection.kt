@@ -166,13 +166,13 @@ internal fun VoiceEnginePicker(selectedMode: String, onSelect: (String) -> Unit)
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             SettingsLeadingIcon(NeximeIcons.TuneSliders)
             Spacer(Modifier.width(8.dp))
-            Text(text = current.second, modifier = Modifier.weight(1f))
+            Text(text = stringResource(current.second), modifier = Modifier.weight(1f))
             SettingsLeadingIcon(NeximeIcons.ChevronDown)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for ((id, label) in VOICE_BACKEND_OPTIONS) {
                 DropdownMenuItem(
-                    text = { Text(label) },
+                    text = { Text(stringResource(label)) },
                     onClick = {
                         expanded = false
                         onSelect(id)
@@ -197,7 +197,7 @@ private fun ExapiSettings() {
         channels = withContext(Dispatchers.IO) { ExapiVoiceSettings.channels() }
     }
     Text(
-        "exapi.jadren.cn 仅供测试，不保证可用性。录音将发送至该服务进行识别；如果请求受限，可能改用你已配置的自备服务。日常使用建议配置自己的语音 API。",
+        stringResource(R.string.settings_exapi_jadren_cn_is_a_test),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontSize = 12.sp,
         lineHeight = 17.sp
@@ -208,7 +208,7 @@ private fun ExapiSettings() {
             apiKey = it
             ExapiVoiceSettings.writeKey(context, it.trim())
         },
-        label = { Text("NexIME API 密钥（可选）") },
+        label = { Text(stringResource(R.string.settings_nexime_api_key_optional)) },
         leadingIcon = { SettingsLeadingIcon(NeximeIcons.LockClosed) },
         modifier = Modifier.fillMaxWidth(),
         visualTransformation = PasswordVisualTransformation(),
@@ -217,12 +217,12 @@ private fun ExapiSettings() {
     )
     Box {
         TextButton(onClick = { expanded = true }) {
-            Text("识别渠道：${ExapiVoiceSettings.channelLabel(channel)}")
+            Text(stringResource(R.string.settings_recognition_channel_1_s, exapiChannelLabel(channel)))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (option in (listOf("") + channels + channel).distinct()) {
                 DropdownMenuItem(
-                    text = { Text(ExapiVoiceSettings.channelLabel(option)) },
+                    text = { Text(exapiChannelLabel(option)) },
                     onClick = {
                         channel = option
                         prefs.edit().putString(ExapiVoiceSettings.CHANNEL, option).apply()
@@ -239,9 +239,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
     SettingsSectionEntry(
         id = "inline_translate",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
-        title = "默认行内翻译方向",
-        titleEn = "Default Inline Translation",
-        titleJa = "デフォルト翻訳方向",
+        titleRes = R.string.settings_default_inline_translation,
         icon = NeximeIcons.Translate,
         keywords = "翻译 translate 行内翻译 方向 中英 英中 日语 韩语 自动 auto zh en ja ko"
     ) {
@@ -258,9 +256,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
     SettingsSectionEntry(
         id = "quick_phrases",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
-        title = "常用语管理",
-        titleEn = "Quick Phrases",
-        titleJa = "定型文管理",
+        titleRes = R.string.settings_quick_phrases,
         icon = NeximeIcons.QuickPhrases,
         keywords = "常用语 phrase quick phrases 快捷回复 地址联络 工作沟通 自定义 模板 日期 时间 剪贴板"
     ) {
@@ -277,13 +273,11 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
     SettingsSectionEntry(
         id = "clipboard_screenshot",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
-        title = "剪贴板与截屏感知",
-        titleEn = "Clipboard & Screenshot",
-        titleJa = "クリップボードと画面認識",
+        titleRes = R.string.settings_clipboard_screenshot,
         icon = NeximeIcons.Clipboard,
         keywords = "剪贴板 clipboard 截屏 screenshot 相册 权限 图片 粘贴 验证码"
     ) {
-        Gm3SectionCard(title = tr("剪贴板与截屏感知", "Clipboard & Screenshot", "クリップボードと画面認識"), icon = NeximeIcons.CameraCapture) {
+        Gm3SectionCard(title = stringResource(R.string.settings_clipboard_screenshot), icon = NeximeIcons.CameraCapture) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -291,9 +285,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             ) {
                 Gm3StatusBadge(
                     label = when {
-                        hasScreenshotMediaPerm -> "截屏自动感知已开启"
-                        hasPartialMediaPerm -> "仅部分照片权限（需全部允许）"
-                        else -> "未开启截屏自动感知"
+                        hasScreenshotMediaPerm -> stringResource(R.string.settings_screenshot_detection_is_on)
+                        hasPartialMediaPerm -> stringResource(R.string.settings_limited_photo_access_full_access_required)
+                        else -> stringResource(R.string.settings_screenshot_detection_is_off)
                     },
                     ready = hasScreenshotMediaPerm,
                     modifier = Modifier.weight(1f)
@@ -310,7 +304,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                         )
                         Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = if (hasPartialMediaPerm) "升级全部允许" else "授予相册权限",
+                            text = if (hasPartialMediaPerm) stringResource(R.string.settings_allow_all_photos) else stringResource(R.string.settings_allow_photo_access),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -318,7 +312,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                 }
             }
             Text(
-                text = "开启全部照片权限后，系统截屏将在键盘顶部自动弹出 1 键粘贴建议；无痕及密码框自动屏蔽。",
+                text = stringResource(R.string.settings_allow_all_photos_to_see_a),
                 color = cs.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -328,13 +322,11 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
     SettingsSectionEntry(
         id = "voice_api",
         categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
-        title = "语音输入",
-        titleEn = "Voice Input",
-        titleJa = "音声入力",
+        titleRes = R.string.settings_voice_input,
         icon = SettingsIcons.Microphone,
         keywords = "语音 voice asr whisper sensevoice groq 麦克风 听写 硅基流动 siliconflow 免费 离线 连续 识别 热词 api"
     ) {
-        Gm3SectionCard(title = tr("语音输入", "Voice Input", "音声入力"), icon = SettingsIcons.Microphone) {
+        Gm3SectionCard(title = stringResource(R.string.settings_voice_input), icon = SettingsIcons.Microphone) {
             if (BuildConfig.OFFLINE) {
                 Text(stringResource(R.string.offline_voice_unavailable), color = cs.onSurfaceVariant, fontSize = 12.sp)
                 return@Gm3SectionCard
@@ -357,10 +349,10 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             ) {
                 Gm3StatusBadge(
                     label = when {
-                        !hasMicPermission -> "未授权麦克风"
-                        isCustomVoiceConfigured -> "麦克风已授权 · API 已就绪"
-                        voiceServiceAvailable -> "麦克风已授权 · 系统语音就绪"
-                        else -> "麦克风已授权 · 建议配置下方 API"
+                        !hasMicPermission -> stringResource(R.string.settings_microphone_access_not_granted_2)
+                        isCustomVoiceConfigured -> stringResource(R.string.settings_microphone_allowed_api_ready)
+                        voiceServiceAvailable -> stringResource(R.string.settings_microphone_allowed_system_recognition_ready)
+                        else -> stringResource(R.string.settings_microphone_allowed_set_up_an_api)
                     },
                     ready = hasMicPermission && (isCustomVoiceConfigured || voiceServiceAvailable),
                     modifier = Modifier.weight(1f)
@@ -376,7 +368,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("授权", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.settings_allow_access), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else if (!voiceServiceAvailable && !isCustomVoiceConfigured) {
                     FilledTonalButton(
@@ -389,13 +381,13 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("系统设置", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.settings_system_settings), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
 
             // Voice language mode 3-segment selector: 自动 / 中文 / English
-            SettingsEntryLabel(NeximeIcons.Globe, tr("识别语言", "Recognition language", "認識言語"))
+            SettingsEntryLabel(NeximeIcons.Globe, stringResource(R.string.settings_recognition_language))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -422,7 +414,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = label,
+                            text = stringResource(label),
                             color = tint,
                             fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -435,18 +427,18 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Gm3SwitchRow(
-                title = "连续语音听写",
+                title = stringResource(R.string.settings_continuous_dictation),
                 icon = SettingsIcons.Microphone,
-                subtitle = "一句识别完成后自动继续聆听下一句",
+                subtitle = stringResource(R.string.settings_keep_listening_after_recognizing_a_sentence),
                 checked = voiceContinuous,
                 onCheckedChange = onToggleVoiceContinuous
             )
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 Gm3SwitchRow(
-                    title = "离线语音优先",
+                    title = stringResource(R.string.settings_prefer_offline_recognition),
                     icon = NeximeIcons.MicOff,
-                    subtitle = if (onDeviceVoiceSupported) "系统模式优先本地识别，失败自动回退" else "设备暂未启用系统离线语音包",
+                    subtitle = if (onDeviceVoiceSupported) stringResource(R.string.settings_use_on_device_recognition_first_in) else stringResource(R.string.settings_offline_speech_data_isn_t_enabled),
                     checked = voicePreferOnDevice,
                     onCheckedChange = onToggleVoicePreferOnDevice
                 )
@@ -454,7 +446,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
-            SettingsEntryLabel(SettingsIcons.Microphone, tr("语音识别引擎", "Recognition engine", "音声認識エンジン"))
+            SettingsEntryLabel(SettingsIcons.Microphone, stringResource(R.string.settings_recognition_engine))
             VoiceEnginePicker(voiceBackendMode, onSelectVoiceBackendMode)
 
             if (voiceBackendMode == VoiceAsrConfig.BACKEND_EXAPI) {
@@ -464,7 +456,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
             } else if (voiceBackendMode != VoiceAsrConfig.BACKEND_SYSTEM) {
                 if (voiceBackendMode == VoiceAsrConfig.BACKEND_AUTO) {
                     Text(
-                        text = "系统识别不可用且未配置其他接口时，自动模式可能使用免费的 SenseVoice 公共演示；录音会上传到第三方 Hugging Face 服务。若不希望使用此演示，请选择系统识别。",
+                        text = stringResource(R.string.settings_if_system_recognition_is_unavailable_and),
                         color = cs.onSurfaceVariant,
                         fontSize = 12.sp,
                         lineHeight = 17.sp
@@ -483,7 +475,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "硅基流动 / Groq 注册即享免费额度，需填写对应平台 API Key；本地 Whisper/FunASR 可留空 Key。",
+                        text = stringResource(R.string.settings_siliconflow_and_groq_offer_free_quota),
                         color = cs.onSurfaceVariant,
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp,
@@ -499,7 +491,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "复用续写 LLM API Key/地址",
+                                text = stringResource(R.string.settings_reuse_prediction_api_key_and_url),
                                 color = cs.onSecondaryContainer,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -524,7 +516,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                                 voiceApiFormat == preset.format
                         }
                         Gm3PresetChip(
-                            label = preset.label,
+                            label = stringResource(preset.labelRes),
                             active = isPresetActive,
                             onClick = {
                                 onSelectVoiceAsrPreset(preset.format, preset.baseUrl, preset.model)
@@ -559,7 +551,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = fmtLabel,
+                                text = stringResource(fmtLabel),
                                 color = if (selected) cs.onPrimaryContainer else cs.onSurface,
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -574,15 +566,15 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     onValueChange = onUpdateVoiceApiBaseUrl,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    label = { Text("语音 API Base URL 或完整接口地址", fontSize = 11.5.sp) },
+                    label = { Text(stringResource(R.string.settings_voice_api_base_url_or_full), fontSize = 11.5.sp) },
                     leadingIcon = { SettingsLeadingIcon(NeximeIcons.Globe) },
                     placeholder = { Text(VoiceAsrConfig.DEFAULT_BASE_URL, fontSize = 12.sp) },
                     isError = isVoiceUrlInvalid,
                     supportingText = {
                         val hint = when {
-                            isVoiceUrlInvalid -> "公网仅支持 https://，本机/局域网(127.0.0.1/192.168.x.x)支持 http://"
-                            resolvedAsrUrl != null -> "实际请求：$resolvedAsrUrl"
-                            else -> "请点击上方预设填入地址，或输入自定义 API URL（自动模式留空将回退系统语音）"
+                            isVoiceUrlInvalid -> stringResource(R.string.settings_use_https_for_public_endpoints_http_2)
+                            resolvedAsrUrl != null -> stringResource(R.string.settings_request_url_1_s, resolvedAsrUrl)
+                            else -> stringResource(R.string.settings_choose_a_preset_or_enter_a)
                         }
                         Text(text = hint, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     },
@@ -599,7 +591,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     onValueChange = onUpdateVoiceApiModel,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    label = { Text("语音模型 (Model)", fontSize = 11.5.sp) },
+                    label = { Text(stringResource(R.string.settings_speech_model), fontSize = 11.5.sp) },
                     leadingIcon = { SettingsLeadingIcon(SettingsIcons.Microphone) },
                     placeholder = { Text(VoiceAsrConfig.DEFAULT_MODEL, fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
@@ -615,9 +607,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     onValueChange = onUpdateVoiceApiKey,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    label = { Text("API Key（本地 Whisper/FunASR 可留空）", fontSize = 11.5.sp) },
+                    label = { Text(stringResource(R.string.settings_api_key_optional_for_local_whisper), fontSize = 11.5.sp) },
                     leadingIcon = { SettingsLeadingIcon(NeximeIcons.LockClosed) },
-                    placeholder = { Text("sk-...", fontSize = 12.sp) },
+                    placeholder = { Text(stringResource(R.string.settings_sk), fontSize = 12.sp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -634,7 +626,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     },
                     trailingIcon = {
                         Text(
-                            text = if (showVoiceApiKey) "隐藏" else "显示",
+                            text = if (showVoiceApiKey) stringResource(R.string.settings_hide) else stringResource(R.string.settings_show),
                             color = cs.primary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -651,9 +643,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     onValueChange = onUpdateVoiceApiPrompt,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    label = { Text("识别热词 / 提示词（可选）", fontSize = 11.5.sp) },
+                    label = { Text(stringResource(R.string.settings_recognition_hints_optional), fontSize = 11.5.sp) },
                     leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
-                    placeholder = { Text("如：专业名词、医药名、中英混排标点", fontSize = 12.sp) },
+                    placeholder = { Text(stringResource(R.string.settings_e_g_technical_terms_drug_names), fontSize = 12.sp) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Text,
                         imeAction = ImeAction.Done
@@ -671,9 +663,9 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                 if (!canTestVoiceApi && !voiceTestBusy) {
                     Text(
                         text = if (voiceApiBaseUrl.isBlank() || resolvedAsrUrl == null) {
-                            "请点击上方预设填入地址，或输入自定义 API URL"
+                            stringResource(R.string.settings_choose_a_preset_or_enter_a_2)
                         } else {
-                            "请填写语音模型名称 (Model)"
+                            stringResource(R.string.settings_enter_a_speech_model_name)
                         },
                         color = cs.primary,
                         fontSize = 11.5.sp,
@@ -694,7 +686,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (voiceTestBusy) "正在测试语音 API..." else "测试语音 API 连接",
+                        text = if (voiceTestBusy) stringResource(R.string.settings_testing_voice_api) else stringResource(R.string.settings_test_voice_api_connection),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1020,3 +1012,7 @@ internal fun Gm3SwitchRow(
         )
     }
 }
+
+@Composable
+private fun exapiChannelLabel(channel: String): String =
+    ExapiVoiceSettings.channelLabelRes(channel)?.let { stringResource(it) } ?: channel

@@ -60,7 +60,7 @@ private class GoogleSpeechStream(
     override fun audio(bytes: ByteArray, size: Int) {
         if (terminal || call != null) return
         if (pending.size + size > 16000 * 2 * 59) {
-            finish(VoiceAsrResult(false, errorHint = "Google Cloud 单次录音须短于 60 秒"))
+            finish(VoiceAsrResult(false, error = VoiceAsrError(R.string.service_google_recording_limit)))
             return
         }
         pending.write(bytes, 0, size)
@@ -70,7 +70,7 @@ private class GoogleSpeechStream(
     override fun stop() {
         if (terminal || call != null) return
         if (pending.size == 0L) {
-            finish(VoiceAsrResult(false, errorHint = "说话时间太短，请重试"))
+            finish(VoiceAsrResult(false, error = VoiceAsrError(R.string.service_speech_too_short)))
             return
         }
         call = client.newCall(googleSpeechRequest(key, language, pending.readByteString().base64())).also {

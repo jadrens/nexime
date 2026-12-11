@@ -119,7 +119,7 @@ internal class ProviderWebSocketStream(
         if (stopRequested) {
             if (sequence == 0) {
                 cancel()
-                onComplete(VoiceAsrResult(false, errorHint = "说话时间太短，请重试"))
+                onComplete(VoiceAsrResult(false, error = VoiceAsrError(R.string.service_speech_too_short)))
                 return
             }
             endSent = true

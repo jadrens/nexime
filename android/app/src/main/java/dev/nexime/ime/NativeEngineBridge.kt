@@ -437,7 +437,7 @@ class NativeEngineBridge(
                     RichCandidate(
                         id = "chiboard_${i}_$word",
                         text = word,
-                        comment = if (i == 0) "整句" else "",
+                        caption = if (i == 0) CandidateCaption(R.string.service_full_sentence) else null,
                         score = 265.0 - i * 8.0,
                         source = "qwen_daemon",
                         consumedSyllables = rawSpanCount

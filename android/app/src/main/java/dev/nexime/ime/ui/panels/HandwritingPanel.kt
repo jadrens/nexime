@@ -132,7 +132,7 @@ fun NeximeHandwritingPanel(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = toolbarHandwritingLanguage(state.inputLanguage).menuLabel,
+                    text = stringResource(toolbarHandwritingLanguage(state.inputLanguage).menuLabelRes),
                     color = colors.keyLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -306,9 +306,7 @@ fun NeximeHandwritingPanel(
 
                 if (completedStrokes.isEmpty() && activeStroke.isEmpty()) {
                     Text(
-                        text = if (state.inputLanguage.handwritingScript() == HandwritingScript.JAPANESE ||
-                            state.inputLanguage == NeximeInputLanguage.JAPANESE
-                        ) "手書き" else "手写区",
+                        text = stringResource(R.string.keyboard_handwriting_area),
                         color = colors.keyHintLabel.copy(alpha = 0.45f),
                         fontSize = if (isCompact) 14.sp else 16.sp,
                         fontWeight = FontWeight.Medium,

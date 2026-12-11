@@ -1,5 +1,7 @@
 package dev.nexime.ime
 
+import android.content.Context
+
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabaseLockedException
 import android.database.sqlite.SQLiteException
@@ -213,6 +215,7 @@ object ExternalDictImporter {
     }
 
     fun importDictionaryStream(
+        context: Context,
         inputStream: InputStream,
         fileName: String,
         baseSqliteFile: File,
@@ -228,9 +231,9 @@ object ExternalDictImporter {
             return DictImportSummary(
                 ok = false,
                 importedCount = 0,
-                formatName = "Unknown",
+                formatName = context.getString(R.string.service_dict_unknown_format),
                 sourceName = defaultSource,
-                message = "读取词库文件失败: ${err.message ?: "IO Error"}"
+                message = context.getString(R.string.service_dict_read_error, err.message ?: err.javaClass.simpleName)
             )
         }
 
@@ -238,9 +241,9 @@ object ExternalDictImporter {
             return DictImportSummary(
                 ok = false,
                 importedCount = 0,
-                formatName = "Oversized",
+                formatName = context.getString(R.string.service_dict_unknown_format),
                 sourceName = defaultSource,
-                message = "词库文件体积超出安全上限 (最大 64 MB)"
+                message = context.getString(R.string.service_backup_file_too_large)
             )
         }
 
@@ -249,18 +252,19 @@ object ExternalDictImporter {
             return DictImportSummary(
                 ok = false,
                 importedCount = 0,
-                formatName = "Empty",
+                formatName = context.getString(R.string.service_dict_unknown_format),
                 sourceName = defaultSource,
-                message = "词库文件为空"
+                message = context.getString(R.string.service_file_empty)
             )
         }
 
-        return dispatchDictionary(rawBytes, fileName, CharPinyinRomanizer(baseSqliteFile)) { entries, format, source ->
-            persistParsedEntries(entries, format, source, userSqliteFile, onProgressCount)
+        return dispatchDictionary(context, rawBytes, fileName, CharPinyinRomanizer(baseSqliteFile)) { entries, format, source ->
+            persistParsedEntries(context, entries, format, source, userSqliteFile, onProgressCount)
         }
     }
 
     internal fun dispatchDictionary(
+        context: Context,
         rawBytes: ByteArray,
         fileName: String,
         romanizer: CharPinyinRomanizer,
@@ -272,12 +276,12 @@ object ExternalDictImporter {
 
         // 1. Cell Lexicon `.scel` binary format
         if (hasScelMagic(rawBytes) || lowerFileName.endsWith(".scel")) {
-            return importScelBytes(rawBytes, defaultSource, romanizer, onRecord, persist)
+            return importScelBytes(context, rawBytes, defaultSource, romanizer, onRecord, persist)
         }
 
         // 2. Personal / IME Dictionary `.zip` (`PK\x03\x04` magic)
         if (hasZipMagic(rawBytes) || lowerFileName.endsWith(".zip")) {
-            return importZipBytes(rawBytes, defaultSource, romanizer, onRecord, persist)
+            return importZipBytes(context, rawBytes, defaultSource, romanizer, onRecord, persist)
         }
 
         // Decode text with BOM / UTF-8 / UTF-16 / GB18030 auto-detection & binary rejection
@@ -286,22 +290,22 @@ object ExternalDictImporter {
             return DictImportSummary(
                 ok = false,
                 importedCount = 0,
-                formatName = "Text ($detectedCharset)",
+                formatName = context.getString(R.string.service_dict_format_text, detectedCharset),
                 sourceName = defaultSource,
                 message = if (detectedCharset == "Binary") {
-                    "不支持的二进制文件格式，请选择 .scel / .zip / .dict.yaml / .txt 词库"
+                    context.getString(R.string.service_dict_binary_unsupported)
                 } else {
-                    "未在文件中检测到有效词条"
+                    context.getString(R.string.service_dict_no_entries)
                 }
             )
         }
 
         val trimmedStart = decodedText.trimStart()
         if (looksLikeAospDictionary(decodedText)) {
-            return persist(parseAospDictionary(decodedText, romanizer, onRecord), "AOSP User Dictionary", defaultSource)
+            return persist(parseAospDictionary(decodedText, romanizer, onRecord), context.getString(R.string.service_dict_aosp), defaultSource)
         }
         if (looksLikeRimeUserDb(decodedText)) {
-            return persist(parseRimeUserDb(decodedText, romanizer, onRecord), "Rime User DB TXT", defaultSource)
+            return persist(parseRimeUserDb(decodedText, romanizer, onRecord), context.getString(R.string.service_dict_rime_user_db), defaultSource)
         }
 
         // 3. Personal Dictionary `dictionary.txt` TSV export
@@ -311,9 +315,9 @@ object ExternalDictImporter {
         ) {
             val entries = parsePersonalDictTsvText(decodedText, romanizer, onRecord)
             val format = if (trimmedStart.startsWith("# Gboard Dictionary", ignoreCase = true)) {
-                "Gboard Dictionary TSV"
+                context.getString(R.string.service_dict_gboard_tsv)
             } else {
-                "Personal Dictionary TSV"
+                context.getString(R.string.service_dict_personal_tsv)
             }
             return persist(entries, format, defaultSource)
         }
@@ -325,12 +329,12 @@ object ExternalDictImporter {
             looksLikeRimeYaml(trimmedStart)
         ) {
             val (rimeSource, entries) = parseRimeDictYaml(decodedText, defaultSource, romanizer, onRecord)
-            return persist(entries, "Rime Dict YAML", rimeSource)
+            return persist(entries, context.getString(R.string.service_dict_rime_yaml), rimeSource)
         }
 
         // 5. Plain & annotated `.txt` word list
         val entries = parsePlainOrImeTxt(decodedText, romanizer, onRecord)
-        return persist(entries, "TXT Word List ($detectedCharset)", defaultSource)
+        return persist(entries, context.getString(R.string.service_dict_txt_word_list, detectedCharset), defaultSource)
     }
 
     fun countExternalWords(userSqliteFile: File): Int {
@@ -425,6 +429,7 @@ object ExternalDictImporter {
     // =========================================================================
 
     internal fun persistParsedEntries(
+        context: Context,
         entries: List<ParsedWordEntry>,
         formatName: String,
         sourceName: String,
@@ -437,7 +442,7 @@ object ExternalDictImporter {
                 importedCount = 0,
                 formatName = formatName,
                 sourceName = sourceName,
-                message = "未解析到可导入的词条 ($formatName)"
+                message = context.getString(R.string.service_dict_no_importable_entries, formatName)
             )
         }
 
@@ -460,7 +465,7 @@ object ExternalDictImporter {
                 importedCount = 0,
                 formatName = formatName,
                 sourceName = sourceName,
-                message = "词条过滤后为空 ($formatName)"
+                message = context.getString(R.string.service_dict_filtered_empty, formatName)
             )
         }
 
@@ -525,7 +530,7 @@ object ExternalDictImporter {
                 importedCount = count,
                 formatName = formatName,
                 sourceName = sourceName,
-                message = "成功从 $sourceName ($formatName) 导入 $count 条词库"
+                message = context.resources.getQuantityString(R.plurals.service_dict_imported, count, sourceName, formatName, count)
             )
         }.getOrElse { err ->
             DictImportSummary(
@@ -533,7 +538,7 @@ object ExternalDictImporter {
                 importedCount = 0,
                 formatName = formatName,
                 sourceName = sourceName,
-                message = "写入用户词库失败: ${err.message ?: "SQLite Error"}"
+                message = context.getString(R.string.service_dict_write_error, err.message ?: err.javaClass.simpleName)
             )
         }
     }

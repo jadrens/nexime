@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Rect as AndroidRect
 import android.view.View
 import android.view.WindowManager
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -118,12 +119,13 @@ internal fun showsHandwritingCanvas(
 internal val HANDWRITING_AUTO_COMMIT_RANGE = 500..2000
 internal const val HANDWRITING_AUTO_COMMIT_DEFAULT_MS = 1000
 
-internal val NeximeInputLanguage.menuLabel: String get() = when (this) {
-    NeximeInputLanguage.CHINESE -> "中文"
-    NeximeInputLanguage.ENGLISH -> "English"
-    NeximeInputLanguage.JAPANESE -> "日本語"
-    NeximeInputLanguage.CHINESE_HANDWRITING -> "中文手写"
-    NeximeInputLanguage.JAPANESE_HANDWRITING -> "日本語手書き"
+@get:StringRes
+internal val NeximeInputLanguage.menuLabelRes: Int get() = when (this) {
+    NeximeInputLanguage.CHINESE -> R.string.keyboard_chinese
+    NeximeInputLanguage.ENGLISH -> R.string.keyboard_english
+    NeximeInputLanguage.JAPANESE -> R.string.keyboard_japanese
+    NeximeInputLanguage.CHINESE_HANDWRITING -> R.string.keyboard_chinese_handwriting
+    NeximeInputLanguage.JAPANESE_HANDWRITING -> R.string.keyboard_japanese_handwriting
 }
 
 internal fun parseInputLanguageId(id: String?): NeximeInputLanguage? =
@@ -573,12 +575,13 @@ internal val DOMAIN_POPUP_ITEMS = listOf(".com", ".cn", ".org", ".net", ".edu", 
 internal data class T9PadKeySpec(
     val digit: Char,
     val letters: String,
-    val subHint: String = digit.toString()
+    val subHint: String = digit.toString(),
+    @StringRes val lettersRes: Int? = null
 )
 
 internal val T9_GRID_ROWS: List<List<T9PadKeySpec>> = listOf(
     listOf(
-        T9PadKeySpec('1', "分词", "'"),
+        T9PadKeySpec('1', "", "'", R.string.keyboard_split_syllables),
         T9PadKeySpec('2', "ABC"),
         T9PadKeySpec('3', "DEF")
     ),

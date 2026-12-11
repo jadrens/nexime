@@ -49,14 +49,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalResources
 
-enum class LatexCategory(val label: String) {
-    COMMON("常用"),
-    GREEK("希腊"),
-    OPERATORS("算符"),
-    STRUCTURES("结构"),
-    CALCULUS("微积分"),
-    RECENT("最近")
+enum class LatexCategory(@StringRes val labelRes: Int) {
+    COMMON(R.string.keyboard_common),
+    GREEK(R.string.keyboard_greek),
+    OPERATORS(R.string.keyboard_operators),
+    STRUCTURES(R.string.keyboard_structures),
+    CALCULUS(R.string.keyboard_calculus),
+    RECENT(R.string.keyboard_recent)
 }
 
 enum class LatexMathShiftState {
@@ -105,7 +107,8 @@ data class LatexSnippet(
     val hint: String,
     val beforeCursor: String,
     val afterCursor: String = "",
-    val category: LatexCategory
+    val category: LatexCategory,
+    @StringRes val hintRes: Int? = null
 )
 
 object LatexCatalog {
@@ -132,24 +135,24 @@ object LatexCatalog {
         LatexSnippet("common_Leftrightarrow", "⇔", "\\Leftrightarrow", "\\Leftrightarrow", "", LatexCategory.COMMON),
         LatexSnippet("common_partial", "∂", "\\partial", "\\partial", "", LatexCategory.COMMON),
         LatexSnippet("common_nabla", "∇", "\\nabla", "\\nabla", "", LatexCategory.COMMON),
-        LatexSnippet("common_inline_math", "\$·\$", "行内", "\$", "\$", LatexCategory.COMMON),
-        LatexSnippet("common_display_math", "\$\$", "块级", "\$\$\n", "\n\$\$", LatexCategory.COMMON),
+        LatexSnippet("common_inline_math", "\$·\$", "", "\$", "\$", LatexCategory.COMMON, hintRes = R.string.keyboard_inline_math),
+        LatexSnippet("common_display_math", "\$\$", "", "\$\$\n", "\n\$\$", LatexCategory.COMMON, hintRes = R.string.keyboard_display_math),
         LatexSnippet("common_lr_paren", "(·)", "\\left(", "\\left(", "\\right)", LatexCategory.COMMON),
-        LatexSnippet("common_parens", "()", "圆括号", "(", ")", LatexCategory.COMMON),
-        LatexSnippet("common_brackets", "[x]", "方括号", "[", "]", LatexCategory.COMMON),
+        LatexSnippet("common_parens", "()", "", "(", ")", LatexCategory.COMMON, hintRes = R.string.keyboard_parentheses),
+        LatexSnippet("common_brackets", "[x]", "", "[", "]", LatexCategory.COMMON, hintRes = R.string.keyboard_square_brackets),
         LatexSnippet("common_text", "Aa", "\\text", "\\text{", "}", LatexCategory.COMMON),
         LatexSnippet("common_mathbf", "𝐁", "\\mathbf", "\\mathbf{", "}", LatexCategory.COMMON),
-        LatexSnippet("common_lt", "<", "小于", "<", "", LatexCategory.COMMON),
-        LatexSnippet("common_gt", ">", "大于", ">", "", LatexCategory.COMMON),
-        LatexSnippet("common_dot", ".", "小数点", ".", "", LatexCategory.COMMON),
-        LatexSnippet("common_prime", "'", "导数撇", "'", "", LatexCategory.COMMON),
-        LatexSnippet("common_fact", "!", "阶乘", "!", "", LatexCategory.COMMON),
-        LatexSnippet("common_slash", "/", "斜杠", "/", "", LatexCategory.COMMON),
-        LatexSnippet("common_star", "*", "星号", "*", "", LatexCategory.COMMON),
-        LatexSnippet("common_pipe", "|", "竖线", "|", "", LatexCategory.COMMON),
+        LatexSnippet("common_lt", "<", "", "<", "", LatexCategory.COMMON, hintRes = R.string.keyboard_less_than),
+        LatexSnippet("common_gt", ">", "", ">", "", LatexCategory.COMMON, hintRes = R.string.keyboard_greater_than),
+        LatexSnippet("common_dot", ".", "", ".", "", LatexCategory.COMMON, hintRes = R.string.keyboard_decimal_point),
+        LatexSnippet("common_prime", "'", "", "'", "", LatexCategory.COMMON, hintRes = R.string.keyboard_derivative_prime),
+        LatexSnippet("common_fact", "!", "", "!", "", LatexCategory.COMMON, hintRes = R.string.keyboard_factorial),
+        LatexSnippet("common_slash", "/", "", "/", "", LatexCategory.COMMON, hintRes = R.string.keyboard_slash),
+        LatexSnippet("common_star", "*", "", "*", "", LatexCategory.COMMON, hintRes = R.string.keyboard_asterisk),
+        LatexSnippet("common_pipe", "|", "", "|", "", LatexCategory.COMMON, hintRes = R.string.keyboard_vertical_bar),
         LatexSnippet("common_mid", "∣", "\\mid", "\\mid ", "", LatexCategory.COMMON),
-        LatexSnippet("common_col_sep", "&", "列分隔", "& ", "", LatexCategory.COMMON),
-        LatexSnippet("common_row_break", "\\\\", "公式换行", "\\\\ ", "", LatexCategory.COMMON)
+        LatexSnippet("common_col_sep", "&", "", "& ", "", LatexCategory.COMMON, hintRes = R.string.keyboard_column_separator),
+        LatexSnippet("common_row_break", "\\\\", "", "\\\\ ", "", LatexCategory.COMMON, hintRes = R.string.keyboard_math_line_break)
     )
 
     private val greekSnippets: List<LatexSnippet> = listOf(
@@ -198,19 +201,19 @@ object LatexCatalog {
         LatexSnippet("op_div", "÷", "\\div", "\\div", "", LatexCategory.OPERATORS),
         LatexSnippet("op_pm", "±", "\\pm", "\\pm", "", LatexCategory.OPERATORS),
         LatexSnippet("op_mp", "∓", "\\mp", "\\mp", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_lt", "<", "小于", "<", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_gt", ">", "大于", ">", "", LatexCategory.OPERATORS),
+        LatexSnippet("op_lt", "<", "", "<", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_less_than),
+        LatexSnippet("op_gt", ">", "", ">", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_greater_than),
         LatexSnippet("op_ll", "≪", "\\ll", "\\ll", "", LatexCategory.OPERATORS),
         LatexSnippet("op_gg", "≫", "\\gg", "\\gg", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_slash", "/", "斜杠", "/", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_star", "*", "星号", "*", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_bang", "!", "阶乘", "!", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_prime", "'", "撇号", "'", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_dot", ".", "小数点", ".", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_pipe", "|", "竖线", "|", "", LatexCategory.OPERATORS),
+        LatexSnippet("op_slash", "/", "", "/", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_slash),
+        LatexSnippet("op_star", "*", "", "*", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_asterisk),
+        LatexSnippet("op_bang", "!", "", "!", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_factorial),
+        LatexSnippet("op_prime", "'", "", "'", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_prime),
+        LatexSnippet("op_dot", ".", "", ".", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_decimal_point),
+        LatexSnippet("op_pipe", "|", "", "|", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_vertical_bar),
         LatexSnippet("op_mid", "∣", "\\mid", "\\mid ", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_col_sep", "&", "列分隔", "& ", "", LatexCategory.OPERATORS),
-        LatexSnippet("op_row_break", "\\\\", "公式换行", "\\\\ ", "", LatexCategory.OPERATORS),
+        LatexSnippet("op_col_sep", "&", "", "& ", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_column_separator),
+        LatexSnippet("op_row_break", "\\\\", "", "\\\\ ", "", LatexCategory.OPERATORS, hintRes = R.string.keyboard_math_line_break),
         LatexSnippet("op_circ", "∘", "\\circ", "\\circ", "", LatexCategory.OPERATORS),
         LatexSnippet("op_bullet", "•", "\\bullet", "\\bullet", "", LatexCategory.OPERATORS),
         LatexSnippet("op_otimes", "⊗", "\\otimes", "\\otimes", "", LatexCategory.OPERATORS),
@@ -249,12 +252,12 @@ object LatexCatalog {
         LatexSnippet("struct_sqrt", "√x", "\\sqrt", "\\sqrt{", "}", LatexCategory.STRUCTURES),
         LatexSnippet("struct_nroot", "ⁿ√x", "\\sqrt[n]", "\\sqrt[", "]{}", LatexCategory.STRUCTURES),
         LatexSnippet("struct_binom", "C(n,k)", "\\binom", "\\binom{", "}{}", LatexCategory.STRUCTURES),
-        LatexSnippet("struct_col_sep", "&", "列分隔", "& ", "", LatexCategory.STRUCTURES),
-        LatexSnippet("struct_row_break", "\\\\", "公式换行", "\\\\ ", "", LatexCategory.STRUCTURES),
-        LatexSnippet("struct_parens", "()", "圆括号", "(", ")", LatexCategory.STRUCTURES),
-        LatexSnippet("struct_brackets", "[x]", "方括号", "[", "]", LatexCategory.STRUCTURES),
-        LatexSnippet("struct_abs", "|x|", "绝对值", "\\left| ", " \\right|", LatexCategory.STRUCTURES),
-        LatexSnippet("struct_norm", "‖x‖", "范数", "\\left\\| ", " \\right\\|", LatexCategory.STRUCTURES),
+        LatexSnippet("struct_col_sep", "&", "", "& ", "", LatexCategory.STRUCTURES, hintRes = R.string.keyboard_column_separator),
+        LatexSnippet("struct_row_break", "\\\\", "", "\\\\ ", "", LatexCategory.STRUCTURES, hintRes = R.string.keyboard_math_line_break),
+        LatexSnippet("struct_parens", "()", "", "(", ")", LatexCategory.STRUCTURES, hintRes = R.string.keyboard_parentheses),
+        LatexSnippet("struct_brackets", "[x]", "", "[", "]", LatexCategory.STRUCTURES, hintRes = R.string.keyboard_square_brackets),
+        LatexSnippet("struct_abs", "|x|", "", "\\left| ", " \\right|", LatexCategory.STRUCTURES, hintRes = R.string.keyboard_absolute_value),
+        LatexSnippet("struct_norm", "‖x‖", "", "\\left\\| ", " \\right\\|", LatexCategory.STRUCTURES, hintRes = R.string.keyboard_norm),
         LatexSnippet("struct_vec", "x⃗", "\\vec", "\\vec{", "}", LatexCategory.STRUCTURES),
         LatexSnippet("struct_hat", "x̂", "\\hat", "\\hat{", "}", LatexCategory.STRUCTURES),
         LatexSnippet("struct_bar", "x̄", "\\bar", "\\bar{", "}", LatexCategory.STRUCTURES),
@@ -283,15 +286,15 @@ object LatexCatalog {
     )
 
     private val calculusSnippets: List<LatexSnippet> = listOf(
-        LatexSnippet("calc_pderiv", "∂/∂", "偏导", "\\frac{\\partial ", "}{\\partial }", LatexCategory.CALCULUS),
-        LatexSnippet("calc_deriv", "d/dx", "导数", "\\frac{d", "}{dx}", LatexCategory.CALCULUS),
-        LatexSnippet("calc_prime", "'", "一阶导", "'", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_dprime", "''", "二阶导", "''", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_fact", "!", "阶乘", "!", "", LatexCategory.CALCULUS),
+        LatexSnippet("calc_pderiv", "∂/∂", "", "\\frac{\\partial ", "}{\\partial }", LatexCategory.CALCULUS, hintRes = R.string.keyboard_partial_derivative),
+        LatexSnippet("calc_deriv", "d/dx", "", "\\frac{d", "}{dx}", LatexCategory.CALCULUS, hintRes = R.string.keyboard_derivative),
+        LatexSnippet("calc_prime", "'", "", "'", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_first_derivative),
+        LatexSnippet("calc_dprime", "''", "", "''", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_second_derivative),
+        LatexSnippet("calc_fact", "!", "", "!", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_factorial),
         LatexSnippet("calc_int", "∫ₐᵇ", "\\int", "\\int_{", "}^{}", LatexCategory.CALCULUS),
         LatexSnippet("calc_iint", "∬", "\\iint", "\\iint_{", "}", LatexCategory.CALCULUS),
         LatexSnippet("calc_oint", "∮", "\\oint", "\\oint_{", "}", LatexCategory.CALCULUS),
-        LatexSnippet("calc_eval_bar", "|ₐᵇ", "定积分限", "\\Big|_{", "}^{}", LatexCategory.CALCULUS),
+        LatexSnippet("calc_eval_bar", "|ₐᵇ", "", "\\Big|_{", "}^{}", LatexCategory.CALCULUS, hintRes = R.string.keyboard_evaluate_at_bounds),
         LatexSnippet("calc_lim_x", "lim→", "\\lim_x", "\\lim_{x\\to ", "}", LatexCategory.CALCULUS),
         LatexSnippet("calc_sum_i", "∑ᵢ", "\\sum_i", "\\sum_{i=1}^{", "}", LatexCategory.CALCULUS),
         LatexSnippet("calc_prod_i", "∏ᵢ", "\\prod_i", "\\prod_{i=1}^{", "}", LatexCategory.CALCULUS),
@@ -299,35 +302,35 @@ object LatexCatalog {
         LatexSnippet("calc_laplacian", "Δ", "\\Delta", "\\Delta", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_argmax", "argmax", "\\arg\\max", "\\arg\\max_{", "}", LatexCategory.CALCULUS),
         LatexSnippet("calc_argmin", "argmin", "\\arg\\min", "\\arg\\min_{", "}", LatexCategory.CALCULUS),
-        LatexSnippet("calc_expect", "𝔼[·]", "期望", "\\mathbb{E}\\left[", "\\right]", LatexCategory.CALCULUS),
-        LatexSnippet("calc_prob", "ℙ(·)", "概率", "\\mathbb{P}\\left(", "\\right)", LatexCategory.CALCULUS),
-        LatexSnippet("calc_var", "Var", "方差", "\\mathrm{Var}(", ")", LatexCategory.CALCULUS),
-        LatexSnippet("calc_cov", "Cov", "协方差", "\\mathrm{Cov}(", ")", LatexCategory.CALCULUS),
-        LatexSnippet("calc_mid", "∣", "条件\\mid", " \\mid ", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_pipe", "|", "竖线", "|", "", LatexCategory.CALCULUS),
+        LatexSnippet("calc_expect", "𝔼[·]", "", "\\mathbb{E}\\left[", "\\right]", LatexCategory.CALCULUS, hintRes = R.string.keyboard_expected_value),
+        LatexSnippet("calc_prob", "ℙ(·)", "", "\\mathbb{P}\\left(", "\\right)", LatexCategory.CALCULUS, hintRes = R.string.keyboard_probability),
+        LatexSnippet("calc_var", "Var", "", "\\mathrm{Var}(", ")", LatexCategory.CALCULUS, hintRes = R.string.keyboard_variance),
+        LatexSnippet("calc_cov", "Cov", "", "\\mathrm{Cov}(", ")", LatexCategory.CALCULUS, hintRes = R.string.keyboard_covariance),
+        LatexSnippet("calc_mid", "∣", "", " \\mid ", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_conditional_mid),
+        LatexSnippet("calc_pipe", "|", "", "|", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_vertical_bar),
         LatexSnippet("calc_reals", "ℝ", "\\mathbb{R}", "\\mathbb{R}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_naturals", "ℕ", "\\mathbb{N}", "\\mathbb{N}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_integers", "ℤ", "\\mathbb{Z}", "\\mathbb{Z}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_complex", "ℂ", "\\mathbb{C}", "\\mathbb{C}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_loss", "ℒ", "\\mathcal{L}", "\\mathcal{L}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_big_o", "𝒪(·)", "\\mathcal{O}", "\\mathcal{O}(", ")", LatexCategory.CALCULUS),
-        LatexSnippet("calc_normal_dist", "~𝒩", "正态", "\\sim \\mathcal{N}(", ")", LatexCategory.CALCULUS),
+        LatexSnippet("calc_normal_dist", "~𝒩", "", "\\sim \\mathcal{N}(", ")", LatexCategory.CALCULUS, hintRes = R.string.keyboard_normal_distribution),
         LatexSnippet("calc_transpose", "ᵀ", "^{\\top}", "^{\\top}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_dagger", "†", "^{\\dagger}", "^{\\dagger}", "", LatexCategory.CALCULUS),
         LatexSnippet("calc_inverse", "⁻¹", "^{-1}", "^{-1}", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_l2_norm", "‖·‖₂", "L2范数", "\\|", "\\|_2", LatexCategory.CALCULUS),
-        LatexSnippet("calc_inner_prod", "⟨·,·⟩", "内积", "\\langle ", ", \\rangle", LatexCategory.CALCULUS),
-        LatexSnippet("calc_lt", "<", "小于", "<", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_gt", ">", "大于", ">", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_dot", ".", "小数点", ".", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_slash", "/", "斜杠", "/", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_col_sep", "&", "对齐&", "& ", "", LatexCategory.CALCULUS),
-        LatexSnippet("calc_row_break", "\\\\", "换行\\\\", "\\\\ ", "", LatexCategory.CALCULUS)
+        LatexSnippet("calc_l2_norm", "‖·‖₂", "", "\\|", "\\|_2", LatexCategory.CALCULUS, hintRes = R.string.keyboard_l2_norm),
+        LatexSnippet("calc_inner_prod", "⟨·,·⟩", "", "\\langle ", ", \\rangle", LatexCategory.CALCULUS, hintRes = R.string.keyboard_inner_product),
+        LatexSnippet("calc_lt", "<", "", "<", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_less_than),
+        LatexSnippet("calc_gt", ">", "", ">", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_greater_than),
+        LatexSnippet("calc_dot", ".", "", ".", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_decimal_point),
+        LatexSnippet("calc_slash", "/", "", "/", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_slash),
+        LatexSnippet("calc_col_sep", "&", "", "& ", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_alignment),
+        LatexSnippet("calc_row_break", "\\\\", "", "\\\\ ", "", LatexCategory.CALCULUS, hintRes = R.string.keyboard_line_break)
     )
 
     private val utilitySnippets: List<LatexSnippet> = listOf(
-        LatexSnippet("util_bslash", "\\", "反斜杠", "\\", "", LatexCategory.COMMON),
-        LatexSnippet("util_braces", "{}", "花括号", "{", "}", LatexCategory.COMMON),
+        LatexSnippet("util_bslash", "\\", "", "\\", "", LatexCategory.COMMON, hintRes = R.string.keyboard_backslash),
+        LatexSnippet("util_braces", "{}", "", "{", "}", LatexCategory.COMMON, hintRes = R.string.keyboard_braces),
         LatexSnippet("util_sup", "xⁿ", "^{}", "^{", "}", LatexCategory.COMMON),
         LatexSnippet("util_sub", "xₙ", "_{}", "_{", "}", LatexCategory.COMMON)
     )
@@ -391,6 +394,7 @@ internal fun LatexSnippetKeyCell(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val hint = snippet.hintRes?.let { stringResource(it) } ?: snippet.hint
     val shape = RoundedCornerShape(8.dp)
     val displayFontSize = when {
         snippet.display.length >= 5 -> if (isUltraCompact) 10.sp else if (isCompact) 11.sp else 12.sp
@@ -417,7 +421,7 @@ internal fun LatexSnippetKeyCell(
             )
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                contentDescription = "${snippet.display} ${snippet.hint}"
+                contentDescription = "${snippet.display} $hint"
             }
             .clickable(onClick = onClick)
             .padding(horizontal = 3.dp, vertical = if (isUltraCompact) 1.dp else 2.dp),
@@ -435,7 +439,7 @@ internal fun LatexSnippetKeyCell(
         )
         if (!isUltraCompact) {
             Text(
-                text = snippet.hint,
+                text = hint,
                 color = colors.keyHintLabel,
                 fontSize = if (isCompact) 8.5.sp else 9.sp,
                 lineHeight = if (isCompact) 9.5.sp else 10.5.sp,
@@ -490,6 +494,7 @@ internal fun LatexInlineMathQwertyGrid(
     isUltraCompact: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val uiResources = LocalResources.current
     val gap = when {
         isUltraCompact -> 1.5.dp
         isCompact -> 2.5.dp
@@ -628,9 +633,9 @@ internal fun LatexInlineMathQwertyGrid(
                 LatexMathShiftState.CAPS_LOCK -> colors.actionKeyContent
             }
             val shiftStateDesc = when (shiftState) {
-                LatexMathShiftState.OFF -> "小写"
-                LatexMathShiftState.ONCE -> "单次大写"
-                LatexMathShiftState.CAPS_LOCK -> "大写锁定"
+                LatexMathShiftState.OFF -> stringResource(R.string.keyboard_lowercase)
+                LatexMathShiftState.ONCE -> stringResource(R.string.keyboard_capitalize_next_letter)
+                LatexMathShiftState.CAPS_LOCK -> stringResource(R.string.keyboard_caps_lock)
             }
 
             Column(
@@ -641,7 +646,7 @@ internal fun LatexInlineMathQwertyGrid(
                     .background(shiftBg)
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "切换大小写"
+                        contentDescription = uiResources.getString(R.string.keyboard_toggle_case)
                         stateDescription = shiftStateDesc
                         selected = shiftUpper
                     }
@@ -699,14 +704,14 @@ internal fun LatexInlineMathQwertyGrid(
                     .background(if (mathSymPage) colors.modifierActiveBg else colors.modifierKeyBg)
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = if (mathSymPage) "切换数字行" else "切换数学符号行"
+                        contentDescription = if (mathSymPage) uiResources.getString(R.string.keyboard_show_number_row) else uiResources.getString(R.string.keyboard_show_math_symbols_row)
                         selected = mathSymPage
                     }
                     .clickable { mathSymPage = !mathSymPage },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (mathSymPage) "123" else "±符",
+                    text = if (mathSymPage) "123" else stringResource(R.string.keyboard_math_symbol_key),
                     color = if (mathSymPage) colors.modifierActiveContent else colors.keyLabel,
                     fontSize = if (isUltraCompact) 10.sp else if (isCompact) 11.sp else 12.sp,
                     fontWeight = FontWeight.SemiBold,

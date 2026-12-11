@@ -60,6 +60,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource
 
 // =================================================================================================
 // NexIME 9-Key Chinese T9 Layout (`NeximeT9Layer`)
@@ -152,6 +153,7 @@ internal fun NeximeT9Layer(
                         val idlePunctuations = slice.t9IdlePunctuations.ifEmpty { DEFAULT_T9_IDLE_PUNCTUATIONS }
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
                             items(idlePunctuations) { punc ->
+                                val editPunctuationLabel = stringResource(R.string.keyboard_edit_9_key_punctuation)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -164,7 +166,7 @@ internal fun NeximeT9Layer(
                                                 callbacks.onCommitSymbolText(punc)
                                                 true
                                             }
-                                            onLongClick(label = "编辑九宫格标点") {
+                                            onLongClick(label = editPunctuationLabel) {
                                                 callbacks.onKeyHaptic(KeyHapticKind.LONG_PRESS)
                                                 callbacks.onOpenSettingsSection("t9_punct")
                                                 true
@@ -217,7 +219,7 @@ internal fun NeximeT9Layer(
                             rowSpecs.forEach { spec ->
                                 val isIdleKeyOne = spec.digit == '1' && slice.rawInputEmpty
                                 val effectiveSpec = if (isIdleKeyOne) {
-                                    spec.copy(letters = "，/.", subHint = "标点")
+                                    spec.copy(letters = "，/.", subHint = stringResource(R.string.keyboard_punctuation), lettersRes = null)
                                 } else {
                                     spec
                                 }
@@ -263,7 +265,7 @@ internal fun NeximeT9Layer(
                 NeximeActionTextKey(
                     slotId = "t9_digit",
                     label = "123",
-                    contentDescription = "数字键盘",
+                    contentDescription = stringResource(R.string.keyboard_number_pad),
                     style = KeyVisualStyle.MODIFIER,
                     fontSizeSp = 13f,
                     callbacks = callbacks,
@@ -282,7 +284,7 @@ internal fun NeximeT9Layer(
                 )
 
                 NeximeSpacebarKey(
-                    label = if (!slice.rawInputEmpty) "" else "九键",
+                    label = if (!slice.rawInputEmpty) "" else stringResource(R.string.keyboard_9_key),
                     isIncognito = slice.isIncognito,
                     allowVoiceHold = !slice.isIncognito && slice.inputMode != NeximeInputMode.PASSWORD,
                     callbacks = callbacks,
@@ -308,8 +310,8 @@ internal fun NeximeT9Layer(
             if (!slice.rawInputEmpty) {
                 NeximeActionTextKey(
                     slotId = "t9_clear",
-                    label = "重输",
-                    contentDescription = "重输",
+                    label = stringResource(R.string.keyboard_retype),
+                    contentDescription = stringResource(R.string.keyboard_retype),
                     style = KeyVisualStyle.MODIFIER,
                     fontSizeSp = if (isCompactBody) 12f else 13.5f,
                     compactPadding = isCompactBody,
@@ -389,7 +391,8 @@ private fun NeximeT9DigitKey(
         }
     }
 
-    val cdText = "${spec.digit} ${spec.letters}"
+    val letters = spec.lettersRes?.let { stringResource(it) } ?: spec.letters
+    val cdText = "${spec.digit} $letters"
     val firstAlt = popupAlternates.firstOrNull()
 
     Box(
@@ -549,7 +552,7 @@ private fun NeximeT9DigitKey(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = spec.letters,
+                    text = letters,
                     color = colors.keyLabel,
                     fontSize = when {
                         spec.digit == '1' && isCompact -> 13.5.sp
@@ -749,7 +752,7 @@ internal fun NeximeSymbolLayer(
                 NeximeActionTextKey(
                     slotId = "sym_${isPageTwo}_toggle",
                     label = if (isPageTwo) "?123" else "= \\ <",
-                    contentDescription = if (isPageTwo) "基础符号" else "更多符号",
+                    contentDescription = if (isPageTwo) stringResource(R.string.keyboard_basic_symbols) else stringResource(R.string.keyboard_more_symbols),
                     style = KeyVisualStyle.MODIFIER,
                     fontSizeSp = if (isCompactBody) 12f else 13f,
                     callbacks = callbacks,
@@ -837,7 +840,7 @@ internal fun NeximeSymbolLayer(
             NeximeIconTapKey(
                 slotId = "sym_${isPageTwo}_to_digit",
                 icon = NeximeIcons.NumpadGrid,
-                contentDescription = "数字键盘",
+                contentDescription = stringResource(R.string.keyboard_number_pad),
                 style = KeyVisualStyle.MODIFIER,
                 iconSize = modIconSize,
                 compactPadding = isCompactBody,

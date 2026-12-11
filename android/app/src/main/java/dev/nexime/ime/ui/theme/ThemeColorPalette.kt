@@ -14,18 +14,19 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.lerp
 import java.util.Locale
+import androidx.annotation.StringRes
 
 /**
  * Curated Material 3 theme presets for NexIME.
  */
-enum class NeximeColorPreset(val id: String, val label: String) {
-    DYNAMIC("dynamic", "动态取色"),
-    DEFAULT_BLUE("default_blue", "默认蓝"),
-    AMOLED_BLACK("amoled_black", "纯黑护眼"),
-    SAGE("sage", "青黛绿"),
-    ROSE("rose", "暮光粉"),
-    SAND("sand", "暖沙金"),
-    SLATE("slate", "岩灰");
+enum class NeximeColorPreset(val id: String, @StringRes val labelRes: Int) {
+    DYNAMIC("dynamic", R.string.settings_dynamic_color),
+    DEFAULT_BLUE("default_blue", R.string.settings_default_blue),
+    AMOLED_BLACK("amoled_black", R.string.settings_amoled_black),
+    SAGE("sage", R.string.settings_sage_green),
+    ROSE("rose", R.string.settings_twilight_rose),
+    SAND("sand", R.string.settings_warm_sand),
+    SLATE("slate", R.string.settings_slate_gray);
 
     companion object {
         fun fromId(id: String?): NeximeColorPreset {

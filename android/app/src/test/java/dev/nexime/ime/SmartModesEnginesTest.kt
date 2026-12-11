@@ -24,8 +24,8 @@ class SmartModesEnginesTest {
 
         val mult = NeximeVModeEngine.queryVMode("v123*456")
         assertEquals("56088", mult.first().text)
-        assertEquals("计算结果", mult.first().comment)
-        assertTrue("Expected equation candidate, got $mult", mult.any { it.text == "123*456=56088" && it.comment == "含算式" })
+        assertEquals(R.string.service_calc_result, mult.first().caption?.resourceId)
+        assertTrue("Expected equation candidate, got $mult", mult.any { it.text == "123*456=56088" && it.caption?.resourceId == R.string.service_with_expression })
         assertTrue("Expected Chinese numeral of integer result, got $mult", mult.any { it.text == "五万六千零八十八" })
 
         val paren = NeximeVModeEngine.queryVMode("v(12+8)/4")
@@ -41,7 +41,7 @@ class SmartModesEnginesTest {
         val cands = NeximeVModeEngine.queryVMode("v1234.56")
         val texts = cands.map { it.text }
         assertEquals("壹仟贰佰叁拾肆元伍角陆分", cands[0].text)
-        assertEquals("人民币大写", cands[0].comment)
+        assertEquals(R.string.service_rmb_uppercase, cands[0].caption?.resourceId)
         assertTrue("Expected lowercase Chinese numeral, got $texts", "一千二百三十四点五六" in texts)
         assertTrue("Expected uppercase Chinese numeral, got $texts", "壹仟贰佰叁拾肆点伍陆" in texts)
         assertTrue("Expected digit-by-digit reading, got $texts", "一二三四点五六" in texts)
@@ -108,7 +108,8 @@ class SmartModesEnginesTest {
         assertNotNull(termInfo)
         assertNull(termInfo!!.todayTerm)
         assertEquals("大雪", termInfo.nextTermName)
-        assertTrue(termInfo.nextSolarTermHint.contains("大雪"))
+        assertEquals(R.string.service_solar_term_countdown, termInfo.nextSolarTermHint.resourceId)
+        assertTrue(termInfo.nextSolarTermHint.args.contains("大雪"))
 
         // Chinese numeral date
         assertEquals("二〇二六年十一月二十九日", ChineseCalendarLogic.formatChineseNumeralDate(2026, 11, 29))

@@ -134,6 +134,11 @@ android {
         }
     }
 
+    lint {
+        error += "MissingTranslation"
+        abortOnError = true
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true

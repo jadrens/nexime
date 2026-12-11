@@ -34,7 +34,7 @@ data class SolarTermInfo(
     val nextTermMonth: Int,
     val nextTermDay: Int,
     val daysUntilNext: Int,
-    val nextSolarTermHint: String
+    val nextSolarTermHint: CandidateCaption
 )
 
 object ChineseCalendarLogic {
@@ -257,9 +257,9 @@ object ChineseCalendarLogic {
         }
         val daysUntil = ChronoUnit.DAYS.between(target, nextDate).toInt().coerceAtLeast(1)
         val hint = if (todayTerm != null) {
-            "今日$todayTerm · 下个节气$nextName(${nextDate.monthValue}月${nextDate.dayOfMonth}日)"
+            CandidateCaption(R.string.service_solar_term_today_next, listOf(todayTerm, nextName, nextDate.monthValue, nextDate.dayOfMonth))
         } else {
-            "距离$nextName(${nextDate.monthValue}月${nextDate.dayOfMonth}日)还有${daysUntil}天"
+            CandidateCaption(R.string.service_solar_term_countdown, listOf(nextName, nextDate.monthValue, nextDate.dayOfMonth, daysUntil))
         }
         return SolarTermInfo(
             todayTerm = todayTerm,
@@ -379,7 +379,7 @@ object NeximeVModeEngine {
                 RichCandidate(
                     id = "v_mode_help",
                     text = "v+算式/数字/日期",
-                    displayText = "v+算式/数字/日期",
+                    displayCaption = CandidateCaption(R.string.service_v_mode_help),
                     comment = "v123*456 / v1234.56 / v2026.11.29",
                     score = 260.0,
                     source = "smart_v",
@@ -410,7 +410,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_date_zh",
                         text = "${year}年${month}月${day}日",
-                        comment = "中文日期",
+                        caption = CandidateCaption(R.string.service_chinese_date),
                         score = 260.0,
                         source = "smart_v"
                     )
@@ -419,7 +419,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_date_num",
                         text = ChineseCalendarLogic.formatChineseNumeralDate(year, month, day),
-                        comment = "汉字日期",
+                        caption = CandidateCaption(R.string.service_han_date),
                         score = 256.0,
                         source = "smart_v"
                     )
@@ -428,7 +428,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_date_iso",
                         text = String.format(Locale.US, "%04d-%02d-%02d", year, month, day),
-                        comment = "标准日期",
+                        caption = CandidateCaption(R.string.service_standard_date),
                         score = 252.0,
                         source = "smart_v"
                     )
@@ -439,7 +439,7 @@ object NeximeVModeEngine {
                         RichCandidate(
                             id = "v_date_week",
                             text = weekday,
-                            comment = "星期",
+                            caption = CandidateCaption(R.string.service_weekday),
                             score = 248.0,
                             source = "smart_v"
                         )
@@ -450,7 +450,7 @@ object NeximeVModeEngine {
                         RichCandidate(
                             id = "v_date_lunar",
                             text = "${lunar.shortLunarText} (${lunar.ganZhiYear})",
-                            comment = "${lunar.zodiac}年",
+                            caption = CandidateCaption(R.string.service_zodiac_year, listOf(lunar.zodiac)),
                             score = 244.0,
                             source = "smart_v"
                         )
@@ -461,7 +461,7 @@ object NeximeVModeEngine {
                         RichCandidate(
                             id = "v_date_term",
                             text = term,
-                            comment = "二十四节气",
+                            caption = CandidateCaption(R.string.service_solar_terms),
                             score = 240.0,
                             source = "smart_v"
                         )
@@ -481,7 +481,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_calc_val",
                         text = formatted,
-                        comment = "计算结果",
+                        caption = CandidateCaption(R.string.service_calc_result),
                         score = 260.0,
                         source = "smart_v"
                     )
@@ -490,7 +490,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_calc_eq",
                         text = "$body=$formatted",
-                        comment = "含算式",
+                        caption = CandidateCaption(R.string.service_with_expression),
                         score = 256.0,
                         source = "smart_v"
                     )
@@ -502,7 +502,7 @@ object NeximeVModeEngine {
                             RichCandidate(
                                 id = "v_calc_cn",
                                 text = cnLower,
-                                comment = "中文小写",
+                                caption = CandidateCaption(R.string.service_lowercase_numerals),
                                 score = 252.0,
                                 source = "smart_v"
                             )
@@ -514,7 +514,7 @@ object NeximeVModeEngine {
                             RichCandidate(
                                 id = "v_calc_cn_upper",
                                 text = cnUpper,
-                                comment = "中文大写",
+                                caption = CandidateCaption(R.string.service_uppercase_numerals),
                                 score = 248.0,
                                 source = "smart_v"
                             )
@@ -534,7 +534,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_num_rmb",
                         text = rmb,
-                        comment = "人民币大写",
+                        caption = CandidateCaption(R.string.service_rmb_uppercase),
                         score = 260.0,
                         source = "smart_v"
                     )
@@ -546,7 +546,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_num_lower",
                         text = lower,
-                        comment = "中文小写",
+                        caption = CandidateCaption(R.string.service_lowercase_numerals),
                         score = 256.0,
                         source = "smart_v"
                     )
@@ -558,7 +558,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_num_upper",
                         text = upper,
-                        comment = "中文大写",
+                        caption = CandidateCaption(R.string.service_uppercase_numerals),
                         score = 252.0,
                         source = "smart_v"
                     )
@@ -570,7 +570,7 @@ object NeximeVModeEngine {
                     RichCandidate(
                         id = "v_num_digits",
                         text = digits,
-                        comment = "逐位读法",
+                        caption = CandidateCaption(R.string.service_read_digit_by_digit),
                         score = 248.0,
                         source = "smart_v"
                     )

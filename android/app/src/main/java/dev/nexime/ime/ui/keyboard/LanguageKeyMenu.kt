@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.res.stringResource
 
 private object LanguageMenuPosition : PopupPositionProvider {
     override fun calculatePosition(
@@ -66,7 +67,7 @@ internal fun NeximeLanguageKeyMenu(
         ) {
             (enabledInputLanguages(hideJapaneseInput) + handwritingInputLanguages(hideJapaneseInput)).forEach { language ->
                 val active = language == inputLanguage
-                LanguageMenuItem(language.menuLabel, active) {
+                LanguageMenuItem(stringResource(language.menuLabelRes), active) {
                     onDismiss()
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
                     if (!active || language.isHandwriting) callbacks.onSelectInputLanguage(language)
@@ -74,7 +75,7 @@ internal fun NeximeLanguageKeyMenu(
                 }
             }
             if (callbacks.canSwitchInputMethod()) {
-                LanguageMenuItem(tr("切换输入法", "Switch input method", "入力方法を切り替え")) {
+                LanguageMenuItem(stringResource(R.string.keyboard_switch_input_method)) {
                     onDismiss()
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
                     callbacks.onShowInputMethodPicker()

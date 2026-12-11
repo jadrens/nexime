@@ -48,6 +48,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource
 
 // =================================================================================================
 // Specialized `NeximeDigitSubMode` Layouts (`PHONE`, `DATETIME`, `NUMBER_PIN`, `SIGNED_DECIMAL`, `PLAIN`)
@@ -579,8 +580,8 @@ private fun NeximePinPadLayer(
             ) {
                 NeximeActionTextKey(
                     slotId = "pin_clear",
-                    label = "清空",
-                    contentDescription = "清空",
+                    label = stringResource(R.string.keyboard_clear),
+                    contentDescription = stringResource(R.string.keyboard_clear),
                     style = KeyVisualStyle.MODIFIER,
                     fontSizeSp = clearFontSp,
                     compactPadding = isCompact,

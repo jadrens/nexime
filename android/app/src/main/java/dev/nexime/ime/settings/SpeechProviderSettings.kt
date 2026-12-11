@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.res.stringResource
 
 @Composable
 internal fun SpeechProviderSettings() {
@@ -45,15 +46,15 @@ internal fun SpeechProviderSettings() {
         val selected = provider
         val result = withContext(Dispatchers.IO) { runCatching { store.load(selected) } }
         values = result.getOrDefault(emptyMap())
-        if (result.isFailure) message = "无法读取已保存的凭据，请重新填写。"
+        if (result.isFailure) message = context.getString(R.string.settings_couldn_t_read_the_saved_credentials)
         loaded = true
     }
 
     Box {
-        TextButton(onClick = { expanded = true }, enabled = !busy) { Text(provider.label) }
+        TextButton(onClick = { expanded = true }, enabled = !busy) { Text(stringResource(provider.settingsLabelRes)) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             SpeechProvider.entries.forEach { option ->
-                DropdownMenuItem(text = { Text(option.label) }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(option.settingsLabelRes)) }, onClick = {
                     provider = option
                     expanded = false
                 })
@@ -61,20 +62,20 @@ internal fun SpeechProviderSettings() {
         }
     }
     Text(
-        "使用此服务时，音频将发送至 ${provider.host}。如果重试仍失败，刚才的录音可能发送至 exapi.jadren.cn 识别。凭据加密保存在本机，测试连接只发送合成静音，可能消耗额度。",
+        stringResource(R.string.settings_this_service_sends_audio_to_1, provider.host),
         style = MaterialTheme.typography.bodySmall
     )
     if (provider == SpeechProvider.GOOGLE) {
-        Text("Google Cloud V1 在松手后发送音频，不显示流式结果。")
+        Text(stringResource(R.string.settings_google_cloud_v1_sends_audio_when))
     }
     if (provider == SpeechProvider.CARTESIA) {
-        Text("中文默认使用支持普通话的 ink-preview 模型。")
+        Text(stringResource(R.string.settings_chinese_uses_the_mandarin_capable_ink))
     }
     for (field in provider.fields) {
         OutlinedTextField(
             value = values[field].orEmpty(),
             onValueChange = { values = values + (field to it) },
-            label = { Text(field.label) },
+            label = { Text(stringResource(field.settingsLabelRes)) },
             leadingIcon = { SettingsLeadingIcon(if (field.secret) NeximeIcons.LockClosed else NeximeIcons.InlineText) },
             modifier = Modifier.fillMaxWidth(),
             enabled = loaded && !busy,
@@ -88,18 +89,18 @@ internal fun SpeechProviderSettings() {
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { store.save(provider, values) } }
-            message = if (result.isSuccess) "已保存并启用 ${provider.label}" else "无法安全保存凭据。"
+            message = if (result.isSuccess) context.getString(R.string.settings_saved_and_enabled_1_s, context.getString(provider.settingsLabelRes)) else context.getString(R.string.settings_couldn_t_securely_save_credentials)
             busy = false
         }
-    }) { Text("保存并启用") }
+    }) { Text(stringResource(R.string.settings_save_and_enable)) }
     TextButton(enabled = loaded && !busy && config.isConfigured(), onClick = {
         busy = true
         scope.launch {
             val result = withContext(Dispatchers.IO) { testSpeechProvider(config) }
-            message = if (result?.ok == true) "连接成功" else "连接失败，请检查凭据、语种、额度及网络。"
+            message = if (result?.ok == true) context.getString(R.string.settings_connection_successful) else context.getString(R.string.settings_couldn_t_connect_check_credentials_language)
             busy = false
         }
-    }) { Text("测试连接") }
+    }) { Text(stringResource(R.string.settings_test_connection)) }
     if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
 }
 

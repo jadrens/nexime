@@ -39,8 +39,12 @@ class QuickJsPluginBridge(
     private val onSelectSchema: (String) -> Unit,
     private val onOpenSettings: ((String?) -> Unit)? = null,
     val pluginStore: PortablePluginStore = PortablePluginStore(context),
-    private val evaluatorFactory: (() -> JsEvaluator?)? = null
+    private val evaluatorFactory: (() -> JsEvaluator?)? = null,
+    private val resolveString: (Int, Array<out Any>) -> String = { id, args -> context.getString(id, *args) },
+    private val resolveQuantity: (Int, Int) -> String = { id, count -> context.resources.getQuantityString(id, count, count) }
 ) : Closeable {
+
+    private fun localized(id: Int, vararg args: Any): String = resolveString(id, args)
 
     companion object {
         private const val TAG = "NeximePluginBridge"
@@ -372,8 +376,8 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "cmd_schema",
                     text = "/schema",
-                    displayText = "/schema 切换双拼方案",
-                    comment = ShuangpinDecoder.getSchema(activeSchemaId).shortName,
+                    displayText = localized(R.string.service_command_label, "/schema", localized(R.string.service_switch_schema)),
+                    caption = CandidateCaption(ShuangpinDecoder.getSchema(activeSchemaId).shortNameRes),
                     score = 300.0,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/schema ")
@@ -381,8 +385,8 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "cmd_plugins",
                     text = "/plugins",
-                    displayText = "/plugins 跨端插件中心",
-                    comment = "${pluginCount}个启用",
+                    displayText = localized(R.string.service_command_label, "/plugins", localized(R.string.service_plugin_center)),
+                    comment = resolveQuantity(R.plurals.service_enabled_plugins, pluginCount),
                     score = 299.0,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/plugins")
@@ -390,8 +394,8 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "cmd_settings",
                     text = "/settings",
-                    displayText = "/settings 共用设置窗口",
-                    comment = "跨端配置",
+                    displayText = localized(R.string.service_command_label, "/settings", localized(R.string.service_cross_device_settings)),
+                    caption = CandidateCaption(R.string.service_cross_device_settings),
                     score = 298.5,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/settings")
@@ -399,7 +403,7 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "cmd_calc",
                     text = "/calc",
-                    displayText = "/calc 科学计算器",
+                    displayText = localized(R.string.service_command_label, "/calc", localized(R.string.service_scientific_calculator)),
                     comment = "=1+2 / 2*pi",
                     score = 298.0,
                     source = "plugin_cmd",
@@ -408,8 +412,8 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "cmd_time",
                     text = "/time",
-                    displayText = "/time 当前时间",
-                    comment = "ISO / 时间戳",
+                    displayText = localized(R.string.service_command_label, "/time", localized(R.string.service_current_time)),
+                    caption = CandidateCaption(R.string.service_iso_timestamp),
                     score = 295.0,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/time")
@@ -418,7 +422,7 @@ class QuickJsPluginBridge(
                     id = "cmd_color",
                     text = "/color",
                     displayText = "/color #2f65f5",
-                    comment = "色卡预览",
+                    caption = CandidateCaption(R.string.service_color_preview),
                     score = 290.0,
                     source = "plugin_cmd",
                     action = CandidateAction(type = CandidateActionType.REPLACE_INPUT, newInput = "/color #2f65f5")
@@ -436,8 +440,8 @@ class QuickJsPluginBridge(
             val openCenter = RichCandidate(
                 id = "plugins_open_center",
                 text = "打开跨端插件中心",
-                displayText = "管理跨端插件与设置...",
-                comment = "${descriptors.count { it.enabled }}/${descriptors.size} 启用",
+                displayText = localized(R.string.service_plugin_center),
+                caption = CandidateCaption(R.string.service_plugins_enabled_count, listOf(descriptors.count { it.enabled }, descriptors.size)),
                 score = 325.0,
                 source = "plugin_cmd",
                 action = CandidateAction(
@@ -448,12 +452,19 @@ class QuickJsPluginBridge(
             )
             val items = descriptors.mapIndexed { idx, p ->
                 val firstTrigger = p.triggers.firstOrNull { it.startsWith("/") }
-                val statusLabel = if (p.enabled) "已启用 · v${p.version}" else "已停用 · v${p.version}"
+                val statusLabel = localized(
+                    if (p.enabled) R.string.service_plugin_version_enabled else R.string.service_plugin_version_disabled,
+                    p.version
+                )
                 RichCandidate(
                     id = "plugin_info_${p.id}",
                     text = firstTrigger ?: p.name,
-                    displayText = "${p.name} (${if (p.origin == "user") "外部" else "内置"})",
-                    comment = if (firstTrigger != null && p.enabled) "$firstTrigger · $statusLabel" else statusLabel,
+                    displayText = localized(
+                        R.string.service_plugin_with_origin,
+                        p.name,
+                        localized(if (p.origin == "user") R.string.service_plugin_external else R.string.service_plugin_built_in)
+                    ),
+                    comment = if (firstTrigger != null && p.enabled) localized(R.string.service_plugin_trigger_status, firstTrigger, statusLabel) else statusLabel,
                     score = 318.0 - idx * 3.0,
                     source = "plugin_cmd",
                     action = if (firstTrigger != null && p.enabled) {
@@ -475,7 +486,8 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "settings_shared_window",
                     text = "跨端共用设置与插件中心",
-                    comment = "桌面与 Android 统一面板",
+                    displayText = localized(R.string.service_shared_settings_and_plugins),
+                    caption = CandidateCaption(R.string.service_shared_settings_panel),
                     score = 322.0,
                     source = "plugin_cmd",
                     action = CandidateAction(
@@ -487,7 +499,8 @@ class QuickJsPluginBridge(
                 RichCandidate(
                     id = "settings_native_home",
                     text = "Nexime 原生设置首页",
-                    comment = "键盘布局 / 词库 / 语音",
+                    displayText = localized(R.string.service_native_settings),
+                    caption = CandidateCaption(R.string.service_settings_sections),
                     score = 315.0,
                     source = "plugin_cmd",
                     action = CandidateAction(
@@ -502,13 +515,14 @@ class QuickJsPluginBridge(
         if (rawInput.startsWith("/schema")) {
             val filter = rawInput.removePrefix("/schema").trim().lowercase(Locale.ROOT)
             return ShuangpinDecoder.SCHEMAS.values
-                .filter { filter.isEmpty() || it.id.contains(filter) || it.name.contains(filter) }
+                .filter { filter.isEmpty() || it.id.contains(filter) || it.name.contains(filter) || localized(it.nameRes).contains(filter, ignoreCase = true) }
                 .mapIndexed { idx, schema ->
                     RichCandidate(
                         id = "schema_${schema.id}",
                         text = schema.name,
-                        displayText = "${schema.name} (${schema.shortName})",
-                        comment = if (schema.id == activeSchemaId) "当前" else if (schema.usesSemicolon) ";=ing" else "",
+                        displayText = localized(R.string.service_schema_display, localized(schema.nameRes), localized(schema.shortNameRes)),
+                        comment = if (schema.id != activeSchemaId && schema.usesSemicolon) ";=ing" else "",
+                        caption = if (schema.id == activeSchemaId) CandidateCaption(R.string.service_current) else null,
                         score = 320.0 - idx * 5.0,
                         source = if (schema.id == activeSchemaId) "user_dict" else "plugin_cmd",
                         action = CandidateAction(
@@ -527,7 +541,7 @@ class QuickJsPluginBridge(
                 .format(now)
             val epochSec = now.epochSecond.toString()
             return listOf(
-                RichCandidate(id = "time_local", text = local, comment = "本地", score = 310.0, source = "plugin_cmd"),
+                RichCandidate(id = "time_local", text = local, caption = CandidateCaption(R.string.service_local_time), score = 310.0, source = "plugin_cmd"),
                 RichCandidate(id = "time_unix", text = epochSec, comment = "Unix", score = 305.0, source = "plugin_cmd")
             )
         }
@@ -560,8 +574,8 @@ class QuickJsPluginBridge(
                 if (value != null && value.isFinite()) {
                     val formatted = SafeMathEvaluator.formatNumber(value)
                     return listOf(
-                        RichCandidate(id = "calc_val", text = formatted, comment = "计算结果", score = 315.0, source = "plugin_cmd"),
-                        RichCandidate(id = "calc_eq", text = "$expr=$formatted", comment = "算式", score = 308.0, source = "plugin_cmd")
+                        RichCandidate(id = "calc_val", text = formatted, caption = CandidateCaption(R.string.service_calc_result), score = 315.0, source = "plugin_cmd"),
+                        RichCandidate(id = "calc_eq", text = "$expr=$formatted", caption = CandidateCaption(R.string.service_expression), score = 308.0, source = "plugin_cmd")
                     )
                 }
             }
@@ -628,7 +642,7 @@ class QuickJsPluginBridge(
                     put("id", c.id)
                     put("text", c.text)
                     c.displayText?.let { put("displayText", it) }
-                    put("comment", c.comment)
+                    put("comment", c.resolveComment { id, args -> resolveString(id, args) })
                     put("score", c.score)
                     put("source", c.source)
                     c.consumedSyllables?.let { put("consumedSyllables", it) }

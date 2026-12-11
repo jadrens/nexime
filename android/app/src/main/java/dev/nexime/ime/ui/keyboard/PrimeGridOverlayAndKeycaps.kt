@@ -407,7 +407,7 @@ internal fun PrimeBottomActionRow(
             !slice.rawInputEmpty -> ""
             slice.inputLanguage == NeximeInputLanguage.ENGLISH -> "En"
             slice.inputLanguage == NeximeInputLanguage.JAPANESE -> "日本語"
-            else -> slice.schema.shortName
+            else -> stringResource(slice.schema.shortNameRes)
         }
         NeximeSpacebarKey(
             label = spaceLabel,

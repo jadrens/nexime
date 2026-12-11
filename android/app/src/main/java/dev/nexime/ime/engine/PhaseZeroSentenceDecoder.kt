@@ -598,7 +598,7 @@ fun AndroidPhaseZeroLexicon.querySync(
     val sorted = out.values.sortedByDescending { it.score }
     val capped = if (sorted.size > limit) sorted.subList(0, limit) else sorted
     return capped.map { cand ->
-        if (cand.source != "single_chars" && cand.comment.isEmpty() && cand.rich == null) {
+        if (cand.source != "single_chars" && !cand.hasComment() && cand.rich == null) {
             val normative = AndroidPhaseZeroLexicon.TYPO_CORRECTIONS[cand.text]
             if (normative != null && normative != cand.text) {
                 cand.copy(comment = "→ $normative")
@@ -635,7 +635,7 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
         return rawKey in keys || cleanFull in keys
     }
 
-    fun emitDateBundle(cal: Calendar, idPrefix: String, baseScore: Double, dayTag: String) {
+    fun emitDateBundle(cal: Calendar, idPrefix: String, baseScore: Double, dayTag: Int) {
         val year = cal.get(Calendar.YEAR)
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
@@ -644,18 +644,18 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
         val zh = "${year}年${month}月${day}日"
         val zhNum = ChineseCalendarLogic.formatChineseNumeralDate(year, month, day)
         val weekZh = ChineseCalendarLogic.formatWeekdayZh(year, month, day)
-        upsert(RichCandidate("${idPrefix}_iso", iso, comment = dayTag, score = baseScore, source = "plugin", consumedSyllables = totalSyls))
-        upsert(RichCandidate("${idPrefix}_zh", zh, comment = dayTag, score = baseScore - 1.2, source = "plugin", consumedSyllables = totalSyls))
-        upsert(RichCandidate("${idPrefix}_num", zhNum, comment = "汉字日期", score = baseScore - 2.4, source = "plugin", consumedSyllables = totalSyls))
+        upsert(RichCandidate("${idPrefix}_iso", iso, caption = CandidateCaption(dayTag), score = baseScore, source = "plugin", consumedSyllables = totalSyls))
+        upsert(RichCandidate("${idPrefix}_zh", zh, caption = CandidateCaption(dayTag), score = baseScore - 1.2, source = "plugin", consumedSyllables = totalSyls))
+        upsert(RichCandidate("${idPrefix}_num", zhNum, caption = CandidateCaption(R.string.service_han_date), score = baseScore - 2.4, source = "plugin", consumedSyllables = totalSyls))
         if (weekZh.isNotEmpty()) {
-            upsert(RichCandidate("${idPrefix}_wk", weekZh, comment = dayTag, score = baseScore - 3.6, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("${idPrefix}_wk", weekZh, caption = CandidateCaption(dayTag), score = baseScore - 3.6, source = "plugin", consumedSyllables = totalSyls))
         }
         ChineseCalendarLogic.solarToLunar(year, month, day)?.let { lunar ->
             upsert(
                 RichCandidate(
                     id = "${idPrefix}_lunar",
                     text = lunar.shortLunarText,
-                    comment = "${lunar.ganZhiYear}·${lunar.zodiac}年",
+                    caption = CandidateCaption(R.string.service_lunar_year, listOf(lunar.ganZhiYear, lunar.zodiac)),
                     score = baseScore - 4.8,
                     source = "plugin",
                     consumedSyllables = totalSyls
@@ -667,7 +667,7 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
                 RichCandidate(
                     id = "${idPrefix}_term",
                     text = term,
-                    comment = "今日节气",
+                    caption = CandidateCaption(R.string.service_today_solar_term),
                     score = baseScore - 5.4,
                     source = "plugin",
                     consumedSyllables = totalSyls
@@ -679,15 +679,15 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
     when {
         matchesAny("date", "rq", "riqi", "jintian", "jt") -> {
             val base = if (rawKey == "date") 212.0 else 193.5
-            emitDateBundle(Calendar.getInstance(), "rt_today", base, "今日")
+            emitDateBundle(Calendar.getInstance(), "rt_today", base, R.string.service_today)
         }
         matchesAny("mingtian", "mt") -> {
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
-            emitDateBundle(cal, "rt_tmr", 193.5, "明日")
+            emitDateBundle(cal, "rt_tmr", 193.5, R.string.service_tomorrow)
         }
         matchesAny("zuotian", "zt") -> {
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-            emitDateBundle(cal, "rt_ydy", 193.5, "昨日")
+            emitDateBundle(cal, "rt_ydy", 193.5, R.string.service_yesterday)
         }
         matchesAny("nongli", "nl", "yinli", "yl") -> {
             val cal = Calendar.getInstance()
@@ -696,13 +696,13 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
             val day = cal.get(Calendar.DAY_OF_MONTH)
             val base = 194.0
             ChineseCalendarLogic.solarToLunar(year, month, day)?.let { lunar ->
-                upsert(RichCandidate("rt_nl_short", lunar.shortLunarText, comment = "${lunar.zodiac}年", score = base, source = "plugin", consumedSyllables = totalSyls))
-                upsert(RichCandidate("rt_nl_full", lunar.fullLunarText, comment = "干支农历", score = base - 1.2, source = "plugin", consumedSyllables = totalSyls))
-                upsert(RichCandidate("rt_nl_zodiac", "${lunar.ganZhiYear}(${lunar.zodiac}年)", comment = "生肖", score = base - 2.4, source = "plugin", consumedSyllables = totalSyls))
+                upsert(RichCandidate("rt_nl_short", lunar.shortLunarText, caption = CandidateCaption(R.string.service_zodiac_year, listOf(lunar.zodiac)), score = base, source = "plugin", consumedSyllables = totalSyls))
+                upsert(RichCandidate("rt_nl_full", lunar.fullLunarText, caption = CandidateCaption(R.string.service_lunar_stems_branches), score = base - 1.2, source = "plugin", consumedSyllables = totalSyls))
+                upsert(RichCandidate("rt_nl_zodiac", "${lunar.ganZhiYear}(${lunar.zodiac}年)", caption = CandidateCaption(R.string.service_zodiac), score = base - 2.4, source = "plugin", consumedSyllables = totalSyls))
             }
             ChineseCalendarLogic.getSolarTermInfo(year, month, day)?.let { termInfo ->
                 val termText = termInfo.todayTerm ?: termInfo.nextTermName
-                upsert(RichCandidate("rt_nl_term", termText, comment = termInfo.nextSolarTermHint, score = base - 3.6, source = "plugin", consumedSyllables = totalSyls))
+                upsert(RichCandidate("rt_nl_term", termText, caption = termInfo.nextSolarTermHint, score = base - 3.6, source = "plugin", consumedSyllables = totalSyls))
             }
         }
         matchesAny("time", "sj", "shijian", "uijm") -> {
@@ -712,10 +712,10 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
             val t2 = SimpleDateFormat("HH:mm:ss", Locale.US).format(now)
             val t3 = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(now)
             val epoch = (now.time / 1000L).toString()
-            upsert(RichCandidate("rt_t1", t1, comment = "当前时间", score = base, source = "plugin", consumedSyllables = totalSyls))
-            upsert(RichCandidate("rt_t2", t2, comment = "含秒", score = base - 1.2, source = "plugin", consumedSyllables = totalSyls))
-            upsert(RichCandidate("rt_t3", t3, comment = "完整时间", score = base - 2.4, source = "plugin", consumedSyllables = totalSyls))
-            upsert(RichCandidate("rt_t4", epoch, comment = "Unix时间戳", score = base - 3.6, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_t1", t1, caption = CandidateCaption(R.string.service_current_time), score = base, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_t2", t2, caption = CandidateCaption(R.string.service_with_seconds), score = base - 1.2, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_t3", t3, caption = CandidateCaption(R.string.service_full_time), score = base - 2.4, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_t4", epoch, caption = CandidateCaption(R.string.service_unix_timestamp), score = base - 3.6, source = "plugin", consumedSyllables = totalSyls))
         }
         matchesAny("week", "xq", "xingqi", "zhouji") -> {
             val base = if (rawKey == "week") 212.0 else 193.5
@@ -724,9 +724,9 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
             val dow = cal.get(Calendar.DAY_OF_WEEK) - 1
             val dName = names.getOrElse(dow) { "一" }
             val enWeek = SimpleDateFormat("EEEE", Locale.US).format(cal.time)
-            upsert(RichCandidate("rt_w1", "星期$dName", comment = "星期", score = base, source = "plugin", consumedSyllables = totalSyls))
-            upsert(RichCandidate("rt_w2", "周$dName", comment = "星期", score = base - 1.2, source = "plugin", consumedSyllables = totalSyls))
-            upsert(RichCandidate("rt_w3", enWeek, comment = "English", score = base - 2.4, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_w1", "星期$dName", caption = CandidateCaption(R.string.service_weekday), score = base, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_w2", "周$dName", caption = CandidateCaption(R.string.service_weekday), score = base - 1.2, source = "plugin", consumedSyllables = totalSyls))
+            upsert(RichCandidate("rt_w3", enWeek, caption = CandidateCaption(R.string.keyboard_english), score = base - 2.4, source = "plugin", consumedSyllables = totalSyls))
         }
         matchesAny("jieqi", "jq") -> {
             val cal = Calendar.getInstance()
@@ -736,13 +736,13 @@ private fun AndroidPhaseZeroLexicon.injectPhoneticShortcuts(
             val base = 194.0
             ChineseCalendarLogic.getSolarTermInfo(year, month, day)?.let { info ->
                 if (info.todayTerm != null) {
-                    upsert(RichCandidate("rt_jq_now", info.todayTerm, comment = "今日节气", score = base, source = "plugin", consumedSyllables = totalSyls))
+                    upsert(RichCandidate("rt_jq_now", info.todayTerm, caption = CandidateCaption(R.string.service_today_solar_term), score = base, source = "plugin", consumedSyllables = totalSyls))
                 }
                 upsert(
                     RichCandidate(
                         id = "rt_jq_next",
                         text = "${info.nextTermName}(${info.nextTermMonth}月${info.nextTermDay}日)",
-                        comment = info.nextSolarTermHint,
+                        caption = info.nextSolarTermHint,
                         score = base - 1.2,
                         source = "plugin",
                         consumedSyllables = totalSyls

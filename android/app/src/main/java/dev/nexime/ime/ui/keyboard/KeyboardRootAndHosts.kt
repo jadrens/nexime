@@ -1042,7 +1042,7 @@ private fun NeximeOneHandedSideGutter(
 ) {
     val colors = LocalNeximeColors.current
     val oneHandedCd = stringResource(R.string.cd_toolbar_one_handed)
-    val swapLabel = if (isDockedLeft) "靠右单手模式" else "靠左单手模式"
+    val swapLabel = if (isDockedLeft) stringResource(R.string.keyboard_right_handed_mode) else stringResource(R.string.keyboard_left_handed_mode)
 
     Column(
         modifier = modifier

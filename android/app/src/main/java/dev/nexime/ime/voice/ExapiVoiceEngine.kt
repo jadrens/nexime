@@ -23,18 +23,18 @@ internal object ExapiVoiceSettings {
     const val CHANNEL = "voice_exapi_channel"
     private const val KEY = "voice_exapi_key"
     val fallbackChannels = listOf("baidu", "chatterfly", "doubao", "iflytek", "qwen", "sogou", "wetype")
-    private val channelLabels = mapOf(
-        "doubao" to "糖包",
-        "baidu" to "摆渡",
-        "sogou" to "搜够",
-        "iflytek" to "迅飞",
-        "wetype" to "维信",
-        "qwen" to "千闻",
-        "chatterfly" to "蝴碟"
-    )
-
-    fun channelLabel(id: String): String =
-        if (id.isBlank()) "服务端默认" else channelLabels[id.trim().lowercase()] ?: id
+    @androidx.annotation.StringRes
+    fun channelLabelRes(id: String): Int? = when (id.trim().lowercase()) {
+        "" -> R.string.settings_server_default
+        "doubao" -> R.string.settings_doubao
+        "baidu" -> R.string.settings_baidu
+        "sogou" -> R.string.settings_sogou
+        "iflytek" -> R.string.settings_iflytek_2
+        "wetype" -> R.string.settings_wetype
+        "qwen" -> R.string.settings_qwen_2
+        "chatterfly" -> R.string.settings_chatterfly
+        else -> null
+    }
     private val client = OkHttpClient.Builder().followRedirects(false)
         .callTimeout(5, TimeUnit.SECONDS).build()
 
@@ -102,7 +102,7 @@ internal class ExapiStream(
         if (terminal || stopping) return
         stopping = true
         if (!started) {
-            finish(VoiceAsrResult(false, errorHint = "说话时间太短，请重试"), false)
+            finish(VoiceAsrResult(false, error = VoiceAsrError(R.string.service_speech_too_short)), false)
         } else if (socket?.send("""{"type":"stop"}""") != true) {
             fail()
         } else {
@@ -200,7 +200,7 @@ internal class PcmVoiceCapture(
             try {
                 if (cancelled || !allowed()) return@Thread
                 if (stopped) {
-                    onComplete(VoiceAsrResult(false, errorHint = "说话时间太短，请重试"))
+                    onComplete(VoiceAsrResult(false, error = VoiceAsrError(R.string.service_speech_too_short)))
                     return@Thread
                 }
                 val buffer = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO,
@@ -240,7 +240,7 @@ internal class PcmVoiceCapture(
                     onRms(CustomAsrVoiceEngine.computeNormalizedPcmRms(sum, count))
                 }
             } catch (_: Exception) {
-                result.complete(VoiceAsrResult(false, errorHint = if (size == 0) "无法录音，请重试" else null))
+                result.complete(VoiceAsrResult(false, error = if (size == 0) VoiceAsrError(R.string.service_recording_failed) else null))
             } finally {
                 runCatching { recorder?.stop() }
                 runCatching { recorder?.release() }
@@ -248,7 +248,7 @@ internal class PcmVoiceCapture(
             try {
                 if (cancelled || !allowed()) return@Thread
                 if (size == 0 && !result.isDone) {
-                    result.complete(VoiceAsrResult(false, errorHint = "说话时间太短，请重试"))
+                    result.complete(VoiceAsrResult(false, error = VoiceAsrError(R.string.service_speech_too_short)))
                 }
                 if (!result.isDone) {
                     runCatching { stream?.stop() }.onFailure { result.complete(VoiceAsrResult(false)) }

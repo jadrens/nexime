@@ -165,7 +165,7 @@ fun NeximeToolboxPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "工具顺序",
+                            text = stringResource(R.string.keyboard_tool_order),
                             color = colors.candidateHighlightText,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -266,7 +266,7 @@ fun NeximeToolboxPanel(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "点击两项互换位置 · 顶栏显示可在设置中调整",
+                        text = stringResource(R.string.keyboard_tap_two_tools_to_swap_them_change_toolbar_visibility_in_settings),
                         color = colors.candidateHighlightText,
                         fontSize = if (isNarrow) 10.sp else 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -277,7 +277,7 @@ fun NeximeToolboxPanel(
                     )
                     if (selectedSwapIndex >= 0) {
                         Text(
-                            text = "已选 #${selectedSwapIndex + 1}",
+                            text = stringResource(R.string.keyboard_selected_1_d, selectedSwapIndex + 1),
                             color = colors.keyLabel,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -300,7 +300,7 @@ fun NeximeToolboxPanel(
             val tileSpecs = listOf(
                 ToolboxTileSpec(
                     icon = NeximeIcons.Globe,
-                    title = "语言",
+                    title = stringResource(R.string.keyboard_languages),
                     highlighted = false,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -308,9 +308,9 @@ fun NeximeToolboxPanel(
                     }
                 ),
                 ToolboxTileSpec(
-                    title = if (state.traditionalChinese) "繁體中文" else "简体中文",
+                    title = if (state.traditionalChinese) stringResource(R.string.keyboard_traditional_chinese) else stringResource(R.string.keyboard_simplified_chinese),
                     glyph = "简↔繁",
-                    contentDescription = if (state.traditionalChinese) "简繁切换，当前繁體中文" else "简繁切换，当前简体中文",
+                    contentDescription = if (state.traditionalChinese) stringResource(R.string.keyboard_switch_chinese_script_current_traditional_chinese) else stringResource(R.string.keyboard_switch_chinese_script_current_simplified_chinese),
                     highlighted = state.traditionalChinese,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -319,7 +319,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.Mic,
-                    title = "语音",
+                    title = stringResource(R.string.keyboard_voice),
                     highlighted = state.voiceState.status == VoiceStatus.LISTENING,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -328,7 +328,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.Clipboard,
-                    title = "剪贴",
+                    title = stringResource(R.string.keyboard_clipboard_2),
                     highlighted = false,
                     badgeDot = !isPrivacyBlocked && state.clipboardItems.isNotEmpty(),
                     onClick = {
@@ -338,7 +338,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.QuickPhrases,
-                    title = "常用语",
+                    title = stringResource(R.string.keyboard_quick_phrases),
                     contentDescription = toolQuickPhrasesCd,
                     highlighted = state.overlayPanel == NeximeOverlayPanel.QUICK_PHRASES,
                     onClick = {
@@ -348,7 +348,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.Handwriting,
-                    title = "手写",
+                    title = stringResource(R.string.keyboard_handwriting),
                     contentDescription = toolHandwritingCd,
                     highlighted = state.overlayPanel == NeximeOverlayPanel.HANDWRITING,
                     onClick = {
@@ -358,7 +358,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.Translate,
-                    title = "翻译",
+                    title = stringResource(R.string.keyboard_translate),
                     contentDescription = toolTranslateCd,
                     highlighted = !isPrivacyBlocked && state.inlineTranslateActive,
                     onClick = {
@@ -371,7 +371,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.FancyText,
-                    title = "花漾字",
+                    title = stringResource(R.string.keyboard_fancy_text),
                     contentDescription = toolFancyTextCd,
                     highlighted = state.fancyTextStyle != FancyTextStyle.OFF,
                     onClick = {
@@ -381,7 +381,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.ThemePalette,
-                    title = "主题",
+                    title = stringResource(R.string.keyboard_theme),
                     contentDescription = toolThemePickerCd,
                     highlighted = state.overlayPanel == NeximeOverlayPanel.THEME_PICKER,
                     onClick = {
@@ -391,7 +391,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.CursorEdit,
-                    title = "编辑",
+                    title = stringResource(R.string.keyboard_edit),
                     highlighted = state.selectionLockActive,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -400,7 +400,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.MoveFourWay,
-                    title = "尺寸",
+                    title = stringResource(R.string.keyboard_resize),
                     highlighted = state.keyboardWidthPercent < 100 || state.keyboardOffsetXDp != 0,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -409,7 +409,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.EmojiSmile,
-                    title = "表情",
+                    title = stringResource(R.string.keyboard_emoji),
                     highlighted = false,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -418,7 +418,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.SymbolsOmega,
-                    title = "符号",
+                    title = stringResource(R.string.keyboard_symbols),
                     highlighted = false,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -446,7 +446,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.FloatingMode,
-                    title = "悬浮",
+                    title = stringResource(R.string.keyboard_float),
                     highlighted = state.floatingMode,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -456,7 +456,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.OneHanded,
-                    title = "单手",
+                    title = stringResource(R.string.keyboard_one_hand),
                     highlighted = state.oneHandedMode != "off",
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -471,7 +471,7 @@ fun NeximeToolboxPanel(
                 ),
                 ToolboxTileSpec(
                     icon = NeximeIcons.SettingsGear,
-                    title = "设置",
+                    title = stringResource(R.string.keyboard_settings),
                     highlighted = false,
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)

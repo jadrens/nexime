@@ -64,12 +64,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.hypot
+import androidx.compose.ui.platform.LocalResources
 
 private val QUICK_PHRASE_TEMPLATE_VARS = listOf(
-    "{date}" to "日期",
-    "{time}" to "时间",
-    "{weekday}" to "星期",
-    "{cn_date}" to "汉字日"
+    "{date}" to R.string.keyboard_date,
+    "{time}" to R.string.keyboard_time,
+    "{weekday}" to R.string.keyboard_day_of_week,
+    "{cn_date}" to R.string.keyboard_date_in_chinese_characters
 )
 
 private val QUICK_PHRASE_STARTER_SNIPPETS = listOf(
@@ -93,6 +94,7 @@ fun NeximeQuickPhrasesPanel(
     modifier: Modifier = Modifier,
     onOpenQuickPhrasesSettings: () -> Unit = NoOpPanelSettingsCallback
 ) {
+    val uiResources = LocalResources.current
     val context = LocalContext.current
     val isCompact = bodyHeight < 176.dp
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
@@ -160,7 +162,7 @@ fun NeximeQuickPhrasesPanel(
                             .background(if (allSelected) colors.modifierActiveBg else colors.modifierKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab
-                                contentDescription = "全部"
+                                contentDescription = uiResources.getString(R.string.keyboard_all)
                                 selected = allSelected
                             }
                             .clickable {
@@ -173,7 +175,7 @@ fun NeximeQuickPhrasesPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "全部",
+                            text = stringResource(R.string.keyboard_all),
                             color = if (allSelected) colors.modifierActiveContent else colors.keyLabel,
                             fontSize = 11.sp,
                             fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -183,6 +185,7 @@ fun NeximeQuickPhrasesPanel(
                     }
 
                     QuickPhraseCategory.entries.forEach { cat ->
+                        val categoryLabel = stringResource(cat.settingsLabelRes)
                         val isSelected = selectedCategory == cat
                         Box(
                             modifier = Modifier
@@ -191,7 +194,7 @@ fun NeximeQuickPhrasesPanel(
                                 .background(if (isSelected) colors.modifierActiveBg else colors.modifierKeyBg)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Tab
-                                    contentDescription = cat.label
+                                    contentDescription = categoryLabel
                                     selected = isSelected
                                 }
                                 .clickable {
@@ -204,7 +207,7 @@ fun NeximeQuickPhrasesPanel(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = cat.label,
+                                text = categoryLabel,
                                 color = if (isSelected) colors.modifierActiveContent else colors.keyLabel,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -224,7 +227,7 @@ fun NeximeQuickPhrasesPanel(
                             .background(colors.pillKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "去设置打字管理"
+                                contentDescription = uiResources.getString(R.string.keyboard_manage_in_settings)
                             }
                             .clickable {
                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -246,7 +249,7 @@ fun NeximeQuickPhrasesPanel(
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
-                            text = if (isNarrowWidth) "打字管理" else "去设置打字管理",
+                            text = if (isNarrowWidth) stringResource(R.string.keyboard_manage) else stringResource(R.string.keyboard_manage_in_settings),
                             color = colors.pillKeyContent,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -344,7 +347,7 @@ fun NeximeQuickPhrasesPanel(
                                 )
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Button
-                                    contentDescription = "常用语草稿输入框"
+                                    contentDescription = uiResources.getString(R.string.keyboard_quick_phrase_draft)
                                 }
                                 .clickable {
                                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -357,7 +360,7 @@ fun NeximeQuickPhrasesPanel(
                                 text = if (showPhraseMiniKeyboard) {
                                     "${draftContent}|"
                                 } else {
-                                    draftContent.ifEmpty { "点此输入英文/数字，或选剪贴板导入·去设置打字新建" }
+                                    draftContent.ifEmpty { stringResource(R.string.keyboard_type_letters_or_digits_import_from_clipboard_or_create_in_settings) }
                                 },
                                 color = if (draftContent.isEmpty() && !showPhraseMiniKeyboard) {
                                     colors.keyHintLabel
@@ -417,7 +420,7 @@ fun NeximeQuickPhrasesPanel(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "保存",
+                                text = stringResource(R.string.keyboard_save),
                                 color = colors.actionKeyContent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -463,7 +466,7 @@ fun NeximeQuickPhrasesPanel(
                                     modifier = Modifier.size(11.5.dp)
                                 )
                                 Text(
-                                    text = "从剪贴板导入",
+                                    text = stringResource(R.string.keyboard_import_from_clipboard),
                                     color = colors.keyLabel,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
@@ -479,7 +482,7 @@ fun NeximeQuickPhrasesPanel(
                                     .background(colors.pillKeyBg)
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "去设置打字新建"
+                                        contentDescription = uiResources.getString(R.string.keyboard_create_in_settings)
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -501,7 +504,7 @@ fun NeximeQuickPhrasesPanel(
                                     modifier = Modifier.size(11.5.dp)
                                 )
                                 Text(
-                                    text = "去设置打字新建",
+                                    text = stringResource(R.string.keyboard_create_in_settings),
                                     color = colors.pillKeyContent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
@@ -517,7 +520,7 @@ fun NeximeQuickPhrasesPanel(
                                     .background(colors.modifierActiveBg.copy(alpha = 0.22f))
                                     .semantics(mergeDescendants = true) {
                                         role = Role.Button
-                                        contentDescription = "切换分类 ${draftCategory.label}"
+                                        contentDescription = uiResources.getString(R.string.keyboard_change_category_1_s, uiResources.getString(draftCategory.settingsLabelRes))
                                     }
                                     .clickable {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -528,7 +531,7 @@ fun NeximeQuickPhrasesPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "分类:${draftCategory.label}",
+                                    text = stringResource(R.string.keyboard_category_1_s, stringResource(draftCategory.settingsLabelRes)),
                                     color = colors.candidateHighlightText,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -602,7 +605,7 @@ fun NeximeQuickPhrasesPanel(
                                         modifier = Modifier.size(12.5.dp)
                                     )
                                     Text(
-                                        text = "从剪贴板导入",
+                                        text = stringResource(R.string.keyboard_import_from_clipboard),
                                         color = colors.keyLabel,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -618,7 +621,7 @@ fun NeximeQuickPhrasesPanel(
                                         .background(colors.pillKeyBg)
                                         .semantics(mergeDescendants = true) {
                                             role = Role.Button
-                                            contentDescription = "打开面板内英文数字键盘"
+                                            contentDescription = uiResources.getString(R.string.keyboard_open_letters_and_numbers_keyboard)
                                         }
                                         .clickable {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -635,7 +638,7 @@ fun NeximeQuickPhrasesPanel(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "英文/数字打字",
+                                        text = stringResource(R.string.keyboard_type_letters_or_digits),
                                         color = colors.pillKeyContent,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -656,7 +659,7 @@ fun NeximeQuickPhrasesPanel(
                                         )
                                         .semantics(mergeDescendants = true) {
                                             role = Role.Button
-                                            contentDescription = "去设置打字新建"
+                                            contentDescription = uiResources.getString(R.string.keyboard_create_in_settings)
                                         }
                                         .clickable {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -678,7 +681,7 @@ fun NeximeQuickPhrasesPanel(
                                         modifier = Modifier.size(12.5.dp)
                                     )
                                     Text(
-                                        text = "去设置打字新建",
+                                        text = stringResource(R.string.keyboard_create_in_settings),
                                         color = colors.candidateHighlightText,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -697,7 +700,8 @@ fun NeximeQuickPhrasesPanel(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                QUICK_PHRASE_TEMPLATE_VARS.forEach { (token, label) ->
+                                QUICK_PHRASE_TEMPLATE_VARS.forEach { (token, labelRes) ->
+                                    val label = stringResource(labelRes)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxHeight()
@@ -705,7 +709,7 @@ fun NeximeQuickPhrasesPanel(
                                             .background(colors.pillKeyBg)
                                             .semantics(mergeDescendants = true) {
                                                 role = Role.Button
-                                                contentDescription = "插入$label"
+                                                contentDescription = uiResources.getString(R.string.keyboard_insert_1_s, label)
                                             }
                                             .clickable {
                                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -715,7 +719,7 @@ fun NeximeQuickPhrasesPanel(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "$token $label",
+                                            text = stringResource(R.string.keyboard_quick_phrase_token_label, token, label),
                                             color = colors.pillKeyContent,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Medium,
@@ -731,7 +735,7 @@ fun NeximeQuickPhrasesPanel(
                                         .background(colors.pillKeyBg)
                                         .semantics(mergeDescendants = true) {
                                             role = Role.Button
-                                            contentDescription = "插入剪贴板变量"
+                                            contentDescription = uiResources.getString(R.string.keyboard_insert_clipboard_variable)
                                         }
                                         .clickable {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -741,7 +745,7 @@ fun NeximeQuickPhrasesPanel(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "{clipboard} 剪贴板",
+                                        text = stringResource(R.string.keyboard_clipboard_clipboard),
                                         color = colors.pillKeyContent,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Medium,
@@ -768,7 +772,7 @@ fun NeximeQuickPhrasesPanel(
                                             .background(colors.modifierKeyBg)
                                             .semantics(mergeDescendants = true) {
                                                 role = Role.Button
-                                                contentDescription = "插入短语 $snippet"
+                                                contentDescription = uiResources.getString(R.string.keyboard_insert_phrase_1_s, snippet)
                                             }
                                             .clickable {
                                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -798,6 +802,7 @@ fun NeximeQuickPhrasesPanel(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 QuickPhraseCategory.entries.forEach { cat ->
+                                    val categoryLabel = stringResource(cat.settingsLabelRes)
                                     val active = draftCategory == cat
                                     Box(
                                         modifier = Modifier
@@ -806,7 +811,7 @@ fun NeximeQuickPhrasesPanel(
                                             .background(if (active) colors.modifierActiveBg else colors.modifierKeyBg)
                                             .semantics(mergeDescendants = true) {
                                                 role = Role.Tab
-                                                contentDescription = cat.label
+                                                contentDescription = categoryLabel
                                                 selected = active
                                             }
                                             .clickable {
@@ -817,7 +822,7 @@ fun NeximeQuickPhrasesPanel(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = cat.label,
+                                            text = categoryLabel,
                                             color = if (active) colors.modifierActiveContent else colors.keyLabel,
                                             fontSize = 10.5.sp,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
@@ -848,7 +853,7 @@ fun NeximeQuickPhrasesPanel(
                             modifier = Modifier.size(26.dp)
                         )
                         Text(
-                            text = "暂无该分类常用语",
+                            text = stringResource(R.string.keyboard_no_phrases_in_this_category),
                             color = colors.keyHintLabel,
                             fontSize = 11.5.sp,
                             maxLines = 1
@@ -876,7 +881,7 @@ fun NeximeQuickPhrasesPanel(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "+ 新建常用语",
+                                        text = stringResource(R.string.keyboard_new_phrase),
                                         color = colors.pillKeyContent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
@@ -892,7 +897,7 @@ fun NeximeQuickPhrasesPanel(
                                         .background(colors.modifierKeyBg)
                                         .semantics(mergeDescendants = true) {
                                             role = Role.Button
-                                            contentDescription = "去设置打字新建"
+                                            contentDescription = uiResources.getString(R.string.keyboard_create_in_settings)
                                         }
                                         .clickable {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -907,7 +912,7 @@ fun NeximeQuickPhrasesPanel(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "去设置打字新建",
+                                        text = stringResource(R.string.keyboard_create_in_settings),
                                         color = colors.keyLabel,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
@@ -1075,4 +1080,3 @@ fun NeximeQuickPhrasesPanel(
         }
     }
 }
-

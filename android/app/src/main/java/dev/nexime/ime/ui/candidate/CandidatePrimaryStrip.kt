@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -127,6 +128,7 @@ private fun NeximeCandidatePrimaryRow(
     isCompact: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val listState = rememberLazyListState()
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
@@ -213,7 +215,7 @@ private fun NeximeCandidatePrimaryRow(
                         .border(0.75.dp, colors.candidateHighlightText.copy(alpha = 0.7f), RoundedCornerShape(50))
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "返回 LaTeX 公式键盘"
+                            contentDescription = uiResources.getString(R.string.keyboard_return_to_latex_keyboard)
                         }
                         .clickable {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -223,7 +225,7 @@ private fun NeximeCandidatePrimaryRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "∑公式",
+                        text = stringResource(R.string.keyboard_math),
                         color = colors.candidateHighlightText,
                         fontSize = leadChipFontSp,
                         fontWeight = FontWeight.SemiBold,
@@ -234,6 +236,7 @@ private fun NeximeCandidatePrimaryRow(
         }
 
         if (state.fancyTextStyle != FancyTextStyle.OFF && state.rawInput.isNotEmpty()) {
+            val fancyLabel = stringResource(state.fancyTextStyle.labelRes)
             Row(
                 modifier = Modifier
                     .padding(start = 4.dp, end = 2.dp)
@@ -243,7 +246,7 @@ private fun NeximeCandidatePrimaryRow(
                     .border(0.7.dp, colors.candidateHighlightText.copy(alpha = 0.65f), RoundedCornerShape(50))
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "$fancyClearCd ${state.fancyTextStyle.label}"
+                        contentDescription = "$fancyClearCd $fancyLabel"
                     }
                     .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -262,7 +265,7 @@ private fun NeximeCandidatePrimaryRow(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "✨${state.fancyTextStyle.label}",
+                    text = "✨$fancyLabel",
                     color = colors.candidateHighlightText,
                     fontSize = leadChipFontSp,
                     fontWeight = FontWeight.SemiBold,
@@ -303,7 +306,7 @@ private fun NeximeCandidatePrimaryRow(
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
                         contentDescription = when {
-                            hasTranslateError -> "译败·点此重试"
+                            hasTranslateError -> uiResources.getString(R.string.keyboard_translation_failed_tap_to_retry)
                             hasTranslation -> "$translateCommitCd ${state.inlineTranslateResultText}"
                             else -> translateSwapCd
                         }
@@ -328,10 +331,10 @@ private fun NeximeCandidatePrimaryRow(
                 )
                 Text(
                     text = when {
-                        state.inlineTranslateLoading -> "译…"
-                        hasTranslateError -> "译败·点此重试"
+                        state.inlineTranslateLoading -> stringResource(R.string.keyboard_translating)
+                        hasTranslateError -> stringResource(R.string.keyboard_translation_failed_tap_to_retry)
                         state.inlineTranslateResultText.isNotEmpty() -> state.inlineTranslateResultText
-                        else -> state.inlineTranslateDirection.label
+                        else -> stringResource(state.inlineTranslateDirection.labelRes)
                     },
                     color = when {
                         hasTranslateError -> errorTint
@@ -545,7 +548,7 @@ private fun NeximeCandidatePrimaryRow(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "上下文 AI 续写 ↓",
+                                text = stringResource(R.string.keyboard_ai_continuations),
                                 color = colors.keyHintLabel,
                                 fontSize = leadChipFontSp,
                                 fontWeight = FontWeight.Medium,
@@ -558,7 +561,7 @@ private fun NeximeCandidatePrimaryRow(
                         items = state.asyncCandidates,
                         key = { idx, cand -> "mirror_async_${idx}_${cand.text}" }
                     ) { idx, cand ->
-                        val displayLabel = cand.displayText ?: cand.text
+                        val displayLabel = candidateDisplayLabel(cand)
                         Box(
                             modifier = Modifier
                                 .padding(vertical = 4.dp)
@@ -608,12 +611,12 @@ private fun NeximeCandidatePrimaryRow(
                         animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
                         label = "candidateHighlightFg"
                     )
-                    val displayLabel = cand.displayText ?: cand.text
+                    val displayLabel = candidateDisplayLabel(cand)
                     val labelCpCount = displayLabel.codePointCount(0, displayLabel.length)
                     val swatchColor = parseColorHexOrNull(cand.rich?.colorHex)
                     val badgeColor = candidateSourceBadgeColor(cand, colors)
                     val compositionHint = candidateCompositionHint(cand, state.composingSpans)
-                    val candidateComment = compositionHint ?: cand.comment
+                    val candidateComment = compositionHint ?: candidateComment(cand)
 
                     Row(
                         modifier = Modifier.fillMaxHeight(),
@@ -784,7 +787,7 @@ private fun NeximeCandidatePrimaryRow(
             state.overlayPanel != NeximeOverlayPanel.RESIZE
         val trailingCd = when {
             !hasCandidates -> hideCd
-            morePanelVisibleBelow -> "收起更多候选"
+            morePanelVisibleBelow -> stringResource(R.string.keyboard_collapse_suggestions)
             state.moreCandidatesExpanded -> collapseCd
             else -> expandCd
         }
@@ -839,11 +842,11 @@ private fun NeximeAsyncCandidateRow(
 ) {
     val colors = LocalNeximeColors.current
     val asyncListState = rememberLazyListState()
-    val loadingLabel = tr("正在获取…", "Fetching suggestions…", "候補を取得中…")
+    val loadingLabel = stringResource(R.string.keyboard_fetching_suggestions)
     val idleLabel = if (BuildConfig.OFFLINE) {
-        tr("暂无本地 AI 候选", "No local AI suggestions", "ローカル AI 候補なし")
+        stringResource(R.string.keyboard_no_local_ai_suggestions)
     } else {
-        tr("暂无云端或 AI 候选", "No cloud or AI suggestions", "クラウド・AI 候補なし")
+        stringResource(R.string.keyboard_no_cloud_or_ai_suggestions)
     }
 
     LaunchedEffect(state.rawInput, state.showingNextWordPredictions) {
@@ -866,7 +869,7 @@ private fun NeximeAsyncCandidateRow(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (BuildConfig.OFFLINE) "AI" else "云/AI",
+                text = stringResource(if (BuildConfig.OFFLINE) R.string.keyboard_ai_badge else R.string.keyboard_cloud_ai),
                 color = colors.keyHintLabel,
                 fontSize = if (isCompact) 9.5.sp else 10.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -896,7 +899,7 @@ private fun NeximeAsyncCandidateRow(
                     val isCloud = src.startsWith("cloud")
                     val badgeText = when {
                         isAi -> "AI"
-                        isCloud -> "云"
+                        isCloud -> stringResource(R.string.keyboard_cloud)
                         else -> "AI"
                     }
                     val badgeTint = when {
@@ -904,7 +907,7 @@ private fun NeximeAsyncCandidateRow(
                         isCloud -> if (colors.isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
                         else -> colors.candidateHighlightText
                     }
-                    val displayLabel = cand.displayText ?: cand.text
+                    val displayLabel = candidateDisplayLabel(cand)
 
                     Row(
                         modifier = Modifier

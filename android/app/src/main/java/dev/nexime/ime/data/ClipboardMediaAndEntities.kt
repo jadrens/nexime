@@ -31,7 +31,7 @@ enum class SmartClipEntityKind {
 data class SmartClipEntity(
     val kind: SmartClipEntityKind,
     val value: String,
-    val label: String
+    val label: CandidateCaption
 )
 
 /**
@@ -81,7 +81,7 @@ object SmartClipEntityExtractor {
         val seen = HashSet<Pair<SmartClipEntityKind, String>>()
         val reservedSpans = ArrayList<IntRange>(4)
 
-        fun addEntity(kind: SmartClipEntityKind, value: String, label: String) {
+        fun addEntity(kind: SmartClipEntityKind, value: String, label: CandidateCaption) {
             if (value.isNotEmpty() && seen.add(kind to value)) {
                 entities.add(SmartClipEntity(kind = kind, value = value, label = label))
             }
@@ -92,7 +92,7 @@ object SmartClipEntityExtractor {
             val email = m.groupValues[1].trimEnd('.')
             if (email.isNotEmpty()) {
                 reservedSpans.add(m.range)
-                addEntity(SmartClipEntityKind.EMAIL, email, "邮箱 $email")
+                addEntity(SmartClipEntityKind.EMAIL, email, CandidateCaption(R.string.service_clip_email, listOf(email)))
             }
         }
 
@@ -106,7 +106,7 @@ object SmartClipEntityExtractor {
                 addEntity(
                     SmartClipEntityKind.URL,
                     cleanedUrl,
-                    if (hostLabel.isNotEmpty()) "链接 $hostLabel" else "链接"
+                    if (hostLabel.isNotEmpty()) CandidateCaption(R.string.service_clip_url, listOf(hostLabel)) else CandidateCaption(R.string.service_clip_link)
                 )
             }
         }
@@ -120,7 +120,7 @@ object SmartClipEntityExtractor {
             val digitsOnly = cleanPhone.filter { it.isDigit() }
             if (digitsOnly.length !in 7..15) return
             phoneSpans.add(range)
-            addEntity(SmartClipEntityKind.PHONE, cleanPhone, "电话 $cleanPhone")
+            addEntity(SmartClipEntityKind.PHONE, cleanPhone, CandidateCaption(R.string.service_clip_phone, listOf(cleanPhone)))
         }
 
         for (m in CN_MOBILE_REGEX.findAll(trimmed)) {
@@ -136,7 +136,7 @@ object SmartClipEntityExtractor {
         // 4. Extract OTP / 2FA code (placed at front of returned list for highest priority).
         val otpCode = extractOtpCode(trimmed, reservedSpans, phoneSpans)
         if (otpCode != null && seen.add(SmartClipEntityKind.OTP to otpCode)) {
-            entities.add(0, SmartClipEntity(SmartClipEntityKind.OTP, otpCode, "验证码 $otpCode"))
+            entities.add(0, SmartClipEntity(SmartClipEntityKind.OTP, otpCode, CandidateCaption(R.string.service_clip_otp, listOf(otpCode))))
         }
 
         return entities
@@ -439,10 +439,10 @@ private fun AndroidClipboardStore.resolveImageLabel(uri: Uri, descriptionLabel: 
         combined.contains("screenshot") ||
             combined.contains("screen_shot") ||
             combined.contains("截屏") ||
-            combined.contains("截图") -> "屏幕截图"
-        mimeType == "image/gif" -> "GIF 动图"
-        combined.contains("sticker") || combined.contains("表情") -> "表情贴图"
-        else -> "复制的图片"
+            combined.contains("截图") -> appContext.getString(R.string.keyboard_screenshot)
+        mimeType == "image/gif" -> appContext.getString(R.string.service_clip_gif)
+        combined.contains("sticker") || combined.contains("表情") -> appContext.getString(R.string.service_emoji_sticker)
+        else -> appContext.getString(R.string.keyboard_image)
     }
 }
 
@@ -639,7 +639,7 @@ private fun AndroidClipboardStore.ingestImageDescriptorOnWorker(
             finalFile = dest
 
             val label = if (isMediaStoreScreenshot) {
-                "屏幕截图"
+                appContext.getString(R.string.keyboard_screenshot)
             } else {
                 resolveImageLabel(uri, descriptionLabel, canonicalMime)
             }

@@ -265,21 +265,21 @@ class AndroidPhaseZeroLexicon(
                     RichCandidate(
                         id = "en_util_d1",
                         text = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now),
-                        comment = "Date",
+                        caption = CandidateCaption(R.string.service_date),
                         score = 228.5,
                         source = "plugin"
                     ),
                     RichCandidate(
                         id = "en_util_d2",
                         text = SimpleDateFormat("MMM d, yyyy", Locale.US).format(now),
-                        comment = "Date",
+                        caption = CandidateCaption(R.string.service_date),
                         score = 226.5,
                         source = "plugin"
                     ),
                     RichCandidate(
                         id = "en_util_d3",
                         text = SimpleDateFormat("yyyy/MM/dd", Locale.US).format(now),
-                        comment = "Date",
+                        caption = CandidateCaption(R.string.service_date),
                         score = 224.5,
                         source = "plugin"
                     )
@@ -288,21 +288,21 @@ class AndroidPhaseZeroLexicon(
                     RichCandidate(
                         id = "en_util_t1",
                         text = SimpleDateFormat("HH:mm", Locale.US).format(now),
-                        comment = "Time",
+                        caption = CandidateCaption(R.string.service_time),
                         score = 228.5,
                         source = "plugin"
                     ),
                     RichCandidate(
                         id = "en_util_t2",
                         text = SimpleDateFormat("HH:mm:ss", Locale.US).format(now),
-                        comment = "Time",
+                        caption = CandidateCaption(R.string.service_time),
                         score = 226.5,
                         source = "plugin"
                     ),
                     RichCandidate(
                         id = "en_util_t3",
                         text = SimpleDateFormat("h:mm a", Locale.US).format(now),
-                        comment = "Time",
+                        caption = CandidateCaption(R.string.service_time),
                         score = 224.5,
                         source = "plugin"
                     )
@@ -316,21 +316,21 @@ class AndroidPhaseZeroLexicon(
                         RichCandidate(
                             id = "en_util_w1",
                             text = fullDay,
-                            comment = "Weekday",
+                            caption = CandidateCaption(R.string.service_weekday),
                             score = 228.5,
                             source = "plugin"
                         ),
                         RichCandidate(
                             id = "en_util_w2",
                             text = shortDay,
-                            comment = "Weekday",
+                            caption = CandidateCaption(R.string.service_weekday),
                             score = 226.5,
                             source = "plugin"
                         ),
                         RichCandidate(
                             id = "en_util_w3",
                             text = "Week $weekOfYear",
-                            comment = "ISO Week",
+                            caption = CandidateCaption(R.string.service_iso_week),
                             score = 224.5,
                             source = "plugin"
                         )

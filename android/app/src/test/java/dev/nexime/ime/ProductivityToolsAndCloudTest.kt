@@ -278,7 +278,7 @@ class ProductivityToolsAndCloudTest {
         val r1 = engine.translate(dummyContext, "咖啡店见", TranslateDirection.ZH_TO_EN)
         assertEquals("See you at the coffee shop", r1.translated)
         assertFalse(r1.fromOfflineFallback)
-        assertNull(r1.errorMessage)
+        assertNull(r1.errorRes)
         assertEquals(2, calls.get())
         assertEquals(
             setOf("translate.googleapis.com", "api.mymemory.translated.net"),
@@ -296,7 +296,7 @@ class ProductivityToolsAndCloudTest {
         val r3 = engine.translate(dummyContext, "你好", TranslateDirection.AUTO_ZH_EN)
         assertEquals("Hello", r3.translated)
         assertTrue(r3.fromOfflineFallback)
-        assertNull(r3.errorMessage)
+        assertNull(r3.errorRes)
     }
 
     // ==================== 3. KaomojiCatalog ====================

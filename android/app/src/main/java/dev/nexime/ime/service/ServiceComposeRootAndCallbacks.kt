@@ -356,7 +356,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
                 lastClearedComposingRaw = savedRaw
                 lastClearedComposingT9Locks = savedT9Locks
                 undoChipMode = UndoChipMode.COMPOSING_RESTORE
-                undoChipLabel = "恢复拼音"
+                undoChipLabel = getString(R.string.service_restore_pinyin)
                 undoChipPreview = savedRaw.take(14)
                 if (inlineTranslateActive && rawInput.isEmpty()) {
                     scheduleInlineTranslation(inlineTranslateSourceText, debounceMs = 120L)
@@ -445,7 +445,7 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
             lastSwipeDeletedText = deletedText
             lastGlideCommittedText = ""
             undoChipMode = UndoChipMode.SWIPE_DELETE_RESTORE
-            undoChipLabel = "撤销删除"
+            undoChipLabel = getString(R.string.service_undo_delete)
             undoChipPreview = deletedText.trim().replace("\n", " ").take(12).ifEmpty { deletedText.take(12) }
             dismissNextWordPredictions()
             clearEnglishAutocorrectUndo()

@@ -52,14 +52,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nexime.ime.SettingsActivity.*
+import androidx.compose.ui.res.stringResource
 
 internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<SettingsSectionEntry> = listOf(
     SettingsSectionEntry(
         id = "onboarding_sandbox",
         categories = setOf(SettingsCategoryTab.ALL),
-        title = "启用状态与输入测试",
-        titleEn = "Setup & Typing Test",
-        titleJa = "有効化と入力テスト",
+        titleRes = R.string.settings_setup_typing_test,
         icon = SettingsIcons.Layout,
         keywords = "启用 默认 输入测试 沙盒 切换输入法 千韵 关于 onboarding sandbox test about nexime"
     ) {
@@ -78,9 +77,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     SettingsSectionEntry(
         id = "chinese_output",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
-        title = "中文输出",
-        titleEn = "Chinese Output",
-        titleJa = "中国語の出力",
+        titleRes = R.string.settings_chinese_output_2,
         icon = NeximeIcons.Translate,
         keywords = "简体 繁体 简繁 繁简 opencc 内嵌拼音 行内拼音 preedit traditional simplified"
     ) {
@@ -102,9 +99,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             prefs.registerOnSharedPreferenceChangeListener(listener)
             onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
-        Gm3SectionCard(title = tr("中文输出", "Chinese output", "中国語の出力"), icon = NeximeIcons.Globe) {
+        Gm3SectionCard(title = stringResource(R.string.settings_chinese_output), icon = NeximeIcons.Globe) {
             Gm3SwitchRow(
-                title = tr("繁体中文输出", "Traditional Chinese", "繁体字で出力"),
+                title = stringResource(R.string.settings_traditional_chinese),
                 icon = NeximeIcons.Translate,
                 checked = traditional.value,
                 onCheckedChange = {
@@ -113,9 +110,9 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                 }
             )
             Gm3SwitchRow(
-                title = tr("内嵌拼音", "Inline pinyin", "インライン拼音"),
+                title = stringResource(R.string.settings_inline_pinyin),
                 icon = NeximeIcons.InlineText,
-                subtitle = tr("在文本框内显示正在输入的拼音", "Show composing pinyin in the text field", "入力中の拼音をテキスト欄に表示"),
+                subtitle = stringResource(R.string.settings_show_composing_pinyin_in_the_text),
                 checked = inlineComposing,
                 onCheckedChange = onToggleInlineComposing
             )
@@ -124,39 +121,25 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     SettingsSectionEntry(
         id = "schema_select",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
-        title = "输入方案",
-        titleEn = "Input Schema",
-        titleJa = "入力方式",
+        titleRes = R.string.settings_input_schema,
         icon = NeximeIcons.Globe,
         keywords = "语言切换 中英 日语 隐藏日语 最近使用 language 输入方案 全拼 quanpin 双拼 shuangpin 微软 小鹤 自然码 搜狗 智能abc 紫光 九宫格 t9 九键 五笔 wubi 86 字根 五笔拼音"
     ) {
-        Gm3SectionCard(title = tr("输入方案", "Input Schema", "入力方式"), icon = NeximeIcons.Globe) {
+        Gm3SectionCard(title = stringResource(R.string.settings_input_schema), icon = NeximeIcons.Globe) {
             Text(
-                text = tr(
-                    "轻点键盘底行的语言键，按最近使用的语言轮换。工具箱「语言」里长按「日」可隐藏日语。",
-                    "Tap the language key to rotate through recently used languages. Long-press 日 in Languages to hide Japanese.",
-                    "言語キーで最近使った言語を切り替えます。言語の「日」を長押しすると日本語を隠せます。"
-                ),
+                text = stringResource(R.string.settings_tap_the_language_key_to_rotate),
                 color = cs.onSurfaceVariant,
                 fontSize = 13.sp
             )
             Gm3SwitchRow(
-                title = tr("显示日语", "Show Japanese", "日本語を表示"),
+                title = stringResource(R.string.settings_show_japanese),
                 icon = NeximeIcons.Globe,
-                subtitle = tr(
-                    "关闭后，语言键只在中文和英文之间按最近使用轮换。",
-                    "When off, the language key rotates through recently used Chinese and English only.",
-                    "オフにすると、言語キーは中国語と英語だけを最近の順で切り替えます。"
-                ),
+                subtitle = stringResource(R.string.settings_when_off_the_language_key_rotates),
                 checked = !hideJapaneseInput,
                 onCheckedChange = { shown -> onSetHideJapanese(!shown) }
             )
             Text(
-                text = tr(
-                    "在键盘上方轻点「键盘布局」，即可切换拼音、五笔或九键。",
-                    "Tap Keyboard layout in the keyboard toolbar to switch schemas.",
-                    "キーボードのツールバーから入力方式を切り替えられます。"
-                ),
+                text = stringResource(R.string.settings_tap_keyboard_layout_in_the_keyboard),
                 color = cs.onSurfaceVariant,
                 fontSize = 13.sp
             )
@@ -166,9 +149,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     SettingsSectionEntry(
         id = "featured_guide",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT),
-        title = "特色功能速览",
-        titleEn = "Featured Capabilities",
-        titleJa = "主な機能ガイド",
+        titleRes = R.string.settings_featured_capabilities,
         icon = SettingsIcons.Sparkle,
         keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
     ) {
@@ -183,25 +164,23 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     SettingsSectionEntry(
         id = "dimensions_position",
         categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
-        title = "尺寸与位置",
-        titleEn = "Size & Position",
-        titleJa = "サイズと配置",
+        titleRes = R.string.settings_size_position,
         icon = NeximeIcons.MoveFourWay,
         keywords = "尺寸 位置 高度 宽度 单手 悬浮 底部间距 避让手势条 手势条 水平偏移 大小 缩放 恢复默认 height width one handed float floating padding offset"
     ) {
         val dockedControlAlpha = if (floatingMode) 0.5f else 1f
-        Gm3SectionCard(title = tr("尺寸与位置", "Size & Position", "サイズと配置"), icon = NeximeIcons.MoveFourWay) {
+        Gm3SectionCard(title = stringResource(R.string.settings_size_position), icon = NeximeIcons.MoveFourWay) {
             Gm3SwitchRow(
-                title = "悬浮键盘",
+                title = stringResource(R.string.settings_floating_keyboard),
                 icon = NeximeIcons.FloatingMode,
-                subtitle = "可自由拖拽定位的浮窗键盘",
+                subtitle = stringResource(R.string.settings_drag_the_floating_keyboard_anywhere),
                 checked = floatingMode,
                 onCheckedChange = onToggleFloatingMode
             )
 
             if (floatingMode) {
                 Text(
-                    text = "当前处于悬浮键盘模式，停靠边距/单手偏移暂不生效（可直接拖动悬浮窗把手）",
+                    text = stringResource(R.string.settings_docked_spacing_and_one_handed_offset),
                     color = cs.primary,
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp
@@ -219,8 +198,8 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             ) {
                 Gm3MetricHeader(
                     icon = NeximeIcons.BottomPadding,
-                    title = "底部间距",
-                    valueText = "${bottomPaddingDp} dp"
+                    title = stringResource(R.string.settings_bottom_spacing),
+                    valueText = stringResource(R.string.settings_distance_dp, bottomPaddingDp)
                 )
                 Gm3IntSlider(
                     value = bottomPaddingDp,
@@ -245,7 +224,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                 }
 
                 Gm3SwitchRow(
-                title = "避让手势条",
+                title = stringResource(R.string.settings_keep_clear_of_the_gesture_bar),
                 icon = NeximeIcons.NavBarInset,
                     checked = respectNavBarInset,
                     onCheckedChange = onToggleRespectNavBarInset,
@@ -258,8 +237,8 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             // Keyboard Height (stays active & live-scaled in both docked and floating modes)
             Gm3MetricHeader(
                 icon = NeximeIcons.ResizeHeight,
-                title = "按键高度",
-                valueText = "${keyboardHeightPercent}%"
+                title = stringResource(R.string.settings_key_height),
+                valueText = stringResource(R.string.settings_percentage, keyboardHeightPercent)
             )
             Gm3IntSlider(
                 value = keyboardHeightPercent,
@@ -293,12 +272,12 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             ) {
                 Gm3MetricHeader(
                     icon = NeximeIcons.ResizeWidth,
-                    title = "键盘宽度",
-                    valueText = "${keyboardWidthPercent}%"
+                    title = stringResource(R.string.settings_keyboard_width),
+                    valueText = stringResource(R.string.settings_percentage, keyboardWidthPercent)
                 )
                 if (floatingMode) {
                     Text(
-                        text = "悬浮模式下固定自适应悬浮窗宽度，停靠后恢复生效",
+                        text = stringResource(R.string.settings_floating_width_adjusts_automatically_this_setting),
                         color = cs.onSurfaceVariant,
                         fontSize = 11.5.sp,
                         lineHeight = 15.sp
@@ -332,8 +311,8 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
 
             // Horizontal Offset X (dimmed & disabled when floatingMode is ON) + Undimmed Reset Button
             val offsetSummary = when {
-                keyboardOffsetXDp > 0 -> "+${keyboardOffsetXDp} dp"
-                else -> "${keyboardOffsetXDp} dp"
+                keyboardOffsetXDp > 0 -> stringResource(R.string.settings_1_d_dp_2, keyboardOffsetXDp)
+                else -> stringResource(R.string.settings_distance_dp, keyboardOffsetXDp)
             }
             Column(
                 modifier = Modifier
@@ -343,7 +322,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             ) {
                 Gm3MetricHeader(
                     icon = NeximeIcons.SwapHoriz,
-                    title = "水平偏移",
+                    title = stringResource(R.string.settings_horizontal_offset),
                     valueText = offsetSummary
                 )
                 Gm3IntSlider(
@@ -393,7 +372,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                     )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = "恢复默认尺寸",
+                        text = stringResource(R.string.settings_reset_keyboard_dimensions),
                         color = cs.onSurfaceVariant,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -423,7 +402,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "单手模式",
+                        text = stringResource(R.string.settings_one_handed_mode),
                         color = cs.onSurface,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
@@ -457,13 +436,13 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                         ) {
                             Icon(
                                 imageVector = opt.icon,
-                                contentDescription = opt.title,
+                                contentDescription = stringResource(opt.titleRes),
                                 tint = tint,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = opt.title,
+                                text = stringResource(opt.titleRes),
                                 color = tint,
                                 fontSize = 13.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -479,14 +458,12 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
     SettingsSectionEntry(
         id = "t9_punct",
         categories = setOf(SettingsCategoryTab.SCHEMA_LAYOUT, SettingsCategoryTab.SIZE_LAYOUT),
-        title = "九宫格左栏标点自定义",
-        titleEn = "T9 Left-Bar Punctuation",
-        titleJa = "テンキー左列の記号設定",
+        titleRes = R.string.settings_t9_left_bar_punctuation,
         icon = SettingsIcons.Keypad,
         keywords = "九宫格 t9 九键 标点 左栏 符号 排序 自定义 punctuation"
     ) {
         Gm3SectionCard(
-            title = tr("九宫格左栏标点自定义", "T9 Left-Bar Punctuation", "テンキー左列の記号設定"),
+            title = stringResource(R.string.settings_t9_left_bar_punctuation),
             icon = SettingsIcons.Keypad,
             defaultExpanded = false
         ) {
@@ -496,7 +473,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "点击当前标点可左移排序（最多 10 项）",
+                    text = stringResource(R.string.settings_tap_punctuation_to_move_it_left),
                     color = cs.onSurfaceVariant,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
@@ -522,7 +499,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "恢复默认",
+                        text = stringResource(R.string.settings_restore_defaults),
                         color = cs.onSurfaceVariant,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -583,7 +560,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
             Text(
-                text = "常用标点池（点击添加或移除）",
+                text = stringResource(R.string.settings_common_punctuation_tap_to_add_or),
                 color = cs.onSurfaceVariant,
                 fontSize = 11.5.sp
             )
@@ -638,33 +615,33 @@ internal fun FeaturedCapabilitiesCard(
     }
 
     Gm3SectionCard(
-        title = tr("特色功能速览", "Featured Capabilities", "主な機能ガイド"),
+        title = stringResource(R.string.settings_featured_capabilities),
         icon = SettingsIcons.Sparkle,
         defaultExpanded = false
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FeaturedCapabilityRow(
                 icon = NeximeIcons.LatexMath,
-                title = "∑ LaTeX 公式键盘",
-                desc = "键盘工具栏点「LaTeX」：含希腊字母、分式根号、矩阵 & / \\\\ 分隔与 ⇥ 跳空占位符。",
+                title = stringResource(R.string.settings_latex_keyboard),
+                desc = stringResource(R.string.settings_tap_latex_in_the_toolbar_for),
                 pinned = "latex" in topFive,
-                pinLabel = "固定 LaTeX 到顶栏",
+                pinLabel = stringResource(R.string.settings_pin_latex_to_toolbar),
                 onPin = { onPinToolToTopFive("latex") }
             )
             FeaturedCapabilityRow(
                 icon = NeximeIcons.Handwriting,
-                title = "手写识别",
-                desc = "工具栏点「手写」：在画布上连笔手写输入。",
+                title = stringResource(R.string.settings_handwriting_recognition),
+                desc = stringResource(R.string.settings_tap_handwriting_in_the_toolbar_for),
                 pinned = "handwriting" in topFive,
-                pinLabel = "固定手写到顶栏",
+                pinLabel = stringResource(R.string.settings_pin_handwriting_to_toolbar),
                 onPin = { onPinToolToTopFive("handwriting") }
             )
             FeaturedCapabilityRow(
                 icon = NeximeIcons.Translate,
-                title = "行内实时翻译",
-                desc = "工具栏点「翻译」：输入中文实时互译英 / 日 / 韩并一键上屏，断网支持常用语兜底。",
+                title = stringResource(R.string.settings_live_inline_translation),
+                desc = stringResource(R.string.settings_tap_translate_in_the_toolbar_to),
                 pinned = "translate" in topFive,
-                pinLabel = "固定翻译到顶栏",
+                pinLabel = stringResource(R.string.settings_pin_translate_to_toolbar),
                 onPin = { onPinToolToTopFive("translate") }
             )
             Row(
@@ -684,20 +661,20 @@ internal fun FeaturedCapabilitiesCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "英文 字母 / 词汇直出切换",
+                        text = stringResource(R.string.settings_english_letter_and_word_modes),
                         color = cs.onSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "代码、驼峰标识符与 URL 可切至「字母直出」，日常聊天用「词汇联想/滑行」。",
+                        text = stringResource(R.string.settings_use_letter_mode_for_code_camelcase),
                         color = cs.onSurfaceVariant,
                         fontSize = 11.sp,
                         lineHeight = 14.5.sp
                     )
                 }
                 Gm3PresetChip(
-                    label = if (englishLetterMode) "当前：字母" else "当前：词汇",
+                    label = if (englishLetterMode) stringResource(R.string.settings_current_letters) else stringResource(R.string.settings_current_words),
                     active = englishLetterMode,
                     onClick = { onToggleEnglishLetterMode(!englishLetterMode) }
                 )
@@ -759,7 +736,7 @@ internal fun FeaturedCapabilityRow(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = if (pinned) "✓ 已常驻顶栏" else pinLabel,
+                text = if (pinned) stringResource(R.string.settings_pinned_to_toolbar) else pinLabel,
                 color = if (pinned) cs.onPrimaryContainer else cs.primary,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -788,7 +765,7 @@ internal fun ImeOnboardingAndSandboxCard(
     }
 
     Gm3SectionCard(
-        title = tr("启用状态与输入测试", "Setup & Typing Test", "有効化と入力テスト"),
+        title = stringResource(R.string.settings_setup_typing_test),
         icon = SettingsIcons.Layout,
         collapsible = false
     ) {
@@ -811,7 +788,7 @@ internal fun ImeOnboardingAndSandboxCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = tr("NexIME 已就绪", "NexIME Ready", "NexIME 準備完了"),
+                    text = stringResource(R.string.settings_nexime_ready),
                     color = readyGreenFg,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -825,7 +802,7 @@ internal fun ImeOnboardingAndSandboxCard(
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = tr("切换输入法", "Switch IME", "IME切替"),
+                        text = stringResource(R.string.settings_switch_ime),
                         color = cs.primary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold
@@ -837,18 +814,18 @@ internal fun ImeOnboardingAndSandboxCard(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OnboardingStepRow(
                     icon = NeximeIcons.SettingsGear,
-                    title = tr("启用 NexIME", "Enable NexIME", "NexIME を有効化"),
+                    title = stringResource(R.string.settings_enable_nexime),
                     completed = imeEnabled,
-                    actionLabel = tr("去启用", "Enable", "有効化"),
+                    actionLabel = stringResource(R.string.settings_enable),
                     enabled = true,
                     useDarkTheme = useDarkTheme,
                     onClick = onOpenSystemImeSettings
                 )
                 OnboardingStepRow(
                     icon = NeximeIcons.SwapHoriz,
-                    title = tr("切换为默认输入法", "Set as Default IME", "デフォルトIMEに設定"),
+                    title = stringResource(R.string.settings_set_as_default_ime),
                     completed = imeDefault,
-                    actionLabel = tr("去切换", "Switch", "切替"),
+                    actionLabel = stringResource(R.string.settings_switch),
                     enabled = imeEnabled,
                     useDarkTheme = useDarkTheme,
                     onClick = onShowImePicker
@@ -861,7 +838,7 @@ internal fun ImeOnboardingAndSandboxCard(
             onValueChange = onSandboxChange,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            label = { Text(tr("输入测试", "Typing Sandbox", "入力テスト")) },
+            label = { Text(stringResource(R.string.settings_typing_sandbox)) },
             leadingIcon = { SettingsLeadingIcon(NeximeIcons.InlineText) },
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
@@ -925,7 +902,7 @@ internal fun OnboardingStepRow(
         )
         if (completed) {
             Text(
-                text = "已完成",
+                text = stringResource(R.string.settings_done),
                 color = doneColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold

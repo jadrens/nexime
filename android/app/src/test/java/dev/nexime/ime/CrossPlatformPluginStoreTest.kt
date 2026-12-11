@@ -72,7 +72,11 @@ class CrossPlatformPluginStoreTest {
         val tempDir = Files.createTempDirectory("nexime_plugin_store_test").toFile()
         try {
             val store = PortablePluginStore(tempDir)
-            assertTrue(store.installPluginJs("bad.js", "console.log('no plugin entry');").isFailure)
+            val invalid = store.installPluginJs("bad.js", "console.log('no plugin entry');")
+            assertTrue(invalid.isFailure)
+            assertEquals(R.string.service_plugin_entry_missing, (invalid.exceptionOrNull() as? PortablePluginStore.ValidationException)?.resourceId)
+            val empty = store.installPluginJs("empty.js", "")
+            assertEquals(R.string.service_plugin_empty, (empty.exceptionOrNull() as? PortablePluginStore.ValidationException)?.resourceId)
 
             val installed = store.installPluginJs("../evil/path/snippet.nexplugin.js", sampleUserPluginJs).getOrThrow()
             assertEquals("user_snippet_pro", installed.id)
@@ -180,11 +184,14 @@ class CrossPlatformPluginStoreTest {
                 onSelectSchema = {},
                 onOpenSettings = { sec -> openedSection.set(sec) },
                 pluginStore = store,
-                evaluatorFactory = { mockEvaluator }
+                evaluatorFactory = { mockEvaluator },
+                resolveString = { id, args -> "$id: ${args.joinToString()}" },
+                resolveQuantity = { id, count -> "$id: $count" }
             )
             try {
                 val rootMenu = bridge.evaluateBuiltinCommandsSync("/", "microsoft")
                 assertTrue(rootMenu.any { it.text == "/plugins" })
+                assertTrue(rootMenu.first { it.text == "/plugins" }.comment.startsWith("${R.plurals.service_enabled_plugins}:"))
                 assertTrue(rootMenu.any { it.text == "/settings" })
 
                 val pluginCands = bridge.evaluateBuiltinCommandsSync("/plugins", "microsoft")

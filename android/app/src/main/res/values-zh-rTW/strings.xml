@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Nexime</string>
+    <string name="app_name_offline">千韻離線版</string>
+    <string name="offline_network_features_unavailable">離線版不聯網，不提供雲端功能。</string>
+    <string name="offline_import_model">請另行下載 GGUF 檔案，再從這裡匯入。</string>
+    <string name="offline_voice_unavailable">離線版不提供語音輸入。</string>
+    <string name="ime_name">Nexime</string>
+    <string name="settings_title">Nexime</string>
+    <string name="subtype_zh_shuangpin">中文</string>
+    <string name="subtype_en_us">English</string>
+
+    <!-- Accessibility descriptions: core keyboard keys -->
+    <string name="cd_key_shift">大小寫切換</string>
+    <string name="cd_key_shift_locked">大寫鎖定</string>
+    <string name="cd_key_backspace">刪除</string>
+    <string name="cd_key_space">空格</string>
+    <string name="cd_key_globe">切換語言或輸入法</string>
+    <string name="cd_key_symbols">符號與數字</string>
+    <string name="cd_key_letters">返回字母鍵盤</string>
+    <string name="cd_key_emoji">表情符號</string>
+    <string name="cd_key_voice">語音輸入</string>
+    <string name="cd_key_t9">九宮格鍵盤</string>
+    <string name="cd_key_hide_keyboard">收起鍵盤</string>
+
+    <!-- Accessibility descriptions: editor actions -->
+    <string name="cd_action_enter">換行</string>
+    <string name="cd_action_search">搜尋</string>
+    <string name="cd_action_send">傳送</string>
+    <string name="cd_action_go">前往</string>
+    <string name="cd_action_next">下一項</string>
+    <string name="cd_action_previous">上一項</string>
+    <string name="cd_action_done">完成</string>
+
+    <!-- Accessibility descriptions: toolbar actions -->
+    <string name="cd_toolbar_apps">更多工具</string>
+    <string name="cd_toolbar_clipboard">剪貼簿</string>
+    <string name="cd_toolbar_cursor_edit">文字編輯</string>
+    <string name="cd_toolbar_one_handed">單手模式</string>
+    <string name="cd_toolbar_floating">懸浮鍵盤</string>
+    <string name="cd_toolbar_resize">調整高度</string>
+    <string name="cd_toolbar_theme">主題配色</string>
+    <string name="cd_toolbar_settings">鍵盤設定</string>
+    <string name="cd_toolbar_undo">復原</string>
+    <string name="cd_toolbar_redo">重做</string>
+    <string name="cd_toolbar_restore">恢復</string>
+    <string name="cd_toolbar_expand_candidates">展開候選詞</string>
+    <string name="cd_toolbar_collapse_candidates">收起候選詞</string>
+    <string name="cd_toolbar_single_char_filter">僅看單字</string>
+    <string name="cd_toolbar_voice_stop">停止語音輸入</string>
+
+    <!-- Accessibility descriptions: incognito & privacy -->
+    <string name="cd_incognito_active">已開啟無痕輸入模式</string>
+    <string name="cd_incognito_banner">無痕模式：不學習詞頻，不儲存剪貼簿歷史</string>
+    <string name="cd_forget_word_confirm">遮蔽該詞彙</string>
+    <string name="candidate_blocked_undo">已遮蔽 · 復原</string>
+
+    <!-- Accessibility descriptions: panels & symbol categories -->
+    <string name="cd_panel_back">返回主鍵盤</string>
+    <string name="cd_panel_close">關閉面板</string>
+    <string name="cd_panel_clipboard_multiselect">批次選擇剪貼簿專案</string>
+    <string name="cd_panel_clipboard_pin">固定剪貼簿條目</string>
+    <string name="cd_panel_clipboard_delete">刪除剪貼簿條目</string>
+    <string name="kb_clipboard_add">新增剪貼簿內容</string>
+    <string name="cd_panel_emoji_search">搜尋表情符號</string>
+    <string name="cd_symbol_cat_recent">常用符號</string>
+    <string name="cd_symbol_cat_chinese">中文標點</string>
+    <string name="cd_symbol_cat_english">英文標點</string>
+    <string name="cd_symbol_cat_math">數學符號</string>
+    <string name="cd_symbol_cat_arrows">箭頭與序號</string>
+    <string name="cd_symbol_cat_kaomoji">顏文字</string>
+    <string name="cd_symbol_lock">鎖定符號面板</string>
+
+    <!-- Accessibility descriptions: emoji, clipboard, candidates, resize, toolbox & settings -->
+    <string name="cd_emoji_search_space">空格</string>
+    <string name="cd_clip_read_system">讀取系統剪貼簿</string>
+    <string name="cd_clip_clear_draft">清除草稿</string>
+    <string name="cd_clip_save_phrase">儲存常用語</string>
+    <string name="cd_clip_close_builder">關閉短語編輯</string>
+    <string name="cd_paste_image">貼上圖片</string>
+    <string name="cd_paste_text">貼上文字</string>
+    <string name="cd_no_candidates">沒有匹配候選詞</string>
+    <string name="cd_scroll_up">上一頁</string>
+    <string name="cd_scroll_down">下一頁</string>
+    <string name="cd_drag_keyboard_pos">拖動調整鍵盤位置</string>
+    <string name="cd_nav_bar_clearance">底部手勢列間距</string>
+    <string name="cd_reset_dimensions">重設鍵盤尺寸</string>
+    <string name="cd_done">完成</string>
+    <string name="cd_decrease">減小</string>
+    <string name="cd_increase">增大</string>
+    <string name="cd_close">關閉</string>
+    <string name="cd_reset_order">重設工具列順序</string>
+    <string name="cd_done_reordering">完成排序</string>
+    <string name="cd_reorder_toolbar">調整工具列順序</string>
+    <string name="cd_close_toolbox">關閉工具箱</string>
+    <string name="cd_move_left">向左移動</string>
+    <string name="cd_move_right">向右移動</string>
+    <string name="cd_selected">已選中</string>
+    <string name="cd_clear_external_dict">清除擴充套件詞庫</string>
+    <string name="cd_clear_user_dict">清除個人詞頻</string>
+    <string name="cd_dismiss_smart_chips">關閉智慧建議</string>
+
+    <!-- Accessibility descriptions: NexIME productivity & gesture controls -->
+    <string name="cd_tool_handwriting">手寫輸入</string>
+    <string name="cd_tool_quick_phrases">常用語</string>
+    <string name="cd_tool_translate">快速翻譯</string>
+    <string name="cd_tool_fancy_text">花漾字</string>
+    <string name="cd_tool_theme_picker">快速切換主題</string>
+    <string name="cd_clip_big_bang">剪貼簿分詞</string>
+    <string name="cd_clip_expand_preview">顯示完整預覽</string>
+    <string name="cd_big_bang_paste">貼上所選詞塊</string>
+    <string name="cd_big_bang_select_all">全選詞塊</string>
+    <string name="cd_big_bang_invert">反選詞塊</string>
+    <string name="cd_preedit_insert_split">插入音節分詞符</string>
+    <string name="cd_preedit_clear">清除拼音</string>
+    <string name="cd_translate_swap">切換翻譯方向</string>
+    <string name="cd_translate_commit">傳送翻譯結果</string>
+    <string name="cd_translate_clear">清除翻譯內容</string>
+    <string name="cd_translate_close">關閉快速翻譯</string>
+    <string name="translate_bar_placeholder">輸入文字以即時翻譯</string>
+    <string name="translate_bar_loading">翻譯中…</string>
+    <string name="cd_handwriting_clear">清除手寫畫布</string>
+    <string name="cd_quick_phrase_add">新增常用語</string>
+    <string name="cd_fancy_text_clear">關閉花漾字</string>
+    <string name="cd_subchar_commit">輸入單字</string>
+
+    <!-- LaTeX math keyboard, two-row async candidates & English mode toggle -->
+    <string name="kb_tool_latex">LaTeX公式</string>
+    <string name="kb_tool_two_row">雙行候選</string>
+    <string name="kb_tool_en_mode_word">英文·詞彙</string>
+    <string name="kb_tool_en_mode_letter">英文·字母</string>
+    <string name="cd_latex_close">返回鍵盤</string>
+    <string name="cd_en_mode_toggle">切換英文詞彙與字母模式</string>
+    <string name="cd_two_row_toggle">切換雙行非同步候選模式</string>
+    <string name="handwriting_full_screen">全螢幕</string>
+    <string name="handwriting_half_screen">半螢幕</string>
+    <string name="handwriting_enter">換行</string>
+    <string name="handwriting_exit">鍵盤</string>
+    <string name="handwriting_auto_commit">連續手寫</string>
+    <string name="handwriting_auto_commit_delay">停頓後自動輸入</string>
+    <string name="handwriting_delay_ms">%1$d ms</string>
+    <string name="handwriting_clear">清除</string>
+    <string name="handwriting_undo">復原</string>
+    <string name="handwriting_space">空格</string>
+</resources>

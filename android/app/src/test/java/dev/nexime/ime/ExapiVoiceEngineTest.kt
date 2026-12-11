@@ -17,16 +17,16 @@ import java.io.IOException
 class ExapiVoiceEngineTest {
     @Test
     fun channelLabelsUseDisplayNamesAndKeepUnknownIds() {
-        assertEquals("糖包", ExapiVoiceSettings.channelLabel("doubao"))
-        assertEquals("摆渡", ExapiVoiceSettings.channelLabel("baidu"))
-        assertEquals("搜够", ExapiVoiceSettings.channelLabel("sogou"))
-        assertEquals("迅飞", ExapiVoiceSettings.channelLabel("iflytek"))
-        assertEquals("维信", ExapiVoiceSettings.channelLabel("wetype"))
-        assertEquals("千闻", ExapiVoiceSettings.channelLabel("qwen"))
-        assertEquals("蝴碟", ExapiVoiceSettings.channelLabel("chatterfly"))
-        assertEquals("服务端默认", ExapiVoiceSettings.channelLabel(""))
-        assertEquals("custom-x", ExapiVoiceSettings.channelLabel("custom-x"))
-        assertTrue(ExapiVoiceSettings.fallbackChannels.all { ExapiVoiceSettings.channelLabel(it) != it })
+        assertEquals(R.string.settings_doubao, ExapiVoiceSettings.channelLabelRes("doubao"))
+        assertEquals(R.string.settings_baidu, ExapiVoiceSettings.channelLabelRes("baidu"))
+        assertEquals(R.string.settings_sogou, ExapiVoiceSettings.channelLabelRes("sogou"))
+        assertEquals(R.string.settings_iflytek_2, ExapiVoiceSettings.channelLabelRes("iflytek"))
+        assertEquals(R.string.settings_wetype, ExapiVoiceSettings.channelLabelRes("wetype"))
+        assertEquals(R.string.settings_qwen_2, ExapiVoiceSettings.channelLabelRes("qwen"))
+        assertEquals(R.string.settings_chatterfly, ExapiVoiceSettings.channelLabelRes("chatterfly"))
+        assertEquals(R.string.settings_server_default, ExapiVoiceSettings.channelLabelRes(""))
+        assertEquals(null, ExapiVoiceSettings.channelLabelRes("custom-x"))
+        assertTrue(ExapiVoiceSettings.fallbackChannels.all { ExapiVoiceSettings.channelLabelRes(it) != null })
     }
 
     @Test

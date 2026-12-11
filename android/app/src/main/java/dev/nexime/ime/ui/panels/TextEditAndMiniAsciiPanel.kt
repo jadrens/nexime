@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * Pure icon-first Material 3 3-Column Cursor Movement & Text Selection Panel (`NeximeOverlayPanel.TEXT_EDIT`):
@@ -101,6 +102,7 @@ fun NeximeTextEditPanel(
     callbacks: NeximeKeyboardCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val context = LocalContext.current
     val currentSelectionLockActive = rememberUpdatedState(state.selectionLockActive)
@@ -133,7 +135,7 @@ fun NeximeTextEditPanel(
         ) {
             TextEditIconButton(
                 icon = NeximeIcons.SelectAllIcon,
-                contentDescription = "全选",
+                contentDescription = stringResource(R.string.keyboard_select_all),
                 modifier = Modifier.weight(1f),
                 onClick = {
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -142,7 +144,7 @@ fun NeximeTextEditPanel(
             )
             TextEditIconButton(
                 icon = NeximeIcons.CopyIcon,
-                contentDescription = "复制",
+                contentDescription = stringResource(R.string.keyboard_copy),
                 modifier = Modifier.weight(1f),
                 onClick = {
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -151,7 +153,7 @@ fun NeximeTextEditPanel(
             )
             TextEditIconButton(
                 icon = NeximeIcons.CutIcon,
-                contentDescription = "剪切",
+                contentDescription = stringResource(R.string.keyboard_cut),
                 modifier = Modifier.weight(1f),
                 onClick = {
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -160,7 +162,7 @@ fun NeximeTextEditPanel(
             )
             TextEditIconButton(
                 icon = NeximeIcons.PasteAction,
-                contentDescription = "粘贴",
+                contentDescription = stringResource(R.string.keyboard_paste),
                 accented = true,
                 modifier = Modifier.weight(1f),
                 onClick = {
@@ -190,7 +192,7 @@ fun NeximeTextEditPanel(
             ) {
                 DpadCornerIconButton(
                     icon = NeximeIcons.LineStart,
-                    contentDescription = "行首",
+                    contentDescription = stringResource(R.string.keyboard_start_of_line),
                     modifier = Modifier.weight(1f),
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE)
@@ -204,7 +206,7 @@ fun NeximeTextEditPanel(
                     shape = RoundedCornerShape(10.dp),
                     borderWidth = 0.6.dp,
                     borderColor = colors.divider,
-                    contentDescription = "光标上移",
+                    contentDescription = stringResource(R.string.keyboard_move_cursor_up),
                     onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE) },
                     onFire = { callbacks.onCursorDpad(KeyEvent.KEYCODE_DPAD_UP) },
                     modifier = Modifier
@@ -220,7 +222,7 @@ fun NeximeTextEditPanel(
                 }
                 DpadCornerIconButton(
                     icon = NeximeIcons.LineEnd,
-                    contentDescription = "行尾",
+                    contentDescription = stringResource(R.string.keyboard_end_of_line),
                     modifier = Modifier.weight(1f),
                     onClick = {
                         callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE)
@@ -243,7 +245,7 @@ fun NeximeTextEditPanel(
                     shape = RoundedCornerShape(10.dp),
                     borderWidth = 0.6.dp,
                     borderColor = colors.divider,
-                    contentDescription = "光标左移",
+                    contentDescription = stringResource(R.string.keyboard_move_cursor_left),
                     onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE) },
                     onFire = { callbacks.onCursorDpad(KeyEvent.KEYCODE_DPAD_LEFT) },
                     modifier = Modifier
@@ -273,7 +275,7 @@ fun NeximeTextEditPanel(
                         )
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = if (selActive) "已开启选择模式" else "切换选择模式"
+                            contentDescription = if (selActive) uiResources.getString(R.string.keyboard_selection_mode_on) else uiResources.getString(R.string.keyboard_toggle_selection_mode)
                             selected = selActive
                         }
                         .clickable {
@@ -297,7 +299,7 @@ fun NeximeTextEditPanel(
                     shape = RoundedCornerShape(10.dp),
                     borderWidth = 0.6.dp,
                     borderColor = colors.divider,
-                    contentDescription = "光标右移",
+                    contentDescription = stringResource(R.string.keyboard_move_cursor_right),
                     onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE) },
                     onFire = { callbacks.onCursorDpad(KeyEvent.KEYCODE_DPAD_RIGHT) },
                     modifier = Modifier
@@ -336,7 +338,7 @@ fun NeximeTextEditPanel(
                     shape = RoundedCornerShape(10.dp),
                     borderWidth = 0.6.dp,
                     borderColor = colors.divider,
-                    contentDescription = "光标下移",
+                    contentDescription = stringResource(R.string.keyboard_move_cursor_down),
                     onDownHaptic = { callbacks.onKeyHaptic(KeyHapticKind.CURSOR_MOVE) },
                     onFire = { callbacks.onCursorDpad(KeyEvent.KEYCODE_DPAD_DOWN) },
                     modifier = Modifier
@@ -630,6 +632,7 @@ internal fun NeximeInlineAsciiMiniKeyboard(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val uiResources = LocalResources.current
     var symMode by remember { mutableStateOf(false) }
     var shiftUpper by remember { mutableStateOf(false) }
     val backspaceCd = stringResource(R.string.cd_key_backspace)
@@ -757,7 +760,7 @@ internal fun NeximeInlineAsciiMiniKeyboard(
                         .background(if (shiftUpper) colors.modifierActiveBg else colors.modifierKeyBg)
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "切换大小写"
+                            contentDescription = uiResources.getString(R.string.keyboard_toggle_case)
                             selected = shiftUpper
                         }
                         .clickable {
@@ -867,7 +870,7 @@ internal fun NeximeInlineAsciiMiniKeyboard(
                     .background(if (symMode) colors.modifierActiveBg else colors.modifierKeyBg)
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = if (symMode) "切换字母键盘" else "切换数字符号"
+                        contentDescription = if (symMode) uiResources.getString(R.string.keyboard_switch_to_letters) else uiResources.getString(R.string.keyboard_switch_to_numbers_and_symbols)
                     }
                     .clickable {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -931,7 +934,7 @@ internal fun NeximeInlineAsciiMiniKeyboard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "空格",
+                    text = stringResource(R.string.keyboard_space),
                     color = colors.keyHintLabel,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
@@ -948,7 +951,7 @@ internal fun NeximeInlineAsciiMiniKeyboard(
                     .background(colors.pillKeyBg)
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "收起迷你键盘"
+                        contentDescription = uiResources.getString(R.string.keyboard_collapse_mini_keyboard)
                     }
                     .clickable {
                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -957,7 +960,7 @@ internal fun NeximeInlineAsciiMiniKeyboard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "收起",
+                    text = stringResource(R.string.keyboard_collapse),
                     color = colors.pillKeyContent,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,

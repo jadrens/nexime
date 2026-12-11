@@ -6,6 +6,8 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
+import android.content.Context
+import androidx.annotation.StringRes
 
 internal enum class GgufModelSlot {
     PINYIN_MAIN,
@@ -15,19 +17,12 @@ internal enum class GgufModelSlot {
 internal data class GgufModelPreset(
     val id: String,
     val slot: GgufModelSlot,
-    val titleZh: String,
-    val titleEn: String,
-    val titleJa: String,
-    val descZh: String,
-    val descEn: String,
-    val descJa: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
     val sizeMb: Int,
     val url: String,
     val targetFileName: String
-) {
-    fun title(lang: NeximeUiLang): String = NeximeUiLocale.tr(lang, titleZh, titleEn, titleJa)
-    fun desc(lang: NeximeUiLang): String = NeximeUiLocale.tr(lang, descZh, descEn, descJa)
-}
+)
 
 internal data class InstalledGgufModel(
     val fileName: String,
@@ -37,24 +32,14 @@ internal data class InstalledGgufModel(
     val isLegacyBundled: Boolean,
     val isSelectedForSlot: Boolean
 ) {
-    fun displayTitle(lang: NeximeUiLang): String {
+    fun displayTitle(context: Context): String {
         val preset = presetId?.let { id -> GgufModelCatalog.PRESETS.firstOrNull { it.id == id } }
-        if (preset != null) return preset.title(lang)
+        if (preset != null) return context.getString(preset.titleRes)
         if (fileName == GgufModelCatalog.BUNDLED_V2_FILE_NAME) {
-            return NeximeUiLocale.tr(
-                lang,
-                "Qwen3-0.6B v2 通用主模型 (内置)",
-                "Qwen3-0.6B v2 General Model (Bundled)",
-                "Qwen3-0.6B v2 汎用メインモデル (内蔵)"
-            )
+            return context.getString(R.string.settings_qwen3_0_6b_v2_general_model)
         }
         if (fileName == GgufModelCatalog.LEGACY_CHIBOARD_FILE_NAME) {
-            return NeximeUiLocale.tr(
-                lang,
-                "Qwen3-0.6B 驰笔整句 (Chiboard)",
-                "Qwen3-0.6B Chiboard Model",
-                "Qwen3-0.6B Chiboard モデル"
-            )
+            return context.getString(R.string.settings_qwen3_0_6b_chiboard_model)
         }
         return fileName.removeSuffix(".gguf")
     }
@@ -76,12 +61,8 @@ internal object GgufModelCatalog {
         GgufModelPreset(
             id = "v2_q4_k_m",
             slot = GgufModelSlot.PINYIN_MAIN,
-            titleZh = "Qwen3-0.6B 拼音 v2 · Q4_K_M（推荐）",
-            titleEn = "Qwen3-0.6B Pinyin v2 · Q4_K_M (Recommended)",
-            titleJa = "Qwen3-0.6B ピンイン v2 · Q4_K_M（推奨）",
-            descZh = "体积最小，优先推荐",
-            descEn = "Smallest download; recommended",
-            descJa = "最小サイズ・推奨",
+            titleRes = R.string.settings_qwen3_0_6b_pinyin_v2_q4,
+            descriptionRes = R.string.settings_smallest_download_recommended,
             sizeMb = 378,
             url = "$CDN_BASE_URL/qwen3-0.6b-pinyin-v2-q4_k_m.gguf",
             targetFileName = "qwen3-0.6b-pinyin-v2-q4_k_m.gguf"
@@ -89,12 +70,8 @@ internal object GgufModelCatalog {
         GgufModelPreset(
             id = "v2_q5_k_m",
             slot = GgufModelSlot.PINYIN_MAIN,
-            titleZh = "Qwen3-0.6B 拼音 v2 · Q5_K_M",
-            titleEn = "Qwen3-0.6B Pinyin v2 · Q5_K_M",
-            titleJa = "Qwen3-0.6B ピンイン v2 · Q5_K_M",
-            descZh = "中等体积",
-            descEn = "Medium download size",
-            descJa = "中サイズ",
+            titleRes = R.string.settings_qwen3_0_6b_pinyin_v2_q5,
+            descriptionRes = R.string.settings_medium_download_size,
             sizeMb = 424,
             url = "$CDN_BASE_URL/qwen3-0.6b-pinyin-v2-q5_k_m.gguf",
             targetFileName = "qwen3-0.6b-pinyin-v2-q5_k_m.gguf"
@@ -102,12 +79,8 @@ internal object GgufModelCatalog {
         GgufModelPreset(
             id = "v2_q8_0",
             slot = GgufModelSlot.PINYIN_MAIN,
-            titleZh = "Qwen3-0.6B 拼音 v2 · Q8_0",
-            titleEn = "Qwen3-0.6B Pinyin v2 · Q8_0",
-            titleJa = "Qwen3-0.6B ピンイン v2 · Q8_0",
-            descZh = "体积最大",
-            descEn = "Largest download",
-            descJa = "最大サイズ",
+            titleRes = R.string.settings_qwen3_0_6b_pinyin_v2_q8,
+            descriptionRes = R.string.settings_largest_download,
             sizeMb = 610,
             url = "$CDN_BASE_URL/qwen3-0.6b-pinyin-v2-q8_0.gguf",
             targetFileName = "qwen3-0.6b-pinyin-v2-q8_0.gguf"
@@ -231,12 +204,8 @@ internal object GgufModelCatalog {
 internal sealed class GgufDownloadResult {
     data class Success(val bytesWritten: Long) : GgufDownloadResult()
     object Cancelled : GgufDownloadResult()
-    data class Failure(
-        val messageZh: String,
-        val messageEn: String,
-        val messageJa: String = messageEn
-    ) : GgufDownloadResult() {
-        fun message(lang: NeximeUiLang): String = NeximeUiLocale.tr(lang, messageZh, messageEn, messageJa)
+    class Failure(@StringRes val messageRes: Int, vararg val formatArgs: Any) : GgufDownloadResult() {
+        fun message(context: Context): String = context.getString(messageRes, *formatArgs)
     }
 }
 
@@ -280,16 +249,10 @@ internal object GgufModelDownloader {
         if (!trimmed.startsWith("https://", ignoreCase = true) &&
             !trimmed.startsWith("http://", ignoreCase = true)
         ) {
-            return GgufDownloadResult.Failure(
-                messageZh = "请输入有效的 http:// 或 https:// 模型下载链接",
-                messageEn = "Please enter a valid http:// or https:// model URL"
-            )
+            return GgufDownloadResult.Failure(R.string.settings_please_enter_a_valid_http_or)
         }
 
-        val parentDir = targetFile.parentFile ?: return GgufDownloadResult.Failure(
-            messageZh = "无法创建模型目录",
-            messageEn = "Failed to resolve models directory"
-        )
+        val parentDir = targetFile.parentFile ?: return GgufDownloadResult.Failure(R.string.settings_failed_to_resolve_models_directory)
         parentDir.mkdirs()
 
         @Suppress("DEPRECATION")
@@ -303,10 +266,7 @@ internal object GgufModelDownloader {
             conn = openWithRedirects(trimmed)
             val code = conn.responseCode
             if (code !in 200..299) {
-                return GgufDownloadResult.Failure(
-                    messageZh = "下载失败：服务器返回 HTTP $code",
-                    messageEn = "Download failed: server returned HTTP $code"
-                )
+                return GgufDownloadResult.Failure(R.string.settings_download_failed_server_returned_http_1, code)
             }
 
             val totalBytes = conn.contentLengthLong
@@ -331,10 +291,7 @@ internal object GgufModelDownloader {
                             System.arraycopy(buf, 0, magic, magicCollected, take)
                             magicCollected += take
                             if (magicCollected == 4 && !isGgufMagicBytes(magic)) {
-                                return GgufDownloadResult.Failure(
-                                    messageZh = "下载的文件不是有效的 GGUF 权重（文件头校验失败）",
-                                    messageEn = "Downloaded file is not a valid GGUF weight (magic header mismatch)"
-                                )
+                                return GgufDownloadResult.Failure(R.string.settings_downloaded_file_is_not_a_valid)
                             }
                         }
 
@@ -356,30 +313,18 @@ internal object GgufModelDownloader {
                 return GgufDownloadResult.Cancelled
             }
             if (magicCollected < 4 || !isGgufMagicBytes(magic)) {
-                return GgufDownloadResult.Failure(
-                    messageZh = "下载的文件不是有效的 GGUF 权重",
-                    messageEn = "Downloaded file is not a valid GGUF weight"
-                )
+                return GgufDownloadResult.Failure(R.string.settings_downloaded_file_is_not_a_valid_2)
             }
             if (downloaded < MIN_VALID_GGUF_BYTES) {
-                return GgufDownloadResult.Failure(
-                    messageZh = "下载文件不完整（小于 10 MB）",
-                    messageEn = "Downloaded file is incomplete (< 10 MB)"
-                )
+                return GgufDownloadResult.Failure(R.string.settings_downloaded_file_is_incomplete_10_mb)
             }
             if (totalBytes > 0L && downloaded != totalBytes) {
-                return GgufDownloadResult.Failure(
-                    messageZh = "下载中断：已接收 ${downloaded / (1024 * 1024)} MB / ${totalBytes / (1024 * 1024)} MB",
-                    messageEn = "Download interrupted: ${downloaded / (1024 * 1024)} MB / ${totalBytes / (1024 * 1024)} MB"
-                )
+                return GgufDownloadResult.Failure(R.string.settings_download_interrupted_1_d_mb_2, downloaded / (1024 * 1024), totalBytes / (1024 * 1024))
             }
 
             replaced = atomicReplace(tmpFile, targetFile)
             if (!replaced) {
-                return GgufDownloadResult.Failure(
-                    messageZh = "权重写入本地失败，请检查存储空间",
-                    messageEn = "Failed to save model file; check available storage"
-                )
+                return GgufDownloadResult.Failure(R.string.settings_failed_to_save_model_file_check)
             }
             onProgress(downloaded, if (totalBytes > 0L) totalBytes else downloaded)
             GgufDownloadResult.Success(downloaded)
@@ -388,10 +333,7 @@ internal object GgufModelDownloader {
                 GgufDownloadResult.Cancelled
             } else {
                 val detail = t.message?.take(120) ?: t.javaClass.simpleName
-                GgufDownloadResult.Failure(
-                    messageZh = "下载出错：$detail",
-                    messageEn = "Download error: $detail"
-                )
+                GgufDownloadResult.Failure(R.string.settings_download_error_1_s, detail)
             }
         } finally {
             runCatching { conn?.disconnect() }

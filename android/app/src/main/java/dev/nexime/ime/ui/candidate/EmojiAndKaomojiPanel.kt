@@ -232,7 +232,7 @@ fun NeximeEmojiKaomojiPanel(
                     modifier = Modifier.size(14.5.dp)
                 )
                 Text(
-                    text = if (searchQuery.isNotEmpty()) searchQuery else if (searchActive) "输入关键词…" else "搜索表情",
+                    text = if (searchQuery.isNotEmpty()) searchQuery else if (searchActive) stringResource(R.string.keyboard_enter_a_keyword) else stringResource(R.string.keyboard_search_emoji),
                     color = if (searchQuery.isNotEmpty()) colors.keyLabel else colors.keyHintLabel,
                     fontSize = 11.5.sp,
                     fontWeight = if (searchQuery.isNotEmpty()) FontWeight.Medium else FontWeight.Normal,
@@ -413,7 +413,7 @@ fun NeximeEmojiKaomojiPanel(
                 ) {
                     KaomojiCategory.entries.forEach { cat ->
                         val isSelected = selectedKaomojiCategory == cat
-                        val tabLabel = if (cat == KaomojiCategory.RECENT) "最近" else cat.label
+                        val tabLabel = stringResource(cat.labelRes)
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
@@ -514,7 +514,7 @@ fun NeximeEmojiKaomojiPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "未找到「$searchQuery」相关表情",
+                            text = stringResource(R.string.keyboard_no_emoji_found_for_1_s, searchQuery),
                             color = colors.keyHintLabel,
                             fontSize = 12.sp,
                             maxLines = 1
@@ -615,9 +615,9 @@ fun NeximeEmojiKaomojiPanel(
                     ) {
                         Text(
                             text = if (searchQuery.isNotBlank()) {
-                                "未找到「$searchQuery」相关表情"
+                                stringResource(R.string.keyboard_no_emoji_found_for_1_s, searchQuery)
                             } else {
-                                "暂无最近使用的表情"
+                                stringResource(R.string.keyboard_no_recently_used_emoji)
                             },
                             color = colors.keyHintLabel,
                             fontSize = 12.sp,
@@ -637,7 +637,7 @@ fun NeximeEmojiKaomojiPanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "浏览全部表情",
+                                    text = stringResource(R.string.keyboard_browse_all_emoji),
                                     color = colors.pillKeyContent,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium
@@ -719,6 +719,19 @@ fun NeximeEmojiKaomojiPanel(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 EmojiCategory.entries.forEach { cat ->
+                    val categoryLabel = stringResource(
+                        when (cat) {
+                            EmojiCategory.RECENT -> R.string.keyboard_recent
+                            EmojiCategory.SMILEYS -> R.string.keyboard_emoji_smileys
+                            EmojiCategory.PEOPLE -> R.string.keyboard_emoji_people
+                            EmojiCategory.ANIMALS -> R.string.keyboard_animals
+                            EmojiCategory.FOOD -> R.string.keyboard_emoji_food
+                            EmojiCategory.TRAVEL -> R.string.keyboard_emoji_travel
+                            EmojiCategory.ACTIVITIES -> R.string.keyboard_emoji_activities
+                            EmojiCategory.OBJECTS -> R.string.keyboard_emoji_objects
+                            EmojiCategory.SYMBOLS_FLAGS -> R.string.keyboard_symbols
+                        }
+                    )
                     val isSelected = !showKaomoji && searchQuery.isBlank() && !searchActive && selectedCategory == cat
                     Box(
                         modifier = Modifier
@@ -734,7 +747,7 @@ fun NeximeEmojiKaomojiPanel(
                             )
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab
-                                contentDescription = cat.label
+                                contentDescription = categoryLabel
                                 selected = isSelected
                             }
                             .clickable {

@@ -1,5 +1,7 @@
 package dev.nexime.ime
 
+import android.content.Context
+
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
@@ -78,6 +80,7 @@ private fun ExternalDictImporter.extractScelTitleOrNull(bytes: ByteArray): Strin
 }
 
 internal fun ExternalDictImporter.importScelBytes(
+    context: Context,
     bytes: ByteArray,
     fallbackSource: String,
     romanizer: ExternalDictImporter.CharPinyinRomanizer,
@@ -88,9 +91,9 @@ internal fun ExternalDictImporter.importScelBytes(
         return DictImportSummary(
             ok = false,
             importedCount = 0,
-            formatName = "SCEL 细胞词库",
+            formatName = context.getString(R.string.service_scel_dictionary),
             sourceName = fallbackSource,
-            message = "无效的 .scel 细胞词库文件头"
+            message = context.getString(R.string.service_scel_bad_header)
         )
     }
 
@@ -100,9 +103,9 @@ internal fun ExternalDictImporter.importScelBytes(
         return DictImportSummary(
             ok = false,
             importedCount = 0,
-            formatName = "SCEL 细胞词库",
+            formatName = context.getString(R.string.service_scel_dictionary),
             sourceName = fallbackSource,
-            message = ".scel 文件长度不完整或已损坏"
+            message = context.getString(R.string.service_scel_truncated)
         )
     }
 
@@ -223,7 +226,7 @@ internal fun ExternalDictImporter.importScelBytes(
         if (malformedRecord) break
     }
 
-    return persist(entries, "SCEL 细胞词库", sourceName)
+    return persist(entries, context.getString(R.string.service_scel_dictionary), sourceName)
 }
 
 // =========================================================================
@@ -239,6 +242,7 @@ internal fun ExternalDictImporter.hasZipMagic(bytes: ByteArray): Boolean {
 }
 
 internal fun ExternalDictImporter.importZipBytes(
+    context: Context,
     bytes: ByteArray,
     sourceName: String,
     romanizer: ExternalDictImporter.CharPinyinRomanizer,
@@ -259,7 +263,7 @@ internal fun ExternalDictImporter.importZipBytes(
                 entryCount++
                 if (entryCount > MAX_ZIP_ENTRIES) {
                     // Break directly without calling `closeEntry()` so remaining stream is never inflated.
-                    limitExceededMessage = ".zip 压缩包内文件数量超出安全上限 ($MAX_ZIP_ENTRIES)"
+                    limitExceededMessage = context.getString(R.string.service_zip_too_many_entries, MAX_ZIP_ENTRIES)
                     break
                 }
                 val declaredSize = entry.size
@@ -267,7 +271,7 @@ internal fun ExternalDictImporter.importZipBytes(
                     declaredSize > MAX_ZIP_ENTRY_BYTES ||
                     (declaredSize > 0 && totalUncompressedBytes + declaredSize > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES)
                 ) {
-                    limitExceededMessage = ".zip 词库解压体积超出安全上限 (单文件 32 MB / 总计 64 MB)"
+                    limitExceededMessage = context.getString(R.string.service_zip_size_limit)
                     break
                 }
 
@@ -275,7 +279,7 @@ internal fun ExternalDictImporter.importZipBytes(
                     .coerceAtMost(MAX_ZIP_ENTRY_BYTES.toLong())
                     .toInt()
                 if (remainingBudget <= 0) {
-                    limitExceededMessage = ".zip 词库累计解压体积超出安全上限 (64 MB)"
+                    limitExceededMessage = context.getString(R.string.service_zip_total_limit)
                     break
                 }
 
@@ -289,7 +293,7 @@ internal fun ExternalDictImporter.importZipBytes(
                     val skipCap = min(remainingBudget, 4 * 1024 * 1024)
                     val drained = drainBoundedBytes(zis, skipCap)
                     if (drained < 0) {
-                        limitExceededMessage = ".zip 压缩包含超大非词库文件，已拒绝解压"
+                        limitExceededMessage = context.getString(R.string.service_zip_large_non_dictionary)
                         break
                     }
                     totalUncompressedBytes += drained
@@ -299,7 +303,7 @@ internal fun ExternalDictImporter.importZipBytes(
 
                 val readRes = readStreamWithCap(zis, remainingBudget)
                 if (readRes.exceededLimit) {
-                    limitExceededMessage = ".zip 词库解压体积超出安全上限 (单文件 32 MB / 总计 64 MB)"
+                    limitExceededMessage = context.getString(R.string.service_zip_size_limit)
                     break
                 }
 
@@ -347,7 +351,7 @@ internal fun ExternalDictImporter.importZipBytes(
         return DictImportSummary(
             ok = false,
             importedCount = 0,
-            formatName = "ZIP Archive",
+            formatName = context.getString(R.string.service_dict_zip_archive),
             sourceName = sourceName,
             message = limitExceededMessage!!
         )
@@ -357,13 +361,13 @@ internal fun ExternalDictImporter.importZipBytes(
         return DictImportSummary(
             ok = false,
             importedCount = 0,
-            formatName = "Personal Dict ZIP",
+            formatName = context.getString(R.string.service_dict_personal_zip),
             sourceName = sourceName,
-            message = "无法解压 .zip 词库压缩包"
+            message = context.getString(R.string.service_zip_extraction_failed)
         )
     }
 
-    return persist(allEntries, if (hasGboardDictionary) "Gboard Dictionary ZIP" else "Personal Dict ZIP", sourceName)
+    return persist(allEntries, if (hasGboardDictionary) context.getString(R.string.service_dict_gboard_zip) else context.getString(R.string.service_dict_personal_zip), sourceName)
 }
 
 internal fun ExternalDictImporter.looksLikeHeaderlessPersonalDict(fileName: String, text: String): Boolean =

@@ -68,6 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -87,11 +88,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalResources
 
 internal data class SymbolCategorySpec(
     val id: String,
-    val title: String,
-    val shortTabTitle: String,
+    @StringRes val titleRes: Int,
+    @StringRes val shortTabTitleRes: Int,
     val iconGlyph: String,
     val columns: Int,
     val symbols: List<String>
@@ -100,8 +103,8 @@ internal data class SymbolCategorySpec(
 internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     SymbolCategorySpec(
         id = "common",
-        title = "常用",
-        shortTabTitle = "常用",
+        titleRes = R.string.keyboard_common,
+        shortTabTitleRes = R.string.keyboard_common,
         iconGlyph = "★",
         columns = 5,
         symbols = listOf(
@@ -117,8 +120,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "zh_punc",
-        title = "中文标点",
-        shortTabTitle = "中文",
+        titleRes = R.string.keyboard_chinese_punctuation,
+        shortTabTitleRes = R.string.keyboard_chinese,
         iconGlyph = "。",
         columns = 5,
         symbols = listOf(
@@ -139,8 +142,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "en_ascii",
-        title = "英文半角",
-        shortTabTitle = "英文",
+        titleRes = R.string.keyboard_ascii_symbols,
+        shortTabTitleRes = R.string.keyboard_english,
         iconGlyph = "#",
         columns = 5,
         symbols = listOf(
@@ -156,8 +159,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "math",
-        title = "数学科学",
-        shortTabTitle = "数学",
+        titleRes = R.string.keyboard_math_and_science,
+        shortTabTitleRes = R.string.keyboard_math_3,
         iconGlyph = "±",
         columns = 5,
         symbols = listOf(
@@ -178,8 +181,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "num_frac",
-        title = "序号分数",
-        shortTabTitle = "序号",
+        titleRes = R.string.keyboard_numbers_and_fractions,
+        shortTabTitleRes = R.string.keyboard_numbers,
         iconGlyph = "①",
         columns = 5,
         symbols = listOf(
@@ -208,8 +211,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "arrow_geo",
-        title = "箭头几何",
-        shortTabTitle = "箭头",
+        titleRes = R.string.keyboard_arrows_and_shapes,
+        shortTabTitleRes = R.string.keyboard_arrows,
         iconGlyph = "→",
         columns = 5,
         symbols = listOf(
@@ -231,8 +234,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "unit_curr",
-        title = "单位货币",
-        shortTabTitle = "单位",
+        titleRes = R.string.keyboard_units_and_currencies,
+        shortTabTitleRes = R.string.keyboard_units,
         iconGlyph = "¥",
         columns = 5,
         symbols = listOf(
@@ -250,8 +253,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "greek_ru",
-        title = "希腊俄文",
-        shortTabTitle = "希腊",
+        titleRes = R.string.keyboard_greek_and_cyrillic,
+        shortTabTitleRes = R.string.keyboard_greek,
         iconGlyph = "Ω",
         columns = 5,
         symbols = listOf(
@@ -281,8 +284,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "zhuyin_box",
-        title = "注音制表",
-        shortTabTitle = "注音",
+        titleRes = R.string.keyboard_bopomofo_and_box_drawing,
+        shortTabTitleRes = R.string.keyboard_bopomofo,
         iconGlyph = "ㄅ",
         columns = 5,
         symbols = listOf(
@@ -311,8 +314,8 @@ internal val NEXIME_SYMBOL_CATEGORIES: List<SymbolCategorySpec> = listOf(
     ),
     SymbolCategorySpec(
         id = "kaomoji",
-        title = "颜文字",
-        shortTabTitle = "颜文字",
+        titleRes = R.string.keyboard_kaomoji,
+        shortTabTitleRes = R.string.keyboard_kaomoji,
         iconGlyph = "☺",
         columns = 2,
         symbols = listOf(
@@ -468,11 +471,13 @@ fun NeximeFullSymbolsPanel(
             ) {
                 itemsIndexed(NEXIME_SYMBOL_CATEGORIES) { idx, cat ->
                     val isSelected = idx == activeCatIdx
+                    val tabTitle = stringResource(cat.shortTabTitleRes)
+                    val categoryTitle = stringResource(cat.titleRes)
                     val contentTint = if (isSelected) colors.modifierActiveContent else colors.keyLabel
                     val tabFontSize = when {
-                        isNarrow && cat.shortTabTitle.length >= 3 -> 9.5.sp
+                        isNarrow && tabTitle.length >= 3 -> 9.5.sp
                         isNarrow -> 10.5.sp
-                        cat.shortTabTitle.length >= 3 -> 10.5.sp
+                        tabTitle.length >= 3 -> 10.5.sp
                         else -> 11.5.sp
                     }
                     Box(
@@ -483,7 +488,7 @@ fun NeximeFullSymbolsPanel(
                             .background(if (isSelected) colors.modifierActiveBg else colors.modifierKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Tab
-                                contentDescription = cat.title
+                                contentDescription = categoryTitle
                                 selected = isSelected
                             }
                             .clickable {
@@ -498,7 +503,7 @@ fun NeximeFullSymbolsPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = cat.shortTabTitle,
+                            text = tabTitle,
                             color = contentTint,
                             fontSize = tabFontSize,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -510,6 +515,7 @@ fun NeximeFullSymbolsPanel(
                     }
                 }
                 item(key = "latex_quick_jump") {
+                    val latexLabel = stringResource(R.string.kb_tool_latex)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -519,7 +525,7 @@ fun NeximeFullSymbolsPanel(
                             .border(0.7.dp, colors.candidateHighlightText.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "TeX"
+                                contentDescription = latexLabel
                             }
                             .clickable {
                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -529,7 +535,7 @@ fun NeximeFullSymbolsPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "公式",
+                            text = stringResource(R.string.keyboard_math_2),
                             color = colors.candidateHighlightText,
                             fontSize = if (isNarrow) 10.5.sp else 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -757,6 +763,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
     bigBangClipState: MutableState<ClipboardClipItem?>,
     callbacks: NeximeKeyboardCallbacks
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     var bigBangClip by bigBangClipState
     val closeCd = stringResource(R.string.cd_panel_close)
@@ -807,7 +814,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                         contentAlignment = Alignment.CenterStart
                     ) {
                         Text(
-                            text = joinedText.ifEmpty { "点选下方词块组合粘贴" },
+                            text = joinedText.ifEmpty { stringResource(R.string.keyboard_select_text_segments_below_to_paste_together) },
                             color = if (hasSelection) colors.keyLabel else colors.keyHintLabel,
                             fontSize = 11.5.sp,
                             fontWeight = if (hasSelection) FontWeight.Medium else FontWeight.Normal,
@@ -834,7 +841,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "粘贴所选",
+                            text = stringResource(R.string.keyboard_paste_selection),
                             color = colors.actionKeyContent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -896,7 +903,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (selectedIds.size == tokens.size && tokens.isNotEmpty()) "清空" else "全选",
+                            text = if (selectedIds.size == tokens.size && tokens.isNotEmpty()) stringResource(R.string.keyboard_clear) else stringResource(R.string.keyboard_select_all),
                             color = colors.keyLabel,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -921,7 +928,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "反选",
+                            text = stringResource(R.string.keyboard_invert_selection),
                             color = colors.keyLabel,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -936,7 +943,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                             .background(if (useSpaceSep) colors.modifierActiveBg else colors.modifierKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "词间插入空格"
+                                contentDescription = uiResources.getString(R.string.keyboard_insert_spaces_between_words)
                                 selected = useSpaceSep
                             }
                             .clickable {
@@ -947,7 +954,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (useSpaceSep) "空格:开" else "空格",
+                            text = if (useSpaceSep) stringResource(R.string.keyboard_spaces_on) else stringResource(R.string.keyboard_space),
                             color = if (useSpaceSep) colors.modifierActiveContent else colors.keyLabel,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
@@ -965,7 +972,7 @@ internal fun ColumnScope.ClipboardBigBangOverlay(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "无可拆分词块",
+                            text = stringResource(R.string.keyboard_no_text_segments_to_select),
                             color = colors.keyHintLabel,
                             fontSize = 11.5.sp
                         )
@@ -1044,6 +1051,7 @@ internal fun ColumnScope.ClipboardExpandedPreviewCard(
     expandedPreviewClipState: MutableState<ClipboardClipItem?>,
     callbacks: NeximeKeyboardCallbacks
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     var bigBangClip by bigBangClipState
     var expandedPreviewClip by expandedPreviewClipState
@@ -1067,7 +1075,7 @@ internal fun ColumnScope.ClipboardExpandedPreviewCard(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
-                        text = "完整内容 (${previewClip.text.length}字)",
+                        text = pluralStringResource(R.plurals.keyboard_full_text_characters, previewClip.text.length, previewClip.text.length),
                         color = colors.keyHintLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -1099,7 +1107,7 @@ internal fun ColumnScope.ClipboardExpandedPreviewCard(
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "分词",
+                            text = stringResource(R.string.keyboard_split_text),
                             color = colors.pillKeyContent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -1113,7 +1121,7 @@ internal fun ColumnScope.ClipboardExpandedPreviewCard(
                             .background(colors.actionKeyBg)
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
-                                contentDescription = "粘贴全文"
+                                contentDescription = uiResources.getString(R.string.keyboard_paste_full_text)
                             }
                             .clickable {
                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -1124,7 +1132,7 @@ internal fun ColumnScope.ClipboardExpandedPreviewCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "粘贴全文",
+                            text = stringResource(R.string.keyboard_paste_full_text),
                             color = colors.actionKeyContent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,

@@ -101,7 +101,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.Role
@@ -145,6 +144,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import dev.nexime.ime.SettingsActivity.*
 import kotlinx.coroutines.CoroutineScope
+import androidx.annotation.StringRes
 
 @Composable
 internal fun SettingsActivity.RenderBoundSettingsScreen(
@@ -465,7 +465,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                     .apply()
                 Toast.makeText(
                     selfActivity,
-                    "已复用语音 API 配置",
+                    selfActivity.getString(R.string.settings_reused_voice_api_settings),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -638,7 +638,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
             quickPhrases = quickPhraseStore.getAll()
             Toast.makeText(
                 selfActivity,
-                "已恢复默认常用语列表",
+                selfActivity.getString(R.string.settings_restored_default_quick_phrases),
                 Toast.LENGTH_SHORT
             ).show()
         },
@@ -937,7 +937,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                     if (voiceBackendMode == VoiceAsrConfig.BACKEND_SYSTEM) {
                         voiceBackendMode = VoiceAsrConfig.BACKEND_AUTO
                     }
-                    val guidance = "已复制 API Key；检测到当前 LLM 服务商不支持 Whisper 语音接口，请单独填写支持语音识别的 API 地址（如 SiliconFlow / Groq / OpenAI）"
+                    val guidance = selfActivity.getString(R.string.settings_api_key_copied_this_provider_doesn)
                     voiceTestResult = false to guidance
                     prefs.edit()
                         .putString(PREF_VOICE_BACKEND_MODE, voiceBackendMode)
@@ -990,7 +990,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                         .apply()
                     Toast.makeText(
                         selfActivity,
-                        "已从通用 LLM 同步密钥与兼容接口",
+                        selfActivity.getString(R.string.settings_copied_the_key_and_compatible_endpoint),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -1012,7 +1012,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 voiceTestJob = scope.launch {
                     try {
                         val res = withContext(Dispatchers.IO) {
-                            voiceTestEngine.testConnection(cfg)
+                            voiceTestEngine.testConnection(cfg) { id, args -> context.getString(id, *args) }
                         }
                         voiceTestResult = res
                         if (res.first) {
@@ -1042,7 +1042,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                         }
                         val nextEpoch = prefs.getLongCompat(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, 0L) + 1L
                         prefs.edit().putLong(NeximeInputMethodService.PREF_EXTERNAL_DICT_EPOCH, nextEpoch).apply()
-                        dictImportStatus = "已清空外部导入词库"
+                        dictImportStatus = selfActivity.getString(R.string.settings_cleared_the_imported_dictionary)
                         refreshDictCountsAsync()
                     } finally {
                         isDictBusy = false
@@ -1071,7 +1071,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 refreshDictCountsAsync()
                 Toast.makeText(
                     selfActivity,
-                    "已清空个人自学习词频",
+                    selfActivity.getString(R.string.settings_cleared_learned_word_frequencies),
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1088,9 +1088,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                     url = preset.url,
                     slot = preset.slot,
                     targetFileName = preset.targetFileName,
-                    labelZh = preset.titleZh,
-                    labelEn = preset.titleEn,
-                    labelJa = preset.titleJa
+                    labelRes = preset.titleRes
                 )
             }
         },
@@ -1104,16 +1102,14 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                     url = trimmed,
                     slot = slot,
                     targetFileName = targetName,
-                    labelZh = if (slot == GgufModelSlot.CHIBOARD) "驰笔整句 GGUF" else "自定义 GGUF 模型",
-                    labelEn = if (slot == GgufModelSlot.CHIBOARD) "Chiboard GGUF" else "Custom GGUF model",
-                    labelJa = if (slot == GgufModelSlot.CHIBOARD) "Chiboard GGUF" else "カスタム GGUF モデル"
+                    labelRes = if (slot == GgufModelSlot.CHIBOARD) R.string.settings_chiboard_gguf else R.string.settings_custom_gguf_model
                 )
             }
         },
         onCancelGgufDownload = {
             ggufDownloadCancelFlag?.set(true)
-            val lang = NeximeUiLocale.currentLang(selfActivity)
-            importStatus = NeximeUiLocale.tr(lang, "正在取消下载...", "Cancelling download...", "ダウンロードをキャンセル中...")
+
+            importStatus = selfActivity.getString(R.string.settings_cancelling_download)
         },
         onSelectGgufModel = { model ->
             if (!isGgufBusy) {
@@ -1132,13 +1128,8 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                 } else {
                     selectedMainGgufFile = model.fileName
                 }
-                val lang = NeximeUiLocale.currentLang(selfActivity)
-                importStatus = NeximeUiLocale.tr(
-                    lang,
-                    "已切换并启用：${model.displayTitle(lang)}（${model.sizeMb} MB）",
-                    "Selected & activated: ${model.displayTitle(lang)} (${model.sizeMb} MB)",
-                    "切り替え・有効化済み：${model.displayTitle(lang)}（${model.sizeMb} MB）"
-                )
+
+                importStatus = selfActivity.getString(R.string.settings_selected_activated_1_s_2_d, model.displayTitle(selfActivity), model.sizeMb)
                 scope.launch { refreshGgufInventorySuspend() }
             }
         },
@@ -1165,13 +1156,8 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                             val nextEpoch = prefs.getLongCompat(NeximeInputMethodService.PREF_MODEL_EPOCH, 0L) + 1L
                             editor.putLong(NeximeInputMethodService.PREF_MODEL_EPOCH, nextEpoch).apply()
                             refreshGgufInventorySuspend()
-                            val lang = NeximeUiLocale.currentLang(selfActivity)
-                            importStatus = NeximeUiLocale.tr(
-                                lang,
-                                "已删除模型文件：${model.fileName}",
-                                "Deleted model file: ${model.fileName}",
-                                "モデルファイルを削除しました：${model.fileName}"
-                            )
+
+                            importStatus = selfActivity.getString(R.string.settings_deleted_model_file_1_s, model.fileName)
                         }
                     } finally {
                         isGgufBusy = false
@@ -1187,23 +1173,17 @@ private fun SettingsHostState.startGgufDownload(
     url: String,
     slot: GgufModelSlot,
     targetFileName: String,
-    labelZh: String,
-    labelEn: String,
-    labelJa: String
+    @StringRes labelRes: Int
 ) {
     if (BuildConfig.OFFLINE) return
-    val lang = NeximeUiLocale.currentLang(activity)
+
+    val label = activity.getString(labelRes)
     isGgufBusy = true
     activeGgufDownloadId = downloadId
     ggufDownloadProgress = 0f
     val cancelFlag = java.util.concurrent.atomic.AtomicBoolean(false)
     ggufDownloadCancelFlag = cancelFlag
-    importStatus = NeximeUiLocale.tr(
-        lang,
-        "正在连接并下载 $labelZh...",
-        "Connecting to download $labelEn...",
-        "$labelJa に接続してダウンロード中..."
-    )
+    importStatus = activity.getString(R.string.settings_connecting_to_download_1_s, label)
 
     scope.launch {
         try {
@@ -1223,20 +1203,10 @@ private fun SettingsHostState.startGgufDownload(
                                     val frac = (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
                                     ggufDownloadProgress = frac
                                     val pct = (frac * 100f).toInt()
-                                    importStatus = NeximeUiLocale.tr(
-                                        lang,
-                                        "正在下载 $labelZh：${dlMb} / ${totalMb} MB (${pct}%)",
-                                        "Downloading $labelEn: ${dlMb} / ${totalMb} MB (${pct}%)",
-                                        "$labelJa をダウンロード中：${dlMb} / ${totalMb} MB (${pct}%)"
-                                    )
+                                    importStatus = activity.getString(R.string.settings_model_download_progress_total, label, dlMb, totalMb, pct)
                                 } else {
                                     ggufDownloadProgress = null
-                                    importStatus = NeximeUiLocale.tr(
-                                        lang,
-                                        "正在下载 $labelZh：${dlMb} MB...",
-                                        "Downloading $labelEn: ${dlMb} MB...",
-                                        "$labelJa をダウンロード中：${dlMb} MB..."
-                                    )
+                                    importStatus = activity.getString(R.string.settings_model_download_progress, label, dlMb)
                                 }
                             }
                         }
@@ -1270,20 +1240,15 @@ private fun SettingsHostState.startGgufDownload(
                         .apply()
                     applyGgufInventory(sqliteOkAfter, inventoryAfter)
                     val mb = (result.bytesWritten / (1024L * 1024L)).toInt()
-                    importStatus = NeximeUiLocale.tr(
-                        lang,
-                        "$labelZh 下载完成并已启用（${mb} MB）",
-                        "$labelEn downloaded & activated (${mb} MB)",
-                        "$labelJa のダウンロード完了・有効化済み（${mb} MB）"
-                    )
+                    importStatus = activity.getString(R.string.settings_1_s_downloaded_activated_2_d, label, mb)
                 }
                 is GgufDownloadResult.Cancelled -> {
                     applyGgufInventory(sqliteOkAfter, inventoryAfter)
-                    importStatus = NeximeUiLocale.tr(lang, "已取消下载", "Download cancelled", "ダウンロードをキャンセルしました")
+                    importStatus = activity.getString(R.string.settings_download_cancelled)
                 }
                 is GgufDownloadResult.Failure -> {
                     applyGgufInventory(sqliteOkAfter, inventoryAfter)
-                    importStatus = result.message(lang)
+                    importStatus = result.message(activity)
                 }
             }
         } finally {

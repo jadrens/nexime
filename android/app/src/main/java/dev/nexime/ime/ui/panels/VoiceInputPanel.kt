@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.sin
+import androidx.compose.ui.platform.LocalResources
 
 /**
  * Minimalist icon-first 44.dp header bar displayed when [NeximeOverlayPanel.VOICE] is open:
@@ -75,6 +76,7 @@ fun NeximeVoiceHeaderBar(
         callbacks.onOpenSettings()
     }
 ) {
+    val uiResources = LocalResources.current
     val colors = LocalNeximeColors.current
     val voice = state.voiceState
     val isEn = voice.languageTag.startsWith("en", ignoreCase = true)
@@ -150,8 +152,8 @@ fun NeximeVoiceHeaderBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                VoiceLangSegmentChip(label = "中", selected = !isEn)
-                VoiceLangSegmentChip(label = "En", selected = isEn)
+                VoiceLangSegmentChip(label = stringResource(R.string.keyboard_chinese), selected = !isEn)
+                VoiceLangSegmentChip(label = stringResource(R.string.keyboard_english), selected = isEn)
             }
 
             // Compact "连续" continuous dictation toggle chip
@@ -169,7 +171,7 @@ fun NeximeVoiceHeaderBar(
                     )
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "连续听写"
+                        contentDescription = uiResources.getString(R.string.keyboard_continuous_dictation)
                         selected = voice.continuousMode
                     }
                     .clickable(
@@ -183,7 +185,7 @@ fun NeximeVoiceHeaderBar(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "连续",
+                    text = stringResource(R.string.keyboard_continuous),
                     color = if (voice.continuousMode) colors.candidateHighlightText else colors.keyHintLabel,
                     fontSize = 11.sp,
                     fontWeight = if (voice.continuousMode) FontWeight.SemiBold else FontWeight.Medium,
@@ -205,7 +207,7 @@ fun NeximeVoiceHeaderBar(
                         )
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
-                            contentDescription = "$undoCd 撤销上句"
+                            contentDescription = uiResources.getString(R.string.keyboard_1_s_undo_last_sentence, undoCd)
                         }
                         .clickable {
                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -222,7 +224,7 @@ fun NeximeVoiceHeaderBar(
                         modifier = Modifier.size(13.5.dp)
                     )
                     Text(
-                        text = "撤销上句",
+                        text = stringResource(R.string.keyboard_undo_last_sentence),
                         color = colors.pillKeyContent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -249,7 +251,7 @@ fun NeximeVoiceHeaderBar(
                             .background(if (voice.isCustomApi) colors.candidateHighlightText else onDeviceDotColor)
                     )
                     Text(
-                        text = if (voice.isCustomApi) "API" else "离线",
+                        text = stringResource(if (voice.isCustomApi) R.string.keyboard_api_badge else R.string.keyboard_offline),
                         color = colors.keyHintLabel,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -476,7 +478,7 @@ fun NeximeVoicePanel(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 VoiceCompactActionPill(
-                                    label = "配置语音 API",
+                                    label = stringResource(R.string.keyboard_configure_voice_api),
                                     accent = true,
                                     onClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -485,7 +487,7 @@ fun NeximeVoicePanel(
                                 )
                                 if (voice.hasActivityRecognizerFallback) {
                                     VoiceCompactActionPill(
-                                        label = "系统语音窗",
+                                        label = stringResource(R.string.keyboard_system_voice_dialog),
                                         accent = false,
                                         onClick = {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -495,7 +497,7 @@ fun NeximeVoicePanel(
                                 }
                                 if (voice.hasVoiceImeFallback) {
                                     VoiceCompactActionPill(
-                                        label = "系统语音",
+                                        label = stringResource(R.string.keyboard_system_voice_input),
                                         accent = false,
                                         onClick = {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -504,7 +506,7 @@ fun NeximeVoicePanel(
                                     )
                                 }
                                 VoiceCompactActionPill(
-                                    label = "系统设置",
+                                    label = stringResource(R.string.keyboard_system_settings),
                                     accent = false,
                                     onClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -516,7 +518,7 @@ fun NeximeVoicePanel(
                     }
                     isPermDeniedError -> {
                         VoiceCompactActionPill(
-                            label = "开启麦克风权限",
+                            label = stringResource(R.string.keyboard_allow_microphone_access),
                             accent = true,
                             onClick = {
                                 callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -563,7 +565,7 @@ fun NeximeVoicePanel(
                             ) {
                                 if (voice.canRetryUpload) {
                                     VoiceCompactActionPill(
-                                        label = "重传刚才录音",
+                                        label = stringResource(R.string.keyboard_retry_last_recording),
                                         accent = true,
                                         onClick = {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -572,7 +574,7 @@ fun NeximeVoicePanel(
                                     )
                                 }
                                 VoiceCompactActionPill(
-                                    label = if (voice.bufferedVoiceRetry) "用系统语音重试" else "重新说话",
+                                    label = if (voice.bufferedVoiceRetry) stringResource(R.string.keyboard_retry_with_system_voice_input) else stringResource(R.string.keyboard_speak_again),
                                     accent = !voice.canRetryUpload && !isConfigError,
                                     onClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -581,7 +583,7 @@ fun NeximeVoicePanel(
                                 )
                                 if (!voice.isCustomApi && voice.hasActivityRecognizerFallback) {
                                     VoiceCompactActionPill(
-                                        label = "系统语音窗",
+                                        label = stringResource(R.string.keyboard_system_voice_dialog),
                                         accent = false,
                                         onClick = {
                                             callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -590,7 +592,7 @@ fun NeximeVoicePanel(
                                     )
                                 }
                                 VoiceCompactActionPill(
-                                    label = "去配置 API",
+                                    label = stringResource(R.string.keyboard_configure_api),
                                     accent = !voice.canRetryUpload && isConfigError,
                                     onClick = {
                                         callbacks.onKeyHaptic(KeyHapticKind.TAP)
@@ -602,7 +604,7 @@ fun NeximeVoicePanel(
                     }
                     isRequestingPerm -> {
                         Text(
-                            text = "等待麦克风授权…",
+                            text = stringResource(R.string.keyboard_waiting_for_microphone_permission),
                             color = colors.keyHintLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -612,7 +614,7 @@ fun NeximeVoicePanel(
                     isProcessing -> {
                         Text(
                             text = voice.statusDetail.ifBlank {
-                                if (voice.isCustomApi) "API 识别中 · 点击取消" else "识别中 · 点击取消"
+                                if (voice.isCustomApi) stringResource(R.string.keyboard_recognizing_via_api_tap_to_cancel) else stringResource(R.string.keyboard_recognizing_tap_to_cancel)
                             },
                             color = colors.candidateHighlightText,
                             fontSize = 12.sp,
@@ -624,14 +626,10 @@ fun NeximeVoicePanel(
                         Text(
                             text = voice.statusDetail.ifBlank {
                                 when {
-                                    voice.isCustomApi && voice.languageTag.startsWith("en", ignoreCase = true) ->
-                                        "Listening · tap to stop"
                                     voice.isCustomApi ->
-                                        "正在聆听 · 停顿自动转写"
-                                    voice.languageTag.startsWith("en", ignoreCase = true) ->
-                                        "Listening…"
+                                        stringResource(R.string.keyboard_listening_pause_to_transcribe)
                                     else ->
-                                        "聆听中…"
+                                        stringResource(R.string.keyboard_listening)
                                 }
                             },
                             color = colors.candidateHighlightText,
@@ -679,11 +677,7 @@ fun NeximeVoicePanel(
                     }
                     else -> {
                         Text(
-                            text = if (voice.languageTag.startsWith("en", ignoreCase = true)) {
-                                "Tap mic to speak"
-                            } else {
-                                "点击麦克风开始说话"
-                            },
+                            text = stringResource(R.string.keyboard_tap_the_microphone_to_start_speaking),
                             color = colors.keyHintLabel,
                             fontSize = 12.sp,
                             maxLines = 1

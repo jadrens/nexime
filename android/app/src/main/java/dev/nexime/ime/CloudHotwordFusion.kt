@@ -779,7 +779,7 @@ internal fun promoteAcceptedToTop(
                     text = text,
                     score = 0.0,
                     source = source,
-                    comment = "云",
+                    caption = CandidateCaption(R.string.service_cloud),
                     consumedSyllables = consumedSyllables
                 )
             )
@@ -878,7 +878,7 @@ internal fun parseBilibiliInitialismPhrases(
                 text = text,
                 score = 0.0,
                 source = "cloud_pinyin",
-                comment = "云",
+                caption = CandidateCaption(R.string.service_cloud),
                 searchAttested = collapsed != phrase && distinct >= 2
             )
         )
@@ -1085,7 +1085,7 @@ internal fun pinExactBoardTitles(
                     text = title,
                     score = 0.0,
                     source = "cloud_pinyin",
-                    comment = "云",
+                    caption = CandidateCaption(R.string.service_cloud),
                     boardExact = true
                 )
             )

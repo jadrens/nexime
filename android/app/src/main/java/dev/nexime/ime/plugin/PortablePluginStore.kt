@@ -137,23 +137,28 @@ data class StoredPluginEntry(val enabled: Boolean? = null, val fileName: String?
  * Manages portable `.js` / `.nexplugin.js` bundles in `File(context.filesDir, "plugins")`
  * and persists per-plugin `{ enabled, values }` in `plugins/plugin_settings.json`.
  */
-class PortablePluginStore(val pluginsDir: File) {
-    constructor(context: Context) : this(File(context.filesDir, "plugins"))
+class PortablePluginStore(val pluginsDir: File, private val context: Context? = null) {
+    constructor(context: Context) : this(File(context.filesDir, "plugins"), context)
+
+    internal class ValidationException(@androidx.annotation.StringRes val resourceId: Int, message: String?) :
+        IllegalArgumentException(message)
+
+    private fun validate(condition: Boolean, @androidx.annotation.StringRes messageRes: Int) {
+        if (!condition) throw ValidationException(messageRes, context?.getString(messageRes))
+    }
 
     private val ioLock = Any()
     val settingsFile: File get() = File(pluginsDir, SETTINGS_FILE_NAME)
 
     fun installPluginJs(fileName: String, code: String): Result<PortablePluginDescriptor> = runCatching {
         val trimmed = code.trim()
-        require(trimmed.isNotEmpty()) { "插件脚本内容不能为空" }
-        require(trimmed.toByteArray(Charsets.UTF_8).size <= MAX_PLUGIN_BYTES) { "插件脚本超过 2 MB 大小限制" }
-        require(trimmed.contains("definePlugin") || trimmed.contains("__neximeRegisterPlugin")) {
-            "无效的 @nexime/sdk 插件：未检测到 definePlugin(...) 注册入口"
-        }
+        validate(trimmed.isNotEmpty(), R.string.service_plugin_empty)
+        validate(trimmed.toByteArray(Charsets.UTF_8).size <= MAX_PLUGIN_BYTES, R.string.service_plugin_too_large)
+        validate(trimmed.contains("definePlugin") || trimmed.contains("__neximeRegisterPlugin"), R.string.service_plugin_entry_missing)
         val safeName = sanitizeJsFileName(fileName)
         val parsed = extractStaticPluginDescriptor(trimmed, safeName, origin = "user")
         val pluginId = parsed?.id ?: safeName.removeSuffix(".nexplugin.js").removeSuffix(".js")
-        require(pluginId.isNotBlank()) { "无法解析插件 ID" }
+        validate(pluginId.isNotBlank(), R.string.service_plugin_id_invalid)
 
         synchronized(ioLock) {
             pluginsDir.mkdirs()
@@ -230,7 +235,7 @@ class PortablePluginStore(val pluginsDir: File) {
     fun getAllStoredStates(): Map<String, StoredPluginEntry> = synchronized(ioLock) { readSettingsMapLocked() }
 
     fun setPluginEnabled(pluginId: String, enabled: Boolean): StoredPluginEntry = synchronized(ioLock) {
-        val cleanId = pluginId.trim().also { require(it.isNotEmpty()) { "pluginId 不能为空" } }
+        val cleanId = pluginId.trim().also { validate(it.isNotEmpty(), R.string.service_plugin_id_missing) }
         val states = readSettingsMapLocked().toMutableMap()
         val updated = (states[cleanId] ?: StoredPluginEntry()).copy(enabled = enabled)
         states[cleanId] = updated
@@ -243,7 +248,7 @@ class PortablePluginStore(val pluginsDir: File) {
         values: Map<String, Any>,
         schema: List<PluginSettingFieldSpec> = emptyList()
     ): StoredPluginEntry = synchronized(ioLock) {
-        val cleanId = pluginId.trim().also { require(it.isNotEmpty()) { "pluginId 不能为空" } }
+        val cleanId = pluginId.trim().also { validate(it.isNotEmpty(), R.string.service_plugin_id_missing) }
         val states = readSettingsMapLocked().toMutableMap()
         val prev = states[cleanId] ?: StoredPluginEntry()
         val merged = LinkedHashMap<String, Any>(prev.values).apply { putAll(values) }

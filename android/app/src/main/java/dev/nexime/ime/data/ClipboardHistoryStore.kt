@@ -440,7 +440,7 @@ class AndroidClipboardStore(
                         loaded.add(
                             ClipboardClipItem(
                                 id = id,
-                                text = text.ifEmpty { "复制的图片" },
+                                text = text.ifEmpty { appContext.getString(R.string.keyboard_image) },
                                 timestampMs = ts,
                                 pinned = pinned,
                                 imagePath = imagePath,
