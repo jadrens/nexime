@@ -158,7 +158,7 @@ internal fun SettingsScreenScope.buildOnboardingAndSchemaSections(): List<Settin
         keywords = "特色 速览 latex 公式 数学 希腊 矩阵 跳空 手写 handwriting 五笔画 笔画 横竖撇点折 字母 词汇 英文 驼峰 代码 english 直出 翻译 translate 行内翻译 日语 韩语"
     ) {
         FeaturedCapabilitiesCard(
-            toolbarOrder = toolbarOrder,
+            toolbarOrder = resolveToolbarToolIds(toolbarOrder, hiddenToolbarTools),
             englishLetterMode = englishLetterMode,
             onPinToolToTopFive = pinToolToTopFive,
             onToggleEnglishLetterMode = onToggleEnglishLetterMode
@@ -611,7 +611,7 @@ internal fun FeaturedCapabilitiesCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val topFive = remember(toolbarOrder) {
-        resolveVisibleToolbarSlots(toolbarOrder, maxCount = 5)
+        toolbarOrder.take(5)
     }
 
     Gm3SectionCard(

@@ -165,7 +165,7 @@ fun NeximeToolboxPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "常驻 1–5",
+                            text = "工具顺序",
                             color = colors.candidateHighlightText,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -266,7 +266,7 @@ fun NeximeToolboxPanel(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "前 5 项常驻候选栏顶部 · 点击两项互换位置",
+                        text = "点击两项互换位置 · 顶栏显示可在设置中调整",
                         color = colors.candidateHighlightText,
                         fontSize = if (isNarrow) 10.sp else 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -563,7 +563,7 @@ fun NeximeToolboxPanel(
                             val inTopFive = globalIdx < 5
                             val isSelected = selectedSwapIndex == globalIdx
                             val visual = resolveToolbarToolVisual(toolId, state)
-                            val slotBadgeText = if (inTopFive) "常驻 #${globalIdx + 1}" else "#${globalIdx + 1}"
+                            val slotBadgeText = "#${globalIdx + 1}"
 
                             Column(
                                 modifier = Modifier

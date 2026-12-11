@@ -196,6 +196,7 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
         englishLetterMode = englishLetterMode,
         twoRowCandidateMode = twoRowCandidateMode,
         toolbarOrder = toolbarOrder,
+        hiddenToolbarTools = hiddenToolbarTools,
         translateDirectionId = translateDirectionId,
         quickPhrases = quickPhrases,
         voiceContinuous = voiceContinuous,
@@ -534,6 +535,10 @@ internal fun SettingsActivity.RenderBoundSettingsScreen(
                     .putString(PREF_LEGACY_TOOLBAR_ORDER_ALIAS, csv)
                     .apply()
             }
+        },
+        onUpdateHiddenToolbarTools = { hidden ->
+            hiddenToolbarTools = hidden
+            prefs.edit().putStringSet(NeximeInputMethodService.PREF_HIDDEN_TOOLBAR_TOOLS, hidden).apply()
         },
         onSelectTranslateDirection = { dirId ->
             val normalized = normalizeTranslateDirectionPref(dirId)

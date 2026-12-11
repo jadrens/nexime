@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,7 +76,6 @@ internal fun NeximeIdleToolbar(
         mutableStateOf(false)
     }
 
-    val voiceCd = stringResource(R.string.cd_key_voice)
     val hideCd = stringResource(R.string.cd_key_hide_keyboard)
     val restoreCd = stringResource(R.string.cd_toolbar_restore)
     val closeCd = stringResource(R.string.cd_panel_close)
@@ -97,11 +98,19 @@ internal fun NeximeIdleToolbar(
                     (if (showLatexReturnChip) 64f else 0f)
                 ).coerceAtLeast(0f)
         }
-        val showLayoutButton = state.inputMode == NeximeInputMode.NORMAL
-        val maxSlots = computeMaxVisibleToolbarSlots(availWidthDp) - if (showLayoutButton) 1 else 0
-        val visibleSlots = remember(state.toolbarOrder, maxSlots) {
-            resolveVisibleToolbarSlots(state.toolbarOrder, maxCount = maxSlots)
+        val maxSlots = computeMaxVisibleToolbarSlots(availWidthDp).coerceAtLeast(1)
+        val toolbarTools = resolveToolbarToolIds(state.toolbarOrder, state.hiddenToolbarTools)
+            .mapNotNull { resolveToolbarToolVisual(it, state) }
+        val specs = toolbarTools.associateBy { it.id }
+        val slots = partitionToolbarSlots(toolbarTools.map { it.id }, maxSlots)
+        val showProactivePill = hasProactiveCenterPill && !peekToolbarIcons
+        val proactiveSlots = if (showProactivePill) {
+            slots.visible.filter { it == "layout" || it == "handwriting" }
+        } else {
+            emptyList()
         }
+        val overflow = if (showProactivePill) toolbarTools.map { it.id }.filterNot { it in proactiveSlots }
+            else slots.overflow
 
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -140,8 +149,8 @@ internal fun NeximeIdleToolbar(
                 )
             }
 
-            if (showLayoutButton) {
-                NeximeKeyboardLayoutButton(state, callbacks)
+            proactiveSlots.forEach { id ->
+                NeximeToolbarToolButton(specs.getValue(id), state, callbacks)
             }
 
             if (!omitStatusChipsMovedToTopRow) {
@@ -655,32 +664,38 @@ internal fun NeximeIdleToolbar(
                             )
                         }
                     }
-                    visibleSlots.forEach { slotId ->
-                        val spec = resolveToolbarToolVisual(slotId, state) ?: return@forEach
-                        HeaderAccessPointIconButton(
-                            icon = spec.icon,
-                            contentDescription = spec.title,
-                            active = spec.isActive,
-                            showDotBadge = spec.showDotBadge,
-                            onClick = { executeToolbarToolClick(slotId, state, callbacks) }
-                        )
+                    slots.visible.forEach { id ->
+                        NeximeToolbarToolButton(specs.getValue(id), state, callbacks)
                     }
                 }
             }
 
-            // 5. Right-side Material 3 Mic button + far-right keyboard hide icon
-            val voiceActive = state.overlayPanel == NeximeOverlayPanel.VOICE ||
-                state.voiceState.status == VoiceStatus.LISTENING
-            if (!BuildConfig.OFFLINE) {
-                HeaderAccessPointIconButton(
-                    icon = NeximeIcons.Mic,
-                    contentDescription = voiceCd,
-                    active = voiceActive,
-                    onClick = {
-                        callbacks.onKeyHaptic(KeyHapticKind.TAP)
-                        callbacks.onVoiceMicTap()
+            if (overflow.isNotEmpty()) {
+                var expanded by remember(state.overlayPanel) { mutableStateOf(false) }
+                Box {
+                    HeaderAccessPointIconButton(
+                        icon = NeximeIcons.ChevronDown,
+                        contentDescription = tr("更多", "More", "その他"),
+                        active = expanded,
+                        onClick = {
+                            callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                            expanded = !expanded
+                        }
+                    )
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        overflow.forEach { id ->
+                            val spec = specs.getValue(id)
+                            DropdownMenuItem(
+                                text = { Text(spec.title) },
+                                leadingIcon = { Icon(spec.icon, contentDescription = null) },
+                                onClick = {
+                                    expanded = false
+                                    executeToolbarToolClick(id, state, callbacks)
+                                }
+                            )
+                        }
                     }
-                )
+                }
             }
 
             Box(
@@ -709,6 +724,23 @@ internal fun NeximeIdleToolbar(
             }
         }
     }
+}
+
+@Composable
+internal fun NeximeToolbarToolButton(
+    spec: ToolbarToolVisual,
+    state: NeximeUiState,
+    callbacks: NeximeKeyboardCallbacks,
+    buttonSize: Dp = 34.dp
+) {
+    HeaderAccessPointIconButton(
+        icon = spec.icon,
+        contentDescription = spec.title,
+        active = spec.isActive,
+        showDotBadge = spec.showDotBadge,
+        buttonSize = buttonSize,
+        onClick = { executeToolbarToolClick(spec.id, state, callbacks) }
+    )
 }
 
 @Composable

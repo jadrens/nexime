@@ -35,24 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable
-internal fun NeximeKeyboardLayoutButton(
-    state: NeximeUiState,
-    callbacks: NeximeKeyboardCallbacks,
-    buttonSize: Dp = 34.dp
-) {
-    val active = state.overlayPanel == NeximeOverlayPanel.KEYBOARD_LAYOUT
-    HeaderAccessPointIconButton(
-        icon = NeximeIcons.Grid9,
-        contentDescription = tr("键盘布局", "Keyboard layout", "キーボード配列"),
-        active = active,
-        buttonSize = buttonSize
-    ) {
-        callbacks.onKeyHaptic(KeyHapticKind.TAP)
-        callbacks.onSetOverlayPanel(if (active) NeximeOverlayPanel.NONE else NeximeOverlayPanel.KEYBOARD_LAYOUT)
-    }
-}
-
 private enum class LayoutGroup { PINYIN, WUBI, HANDWRITING }
 
 @Composable

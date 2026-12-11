@@ -89,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class NeximeToolbarAction(val id: String) {
+    LAYOUT("layout"),
     EMOJI("emoji"),
     CLIPBOARD("clipboard"),
     SYMBOLS("full_symbols"),
@@ -108,14 +109,17 @@ enum class NeximeToolbarAction(val id: String) {
 }
 
 internal val DEFAULT_NEXIME_TOOLBAR_ORDER: List<String> = listOf(
-    NeximeToolbarAction.EMOJI.id,
+    NeximeToolbarAction.LAYOUT.id,
+    NeximeToolbarAction.HANDWRITING.id,
     NeximeToolbarAction.CLIPBOARD.id,
     NeximeToolbarAction.SYMBOLS.id,
     NeximeToolbarAction.TEXT_EDIT.id,
+    NeximeToolbarAction.VOICE.id,
     NeximeToolbarAction.SETTINGS.id
 )
 
 internal val ALL_NEXIME_TOOLBAR_TOOLS: List<String> = listOf(
+    NeximeToolbarAction.LAYOUT.id,
     NeximeToolbarAction.EMOJI.id,
     NeximeToolbarAction.CLIPBOARD.id,
     NeximeToolbarAction.SYMBOLS.id,
@@ -153,6 +157,7 @@ internal data class ToolbarToolVisual(
     val showDotBadge: Boolean = false
 )
 
+@Composable
 internal fun resolveToolbarToolVisual(
     toolId: String,
     state: NeximeUiState
@@ -161,6 +166,12 @@ internal fun resolveToolbarToolVisual(
     val isPrivacyBlocked = state.isIncognito || state.inputMode == NeximeInputMode.PASSWORD
     val isT9Active = usesChineseT9(state.inputLanguage, state.inputMode, state.layer, state.schema.type)
     return when (toolId) {
+        "layout" -> if (state.inputMode == NeximeInputMode.NORMAL) ToolbarToolVisual(
+            id = "layout",
+            title = tr("键盘布局", "Keyboard layout", "キーボード配列"),
+            icon = NeximeIcons.Grid9,
+            isActive = state.overlayPanel == NeximeOverlayPanel.KEYBOARD_LAYOUT
+        ) else null
         "clipboard" -> ToolbarToolVisual(
             id = "clipboard",
             title = "剪贴板",
@@ -210,12 +221,12 @@ internal fun resolveToolbarToolVisual(
             icon = NeximeIcons.ThemePalette,
             isActive = state.overlayPanel == NeximeOverlayPanel.THEME_PICKER
         )
-        "handwriting" -> ToolbarToolVisual(
+        "handwriting" -> if (state.inputMode == NeximeInputMode.NORMAL) ToolbarToolVisual(
             id = "handwriting",
-            title = "手写",
+            title = toolbarHandwritingLanguage(state.inputLanguage).menuLabel,
             icon = NeximeIcons.Handwriting,
             isActive = state.overlayPanel == NeximeOverlayPanel.HANDWRITING
-        )
+        ) else null
         "quick_phrases" -> ToolbarToolVisual(
             id = "quick_phrases",
             title = "常用语",
@@ -271,6 +282,10 @@ internal fun executeToolbarToolClick(
 ) {
     callbacks.onKeyHaptic(KeyHapticKind.TAP)
     when (toolId) {
+        "layout" -> callbacks.onSetOverlayPanel(
+            if (state.overlayPanel == NeximeOverlayPanel.KEYBOARD_LAYOUT) NeximeOverlayPanel.NONE
+            else NeximeOverlayPanel.KEYBOARD_LAYOUT
+        )
         "clipboard" -> callbacks.onSetOverlayPanel(
             if (state.overlayPanel == NeximeOverlayPanel.CLIPBOARD) {
                 NeximeOverlayPanel.NONE
@@ -379,6 +394,30 @@ internal fun resolveFullToolbarOrder(rawOrder: List<String>): List<String> {
     return result
 }
 
+internal fun toolbarHandwritingLanguage(language: NeximeInputLanguage): NeximeInputLanguage =
+    when (language) {
+        NeximeInputLanguage.JAPANESE, NeximeInputLanguage.JAPANESE_HANDWRITING ->
+            NeximeInputLanguage.JAPANESE_HANDWRITING
+        else -> NeximeInputLanguage.CHINESE_HANDWRITING
+    }
+
+internal fun resolveToolbarToolIds(order: List<String>, hidden: Set<String>): List<String> =
+    resolveFullToolbarOrder(order).filterNot { it in hidden }
+
+internal fun moveToolbarTool(order: List<String>, source: String, destination: String): List<String> {
+    val from = order.indexOf(source)
+    val to = order.indexOf(destination)
+    if (from < 0 || to < 0 || from == to) return order
+    return order.toMutableList().apply { add(to, removeAt(from)) }
+}
+
+internal data class ToolbarSlots(val visible: List<String>, val overflow: List<String>)
+
+internal fun partitionToolbarSlots(available: List<String>, capacity: Int): ToolbarSlots {
+    val visibleCount = if (available.size > capacity) (capacity - 1).coerceAtLeast(0) else available.size
+    return ToolbarSlots(available.take(visibleCount), available.drop(visibleCount))
+}
+
 internal const val MAX_CLIPBOARD_TEXT_LENGTH = 2000
 
 internal fun truncateSafeClipboardText(text: String, maxChars: Int = MAX_CLIPBOARD_TEXT_LENGTH): String {
@@ -436,10 +475,6 @@ internal fun rememberClipboardThumbnail(imagePath: String?, targetPx: Int = 220)
         }
     }
     return bitmap
-}
-
-internal fun resolveVisibleToolbarSlots(rawOrder: List<String>, maxCount: Int = 5): List<String> {
-    return resolveFullToolbarOrder(rawOrder).take(maxCount.coerceAtLeast(0))
 }
 
 internal fun readSystemClipboardPlainText(context: Context): String? {

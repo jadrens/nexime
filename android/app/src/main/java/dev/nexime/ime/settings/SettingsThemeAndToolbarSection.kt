@@ -23,6 +23,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -78,6 +79,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -105,6 +108,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -293,14 +299,16 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     SettingsSectionEntry(
         id = "toolbar_order",
         categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
-        title = "顶栏快捷工具自定义排序",
-        keywords = "工具栏 toolbar 排序 顶栏 常驻 前5项 快捷工具 表情 剪贴板 符号 编辑 常用语 手写 翻译 花漾字 latex 双行 尺寸 悬浮 九键 单手 主题 设置"
+        title = "自定义顶栏工具",
+        keywords = "工具栏 toolbar 排序 显示 隐藏 顶栏 快捷工具 键盘布局 表情 剪贴板 符号 编辑 常用语 手写 翻译 语音 花漾字 latex 双行 尺寸 悬浮 九键 单手 主题 设置"
     ) {
         ToolbarOrderCard(
             toolbarOrder = toolbarOrder,
-            moveLeftCd = moveLeftCd,
-            moveRightCd = moveRightCd,
-            resetOrderCd = resetOrderCd,
+            hiddenToolbarTools = hiddenToolbarTools,
+            onUpdateHiddenToolbarTools = {
+                onUpdateHiddenToolbarTools(it)
+                forceIdleHeaderEpoch++
+            },
             onUpdateToolbarOrder = { updated ->
                 onUpdateToolbarOrder(updated)
                 forceIdleHeaderEpoch++
@@ -529,215 +537,114 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 @Composable
 internal fun ToolbarOrderCard(
     toolbarOrder: List<String>,
-    moveLeftCd: String,
-    moveRightCd: String,
-    resetOrderCd: String,
+    hiddenToolbarTools: Set<String>,
+    onUpdateHiddenToolbarTools: (Set<String>) -> Unit,
     onUpdateToolbarOrder: (List<String>) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val fullOrder = remember(toolbarOrder) { resolveFullToolbarOrder(toolbarOrder) }
-    var selectedSwapIndex by remember(fullOrder) { mutableIntStateOf(-1) }
-
-    fun swapIndices(i: Int, j: Int) {
-        if (i !in fullOrder.indices || j !in fullOrder.indices || i == j) return
-        val mutable = fullOrder.toMutableList()
-        val tmp = mutable[i]
-        mutable[i] = mutable[j]
-        mutable[j] = tmp
-        selectedSwapIndex = -1
-        onUpdateToolbarOrder(mutable)
+    val fullOrder = resolveFullToolbarOrder(toolbarOrder)
+    val availableOrder = fullOrder.filter { !BuildConfig.OFFLINE || (it != "voice" && it != "translate") }
+    val rowHeight = 54.dp
+    val rowHeightPx = with(LocalDensity.current) { rowHeight.toPx() }
+    var draggedId by remember { mutableStateOf<String?>(null) }
+    var dragDistance by remember { mutableStateOf(0f) }
+    val from = availableOrder.indexOf(draggedId)
+    val target = (from + (dragDistance / rowHeightPx).roundToInt()).coerceIn(availableOrder.indices)
+    val move = rememberUpdatedState<(Int, Int) -> Unit> { source, destination ->
+        onUpdateToolbarOrder(moveToolbarTool(fullOrder, availableOrder[source], availableOrder[destination]))
     }
+    val moveUpLabel = tr("上移", "Move up", "上へ移動")
+    val moveDownLabel = tr("下移", "Move down", "下へ移動")
 
-    Gm3SectionCard(title = tr("顶栏快捷工具自定义排序", "Toolbar Shortcut Order", "ツールバーの並び替え"), icon = NeximeIcons.AppsGrid) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (selectedSwapIndex in fullOrder.indices) {
-                    "已选中「${toolbarToolMeta(fullOrder[selectedSwapIndex]).first}」，点击另一项即可互换"
-                } else {
-                    "前 5 项常驻顶栏；点击两项互换，或点 ← / → 调整顺序"
-                },
-                color = if (selectedSwapIndex >= 0) cs.primary else cs.onSurfaceVariant,
-                fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
-            )
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(cs.surfaceVariant)
-                    .border(0.8.dp, cs.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(50))
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        contentDescription = resetOrderCd
-                    }
-                    .clickable {
-                        selectedSwapIndex = -1
-                        onUpdateToolbarOrder(resolveFullToolbarOrder(DEFAULT_NEXIME_TOOLBAR_ORDER))
-                    }
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(
-                    imageVector = NeximeIcons.ResetUndo,
-                    contentDescription = null,
-                    tint = cs.onSurfaceVariant,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = "恢复默认顺序",
-                    color = cs.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
-                )
-            }
+    Gm3SectionCard(title = tr("自定义顶栏工具", "Customize Toolbar", "ツールバーをカスタマイズ"), icon = NeximeIcons.AppsGrid) {
+        Text(
+            text = tr(
+                "打开开关显示工具，拖动把手调整顺序。放不下的工具收在「更多」。",
+                "Switch tools on to show them. Drag to reorder. Tools that don’t fit appear under More.",
+                "スイッチで表示を切り替え、ドラッグで並べ替えます。収まらない項目は「その他」に表示されます。"
+            ),
+            color = cs.onSurfaceVariant,
+            fontSize = 12.sp
+        )
+        TextButton(onClick = {
+            onUpdateToolbarOrder(resolveFullToolbarOrder(DEFAULT_NEXIME_TOOLBAR_ORDER))
+            onUpdateHiddenToolbarTools(emptySet())
+        }) {
+            Text(tr("恢复默认", "Restore defaults", "初期設定に戻す"))
         }
 
-        Text(
-            text = "前 5 项常驻顶栏",
-            color = cs.primary,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-
-        val topRows = remember(fullOrder) { fullOrder.withIndex().take(5).chunked(2) }
-        val overflowRows = remember(fullOrder) { fullOrder.withIndex().drop(5).chunked(2) }
-
-        @Composable
-        fun RenderToolbarRows(rowList: List<List<IndexedValue<String>>>) {
-            rowList.forEach { pair ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    pair.forEach { (idx, toolId) ->
-                        val isTopFive = idx < 5
-                        val isSwapSelected = selectedSwapIndex == idx
-                        val (title, icon) = toolbarToolMeta(toolId)
-                        Row(
+        Column {
+            availableOrder.forEachIndexed { index, id ->
+                key(id) {
+                    val (title, icon) = toolbarToolMeta(id)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(rowHeight)
+                            .background(
+                                when {
+                                    draggedId != null && target == index -> cs.secondaryContainer
+                                    draggedId == id -> cs.surfaceVariant
+                                    else -> Color.Transparent
+                                }
+                            )
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    when {
-                                        isSwapSelected -> cs.secondaryContainer
-                                        isTopFive -> cs.primaryContainer.copy(alpha = 0.8f)
-                                        else -> cs.surfaceVariant.copy(alpha = 0.65f)
-                                    }
-                                )
-                                .border(
-                                    width = if (isSwapSelected) 1.5.dp else 1.dp,
-                                    color = when {
-                                        isSwapSelected -> cs.primary
-                                        isTopFive -> cs.primary.copy(alpha = 0.55f)
-                                        else -> cs.outlineVariant.copy(alpha = 0.4f)
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .clickable {
-                                    if (selectedSwapIndex < 0) {
-                                        selectedSwapIndex = idx
-                                    } else if (selectedSwapIndex == idx) {
-                                        selectedSwapIndex = -1
-                                    } else {
-                                        swapIndices(selectedSwapIndex, idx)
+                                .size(36.dp)
+                                .semantics {
+                                    contentDescription = title
+                                    customActions = buildList {
+                                        if (index > 0) add(CustomAccessibilityAction(moveUpLabel) {
+                                            move.value(index, index - 1)
+                                            true
+                                        })
+                                        if (index < availableOrder.lastIndex) add(CustomAccessibilityAction(moveDownLabel) {
+                                            move.value(index, index + 1)
+                                            true
+                                        })
                                     }
                                 }
-                                .padding(horizontal = 8.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                .pointerInput(index, rowHeightPx) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            draggedId = id
+                                            dragDistance = 0f
+                                        },
+                                        onDragEnd = {
+                                            val destination = (index + (dragDistance / rowHeightPx).roundToInt())
+                                                .coerceIn(availableOrder.indices)
+                                            draggedId = null
+                                            if (destination != index) move.value(index, destination)
+                                        },
+                                        onDragCancel = { draggedId = null }
+                                    ) { change, delta ->
+                                        change.consume()
+                                        dragDistance += delta
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isTopFive) cs.primary else cs.outlineVariant.copy(alpha = 0.55f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    color = if (isTopFive) cs.onPrimary else cs.onSurface,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (isTopFive) cs.onPrimaryContainer else cs.onSurface,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = title,
-                                color = if (isTopFive) cs.onPrimaryContainer else cs.onSurface,
-                                fontSize = 12.sp,
-                                fontWeight = if (isTopFive) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .alpha(if (idx > 0) 1f else 0.3f)
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "$title $moveLeftCd"
-                                    }
-                                    .clickable(enabled = idx > 0) { swapIndices(idx, idx - 1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = NeximeIcons.ChevronLeft,
-                                    contentDescription = null,
-                                    tint = if (isTopFive) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .alpha(if (idx < fullOrder.lastIndex) 1f else 0.3f)
-                                    .semantics {
-                                        role = Role.Button
-                                        contentDescription = "$title $moveRightCd"
-                                    }
-                                    .clickable(enabled = idx < fullOrder.lastIndex) { swapIndices(idx, idx + 1) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = NeximeIcons.ChevronRight,
-                                    contentDescription = null,
-                                    tint = if (isTopFive) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                repeat(3) {
+                                    Spacer(Modifier.width(14.dp).height(1.dp).background(cs.onSurfaceVariant))
+                                }
                             }
                         }
-                    }
-                    if (pair.size < 2) {
-                        Spacer(modifier = Modifier.weight(1f))
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                        Text(title, modifier = Modifier.weight(1f), color = cs.onSurface, fontSize = 14.sp)
+                        Switch(
+                            checked = id !in hiddenToolbarTools,
+                            onCheckedChange = { show ->
+                                onUpdateHiddenToolbarTools(if (show) hiddenToolbarTools - id else hiddenToolbarTools + id)
+                            },
+                            modifier = Modifier.semantics { contentDescription = title }
+                        )
                     }
                 }
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            RenderToolbarRows(topRows)
-            if (overflowRows.isNotEmpty()) {
-                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
-                Text(
-                    text = "更多工具箱项目（点击可与前 5 项互换）",
-                    color = cs.onSurfaceVariant,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-                RenderToolbarRows(overflowRows)
             }
         }
     }
@@ -1104,6 +1011,7 @@ internal fun QuickPhrasesManageCard(
 }
 
 internal fun toolbarToolMeta(toolId: String): Pair<String, ImageVector> = when (toolId) {
+    "layout" -> "键盘布局" to NeximeIcons.Grid9
     "emoji" -> "表情" to NeximeIcons.EmojiSmile
     "clipboard" -> "剪贴板" to NeximeIcons.Clipboard
     "full_symbols", "symbols" -> "符号" to NeximeIcons.SymbolsOmega

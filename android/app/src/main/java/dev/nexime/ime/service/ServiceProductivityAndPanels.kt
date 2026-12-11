@@ -541,10 +541,7 @@ internal fun NeximeInputMethodService.handleCallbackOnHandwritingStrokesUpdated(
         dismissNextWordPredictions()
     }
     hasHandwritingStrokes = true
-    val script = when (inputLanguage) {
-        NeximeInputLanguage.JAPANESE, NeximeInputLanguage.JAPANESE_HANDWRITING -> HandwritingScript.JAPANESE
-        else -> HandwritingScript.CHINESE
-    }
+    val script = requireNotNull(toolbarHandwritingLanguage(inputLanguage).handwritingScript())
     val strokesCopy = strokes.map { it.toList() }
     handwritingQueryJob = mainScope.launch(lexiconQueryDispatcher) {
         if (handwritingGenCounter.get() != hwGen) return@launch
