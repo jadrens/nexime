@@ -208,7 +208,7 @@ internal fun NeximeIconTapKey(
     style: KeyVisualStyle,
     iconSize: Dp = 21.dp,
     compactPadding: Boolean = false,
-    hapticKind: KeyHapticKind = KeyHapticKind.TAP,
+    hapticKind: KeyHapticKind = KeyHapticKind.FUNCTION,
     onDownFlushOthers: () -> Unit = {},
     callbacks: NeximeKeyboardCallbacks,
     onTap: () -> Unit,

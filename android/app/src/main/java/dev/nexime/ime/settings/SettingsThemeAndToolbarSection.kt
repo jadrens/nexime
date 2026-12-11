@@ -380,6 +380,47 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
 
+            val feedbackView = LocalView.current
+            val canPreview = (hapticEnabled && hapticIntensity > 0) || (keySoundEnabled && keySoundVolume > 0)
+            LaunchedEffect(keySoundEnabled) {
+                if (keySoundEnabled) KeyFeedback.preload(feedbackView.context)
+            }
+            fun previewFeedback(style: KeyFeedbackStyle) {
+                KeyFeedback.play(
+                    feedbackView, KeyHapticKind.TAP, style,
+                    if (hapticEnabled) hapticIntensity else 0,
+                    if (keySoundEnabled) keySoundVolume else 0
+                )
+            }
+            Text(tr("按键反馈风格", "Key feedback style", "キーのフィードバック"), style = MaterialTheme.typography.titleSmall)
+            for (styles in KeyFeedbackStyle.entries.chunked(3)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (style in styles) {
+                        Gm3PresetChip(
+                            label = when (style) {
+                                KeyFeedbackStyle.LIGHT -> tr("轻触", "Light", "軽め")
+                                KeyFeedbackStyle.CRISP -> tr("清脆", "Crisp", "軽快")
+                                KeyFeedbackStyle.HEAVY -> tr("厚重", "Heavy", "重め")
+                                KeyFeedbackStyle.MECHANICAL -> tr("机械", "Mechanical", "メカニカル")
+                                KeyFeedbackStyle.SOFT -> tr("软阻尼", "Soft", "ソフト")
+                            },
+                            active = style == keyFeedbackStyle,
+                            onClick = {
+                                onSelectKeyFeedbackStyle(style)
+                                previewFeedback(style)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            Gm3PresetChip(
+                label = tr("试听 / 试振", "Preview feedback", "試聴・振動テスト"),
+                active = false,
+                enabled = canPreview,
+                onClick = { previewFeedback(keyFeedbackStyle) }
+            )
+
             Gm3SwitchRow(
                 title = "按键振动",
                 checked = hapticEnabled,
@@ -389,12 +430,12 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                 Gm3MetricHeader(
                     icon = NeximeIcons.TuneSliders,
                     title = "振动强度",
-                    valueText = if (hapticStrengthMs == 0) "系统默认" else "${hapticStrengthMs} ms"
+                    valueText = "${hapticIntensity}%"
                 )
                 Gm3IntSlider(
-                    value = hapticStrengthMs,
-                    onValueChange = onUpdateHapticStrengthMs,
-                    valueRange = 0f..50f,
+                    value = hapticIntensity,
+                    onValueChange = onUpdateHapticIntensity,
+                    valueRange = 0f..100f,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

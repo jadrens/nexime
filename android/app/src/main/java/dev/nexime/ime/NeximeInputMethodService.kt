@@ -15,18 +15,12 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Rect as AndroidRect
 import android.graphics.drawable.Icon
 import android.inputmethodservice.InputMethodService
-import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.UserManager
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.text.InputType
 import android.util.Size
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -384,10 +378,6 @@ class NeximeInputMethodService :
     internal var llmSuggestApiKey: String = ""
     internal var llmSuggestModel: String = LlmNextWordEngine.DEFAULT_MODEL
     internal var userUnlockedReceiver: BroadcastReceiver? = null
-    internal var cachedAudioManager: AudioManager? = null
-    internal var cachedVibrator: Vibrator? = null
-    internal var cachedTouchVibrationAttributes: VibrationAttributes? = null
-    internal var vibratorResolved: Boolean = false
 
     internal lateinit var prefs: SharedPreferences
     internal lateinit var engineBridge: NativeEngineBridge
@@ -416,7 +406,8 @@ class NeximeInputMethodService :
     internal var longPressDelayMs by mutableIntStateOf(280)
     internal var keySoundEnabled by mutableStateOf(false)
     internal var keySoundVolume by mutableIntStateOf(50)
-    internal var hapticStrengthMs by mutableIntStateOf(0)
+    internal var keyFeedbackStyle = KeyFeedbackStyle.LIGHT
+    internal var hapticIntensity = 65
     internal var autoCapEnabled by mutableStateOf(true)
     internal var doubleSpacePeriodEnabled by mutableStateOf(true)
     internal var glideTypingEnabled by mutableStateOf(true)

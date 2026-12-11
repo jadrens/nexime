@@ -586,8 +586,11 @@ internal class SettingsHostState(
     var keySoundVolume by run {
         mutableIntStateOf(prefs.getInt(PREF_KEY_SOUND_VOLUME, 50).coerceIn(0, 100))
     }
-    var hapticStrengthMs by run {
-        mutableIntStateOf(prefs.getInt(PREF_HAPTIC_STRENGTH_MS, 0).coerceIn(0, 50))
+    var hapticIntensity by run {
+        mutableIntStateOf(readHapticIntensity(prefs))
+    }
+    var keyFeedbackStyle by run {
+        mutableStateOf(KeyFeedbackStyle.fromId(prefs.getString(PREF_KEY_FEEDBACK_STYLE, null)))
     }
     var autoCapEnabled by run {
         mutableStateOf(prefs.getBoolean(PREF_AUTO_CAP_ENABLED, true))
@@ -944,8 +947,11 @@ internal class SettingsHostState(
             PREF_KEY_SOUND_VOLUME -> {
                 keySoundVolume = sp.getInt(PREF_KEY_SOUND_VOLUME, 50).coerceIn(0, 100)
             }
-            PREF_HAPTIC_STRENGTH_MS -> {
-                hapticStrengthMs = sp.getInt(PREF_HAPTIC_STRENGTH_MS, 0).coerceIn(0, 50)
+            PREF_HAPTIC_STRENGTH_MS, PREF_HAPTIC_INTENSITY -> {
+                hapticIntensity = readHapticIntensity(sp)
+            }
+            PREF_KEY_FEEDBACK_STYLE -> {
+                keyFeedbackStyle = KeyFeedbackStyle.fromId(sp.getString(PREF_KEY_FEEDBACK_STYLE, null))
             }
             PREF_AUTO_CAP_ENABLED -> {
                 autoCapEnabled = sp.getBoolean(PREF_AUTO_CAP_ENABLED, true)
@@ -1132,7 +1138,8 @@ internal class SettingsHostState(
                 longPressDelayMs = sp.getInt(PREF_LONG_PRESS_DELAY_MS, 280).coerceIn(150, 600)
                 keySoundEnabled = sp.getBoolean(PREF_KEY_SOUND_ENABLED, false)
                 keySoundVolume = sp.getInt(PREF_KEY_SOUND_VOLUME, 50).coerceIn(0, 100)
-                hapticStrengthMs = sp.getInt(PREF_HAPTIC_STRENGTH_MS, 0).coerceIn(0, 50)
+                hapticIntensity = readHapticIntensity(sp)
+                keyFeedbackStyle = KeyFeedbackStyle.fromId(sp.getString(PREF_KEY_FEEDBACK_STYLE, null))
                 autoCapEnabled = sp.getBoolean(PREF_AUTO_CAP_ENABLED, true)
                 doubleSpacePeriod = sp.getBoolean(PREF_DOUBLE_SPACE_PERIOD, true)
                 glideTypingEnabled = sp.getBoolean(PREF_GLIDE_TYPING_ENABLED, true)

@@ -15,18 +15,12 @@ import android.graphics.Color as AndroidColor
 import android.graphics.Rect as AndroidRect
 import android.graphics.drawable.Icon
 import android.inputmethodservice.InputMethodService
-import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.UserManager
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.text.InputType
 import android.util.Size
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -85,7 +79,6 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.min
-import kotlin.math.roundToInt
 import dev.nexime.ime.NeximeInputMethodService.*
 
 internal fun NeximeInputMethodService.commitRawBuffer(text: String = rawInput) {
@@ -864,75 +857,13 @@ internal fun NeximeInputMethodService.mapChinesePunctuation(ch: Char): String = 
     else -> ch.toString()
 }
 
-internal fun NeximeInputMethodService.resolveCachedVibrator(): Vibrator? {
-    if (!vibratorResolved) {
-        vibratorResolved = true
-        cachedVibrator = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-        }.getOrNull()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && cachedTouchVibrationAttributes == null) {
-            cachedTouchVibrationAttributes = VibrationAttributes.Builder()
-                .setUsage(VibrationAttributes.USAGE_TOUCH)
-                .build()
-        }
-    }
-    return cachedVibrator
-}
-
 internal fun NeximeInputMethodService.performKeyFeedback(kind: KeyHapticKind) {
-    // 1. Differentiated Haptics respecting Android system haptic setting & custom ms override (zero per-tap Binder IPC)
-    if (hapticEnabled) {
-        if (hapticStrengthMs > 0) {
-            val baseMs = hapticStrengthMs.coerceIn(1, 50)
-            val durMs = when (kind) {
-                KeyHapticKind.CURSOR_MOVE -> (baseMs * 0.6f).roundToInt().coerceAtLeast(4).toLong()
-                KeyHapticKind.LONG_PRESS -> (baseMs * 1.4f).roundToInt().coerceAtMost(60).toLong()
-                else -> baseMs.toLong()
-            }
-            runCatching {
-                val v = resolveCachedVibrator() ?: return@runCatching
-                val effect = VibrationEffect.createOneShot(durMs, VibrationEffect.DEFAULT_AMPLITUDE)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val attrs = cachedTouchVibrationAttributes ?: VibrationAttributes.Builder()
-                        .setUsage(VibrationAttributes.USAGE_TOUCH)
-                        .build()
-                        .also { cachedTouchVibrationAttributes = it }
-                    v.vibrate(effect, attrs)
-                } else {
-                    v.vibrate(effect)
-                }
-            }
-        } else {
-            val constant = when (kind) {
-                KeyHapticKind.LONG_PRESS -> HapticFeedbackConstants.LONG_PRESS
-                KeyHapticKind.CURSOR_MOVE -> HapticFeedbackConstants.TEXT_HANDLE_MOVE
-                else -> HapticFeedbackConstants.KEYBOARD_TAP
-            }
-            runCatching {
-                window?.window?.decorView?.performHapticFeedback(constant)
-            }
-        }
-    }
-
-    // 2. Differentiated Keypress Sound Effects (AudioManager)
-    if (keySoundEnabled && keySoundVolume > 0 && kind != KeyHapticKind.CURSOR_MOVE && kind != KeyHapticKind.LONG_PRESS) {
-        val audioMgr = cachedAudioManager ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.also {
-            cachedAudioManager = it
-        }
-        val effect = when (kind) {
-            KeyHapticKind.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
-            KeyHapticKind.DELETE -> AudioManager.FX_KEYPRESS_DELETE
-            KeyHapticKind.RETURN -> AudioManager.FX_KEYPRESS_RETURN
-            else -> AudioManager.FX_KEYPRESS_STANDARD
-        }
-        val vol = (keySoundVolume.coerceIn(0, 100) / 100f)
-        runCatching { audioMgr?.playSoundEffect(effect, vol) }
-    }
+    val view = window?.window?.decorView ?: return
+    KeyFeedback.play(
+        view, kind, keyFeedbackStyle,
+        if (hapticEnabled) hapticIntensity else 0,
+        if (keySoundEnabled) keySoundVolume else 0
+    )
 }
 
 internal fun NeximeInputMethodService.consumeHardwareKey(keyCode: Int): Boolean {

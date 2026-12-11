@@ -21,7 +21,8 @@ enum class KeyHapticKind {
     CURSOR_MOVE,
     DELETE,
     SPACE,
-    RETURN
+    RETURN,
+    FUNCTION
 }
 
 data class EditorProfile(
