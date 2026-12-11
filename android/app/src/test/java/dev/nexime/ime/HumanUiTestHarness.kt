@@ -128,7 +128,7 @@ abstract class HumanUiTestHarness {
         var enterTaps = 0
         var shiftTaps = 0
         var languageToggles = 0
-        var longPressLanguagePickers = 0
+        var inputMethodPickers = 0
         val layerSwitches = mutableListOf<NeximeLayer>()
         val backspaceSwipeSteps = mutableListOf<Int>()
         var backspaceSwipeCommitted = 0
@@ -183,7 +183,7 @@ abstract class HumanUiTestHarness {
             enterTaps = 0
             shiftTaps = 0
             languageToggles = 0
-            longPressLanguagePickers = 0
+            inputMethodPickers = 0
             layerSwitches.clear()
             backspaceSwipeSteps.clear()
             backspaceSwipeCommitted = 0
@@ -239,7 +239,7 @@ abstract class HumanUiTestHarness {
         override fun onEnterTap() { enterTaps++ }
         override fun onShiftTap() { shiftTaps++ }
         override fun onToggleLanguage() { languageToggles++ }
-        override fun onLongPressLanguagePicker() { longPressLanguagePickers++ }
+        override fun onShowInputMethodPicker() { inputMethodPickers++ }
         override fun onSwitchLayer(layer: NeximeLayer) { layerSwitches.add(layer) }
         override fun onCandidateTap(index: Int, candidate: RichCandidate) {
             candidateSelections.add(index to candidate)

@@ -55,7 +55,7 @@ internal fun NeximeLanguageKeyMenu(
     Popup(
         popupPositionProvider = LanguageMenuPosition,
         onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true)
+        properties = PopupProperties(focusable = false)
     ) {
         Column(
             Modifier.width(148.dp)
@@ -71,6 +71,13 @@ internal fun NeximeLanguageKeyMenu(
                     callbacks.onKeyHaptic(KeyHapticKind.TAP)
                     if (!active || language.isHandwriting) callbacks.onSelectInputLanguage(language)
                     if (language.isHandwriting) callbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
+                }
+            }
+            if (callbacks.canSwitchInputMethod()) {
+                LanguageMenuItem(tr("切换输入法", "Switch input method", "入力方法を切り替え")) {
+                    onDismiss()
+                    callbacks.onKeyHaptic(KeyHapticKind.TAP)
+                    callbacks.onShowInputMethodPicker()
                 }
             }
         }

@@ -573,7 +573,7 @@ class Wave1UserSimulationFixesTest {
         override fun onEnterTap() {}
         override fun onShiftTap() {}
         override fun onToggleLanguage() {}
-        override fun onLongPressLanguagePicker() {}
+        override fun onShowInputMethodPicker() {}
         override fun onSwitchLayer(layer: NeximeLayer) {}
         override fun onCandidateTap(index: Int, candidate: RichCandidate) {}
         override fun onCandidateLongPress(index: Int, candidate: RichCandidate) {}

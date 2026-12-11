@@ -665,7 +665,9 @@ internal fun NeximeInputMethodService.createKeyboardCallbacks(): NeximeKeyboardC
         persistPreferredInputLanguage(includeLanguage = true)
     }
 
-    override fun onLongPressLanguagePicker() {
+    override fun canSwitchInputMethod(): Boolean = shouldOfferSwitchingToNextInputMethod()
+
+    override fun onShowInputMethodPicker() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
             ?.showInputMethodPicker()
     }
