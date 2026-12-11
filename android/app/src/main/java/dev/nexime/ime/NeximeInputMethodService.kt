@@ -144,6 +144,7 @@ class NeximeInputMethodService :
         const val PREF_KEYBOARD_OFFSET_X_DP = "keyboard_offset_x_dp"
         const val PREF_ONE_HANDED_MODE = "one_handed_mode"
         const val PREF_TOOLBAR_ORDER = "toolbar_order"
+        const val PREF_HIDDEN_TOOLBAR_TOOLS = "hidden_toolbar_tools"
         const val PREF_USER_DICT_EPOCH = "user_dict_epoch"
         const val PREF_EXTERNAL_DICT_EPOCH = "external_dict_epoch"
         const val PREF_VOICE_LANGUAGE_MODE = "voice_language_mode"
@@ -155,13 +156,7 @@ class NeximeInputMethodService :
         const val PREF_LAST_LATEX_CATEGORY = "last_latex_category"
         const val PREF_PLUGIN_EPOCH = "plugin_epoch"
 
-        val DEFAULT_TOOLBAR_ORDER = listOf(
-            "clipboard",
-            "full_symbols",
-            "text_edit",
-            "resize",
-            "settings"
-        )
+        val DEFAULT_TOOLBAR_ORDER = DEFAULT_NEXIME_TOOLBAR_ORDER
 
         fun parseToolbarOrder(raw: String?): List<String> {
             if (raw.isNullOrBlank()) return DEFAULT_TOOLBAR_ORDER
@@ -170,7 +165,11 @@ class NeximeInputMethodService :
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct()
-            return parsed.ifEmpty { DEFAULT_TOOLBAR_ORDER }
+            return when {
+                parsed.isEmpty() -> DEFAULT_TOOLBAR_ORDER
+                "layout" !in parsed -> listOf("layout", "handwriting") + parsed.filterNot { it == "handwriting" }
+                else -> parsed
+            }
         }
 
         fun parseRecentEmojis(raw: String?): List<String> {
@@ -450,6 +449,7 @@ class NeximeInputMethodService :
     internal var oneHandedMode by mutableStateOf("off")
     internal var selectionLockActive by mutableStateOf(false)
     internal var toolbarOrder by mutableStateOf(DEFAULT_TOOLBAR_ORDER)
+    internal var hiddenToolbarTools by mutableStateOf(emptySet<String>())
     internal var voiceLanguageMode by mutableStateOf(VoiceInputLogic.VOICE_LANG_MODE_AUTO)
     internal var voicePreferOnDevice by mutableStateOf(false)
     internal var voiceAsrConfig: VoiceAsrConfig = VoiceAsrConfig()
@@ -1141,6 +1141,10 @@ class NeximeInputMethodService :
 
     // Physical / Bluetooth Keyboard Interception (Tablet & Emulator Parity)
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && overlayPanel == NeximeOverlayPanel.HANDWRITING && event != null) {
+            if (event.repeatCount == 0) event.startTracking()
+            return true
+        }
         if (interceptHardwareKeyDown(keyCode, event)) {
             return true
         }
@@ -1148,6 +1152,12 @@ class NeximeInputMethodService :
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && overlayPanel == NeximeOverlayPanel.HANDWRITING && event != null) {
+            if (event.isTracking && !event.isCanceled) {
+                keyboardCallbacks.onSetOverlayPanel(NeximeOverlayPanel.NONE)
+            }
+            return true
+        }
         if (consumedHardwareKeyCodes.remove(keyCode)) {
             return true
         }

@@ -251,7 +251,8 @@ data class NeximeUiState(
     val keyboardOffsetXDp: Int = 0, // -80..80 horizontal reposition
     val oneHandedMode: String = "off",
     val selectionLockActive: Boolean = false,
-    val toolbarOrder: List<String> = listOf("clipboard", "full_symbols", "text_edit", "resize", "settings"),
+    val toolbarOrder: List<String> = DEFAULT_NEXIME_TOOLBAR_ORDER,
+    val hiddenToolbarTools: Set<String> = emptySet(),
     val showNumberRow: Boolean = false,
     val showShuangpinHints: Boolean = false,
     val inlineComposing: Boolean = false,

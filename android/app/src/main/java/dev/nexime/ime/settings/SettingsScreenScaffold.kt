@@ -155,6 +155,7 @@ internal class SettingsScreenScope(
     val englishLetterMode: Boolean,
     val twoRowCandidateMode: Boolean,
     val toolbarOrder: List<String>,
+    val hiddenToolbarTools: Set<String>,
     val translateDirectionId: String,
     val quickPhrases: List<QuickPhraseItem>,
     val voiceContinuous: Boolean,
@@ -238,6 +239,7 @@ internal class SettingsScreenScope(
     val onToggleEnglishLetterMode: (Boolean) -> Unit,
     val onToggleTwoRowCandidateMode: (Boolean) -> Unit,
     val onUpdateToolbarOrder: (List<String>) -> Unit = {},
+    val onUpdateHiddenToolbarTools: (Set<String>) -> Unit = {},
     val onSelectTranslateDirection: (String) -> Unit = {},
     val onAddQuickPhrase: (QuickPhraseCategory, String, String) -> Unit = { _, _, _ -> },
     val onUpdateQuickPhrase: (String, QuickPhraseCategory?, String, String) -> Unit = { _, _, _, _ -> },
@@ -357,6 +359,7 @@ internal fun NeximeSettingsScreen(
     englishLetterMode: Boolean,
     twoRowCandidateMode: Boolean,
     toolbarOrder: List<String> = DEFAULT_NEXIME_TOOLBAR_ORDER,
+    hiddenToolbarTools: Set<String> = emptySet(),
     translateDirectionId: String = TranslateDirection.AUTO_ZH_EN.id,
     quickPhrases: List<QuickPhraseItem> = emptyList(),
     voiceContinuous: Boolean,
@@ -440,6 +443,7 @@ internal fun NeximeSettingsScreen(
     onToggleEnglishLetterMode: (Boolean) -> Unit,
     onToggleTwoRowCandidateMode: (Boolean) -> Unit,
     onUpdateToolbarOrder: (List<String>) -> Unit = {},
+    onUpdateHiddenToolbarTools: (Set<String>) -> Unit = {},
     onSelectTranslateDirection: (String) -> Unit = {},
     onAddQuickPhrase: (QuickPhraseCategory, String, String) -> Unit = { _, _, _ -> },
     onUpdateQuickPhrase: (String, QuickPhraseCategory?, String, String) -> Unit = { _, _, _, _ -> },
@@ -614,6 +618,7 @@ internal fun NeximeSettingsScreen(
             normalized.add(0, toolId)
         }
         onUpdateToolbarOrder(normalized)
+        onUpdateHiddenToolbarTools(hiddenToolbarTools - toolId)
         forceIdleHeaderEpoch++
     }
 
@@ -658,6 +663,7 @@ internal fun NeximeSettingsScreen(
         englishLetterMode = englishLetterMode,
         twoRowCandidateMode = twoRowCandidateMode,
         toolbarOrder = toolbarOrder,
+        hiddenToolbarTools = hiddenToolbarTools,
         translateDirectionId = translateDirectionId,
         quickPhrases = quickPhrases,
         voiceContinuous = voiceContinuous,
@@ -741,6 +747,7 @@ internal fun NeximeSettingsScreen(
         onToggleEnglishLetterMode = onToggleEnglishLetterMode,
         onToggleTwoRowCandidateMode = onToggleTwoRowCandidateMode,
         onUpdateToolbarOrder = onUpdateToolbarOrder,
+        onUpdateHiddenToolbarTools = onUpdateHiddenToolbarTools,
         onSelectTranslateDirection = onSelectTranslateDirection,
         onAddQuickPhrase = onAddQuickPhrase,
         onUpdateQuickPhrase = onUpdateQuickPhrase,
@@ -885,6 +892,7 @@ internal fun NeximeSettingsScreen(
                 oneHandedMode = oneHandedMode,
                 floatingMode = floatingMode,
                 toolbarOrder = toolbarOrder,
+                hiddenToolbarTools = hiddenToolbarTools,
                 respectNavBarInset = respectNavBarInset
             ),
             forceIdleHeaderEpoch = forceIdleHeaderEpoch

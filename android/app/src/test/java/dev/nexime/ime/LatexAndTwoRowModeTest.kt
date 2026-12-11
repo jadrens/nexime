@@ -995,7 +995,8 @@ class LatexAndTwoRowModeTest {
                         callbacks = callbacks
                     )
                 } else {
-                    NeximeKeyboardLayoutButton(baseState(), callbacks)
+                    val state = baseState()
+                    NeximeToolbarToolButton(checkNotNull(resolveToolbarToolVisual("layout", state)), state, callbacks)
                 }
             }
             fun openKeyboardLayout() {

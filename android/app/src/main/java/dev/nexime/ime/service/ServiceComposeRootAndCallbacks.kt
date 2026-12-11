@@ -140,6 +140,7 @@ internal fun NeximeInputMethodService.createComposeInputView(): View {
                 oneHandedMode = oneHandedMode,
                 selectionLockActive = selectionLockActive,
                 toolbarOrder = toolbarOrder,
+                hiddenToolbarTools = hiddenToolbarTools,
                 showNumberRow = showNumberRow,
                 showShuangpinHints = showShuangpinHints,
                 inlineComposing = inlineComposing,

@@ -729,6 +729,7 @@ internal fun NeximeInputMethodService.reloadPreferences(sp: SharedPreferences) {
         sp.getString(PREF_TOOLBAR_ORDER, null)
             ?: sp.getString(PREF_LEGACY_TOOLBAR_ORDER_ALIAS, null)
     )
+    hiddenToolbarTools = sp.getStringSet(NeximeInputMethodService.PREF_HIDDEN_TOOLBAR_TOOLS, null).orEmpty().toSet()
     voiceLanguageMode = VoiceInputLogic.normalizeLanguageModePref(
         sp.getString(PREF_VOICE_LANGUAGE_MODE, VoiceInputLogic.VOICE_LANG_MODE_AUTO)
     )

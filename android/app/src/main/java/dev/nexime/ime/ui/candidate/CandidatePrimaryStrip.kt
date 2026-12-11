@@ -182,8 +182,14 @@ private fun NeximeCandidatePrimaryRow(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (state.inputMode == NeximeInputMode.NORMAL && state.overlayPanel == NeximeOverlayPanel.NONE) {
-            NeximeKeyboardLayoutButton(state, callbacks, buttonSize = leadChipHeight)
+        if (state.overlayPanel == NeximeOverlayPanel.NONE || state.overlayPanel == NeximeOverlayPanel.HANDWRITING) {
+            resolveToolbarToolIds(state.toolbarOrder, state.hiddenToolbarTools).forEach { id ->
+                if (id == "handwriting" || (id == "layout" && state.overlayPanel == NeximeOverlayPanel.NONE)) {
+                    resolveToolbarToolVisual(id, state)?.let { spec ->
+                        NeximeToolbarToolButton(spec, state, callbacks, buttonSize = leadChipHeight)
+                    }
+                }
+            }
         }
         if (showLeadingToolbox) {
             NeximeToolboxCircleButton(

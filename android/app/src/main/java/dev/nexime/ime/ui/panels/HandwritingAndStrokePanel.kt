@@ -198,7 +198,7 @@ fun NeximeHandwritingAndStrokePanel(
                     modifier = Modifier.size(13.5.dp)
                 )
                 Text(
-                    text = "手写",
+                    text = toolbarHandwritingLanguage(state.inputLanguage).menuLabel,
                     color = if (activeTab == 0) colors.modifierActiveContent else colors.keyLabel,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,

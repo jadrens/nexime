@@ -741,6 +741,9 @@ internal class SettingsHostState(
             ?: prefs.getString(PREF_LEGACY_TOOLBAR_ORDER_ALIAS, null)
         mutableStateOf(resolveFullToolbarOrder(NeximeInputMethodService.parseToolbarOrder(rawOrder)))
     }
+    var hiddenToolbarTools by mutableStateOf(
+        prefs.getStringSet(NeximeInputMethodService.PREF_HIDDEN_TOOLBAR_TOOLS, null).orEmpty().toSet()
+    )
     var translateDirectionId by run {
         val rawDir = prefs.getString(PREF_TRANSLATE_DIRECTION, null)
             ?: prefs.getString(PREF_INLINE_TRANSLATE_DIRECTION_ALIAS, null)
@@ -1092,6 +1095,9 @@ internal class SettingsHostState(
                     ?: sp.getString(PREF_LEGACY_TOOLBAR_ORDER_ALIAS, null)
                 toolbarOrder = resolveFullToolbarOrder(NeximeInputMethodService.parseToolbarOrder(rawOrder))
             }
+            NeximeInputMethodService.PREF_HIDDEN_TOOLBAR_TOOLS -> {
+                hiddenToolbarTools = sp.getStringSet(key, null).orEmpty().toSet()
+            }
             PREF_TRANSLATE_DIRECTION,
             PREF_INLINE_TRANSLATE_DIRECTION_ALIAS -> {
                 val rawDir = sp.getString(PREF_TRANSLATE_DIRECTION, null)
@@ -1201,6 +1207,7 @@ internal class SettingsHostState(
                 val rawOrder = sp.getString(NeximeInputMethodService.PREF_TOOLBAR_ORDER, null)
                     ?: sp.getString(PREF_LEGACY_TOOLBAR_ORDER_ALIAS, null)
                 toolbarOrder = resolveFullToolbarOrder(NeximeInputMethodService.parseToolbarOrder(rawOrder))
+                hiddenToolbarTools = sp.getStringSet(NeximeInputMethodService.PREF_HIDDEN_TOOLBAR_TOOLS, null).orEmpty().toSet()
                 val rawDir = sp.getString(PREF_TRANSLATE_DIRECTION, null)
                     ?: sp.getString(PREF_INLINE_TRANSLATE_DIRECTION_ALIAS, null)
                 translateDirectionId = normalizeTranslateDirectionPref(rawDir)
