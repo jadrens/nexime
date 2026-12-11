@@ -92,7 +92,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -826,13 +828,22 @@ internal fun Gm3PresetChip(
     enabled: Boolean = true
 ) {
     val cs = MaterialTheme.colorScheme
+    val background by animateColorAsState(
+        if (active) cs.primaryContainer else cs.surfaceVariant, tween(150), label = "presetBackground"
+    )
+    val outline by animateColorAsState(
+        if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), tween(150), label = "presetOutline"
+    )
+    val textColor by animateColorAsState(
+        if (active) cs.onPrimaryContainer else cs.onSurfaceVariant, tween(150), label = "presetText"
+    )
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (active) cs.primaryContainer else cs.surfaceVariant)
+            .background(background)
             .border(
                 width = 1.dp,
-                color = if (active) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
+                color = outline,
                 shape = RoundedCornerShape(10.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
@@ -841,7 +852,7 @@ internal fun Gm3PresetChip(
     ) {
         Text(
             text = label,
-            color = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
+            color = textColor,
             fontSize = 11.5.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
@@ -888,6 +899,7 @@ internal fun Gm3SectionCard(
     var expanded by rememberSaveable(title) { mutableStateOf(defaultExpanded) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(200),
         label = "sectionChevron"
     )
 
@@ -947,8 +959,8 @@ internal fun Gm3SectionCard(
             } else {
                 AnimatedVisibility(
                     visible = expanded,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
+                    enter = expandVertically(tween(220)) + fadeIn(tween(160)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(140))
                 ) {
                     Column(
                         modifier = Modifier
