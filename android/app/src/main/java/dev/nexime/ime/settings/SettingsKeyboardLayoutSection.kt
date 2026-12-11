@@ -42,12 +42,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal enum class KeyboardLayoutGroup(@get:StringRes val title: Int) {
-    PINYIN(R.string.settings_layout_pinyin),
-    WUBI(R.string.settings_layout_wubi),
-    KEYPAD(R.string.settings_layout_keypad),
-    HANDWRITING(R.string.settings_layout_handwriting),
-    LANGUAGES(R.string.settings_layout_languages)
+internal enum class KeyboardLayoutGroup(
+    val sectionId: String,
+    @get:StringRes val title: Int,
+    val keywords: String
+) {
+    PINYIN("layout_pinyin", R.string.settings_layout_pinyin, "拼音 全拼 双拼 雙拼 小鹤 小鶴 模糊音 ピンイン pinyin shuangpin chiboard fuzzy"),
+    WUBI("layout_wubi", R.string.settings_layout_wubi, "五笔 五筆 五筆字型 wubi 86 極點"),
+    KEYPAD("layout_keypad", R.string.settings_layout_keypad, "九键 九鍵 九宫格 九宮格 九鍵纠错 テンキー t9 keypad correction"),
+    HANDWRITING("layout_handwriting", R.string.settings_layout_handwriting, "手写 手寫 手書き 日文 中文 半屏 全屏 自動確定 handwriting auto commit"),
+    LANGUAGES("layout_languages", R.string.settings_layout_languages, "中英日 日语 日語 英文 英語 日本語 english japanese language")
 }
 
 private enum class KeyboardThumbnail { QWERTY, SHUANGPIN, WUBI, T9, HANDWRITING }

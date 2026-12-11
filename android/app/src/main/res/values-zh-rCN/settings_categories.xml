@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_input">输入</string>
+    <string name="settings_category_ai_dictionary">AI与词典</string>
+    <string name="settings_category_misc">杂项</string>
+    <string name="settings_category_sound_vibration">声音与震动</string>
+    <string name="settings_category_addons">插件</string>
+    <string name="settings_category_about">关于</string>
+    <string name="settings_group_typing">输入行为</string>
+    <string name="settings_group_clipboard">剪贴板</string>
+    <string name="settings_group_appearance">外观</string>
+    <string name="settings_group_keyboard_display">键盘显示</string>
+    <string name="settings_group_models">AI 与模型</string>
+    <string name="settings_group_dictionary">词典与学习</string>
+    <string name="settings_group_tools">工具</string>
+    <string name="settings_group_setup">设置与帮助</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_project">GitHub 项目</string>
+    <string name="settings_about_license">开源许可证</string>
+    <string name="settings_about_sources">词典与手写资料来源</string>
+</resources>

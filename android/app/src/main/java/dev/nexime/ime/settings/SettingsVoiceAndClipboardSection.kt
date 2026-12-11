@@ -238,7 +238,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
     // ==================== CATEGORY 4: 剪贴板与语音 ====================
     SettingsSectionEntry(
         id = "inline_translate",
-        categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
+        categories = setOf(SettingsCategoryTab.MISC),
         titleRes = R.string.settings_default_inline_translation,
         icon = NeximeIcons.Translate,
         keywords = "翻译 translate 行内翻译 方向 中英 英中 日语 韩语 自动 auto zh en ja ko"
@@ -255,7 +255,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
     SettingsSectionEntry(
         id = "quick_phrases",
-        categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
+        categories = setOf(SettingsCategoryTab.AI_DICTIONARY),
         titleRes = R.string.settings_quick_phrases,
         icon = NeximeIcons.QuickPhrases,
         keywords = "常用语 phrase quick phrases 快捷回复 地址联络 工作沟通 自定义 模板 日期 时间 剪贴板"
@@ -272,7 +272,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
     SettingsSectionEntry(
         id = "clipboard_screenshot",
-        categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
+        categories = setOf(SettingsCategoryTab.INPUT),
         titleRes = R.string.settings_clipboard_screenshot,
         icon = NeximeIcons.Clipboard,
         keywords = "剪贴板 clipboard 截屏 screenshot 相册 权限 图片 粘贴 验证码"
@@ -321,7 +321,7 @@ internal fun SettingsScreenScope.buildClipboardAndVoiceSections(): List<Settings
 
     SettingsSectionEntry(
         id = "voice_api",
-        categories = setOf(SettingsCategoryTab.CLIPBOARD_VOICE),
+        categories = setOf(SettingsCategoryTab.MISC),
         titleRes = R.string.settings_voice_input,
         icon = SettingsIcons.Microphone,
         keywords = "语音 voice asr whisper sensevoice groq 麦克风 听写 硅基流动 siliconflow 免费 离线 连续 识别 热词 api"

@@ -212,7 +212,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     // ==================== CATEGORY 2: 外观与手感 ====================
     SettingsSectionEntry(
         id = "ui_language",
-        categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
+        categories = setOf(SettingsCategoryTab.UI),
         titleRes = R.string.ui_language_title,
         icon = NeximeIcons.Globe,
         keywords = "界面语言 介面語言 表示言語 UI language"
@@ -223,7 +223,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
     },
     SettingsSectionEntry(
         id = "appearance_theme",
-        categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
+        categories = setOf(SettingsCategoryTab.UI),
         titleRes = R.string.settings_appearance_theme,
         icon = SettingsIcons.Palette,
         keywords = "外观 主题 配色 动态取色 默认蓝 纯黑 amoled 护眼 青黛绿 暮光粉 暖沙金 深色 浅色 边框 气泡 数字行 双拼韵母 五笔字根 提示 theme border wubi shuangpin"
@@ -372,7 +372,7 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
     SettingsSectionEntry(
         id = "toolbar_order",
-        categories = setOf(SettingsCategoryTab.SIZE_LAYOUT),
+        categories = setOf(SettingsCategoryTab.UI),
         titleRes = R.string.settings_customize_toolbar,
         icon = NeximeIcons.AppsGrid,
         keywords = "工具栏 toolbar 排序 显示 隐藏 顶栏 快捷工具 键盘布局 表情 剪贴板 符号 编辑 常用语 手写 翻译 语音 花漾字 latex 双行 尺寸 悬浮 九键 单手 主题 设置"
@@ -391,10 +391,9 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
         )
     },
 
-    // Relocated from CORRECTION_DICT into APPEARANCE_FEEL!
     SettingsSectionEntry(
         id = "fancy_text",
-        categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
+        categories = setOf(SettingsCategoryTab.UI),
         titleRes = R.string.settings_default_fancy_text_style,
         icon = NeximeIcons.FancyText,
         keywords = "花漾字 fancy 火星文 字体 样式 圈字 粗体 斜体 全角 装饰"
@@ -445,12 +444,12 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
 
     SettingsSectionEntry(
         id = "feel_smart_typing",
-        categories = setOf(SettingsCategoryTab.APPEARANCE_FEEL),
-        titleRes = R.string.settings_haptics_smart_typing,
-        icon = NeximeIcons.VibrateHaptic,
-        keywords = "手感 反馈 震动 振动 强度 声音 音效 音量 长按 延迟 滑行 glide swipe 自动大写 双击空格 句号 标点配对 上滑 下滑 数字标点 字母 词汇 英文 驼峰 代码 english 直出"
+        categories = setOf(SettingsCategoryTab.INPUT),
+        titleRes = R.string.settings_smart_typing,
+        icon = NeximeIcons.Handwriting,
+        keywords = "长按 延迟 滑行 glide swipe 自动大写 双击空格 句号 标点配对 上滑 下滑 数字标点 字母 词汇 英文 驼峰 代码 english 直出"
     ) {
-        Gm3SectionCard(title = stringResource(R.string.settings_haptics_smart_typing), icon = NeximeIcons.VibrateHaptic) {
+        Gm3SectionCard(title = stringResource(R.string.settings_smart_typing), icon = NeximeIcons.Handwriting) {
             Gm3MetricHeader(
                 icon = NeximeIcons.History,
                 title = stringResource(R.string.settings_long_press_delay_for_symbols),
@@ -464,7 +463,18 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
             )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-
+            HandwritingAutoCommitControls()
+            SmartTypingOptions()
+        }
+    },
+    SettingsSectionEntry(
+        id = "key_feedback",
+        categories = setOf(SettingsCategoryTab.SOUND_VIBRATION),
+        titleRes = R.string.settings_key_feedback_style,
+        icon = NeximeIcons.VibrateHaptic,
+        keywords = "手感 反馈 震动 振动 強度 声音 聲音 音效 音量 バイブレーション サウンド vibration sound volume haptics feedback"
+    ) {
+        Gm3SectionCard(title = stringResource(R.string.settings_key_feedback_style), icon = NeximeIcons.VibrateHaptic) {
             val feedbackView = LocalView.current
             val canPreview = (hapticEnabled && hapticIntensity > 0) || (keySoundEnabled && keySoundVolume > 0)
             LaunchedEffect(keySoundEnabled) {
@@ -477,10 +487,6 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                     if (keySoundEnabled) keySoundVolume else 0
                 )
             }
-            SettingsEntryLabel(
-                NeximeIcons.VibrateHaptic,
-                stringResource(R.string.settings_key_feedback_style)
-            )
             for (styles in KeyFeedbackStyle.entries.chunked(3)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (style in styles) {
@@ -551,82 +557,80 @@ internal fun SettingsScreenScope.buildAppearanceAndFeelSections(): List<Settings
                 )
             }
 
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-
-            SettingsEntryLabel(NeximeIcons.Handwriting, stringResource(R.string.settings_smart_typing))
-
-            HandwritingAutoCommitControls()
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_glide_typing),
-                icon = NeximeIcons.Handwriting,
-                subtitle = stringResource(R.string.settings_swipe_across_the_english_keyboard_to),
-                checked = glideTypingEnabled,
-                onCheckedChange = onToggleGlideTyping
-            )
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_auto_capitalization),
-                icon = NeximeIcons.ShiftOutline,
-                subtitle = stringResource(R.string.settings_capitalize_the_next_letter_after_a),
-                checked = autoCapEnabled,
-                onCheckedChange = onToggleAutoCap
-            )
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_double_space_for_a_period),
-                icon = NeximeIcons.SpaceBar,
-                subtitle = stringResource(R.string.settings_inserts_in_english_and_in_chinese),
-                checked = doubleSpacePeriod,
-                onCheckedChange = onToggleDoubleSpacePeriod
-            )
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_pair_chinese_punctuation),
-                icon = NeximeIcons.SymbolsOmega,
-                subtitle = stringResource(R.string.settings_insert_the_matching_closing_mark_and),
-                checked = chineseAutoPair,
-                onCheckedChange = onToggleChineseAutoPair
-            )
-
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_swipe_up_for_shortcuts),
-                icon = NeximeIcons.ChevronUp,
-                subtitle = stringResource(R.string.settings_swipe_up_on_letter_keys_for),
-                checked = flickUpEnabled,
-                onCheckedChange = onToggleFlickUpEnabled
-            )
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_swipe_down_for_capitals),
-                icon = NeximeIcons.ChevronDown,
-                subtitle = stringResource(R.string.settings_swipe_down_on_a_letter_key),
-                checked = flickDownUppercase,
-                onCheckedChange = onToggleFlickDownUppercase
-            )
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_use_ascii_punctuation_after_numbers),
-                icon = NeximeIcons.NumberRowIcon,
-                subtitle = stringResource(R.string.settings_use_and_after_numbers_in_chinese),
-                checked = smartDigitPunct,
-                onCheckedChange = onToggleSmartDigitPunct
-            )
-
-            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
-
-            Gm3SwitchRow(
-                title = stringResource(R.string.settings_english_letter_mode),
-                icon = NeximeIcons.EnglishModeAbc,
-                subtitle = stringResource(R.string.settings_off_word_suggestions_autocorrect_and_glide),
-                checked = englishLetterMode,
-                onCheckedChange = onToggleEnglishLetterMode
-            )
         }
     }
 )
+
+@Composable
+private fun SettingsScreenScope.SmartTypingOptions() {
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_glide_typing),
+        icon = NeximeIcons.Handwriting,
+        subtitle = stringResource(R.string.settings_swipe_across_the_english_keyboard_to),
+        checked = glideTypingEnabled,
+        onCheckedChange = onToggleGlideTyping
+    )
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_auto_capitalization),
+        icon = NeximeIcons.ShiftOutline,
+        subtitle = stringResource(R.string.settings_capitalize_the_next_letter_after_a),
+        checked = autoCapEnabled,
+        onCheckedChange = onToggleAutoCap
+    )
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_double_space_for_a_period),
+        icon = NeximeIcons.SpaceBar,
+        subtitle = stringResource(R.string.settings_inserts_in_english_and_in_chinese),
+        checked = doubleSpacePeriod,
+        onCheckedChange = onToggleDoubleSpacePeriod
+    )
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_pair_chinese_punctuation),
+        icon = NeximeIcons.SymbolsOmega,
+        subtitle = stringResource(R.string.settings_insert_the_matching_closing_mark_and),
+        checked = chineseAutoPair,
+        onCheckedChange = onToggleChineseAutoPair
+    )
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_swipe_up_for_shortcuts),
+        icon = NeximeIcons.ChevronUp,
+        subtitle = stringResource(R.string.settings_swipe_up_on_letter_keys_for),
+        checked = flickUpEnabled,
+        onCheckedChange = onToggleFlickUpEnabled
+    )
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_swipe_down_for_capitals),
+        icon = NeximeIcons.ChevronDown,
+        subtitle = stringResource(R.string.settings_swipe_down_on_a_letter_key),
+        checked = flickDownUppercase,
+        onCheckedChange = onToggleFlickDownUppercase
+    )
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_use_ascii_punctuation_after_numbers),
+        icon = NeximeIcons.NumberRowIcon,
+        subtitle = stringResource(R.string.settings_use_and_after_numbers_in_chinese),
+        checked = smartDigitPunct,
+        onCheckedChange = onToggleSmartDigitPunct
+    )
+
+    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+
+    Gm3SwitchRow(
+        title = stringResource(R.string.settings_english_letter_mode),
+        icon = NeximeIcons.EnglishModeAbc,
+        subtitle = stringResource(R.string.settings_off_word_suggestions_autocorrect_and_glide),
+        checked = englishLetterMode,
+        onCheckedChange = onToggleEnglishLetterMode
+    )
+}
 
 @Composable
 internal fun ToolbarOrderCard(

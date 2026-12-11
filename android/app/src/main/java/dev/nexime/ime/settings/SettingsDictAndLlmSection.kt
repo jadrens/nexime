@@ -186,7 +186,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
     // ==================== CATEGORY 3: 纠错与词库 ====================
     SettingsSectionEntry(
         id = "llm_suggest",
-        categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
+        categories = setOf(SettingsCategoryTab.AI_DICTIONARY),
         titleRes = R.string.settings_cloud_suggestions_ai,
         icon = NeximeIcons.Globe,
         keywords = "双行 异步 云拼音 ai two row 网络联想词 热词 百度 谷歌 wifi llm 续写 大模型 deepseek qwen 通义 ollama siliconflow 硅基流动 openai gemini api key url"
@@ -444,7 +444,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
     SettingsSectionEntry(
         id = "typo_fuzzy",
-        categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
+        categories = setOf(SettingsCategoryTab.INPUT),
         titleRes = R.string.settings_correction_fuzzy_pinyin,
         icon = NeximeIcons.SpellCheck,
         keywords = "纠错 邻键 容错 模糊音 fuzzy 前后鼻音 平翘舌 z zh c ch s sh l n f h r l an ang en eng in ing ian iang uan uang"
@@ -466,7 +466,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
     SettingsSectionEntry(
         id = "shortcuts",
-        categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
+        categories = setOf(SettingsCategoryTab.AI_DICTIONARY),
         titleRes = R.string.settings_text_shortcuts,
         icon = NeximeIcons.InlineText,
         keywords = "快捷短语 快捷码 编码展开 个人词典 缩写 yx shortcut"
@@ -610,7 +610,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
     SettingsSectionEntry(
         id = "dict_manage",
-        categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
+        categories = setOf(SettingsCategoryTab.AI_DICTIONARY),
         titleRes = R.string.settings_dictionary_management,
         icon = NeximeIcons.DictBook,
         keywords = "词库 外部词库 外挂词库 rime txt scel yaml zip 细胞词库 个人词频 学习词频 屏蔽 恢复 迁移 备份 dictionary blocked backup migration gboard"
@@ -802,7 +802,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
     SettingsSectionEntry(
         id = "neural_engine",
-        categories = setOf(SettingsCategoryTab.CORRECTION_DICT),
+        categories = setOf(SettingsCategoryTab.AI_DICTIONARY),
         titleRes = R.string.settings_neural_engine_model_weights,
         icon = SettingsIcons.Sparkle,
         keywords = "神经引擎 模型 权重 下载 导入 gguf qwen3 jni 本地模型 离线大模型 neural weights download import cdn chiboard"
@@ -1414,7 +1414,7 @@ internal fun SettingsScreenScope.buildCorrectionAndDictSections(): List<Settings
 
     SettingsSectionEntry(
         id = "plugins_center",
-        categories = setOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.SCHEMA_LAYOUT),
+        categories = setOf(SettingsCategoryTab.ADDONS),
         titleRes = R.string.settings_cross_platform_plugins_shared_settings,
         icon = NeximeIcons.AppsGrid,
         keywords = "插件 plugin 跨端 js nexplugin quickjs webview sdk 扩展 脚本 共用设置 桌面 windows linux settings 签名"

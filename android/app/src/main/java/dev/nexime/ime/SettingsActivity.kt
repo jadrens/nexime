@@ -263,7 +263,8 @@ class SettingsActivity : ComponentActivity() {
     private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(UiLocale.legacyContext(newBase))
+        super.attachBaseContext(if (Build.VERSION.SDK_INT >= 33) newBase
+            else UiLocale.localizedContext(newBase, UiLocale.selected(newBase)))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_category_input">入力</string>
+    <string name="settings_category_ai_dictionary">AI と辞書</string>
+    <string name="settings_category_misc">その他</string>
+    <string name="settings_category_sound_vibration">サウンドとバイブレーション</string>
+    <string name="settings_category_addons">アドオン</string>
+    <string name="settings_category_about">情報</string>
+    <string name="settings_group_typing">入力動作</string>
+    <string name="settings_group_clipboard">クリップボード</string>
+    <string name="settings_group_appearance">外観</string>
+    <string name="settings_group_keyboard_display">キーボード表示</string>
+    <string name="settings_group_models">AI とモデル</string>
+    <string name="settings_group_dictionary">辞書と学習</string>
+    <string name="settings_group_tools">ツール</string>
+    <string name="settings_group_setup">セットアップとヘルプ</string>
+    <string name="settings_about_version">バージョン %1$s</string>
+    <string name="settings_about_project">GitHub プロジェクト</string>
+    <string name="settings_about_license">オープンソースライセンス</string>
+    <string name="settings_about_sources">辞書と手書きデータの出典</string>
+</resources>

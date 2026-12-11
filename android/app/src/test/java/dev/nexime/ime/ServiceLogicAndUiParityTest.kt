@@ -388,26 +388,45 @@ class ServiceLogicAndUiParityTest {
     @Test
     fun `preview is limited to appearance and layout and links land on the appropriate page`() {
         assertEquals(
-            setOf(SettingsCategoryTab.APPEARANCE_FEEL, SettingsCategoryTab.SIZE_LAYOUT),
+            setOf(SettingsCategoryTab.UI, SettingsCategoryTab.INPUT),
             SettingsCategoryTab.entries.filter { it.hasKeyboardPreview }.toSet()
         )
-        assertEquals(SettingsCategoryTab.SIZE_LAYOUT to "dimensions_position", resolveDeepLinkTarget("all", "resize"))
-        assertEquals(SettingsCategoryTab.SIZE_LAYOUT to "toolbar_order", resolveDeepLinkTarget("appearance", "toolbar"))
-        assertEquals(SettingsCategoryTab.CLIPBOARD_VOICE to "voice_api", resolveDeepLinkTarget(null, "voice"))
+        assertEquals(SettingsCategoryTab.UI to "dimensions_position", resolveDeepLinkTarget("all", "resize"))
+        assertEquals(SettingsCategoryTab.UI to "toolbar_order", resolveDeepLinkTarget("appearance", "toolbar"))
+        assertEquals(SettingsCategoryTab.MISC to "voice_api", resolveDeepLinkTarget(null, "voice"))
     }
 
     @Test
     fun `settings navigation has distinct home category and detail depths`() {
         assertEquals(0, SettingsPage(SettingsCategoryTab.ALL, null).depth)
-        assertEquals(1, SettingsPage(SettingsCategoryTab.SIZE_LAYOUT, null).depth)
-        assertEquals(2, SettingsPage(SettingsCategoryTab.SIZE_LAYOUT, "toolbar_order").depth)
+        assertEquals(1, SettingsPage(SettingsCategoryTab.UI, null).depth)
+        assertEquals(2, SettingsPage(SettingsCategoryTab.UI, "toolbar_order").depth)
+    }
+
+    @Test
+    fun `settings categories and legacy entry links follow the reorganized home`() {
+        assertEquals(
+            listOf(SettingsCategoryTab.INPUT, SettingsCategoryTab.UI, SettingsCategoryTab.AI_DICTIONARY,
+                SettingsCategoryTab.MISC, SettingsCategoryTab.SOUND_VIBRATION, SettingsCategoryTab.ADDONS,
+                SettingsCategoryTab.ABOUT),
+            SettingsCategoryTab.entries.filter { it != SettingsCategoryTab.ALL }
+        )
+        assertEquals(SettingsCategoryTab.SOUND_VIBRATION to "key_feedback", resolveDeepLinkTarget("appearance", "haptics"))
+        assertEquals(SettingsCategoryTab.ADDONS to "plugins_center", resolveDeepLinkTarget("dict", "shared_settings"))
+        assertEquals(SettingsCategoryTab.AI_DICTIONARY to "quick_phrases", resolveDeepLinkTarget("voice", "phrases"))
+        assertEquals(SettingsCategoryTab.INPUT to "layout_handwriting", resolveDeepLinkTarget(null, "handwriting"))
+        for (category in SettingsCategoryTab.entries) {
+            for (id in category.subgroups().flatMap { it.sectionIds }) {
+                assertEquals(category to id, resolveDeepLinkTarget(null, id))
+            }
+        }
     }
 
     @Test
     fun `settings detail respects the category for shared entries and stale links`() {
         val entry = SettingsSectionEntry(
             id = "plugins_center",
-            categories = setOf(SettingsCategoryTab.CORRECTION_DICT, SettingsCategoryTab.SCHEMA_LAYOUT),
+            categories = setOf(SettingsCategoryTab.ADDONS, SettingsCategoryTab.INPUT),
             titleRes = R.string.settings_cross_platform_plugins_shared_settings,
             icon = NeximeIcons.AppsGrid,
             keywords = "shared settings"
@@ -415,8 +434,8 @@ class ServiceLogicAndUiParityTest {
         val sections = listOf(entry)
         val (category, sectionId) = resolveDeepLinkTarget(null, "plugins")
         assertEquals(entry, settingsSectionForPage(sections, category, sectionId))
-        assertEquals(entry, settingsSectionForPage(sections, SettingsCategoryTab.SCHEMA_LAYOUT, sectionId))
-        assertNull(settingsSectionForPage(sections, SettingsCategoryTab.SIZE_LAYOUT, sectionId))
+        assertEquals(entry, settingsSectionForPage(sections, SettingsCategoryTab.INPUT, sectionId))
+        assertNull(settingsSectionForPage(sections, SettingsCategoryTab.UI, sectionId))
         assertNull(settingsSectionForPage(sections, category, "removed_entry"))
         assertEquals(R.string.settings_cross_platform_plugins_shared_settings, entry.titleRes)
         assertTrue(matchesSettingsSearch(listOf("shared"), entry, "Plugins"))

@@ -8,8 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.content.res.Resources
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
@@ -692,28 +692,39 @@ class NeximeInputMethodService :
         deliver: (List<RichCandidate>?, Int?) -> Unit
     ): Boolean = BuildConfig.DEBUG && candidateRaceHook?.intercept(stage, rawInput, deliver) == true
 
-    private var legacyLocaleContext: Context? = null
+    private var uiLocaleContext: Context? = null
+    private var uiLanguage = UiLanguage.SYSTEM
     private var legacyLocalePrefs: SharedPreferences? = null
     private val localeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == UiLocale.LANGUAGE_KEY || key == null) {
-            updateLegacyLocaleContext()
-            if (activeComposeView != null) setInputView(createComposeInputView())
+            refreshUiLocale()
+        }
+    }
+    private val appLocaleReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            refreshUiLocale()
         }
     }
 
-    private fun updateLegacyLocaleContext() {
+    private fun refreshUiLocale(rebuildView: Boolean = true) {
         val base = baseContext
-        legacyLocaleContext = UiLocale.legacyContext(base).takeUnless { it === base }
+        val selected = UiLocale.selected(base)
+        if (selected == uiLanguage) return
+        uiLanguage = selected
+        uiLocaleContext = UiLocale.localizedContext(base, selected).takeUnless { it === base }
+        if (rebuildView && activeComposeView != null) setInputView(createComposeInputView())
     }
 
-    override fun getResources(): Resources = legacyLocaleContext?.resources ?: super.getResources()
+    override fun getResources(): Resources = uiLocaleContext?.resources ?: super.getResources()
 
     override fun onCreate() {
+        refreshUiLocale(rebuildView = false)
         if (Build.VERSION.SDK_INT < 33) {
-            updateLegacyLocaleContext()
             legacyLocalePrefs = UiLocale.legacyPreferences(this).also {
                 it.registerOnSharedPreferenceChangeListener(localeListener)
             }
+        } else {
+            registerReceiver(appLocaleReceiver, IntentFilter(Intent.ACTION_LOCALE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
         }
         super.onCreate()
         performServiceOnCreate()
@@ -775,6 +786,7 @@ class NeximeInputMethodService :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        refreshUiLocale()
         gestureResetEpoch++
         moreCandidatesExpanded = false
         singleCharFilter = false
@@ -918,6 +930,7 @@ class NeximeInputMethodService :
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        refreshUiLocale()
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.CREATED)) {
             moveLifecycleTo(Lifecycle.State.RESUMED)
         }
@@ -1107,6 +1120,7 @@ class NeximeInputMethodService :
 
     override fun onDestroy() {
         legacyLocalePrefs?.unregisterOnSharedPreferenceChangeListener(localeListener)
+        if (Build.VERSION.SDK_INT >= 33) unregisterReceiver(appLocaleReceiver)
         if (BuildConfig.DEBUG && activeInstanceForTest === this) activeInstanceForTest = null
         unregisterUserUnlockedReceiver()
         MediaPermissionActivity.clearPendingCallback()
