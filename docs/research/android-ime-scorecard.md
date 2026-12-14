@@ -4,9 +4,51 @@
 本文件由定期评审维护：每次在顶部追加一份带日期的评分卡，并更新下方记录的 SHA。
 对标项目与 NexIME 同为 GPL-3.0；如复用代码，须按许可证保留版权与出处说明。
 
-- **Last reviewed comparison commit:** `28f528114cf82e0e05b352b7c8c6dce45a6dd227`（2026-12-11，`chore(版本): 1.16.11`）
-- **Last reviewed NexIME main:** `9d9edc27ccb3ac8b5c70cee86559f390bbb3c3d0`（2026-12-11）
-- **Last scorecard date:** 2026-12-12
+- **Last reviewed comparison commit:** `6ed9d3bda951e6226933b1d933a03bc106e5c6d3`（2026-12-13，`feat(键盘): 「已忘记…撤销」提示支持左右滑走 (#985)`）
+- **Last reviewed NexIME main:** `4b0af1150cf1587bc4f6151909f0f14e412fe49b`（2026-12-12）
+- **Last scorecard date:** 2026-12-14
+
+---
+
+## 2026-12-14 评分卡
+
+**范围**：对标项目 `28f52811` → `6ed9d3bd`（3 个提交，2026-12-13）；NexIME main 自 `4b0af115`（2026-12-12）起无新增代码提交。
+**视角**：在意观感（克制、无 AI 风渐变 / emoji 装饰）和顺手程度的日常用户。
+
+### 对标项目本期变化
+
+- `4ce33f5f` 修复在线模型目录（`store/models/index.yaml`）：整句模型改为列出内置的 `v10d-dr5pro`（`.lm` + `.vocab` + 6 层树注意力重排 `.onnx`），移除只有 `.lm` 的旧版 `v10d`，防止 1.16.11 在 Wi-Fi 下自动更新时覆盖掉重排模型。
+- `a1ec4678` 数字后标点自动半角补上中文冒号「：」（`DigitSeparatorGuess.kt`、`ImeTextCommit.kt`、`SettingsSearch.kt`）：输入时间 `12:30` 保留半角 `:`，后续输入汉字、空格或回车时自动改回全角「：」，再点一次同键只改不加，紧接退格可撤回半角。
+- `6ed9d3bd` 「已忘记…撤销」提示条支持左右滑走（`KeyboardView.kt`、`ImeKeyRouter.kt`、`ForgetUndoLayerTest.kt`）：48 dp 水平阈值，仅用 `graphicsLayer` 平移、不淡出、不拦截下方按键，滑走只收起提示而不撤销已删结果。
+- 均为打磨与修复，各维度分数不变。
+
+### NexIME 本期变化
+
+- 自 2026-12-12 评分卡以来，`android/` 无新增代码提交。
+- 对照本期对标细节：NexIME 在 `ImeSystemLogic.kt`（`resolveChineseSmartPunctuation`）已支持数字后「。」「：」转半角及二次点击还原全角（`12:30`、`1:` + `：` → `1：`），但尚未在后续输入非数字或回车时自动改回全角；删候选撤销条尚不支持左右滑走收起。
+
+### 评分（1–10）
+
+| 维度 | 对标项目 | NexIME | 依据 |
+| --- | --- | --- | --- |
+| 输入准确度与候选 | 9 | 7 | 对标项目修复模型目录（`4ce33f5f`，`store/models/index.yaml`），避免 Wi-Fi 自动把 `v10d-dr5pro` 降级为无重排的 `v10d`。NexIME 本期无解码改动，`PhaseZeroSentenceReplayTest.kt` 仍无首选率门禁。 |
+| 打字延迟与稳定性 | 8 | 7 | 对标项目撤销提示滑走仅改 `graphicsLayer` 平移（`6ed9d3bd`，`KeyboardView.kt`），不触发重测重排。NexIME 本期无改动，仍缺每键耗时回归门禁。 |
+| 手写 | 9 | 6 | 两边本期均无改动。NexIME 已有半屏 / 全屏与工具栏入口（`HandwritingPanel.kt`），识别仍为无上下文重排的几何模板（`GeometricHandwritingRecognizer.kt`）。 |
+| 语音输入 | 9 | 6 | 两边本期均无改动。NexIME 仍依赖系统 `SpeechRecognizer` 或在线接口（`voice/SpeechProviders.kt`），无内置离线模型。 |
+| 布局与语言 | 9 | 7 | 对标项目数字后自动半角补上中文冒号并支持后续非数字自动还原全角（`a1ec4678`，`DigitSeparatorGuess.kt`）。NexIME 已有数字后「。」「：」转半角与二次点击还原（`ImeSystemLogic.kt`），缺后续非数字自动还原及 14 键 / 仓颉 / 注音等布局。 |
+| 设置体验与观感 | 7 | 8 | 对标项目同步更新设置文案与搜索索引（`a1ec4678`，`LayoutDisplaySettingsScreen.kt`、`SettingsSearch.kt`）。NexIME 七类线框图标与克制动效整体仍更清爽，仅「特色功能速览」卡片（`SettingsOnboardingAndSchemaSection.kt`）略显营销感。 |
+| 隐私与离线 | 9 | 8 | 两边本期均无改动，均有 `offline` flavor；NexIME 仍缺本地离线语音。 |
+| 词库管理 | 9 | 7 | 对标项目为删候选撤销条补上左右滑走收起（`6ed9d3bd`，`ForgetUndoLayerTest.kt`），另有查词与排名页。NexIME 已有删候选撤销与独立备份，仍缺查词 / 排名解释页。 |
+| 上手引导 | 8 | 7 | 对标项目修复模型目录版本一致性（`4ce33f5f`），减少自动更新误伤。NexIME 可选模型与词库的下载引导仍偏弱。 |
+| **合计** | **77** | **63** | |
+
+### NexIME 最该借鉴的 3 项（只取思路）
+
+1. **用词组模型重排手写结果**：把 `GeometricHandwritingRecognizer.kt` 的 top-N 交给现有 Phase 0 词典 / bigram 重排，并结合光标前文（参考 `51aeca8a`），无需新模型。工作量：约 2–3 天。
+2. **首选率与每键耗时回归门禁**：在 `ImeQuantitativeBenchmarkTest.kt` / `PhaseZeroSentenceReplayTest.kt` 加固定公开测试集，首选率下降或 p95 每键耗时超阈值时让 CI 失败。工作量：约 2 天。
+3. **查词 / 候选解释页**：词卡展示来源词库、权重和各方案排名，支持删除 / 恢复 / 加短语（参考 `a68c8216`），补齐候选排序可解释性。工作量：约 3 天。
+
+次要备选：完善 `resolveChineseSmartPunctuation`（`ImeSystemLogic.kt`），数字后转半角的 `.` / `:` 在后续输入汉字、空格或回车时自动改回全角并支持退格撤回（参考 `a1ec4678`，约 1 天）；为删候选撤销条加左右滑走收起（参考 `6ed9d3bd`，约 0.5 天）；删掉「特色功能速览」卡片（约 0.5 天）。
 
 ---
 
