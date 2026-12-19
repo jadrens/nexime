@@ -4,9 +4,52 @@
 本文件由定期评审维护：每次在顶部追加一份带日期的评分卡，并更新下方记录的 SHA。
 对标项目与 NexIME 同为 GPL-3.0；如复用代码，须按许可证保留版权与出处说明。
 
-- **Last reviewed comparison commit:** `5f4d4b4ef0a5db882cf64dce109c3f188b03d79e`（2026-12-15，`chore(版本): 1.16.12 内部号升到 20261626`）
-- **Last reviewed NexIME main:** `96cb62aa19cd7be7ab068abb8bd2d5ec5750943e`（2026-12-14；`android/` 最近代码提交仍为 `9d9edc27`，2026-12-11）
-- **Last scorecard date:** 2026-12-18
+- **Last reviewed comparison commit:** `0ff9003595212b67739f705707e5c8be073d3648`（2026-12-18，`词库在线更新：发布内置分类词库整表独立版本索引（19 个词库，双端统一）`）
+- **Last reviewed NexIME main:** `65c39e53ed7d10c7f2c4ef3161f2d5d14928beee`（2026-12-18；`android/` 最近代码提交仍为 `9d9edc27`，2026-12-11）
+- **Last scorecard date:** 2026-12-19
+
+---
+
+## 2026-12-19 评分卡
+
+**范围**：对标项目 `5f4d4b4e` → `0ff90035`（v1.16.13，87 个提交，2026-12-15 → 2026-12-18）；NexIME main 自 `9d9edc27`（2026-12-11）起 `android/` 无新增代码提交。
+**视角**：在意观感（克制、无 AI 风渐变 / emoji 装饰）和顺手程度的日常用户。
+
+### 对标项目本期变化
+
+- **手写与日语补强**：S Pen 输入框直写新增划掉、竖线分合、插入、弧线合词、圈选等编辑手势（`be4372a8`，`StylusHandwritingGestures.kt`、`StylusInput.kt`）；新增可下载离线中日文手写识别器并支持键盘用笔按当前语言识别（`0a650ca7`、`b97d2e04`，`HandwritingEngine.kt`、`HandwritingTemplates.kt`）；日语补齐假名直出、五十音面板、离线词典读音与日语手写笔顺容错（`c16c54a5`，`JapaneseDirectKana.kt`、`JapaneseFiftyTonePanel.kt`、`JapaneseVisualMatcher.kt`）。
+- **键上手势与设置打磨**：每个键盘可独立开关角标并选 4 种角标输入方式，无动作方向不再吞键，设置页按当前布局取真键示例且与键盘共用渲染函数（`a9f798d2`、`83dcc94e`、`0588627e`、`13ac4469`，`KeyGestureSettings.kt`、`KeySlides.kt`）；26 键角标新增 Gboard / Fcitx5-Android 预设（`4e2b1b7f`）；设置组名加大加粗加竖条（`f1997df9`），启用选中后首页撤掉常驻配置选择（`049a8606`）。
+- **输入、启动与稳定性**：新增双拼直接辅助码与全拼直接辅助补全（`98d581be`，`double_pinyin_aux.cc`、`full_pinyin_aux.cc`）；时间日期与希腊字母大写同类项在候选栏仅留 1 席且最早排第 3，其余收进展开页（`f0a95d73`）；支持重启未解锁（Direct Boot）弹出密码键盘输入复杂密码（`fe7593c4`，`DirectBoot.kt`、`DirectBootPasswordView.kt`）；冷启动在版本与系统未变时跳过重复部署检查（`4eba8225`，`RimeConfigHelper.kt`）；dex 压缩并剔除无用资源减包约 10 MB（`905f2c0a`，`app/build.gradle.kts`）；修复移光标到文首 / 文末误收起键盘（`7a6cb4c8`）与 R8 寄存器超限（`cb95b34d`）。
+- **词库、备份与恢复**：发布 19 个内置分类词库整表独立版本索引实现双端统一在线更新（`0ff90035`，`store/dictionaries/index.json`）；导入第三方方案包时对配置、主题与标点表冲突先弹窗询问用户（`f3c2d612`、`499b160a`）；桌面图标长按新增「找回键盘」快捷方式（`7da0853d`）；备份补全录音转写、直接学词与角标输入方式（`718005f4`、`9683a8bf`）。
+- 均为现有高分项的深化与打磨，各维度分数不变。
+
+### NexIME 本期变化
+
+- 自 `9d9edc27`（2026-12-11）以来，`android/` 无新增代码提交，仅更新了 2026-12-18 评分卡（`65c39e53`）。
+- 现有结构性短板不变：手写仍为无上下文重排的几何模板（`GeometricHandwritingRecognizer.kt`），缺首选率 / 每键耗时 CI 回归门禁，缺查词与候选排名解释页，日语仍仅覆盖罗马字引擎（`JapaneseRomajiEngine.kt`）而无五十音面板与离线词典读音。
+
+### 评分（1–10）
+
+| 维度 | 对标项目 | NexIME | 依据 |
+| --- | --- | --- | --- |
+| 输入准确度与候选 | 9 | 7 | 对标项目补双拼 / 全拼直接辅助码（`98d581be`，`double_pinyin_aux.cc`）并限制时间 / 希腊字母候选栏只占 1 席（`f0a95d73`）。NexIME 本期无解码改动，`PhaseZeroSentenceReplayTest.kt` 仍无首选率门禁。 |
+| 打字延迟与稳定性 | 9 | 7 | 对标项目加冷启动跳过重复部署检查（`4eba8225`，`RimeConfigHelper.kt`）、Direct Boot 密码键盘（`fe7593c4`）与包体减重约 10 MB（`905f2c0a`）。NexIME 仍缺每键耗时回归门禁。 |
+| 手写 | 9 | 6 | 对标项目新增 S Pen 输入框直写编辑手势（`be4372a8`，`StylusHandwritingGestures.kt`）及可下载离线中日文识别器（`0a650ca7`）。NexIME 已有半屏 / 全屏入口（`HandwritingPanel.kt`），识别仍为无上下文重排的几何模板（`GeometricHandwritingRecognizer.kt`）。 |
+| 语音输入 | 9 | 6 | 对标项目为在线转本地补识别录音设 10 分钟内存上限（`edca123d`）并集中字幕设置（`e4f3c2f8`）。NexIME 仍依赖系统 `SpeechRecognizer` 或在线接口（`voice/SpeechProviders.kt`），无内置离线模型。 |
+| 布局与语言 | 9 | 7 | 对标项目补齐日语假名直出、五十音面板与离线读音（`c16c54a5`，`JapaneseFiftyTonePanel.kt`）、韩文组合区修复（`730dbafc`）及按键盘独立的 4 种角标方式且无动作不吞键（`a9f798d2`）。NexIME 日语仅罗马字（`JapaneseRomajiEngine.kt`），仍缺 14 键、五笔 98、仓颉 / 注音及主流欧洲语。 |
+| 设置体验与观感 | 7 | 8 | 对标项目增强组标题层次（`f1997df9`）、首页收起常驻配置（`049a8606`）并以真键预览重做手势设置（`a9f798d2`，`KeyGestureSettings.kt`），观感与顺手度进步明显但总体选项密度仍偏高。NexIME 七类线框图标与克制动效整体仍更清爽，仅「特色功能速览」卡片（`SettingsOnboardingAndSchemaSection.kt`）略显营销感。 |
+| 隐私与离线 | 9 | 8 | 对标项目新增离线日语词典与可下载离线中日文手写识别器（`c16c54a5`、`0a650ca7`），Direct Boot 密码键盘全程本地运行（`fe7593c4`）。NexIME 有 `offline` flavor 与无痕模式，仍缺本地离线语音。 |
+| 词库管理 | 9 | 7 | 对标项目发布 19 个内置分类词库独立版本索引（`0ff90035`，`store/dictionaries/index.json`），第三方方案包冲突改为弹窗确认（`499b160a`）。NexIME 有删候选撤销与独立备份，仍缺查词 / 排名解释页。 |
+| 上手引导 | 8 | 7 | 对标项目新增桌面长按「找回键盘」快捷入口（`7da0853d`）并收起启用后的首页常驻配置（`049a8606`）。NexIME 可选模型与词库的下载引导仍偏弱。 |
+| **合计** | **78** | **63** | |
+
+### NexIME 最该借鉴的 3 项（只取思路）
+
+1. **用词组模型重排手写结果**：把 `GeometricHandwritingRecognizer.kt` 的 top-N 交给现有 Phase 0 词典 / bigram 重排并结合光标前文（参考 `51aeca8a` 与本期日语笔顺容错 `c16c54a5`），手写分差最大且无需新模型。工作量：约 2–3 天。
+2. **首选率与每键耗时回归门禁 + 冷启动快路径**：在 `ImeQuantitativeBenchmarkTest.kt` / `PhaseZeroSentenceReplayTest.kt` 加上固定公开测试集与 p95 每键耗时硬阈值（参考 `0e7fb858`），并在应用版本与系统未变时跳过重复资源部署检查（参考 `4eba8225`），同时确保无动作滑动方向不吞按键（参考 `a9f798d2`）。工作量：约 2–3 天。
+3. **查词 / 候选解释页与动态候选折叠**：词卡展示来源词库、权重与各方案排名（参考 `a68c8216`），并将时间 / 日期 / 符号等同类动态候选在候选栏顶条限制为 1 席、其余折进展开页（参考 `f0a95d73`），兼顾排序可解释性与第一屏清爽度。工作量：约 3 天。
+
+次要备选：支持重启未解锁（Direct Boot）基础密码键盘（参考 `fe7593c4`，约 1–2 天）；桌面图标长按「找回键盘」快捷入口（参考 `7da0853d`，约 0.5 天）；剪贴板文字记录下展示可点片段单段上屏（参考 `e85bf1ff`，约 1 天）并删掉「特色功能速览」卡片（约 0.5 天）。
 
 ---
 
